@@ -1,0 +1,145 @@
+package session
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+)
+
+//go:generate go tool counterfeiter -generate
+
+// Session statuses in the live listing (spec C11).
+const (
+	StatusIdle    = "idle"
+	StatusBusy    = "busy"
+	StatusWaiting = "waiting"
+)
+
+// ErrListing reports a live listing whose shape is not the verified one.
+var ErrListing = errors.New("unrecognized live-session listing")
+
+// CommandRunner runs a program and returns its standard output.
+//
+//counterfeiter:generate . CommandRunner
+type CommandRunner interface {
+	Output(ctx context.Context, name string, args ...string) ([]byte, error)
+}
+
+// KindInteractive is the listing kind of a session with its own process and
+// inbox socket; only such a session can be delivered to.
+const KindInteractive = "interactive"
+
+// Live is one live interactive session as `claude agents --json` reports
+// it. WaitingFor is set only when Status is StatusWaiting.
+type Live struct {
+	PID        int
+	SessionID  string
+	Status     string
+	WaitingFor string
+}
+
+// ListLive runs `claude agents --json` through run and parses its output.
+func ListLive(ctx context.Context, run CommandRunner) ([]Live, error) {
+	out, err := run.Output(ctx, "claude", "agents", "--json")
+	if err != nil {
+		return nil, fmt.Errorf("running claude agents: %w", err)
+	}
+	return ParseListing(out)
+}
+
+// ParseListing parses the output of `claude agents --json` into its
+// interactive sessions. The listing is an array of objects, each with a
+// string kind: interactive sessions carry a pid, a sessionId and a status,
+// while background agents (kind "background" on 2.1.341) have no pid and no
+// status. An entry of any kind but interactive is skipped unread, since it
+// cannot be a delivery target. Otherwise the parse is strict: an entry with
+// no string kind, or an interactive entry without a positive integer pid, a
+// non-empty string sessionId and one of the three statuses, fails the whole
+// listing, since a silent mis-parse would send a message to the wrong
+// session. Fields it does not use are ignored.
+func ParseListing(data []byte) ([]Live, error) {
+	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
+		return nil, fmt.Errorf("parsing live listing: %w: not a JSON array", ErrListing)
+	}
+	// Objects decode to maps, not structs, because encoding/json matches
+	// struct fields case-insensitively and a renamed "PID" must not pass.
+	var entries []map[string]json.RawMessage
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return nil, fmt.Errorf("parsing live listing: %w: %w", ErrListing, err)
+	}
+	live := make([]Live, 0, len(entries))
+	for i, e := range entries {
+		l, ok, err := liveEntry(e)
+		if err != nil {
+			return nil, fmt.Errorf("parsing live listing entry %d: %w: %w", i, ErrListing, err)
+		}
+		if ok {
+			live = append(live, l)
+		}
+	}
+	return live, nil
+}
+
+// liveEntry parses one listing entry; ok is false for an entry of a kind
+// other than interactive, which is skipped.
+func liveEntry(e map[string]json.RawMessage) (Live, bool, error) {
+	if e == nil {
+		return Live{}, false, errors.New("entry is null")
+	}
+	var kind string
+	if err := field(e, "kind", &kind); err != nil {
+		return Live{}, false, err
+	}
+	if kind != KindInteractive {
+		return Live{}, false, nil
+	}
+	var l Live
+	if err := field(e, "pid", &l.PID); err != nil {
+		return Live{}, false, err
+	}
+	if l.PID <= 0 {
+		return Live{}, false, errors.New("pid not positive")
+	}
+	if err := field(e, "sessionId", &l.SessionID); err != nil {
+		return Live{}, false, err
+	}
+	if l.SessionID == "" {
+		return Live{}, false, errors.New("sessionId empty")
+	}
+	if err := field(e, "status", &l.Status); err != nil {
+		return Live{}, false, err
+	}
+	switch l.Status {
+	case StatusIdle, StatusBusy, StatusWaiting:
+	default:
+		return Live{}, false, fmt.Errorf("status %q unknown", l.Status)
+	}
+	if raw, ok := e["waitingFor"]; ok && !isNull(raw) {
+		var waitingFor string
+		if err := field(e, "waitingFor", &waitingFor); err != nil {
+			return Live{}, false, err
+		}
+		if l.Status == StatusWaiting {
+			l.WaitingFor = waitingFor
+		}
+	}
+	return l, true, nil
+}
+
+// field decodes the required, non-null field name of e into v.
+func field(e map[string]json.RawMessage, name string, v any) error {
+	raw, ok := e[name]
+	if !ok || isNull(raw) {
+		return fmt.Errorf("%s missing", name)
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return fmt.Errorf("decoding %s: %w", name, err)
+	}
+	return nil
+}
+
+func isNull(raw json.RawMessage) bool {
+	return string(bytes.TrimSpace(raw)) == "null"
+}
