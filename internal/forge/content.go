@@ -67,9 +67,6 @@ const contentQuery = `query($id: ID!, $n: Int!) {
 // The closed vocabularies of the content read; a value outside one becomes
 // Unknown.
 var (
-	associations = []string{
-		"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE",
-	}
 	reviewStates = []string{"PENDING", "COMMENTED", "APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
 	eventKinds   = map[string]EventKind{
 		"LabeledEvent":            Labeled,
@@ -265,7 +262,7 @@ func (cn commentNode) item(kind ItemKind, viewer string) (Item, error) {
 		return Item{}, fmt.Errorf("%w: item without an id", ErrMalformed)
 	}
 	it := Item{ID: cn.ID, Kind: kind, Actor: cn.Author.actor(viewer), CreatedAt: cn.CreatedAt}
-	it.Actor.Association = known(cn.AuthorAssociation, associations)
+	it.Actor.Association = known(cn.AuthorAssociation, Associations)
 	if cn.LastEditedAt != nil {
 		it.EditedAt = *cn.LastEditedAt
 	}
@@ -357,7 +354,7 @@ func (c *Client) inlineComments(ctx context.Context, pull string, window int, vi
 				IsBot:    rc.User.Type == "Bot",
 			}
 		}
-		it.Actor.Association = known(rc.AuthorAssociation, associations)
+		it.Actor.Association = known(rc.AuthorAssociation, Associations)
 		if !rc.UpdatedAt.Equal(rc.CreatedAt) {
 			it.EditedAt = rc.UpdatedAt
 		}

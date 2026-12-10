@@ -52,6 +52,13 @@ type Detection struct {
 	Err             error // set when this thread alone failed
 }
 
+// Associations is GitHub's closed vocabulary of author associations: an
+// item's Actor.Association is one of them, or Unknown outside it. It is
+// shared; never modify it.
+var Associations = []string{
+	"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE",
+}
+
 // Actor is the author of an item or event.
 type Actor struct {
 	Login        string
