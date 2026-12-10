@@ -37,15 +37,37 @@ const mixedListing = `[
 ]`
 
 var _ = Describe("ParseListing", func() {
-	It("parses the verified shape", func() {
+	It("parses the verified shape, names included", func() {
 		live, err := session.ParseListing([]byte(verifiedListing))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(live).To(Equal([]session.Live{
-			{PID: 101, SessionID: "0b6f2a4e-idle", Status: session.StatusIdle},
-			{PID: 102, SessionID: "1c7e3b5f-busy", Status: session.StatusBusy},
-			{PID: 103, SessionID: "2d8f4c60-wait", Status: session.StatusWaiting, WaitingFor: "permission"},
+			{PID: 101, SessionID: "0b6f2a4e-idle", Status: session.StatusIdle, Name: "a"},
+			{PID: 102, SessionID: "1c7e3b5f-busy", Status: session.StatusBusy, Name: "b"},
+			{PID: 103, SessionID: "2d8f4c60-wait", Status: session.StatusWaiting, WaitingFor: "permission", Name: "c"},
 		}))
 	})
+
+	It("keeps a name as the listing spells it, whatever it holds", func() {
+		live, err := session.ParseListing([]byte(
+			`[{"kind":"interactive","pid":1,"sessionId":"a","status":"idle","name":"rook-a2\n\u001b[31m\u202e"}]`))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(live).To(Equal([]session.Live{{PID: 1, SessionID: "a", Status: session.StatusIdle, Name: "rook-a2\n\x1b[31m\u202e"}}))
+	})
+
+	DescribeTable("takes a row's name as absent, and the row as it is, when the name is not a string",
+		func(name string) {
+			live, err := session.ParseListing([]byte(
+				`[{"kind":"interactive","pid":1,"sessionId":"a","status":"idle"` + name + `}]`))
+			Expect(err).NotTo(HaveOccurred(), "name %s", name)
+			Expect(live).To(Equal([]session.Live{{PID: 1, SessionID: "a", Status: session.StatusIdle}}))
+		},
+		Entry("no name", ``),
+		Entry("an empty name", `,"name":""`),
+		Entry("a null name", `,"name":null`),
+		Entry("a numeric name", `,"name":7`),
+		Entry("an object name", `,"name":{"first":"a"}`),
+		Entry("an array name", `,"name":["a"]`),
+	)
 
 	It("takes a null waitingFor as absent", func() {
 		live, err := session.ParseListing([]byte(`[{"kind":"interactive","pid":1,"sessionId":"a","status":"idle","waitingFor":null}]`))
@@ -57,8 +79,8 @@ var _ = Describe("ParseListing", func() {
 		live, err := session.ParseListing([]byte(mixedListing))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(live).To(Equal([]session.Live{
-			{PID: 101, SessionID: "0b6f2a4e-idle", Status: session.StatusIdle},
-			{PID: 102, SessionID: "1c7e3b5f-busy", Status: session.StatusBusy},
+			{PID: 101, SessionID: "0b6f2a4e-idle", Status: session.StatusIdle, Name: "a"},
+			{PID: 102, SessionID: "1c7e3b5f-busy", Status: session.StatusBusy, Name: "b"},
 		}))
 	})
 

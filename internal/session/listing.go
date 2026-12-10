@@ -32,12 +32,16 @@ type CommandRunner interface {
 const KindInteractive = "interactive"
 
 // Live is one live interactive session as `claude agents --json` reports
-// it. WaitingFor is set only when Status is StatusWaiting.
+// it. WaitingFor is set only when Status is StatusWaiting. Name is the
+// session's name as the listing spells it, free text this program did not
+// write, which only status shows, reduced; empty when the listing gives
+// none.
 type Live struct {
 	PID        int
 	SessionID  string
 	Status     string
 	WaitingFor string
+	Name       string
 }
 
 // ListLive runs `claude agents --json` through run and parses its output.
@@ -58,7 +62,9 @@ func ListLive(ctx context.Context, run CommandRunner) ([]Live, error) {
 // no string kind, or an interactive entry without a positive integer pid, a
 // non-empty string sessionId and one of the three statuses, fails the whole
 // listing, since a silent mis-parse would send a message to the wrong
-// session. Fields it does not use are ignored.
+// session. A name is only ever shown, so one that is absent or not a string
+// is taken as no name and fails nothing. Fields it does not use are
+// ignored.
 func ParseListing(data []byte) ([]Live, error) {
 	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
 		return nil, fmt.Errorf("parsing live listing: %w: not a JSON array", ErrListing)
@@ -124,6 +130,10 @@ func liveEntry(e map[string]json.RawMessage) (Live, bool, error) {
 		if l.Status == StatusWaiting {
 			l.WaitingFor = waitingFor
 		}
+	}
+	var name string
+	if json.Unmarshal(e["name"], &name) == nil {
+		l.Name = name
 	}
 	return l, true, nil
 }

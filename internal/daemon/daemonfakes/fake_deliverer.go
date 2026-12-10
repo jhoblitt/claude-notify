@@ -85,6 +85,17 @@ type FakeDeliverer struct {
 	statusReturnsOnCall map[int]struct {
 		result1 []deliver.SessionStatus
 	}
+	StatusPreviewingStub        func(func(id string) bool) []deliver.SessionStatus
+	statusPreviewingMutex       sync.RWMutex
+	statusPreviewingArgsForCall []struct {
+		arg1 func(id string) bool
+	}
+	statusPreviewingReturns struct {
+		result1 []deliver.SessionStatus
+	}
+	statusPreviewingReturnsOnCall map[int]struct {
+		result1 []deliver.SessionStatus
+	}
 	SweptStub        func(time.Time)
 	sweptMutex       sync.RWMutex
 	sweptArgsForCall []struct {
@@ -469,6 +480,67 @@ func (fake *FakeDeliverer) StatusReturnsOnCall(i int, result1 []deliver.SessionS
 		})
 	}
 	fake.statusReturnsOnCall[i] = struct {
+		result1 []deliver.SessionStatus
+	}{result1}
+}
+
+func (fake *FakeDeliverer) StatusPreviewing(arg1 func(id string) bool) []deliver.SessionStatus {
+	fake.statusPreviewingMutex.Lock()
+	ret, specificReturn := fake.statusPreviewingReturnsOnCall[len(fake.statusPreviewingArgsForCall)]
+	fake.statusPreviewingArgsForCall = append(fake.statusPreviewingArgsForCall, struct {
+		arg1 func(id string) bool
+	}{arg1})
+	stub := fake.StatusPreviewingStub
+	fakeReturns := fake.statusPreviewingReturns
+	fake.recordInvocation("StatusPreviewing", []interface{}{arg1})
+	fake.statusPreviewingMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeDeliverer) StatusPreviewingCallCount() int {
+	fake.statusPreviewingMutex.RLock()
+	defer fake.statusPreviewingMutex.RUnlock()
+	return len(fake.statusPreviewingArgsForCall)
+}
+
+func (fake *FakeDeliverer) StatusPreviewingCalls(stub func(func(id string) bool) []deliver.SessionStatus) {
+	fake.statusPreviewingMutex.Lock()
+	defer fake.statusPreviewingMutex.Unlock()
+	fake.StatusPreviewingStub = stub
+}
+
+func (fake *FakeDeliverer) StatusPreviewingArgsForCall(i int) func(id string) bool {
+	fake.statusPreviewingMutex.RLock()
+	defer fake.statusPreviewingMutex.RUnlock()
+	argsForCall := fake.statusPreviewingArgsForCall[i]
+	return argsForCall.arg1
+}
+
+func (fake *FakeDeliverer) StatusPreviewingReturns(result1 []deliver.SessionStatus) {
+	fake.statusPreviewingMutex.Lock()
+	defer fake.statusPreviewingMutex.Unlock()
+	fake.StatusPreviewingStub = nil
+	fake.statusPreviewingReturns = struct {
+		result1 []deliver.SessionStatus
+	}{result1}
+}
+
+func (fake *FakeDeliverer) StatusPreviewingReturnsOnCall(i int, result1 []deliver.SessionStatus) {
+	fake.statusPreviewingMutex.Lock()
+	defer fake.statusPreviewingMutex.Unlock()
+	fake.StatusPreviewingStub = nil
+	if fake.statusPreviewingReturnsOnCall == nil {
+		fake.statusPreviewingReturnsOnCall = make(map[int]struct {
+			result1 []deliver.SessionStatus
+		})
+	}
+	fake.statusPreviewingReturnsOnCall[i] = struct {
 		result1 []deliver.SessionStatus
 	}{result1}
 }

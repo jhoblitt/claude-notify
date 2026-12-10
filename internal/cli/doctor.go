@@ -152,7 +152,7 @@ func checkDaemon(ctx context.Context, v *viper.Viper, floor int,
 ) (socket, budget check, st daemon.StatusResult, reached bool) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	st, err := fetchStatus(ctx, v)
+	st, err := fetchStatus(ctx, v, daemon.StatusBody{})
 	if err != nil {
 		return check{"control socket", checkFail, err.Error()},
 			check{"budget", checkWarn, "not available: the daemon was not reached"}, st, false

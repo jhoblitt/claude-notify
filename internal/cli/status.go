@@ -3,11 +3,13 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -18,28 +20,71 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
+// errNoSelect reports a --session the daemon did not apply.
+var errNoSelect = errors.New("the daemon did not limit status to one session: it predates status --session; restart it")
+
 func newStatusCmd(v *viper.Viper) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show bindings by session, the last sweep, the GitHub budget and delivery state",
-		Args:  cobra.NoArgs,
+		Long: "Show bindings by session, the last sweep, the GitHub budget and delivery state. " +
+			"--pending adds, under each session with facts waiting or in flight, a preview of the digest its " +
+			"waiting facts would make now, as its next prompt hook would compose it, and of the facts each " +
+			"digest in flight carries; it changes nothing and delivers nothing. " +
+			"--session limits the answer to the session with that id, or the one whose id begins with it.",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			st, err := fetchStatus(cmd.Context(), v)
+			// Flags alone, not viper: no environment variable may change what
+			// a plain status shows.
+			pending, err := cmd.Flags().GetBool("pending")
+			if err != nil {
+				return fmt.Errorf("reading --pending: %w", err)
+			}
+			only, err := cmd.Flags().GetString("session")
+			if err != nil {
+				return fmt.Errorf("reading --session: %w", err)
+			}
+			req := daemon.StatusBody{Pending: pending, Session: only}
+			st, err := fetchStatus(cmd.Context(), v, req)
 			if err != nil {
 				return err
 			}
-			printStatus(cmd.OutOrStdout(), st)
+			if req.Session != "" && st.Session == "" {
+				return errNoSelect
+			}
+			printStatus(cmd.OutOrStdout(), st, req.Pending)
 			return nil
 		},
 	}
+	cmd.Flags().Bool("pending", false, "also preview what waits for each session and what is in flight")
+	cmd.Flags().String("session", "", "show only the session with this id, or the one whose id begins with it")
+	return cmd
 }
 
-func fetchStatus(ctx context.Context, v *viper.Viper) (daemon.StatusResult, error) {
-	resp, err := call(ctx, v, control.Request{Op: control.OpStatus})
+// fetchStatus asks the daemon for its status; a request asking for nothing
+// more carries no body, as before either flag existed.
+func fetchStatus(ctx context.Context, v *viper.Viper, req daemon.StatusBody) (daemon.StatusResult, error) {
+	r := control.Request{Op: control.OpStatus}
+	if req != (daemon.StatusBody{}) {
+		body, err := json.Marshal(req)
+		if err != nil {
+			return daemon.StatusResult{}, fmt.Errorf("encoding status request: %w", err)
+		}
+		r.Body = body
+	}
+	resp, err := call(ctx, v, r)
 	if err != nil {
 		return daemon.StatusResult{}, err
 	}
-	if !resp.OK {
+	switch {
+	case resp.OK:
+	case resp.Outcome == daemon.OutcomeNoMatch:
+		return daemon.StatusResult{}, fmt.Errorf("%w: no session's id is or begins with %s (%s)",
+			errRefused, reduced(req.Session), daemon.OutcomeNoMatch)
+	case resp.Outcome == daemon.OutcomeAmbiguous:
+		return daemon.StatusResult{}, fmt.Errorf("%w: more than one session's id begins with %s; give more of the id (%s)",
+			errRefused, reduced(req.Session), daemon.OutcomeAmbiguous)
+	default:
 		return daemon.StatusResult{}, fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome))
 	}
 	var st daemon.StatusResult
@@ -49,9 +94,12 @@ func fetchStatus(ctx context.Context, v *viper.Viper) (daemon.StatusResult, erro
 	return st, nil
 }
 
-// printStatus writes st for a person. Every string in it is printed
-// reduced, whatever the daemon already did to it.
-func printStatus(w io.Writer, st daemon.StatusResult) {
+// printStatus writes st for a person, with each session's preview when
+// pending asked for them. Every string in it is printed reduced, whatever
+// the daemon already did to it, and a session's name is quoted as well. The
+// one exception is a preview's text, which is digest text printed with only
+// its printable characters.
+func printStatus(w io.Writer, st daemon.StatusResult, pending bool) {
 	sw := st.Sweep
 	fmt.Fprintf(w, "last sweep: %s (%s)\n", when(sw.At), reduced(sw.Outcome))
 	if sw.BudgetResetAt.IsZero() {
@@ -67,14 +115,20 @@ func printStatus(w io.Writer, st daemon.StatusResult) {
 		fmt.Fprintln(w, "at start: observed state and pending facts were lost; bindings were baselined")
 	}
 	printLive(w, st.Live)
+	if pending && !st.Pending {
+		fmt.Fprintln(w, "pending: not reported by the daemon, which predates status --pending; restart it to see what waits")
+	}
 	if len(st.Sessions) == 0 {
 		fmt.Fprintln(w, "no sessions with bindings or facts")
 	}
 	for i := range st.Sessions {
 		printSession(w, &st.Sessions[i])
+		if pending {
+			printPreview(w, &st.Sessions[i], st.Session != "")
+		}
 	}
 	if st.OtherRegistered > 0 {
-		printOthers(w, st.OtherRegistered, st.OtherRegisteredIDs)
+		printOthers(w, st.OtherRegistered, st.OtherRegisteredIDs, st.OtherRegisteredNames)
 	}
 	if st.LeftOut > 0 {
 		fmt.Fprintf(w, "%d sessions with less to show were left out to fit the answer\n", st.LeftOut)
@@ -114,13 +168,14 @@ func printWakeAssociations(w io.Writer, list []string) {
 }
 
 // printOthers writes the count of registered sessions with nothing to show,
-// then the ones the daemon named and how many more there are.
-func printOthers(w io.Writer, n int, ids []string) {
+// then the ones the daemon named, each with its listed name, and how many
+// more there are.
+func printOthers(w io.Writer, n int, ids []string, listed map[string]string) {
 	fmt.Fprintf(w, "%d other registered sessions have no bindings or facts", n)
 	if len(ids) > 0 {
 		names := make([]string, len(ids))
 		for i, id := range ids {
-			names[i] = reduced(id)
+			names[i] = reduced(id) + sessionName(listed[id])
 		}
 		fmt.Fprintf(w, ": %s", strings.Join(names, ", "))
 		if rest := n - len(ids); rest > 0 {
@@ -149,7 +204,7 @@ func printLive(w io.Writer, l daemon.LiveStatus) {
 }
 
 func printSession(w io.Writer, s *daemon.SessionStatus) {
-	fmt.Fprintf(w, "session %s", reduced(s.Session))
+	fmt.Fprintf(w, "session %s%s", reduced(s.Session), sessionName(s.Name))
 	switch {
 	case s.Registered:
 		fmt.Fprintf(w, " registered pid %d", s.PID)
@@ -206,8 +261,72 @@ func printSession(w io.Writer, s *daemon.SessionStatus) {
 	}
 }
 
+// printPreview writes s's preview under fixed headings that call it one,
+// and how many waiting facts it does not show; or says it was left out and,
+// unless the answer was for this one session, how to get it.
+func printPreview(w io.Writer, s *daemon.SessionStatus, one bool) {
+	switch {
+	case s.PreviewLeftOut && one:
+		fmt.Fprintln(w, "  preview too large to show in the answer")
+		return
+	case s.PreviewLeftOut:
+		fmt.Fprintf(w, "  preview left out to fit the answer; see it with claude-notify status --pending --session %s\n",
+			reduced(s.Session))
+		return
+	}
+	p := s.Preview
+	if p == nil {
+		return
+	}
+	switch {
+	case p.Waiting != "":
+		fmt.Fprintln(w, "  waiting (preview of the next digest):")
+		printText(w, p.Waiting)
+		if p.Omitted > 0 {
+			fmt.Fprintf(w, "  waiting facts not in this preview, behind a digest in flight or for a later digest: %d\n",
+				p.Omitted)
+		}
+	case s.Delivery.Waiting > 0 || p.Omitted > 0:
+		fmt.Fprintln(w, "  waiting (preview of the next digest): none of the waiting facts would go into a digest now")
+	}
+	for _, f := range p.InFlight {
+		fmt.Fprintf(w, "  in flight via %s since %s (preview):\n", reduced(f.Via), when(f.Since))
+		printText(w, f.Text)
+	}
+}
+
+// printText writes text indented under its heading, a blank line left
+// blank, with every character that is not printable shown as '-'.
+func printText(w io.Writer, text string) {
+	for line := range strings.SplitSeq(text, "\n") {
+		if line == "" {
+			fmt.Fprintln(w)
+			continue
+		}
+		fmt.Fprintf(w, "    %s\n", strings.Map(func(r rune) rune {
+			if unicode.IsPrint(r) {
+				return r
+			}
+			return '-'
+		}, line))
+	}
+}
+
 // reduced is name reduced for printing.
 func reduced(name string) string { return digest.Reduce(name, maxName) }
+
+// maxSessionName caps a session's listed name.
+const maxSessionName = 64
+
+// sessionName is a session's listed name as it follows the id: a space and
+// the name, reduced and capped again, between quotes; nothing for a name
+// that reduces to nothing.
+func sessionName(name string) string {
+	if name = digest.ReduceOrEmpty(name, maxSessionName); name == "" {
+		return ""
+	}
+	return ` "` + name + `"`
+}
 
 // threadName reduces a thread name of the form HOST/OWNER/REPO#N, keeping
 // the number's '#'.

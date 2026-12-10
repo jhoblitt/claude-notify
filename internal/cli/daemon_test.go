@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -282,6 +283,48 @@ var _ = Describe("daemon", func() {
 		Entry("any account and bots", "any bot", `["ANY","BOT"]`,
 			"wake-associations: ANY, BOT; any account that can comment on a bound thread can wake its session, and bots can too"),
 	)
+
+	It("shows a session's listed name in status and nowhere else", func(ctx SpecContext) {
+		const id = "79950fef-a85e-494f-828d-98ad458cf00b"
+		edges.Run = fakeRunner(`[{"kind":"interactive","pid":34076,"sessionId":"` + id +
+			`","status":"idle","name":"zqx-rook\u001b[2J"}]`)
+		runCtx, stop := context.WithCancel(ctx)
+		logs := &syncBuffer{}
+		done := make(chan error, 1)
+		go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, logs) }()
+		DeferCleanup(func() {
+			stop()
+			Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+		})
+		Eventually(func() error {
+			_, err := control.Call(ctx, socket, control.Request{Op: control.OpStatus})
+			return err
+		}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+		body, err := json.Marshal(daemon.HookBody{
+			Event: deliver.EventSessionStart, Socket: filepath.Join(home, "cc-socks", "34076.sock"),
+		})
+		Expect(err).NotTo(HaveOccurred())
+		resp, err := control.Call(ctx, socket, control.Request{Op: control.OpHook, Session: id, Body: body})
+		Expect(err).NotTo(HaveOccurred())
+
+		out := &syncBuffer{}
+		Expect(cli.Run(ctx, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
+
+		Expect(out.String()).To(ContainSubstring(
+			"\n1 other registered sessions have no bindings or facts: " + id + ` "zqx-rook-2J"` + "\n"))
+		Expect(string(resp.Body)).NotTo(ContainSubstring("zqx"))
+		Expect(logs.String()).To(ContainSubstring(`"level":"INFO"`))
+		Expect(logs.String()).NotTo(ContainSubstring("zqx"))
+		Expect(filepath.WalkDir(state, func(path string, e fs.DirEntry, err error) error {
+			if err != nil || e.IsDir() {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(raw)).NotTo(ContainSubstring("zqx"), "state file %s", path)
+			return nil
+		})).To(Succeed())
+	})
 
 	It("needs a runtime directory", func(ctx SpecContext) {
 		GinkgoT().Setenv("XDG_RUNTIME_DIR", "")
