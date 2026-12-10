@@ -1,0 +1,218 @@
+package cli_test
+
+import (
+	"os"
+	"path/filepath"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/jhoblitt/claude-notify/internal/cli"
+	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/policy"
+)
+
+var _ = Describe("configuration", func() {
+	writeConfig := func(name, body string) string {
+		Expect(os.MkdirAll(filepath.Dir(name), 0o700)).To(Succeed())
+		Expect(os.WriteFile(name, []byte(body), 0o600)).To(Succeed())
+		return name
+	}
+	defaultFile := func() string { return filepath.Join(home, "config", "claude-notify", "config.yaml") }
+
+	It("starts from the design's values, with state under $XDG_STATE_HOME", func(ctx SpecContext) {
+		got, err := cli.LoadConfig(ctx)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(Equal(cli.Config{
+			Daemon:   daemon.Defaults(),
+			Policy:   policy.Config{Budgets: policy.DefaultBudgets(), TrustedRepos: []string{}, WakeLogins: []string{}, BotLogins: []string{}},
+			Delivery: deliver.DefaultOptions(),
+			StateDir: filepath.Join(home, "state", "claude-notify"),
+		}))
+	})
+
+	It("puts state under ~/.local/state when $XDG_STATE_HOME is unset", func(ctx SpecContext) {
+		Expect(os.Unsetenv("XDG_STATE_HOME")).To(Succeed())
+
+		got, err := cli.LoadConfig(ctx)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.StateDir).To(Equal(filepath.Join(home, ".local", "state", "claude-notify")))
+	})
+
+	It("reads the default config file", func(ctx SpecContext) {
+		writeConfig(defaultFile(), `
+interval: 3m
+trusted-repos: [jhoblitt, rook/rook]
+wake-logins: [alice]
+bot-logins: [renovate-bot]
+budgets:
+  thread-per-hour: 2
+  exempt-window: 1h
+delivery:
+  max-chars: 4000
+  retry-gap: 30m
+state-dir: /srv/claude-notify
+`)
+
+		got, err := cli.LoadConfig(ctx)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.Daemon.Interval).To(Equal(3 * time.Minute))
+		Expect(got.Policy.TrustedRepos).To(Equal([]string{"jhoblitt", "rook/rook"}))
+		Expect(got.Policy.WakeLogins).To(Equal([]string{"alice"}))
+		Expect(got.Policy.BotLogins).To(Equal([]string{"renovate-bot"}))
+		Expect(got.Policy.Budgets).To(Equal(policy.Budgets{
+			ThreadPerHour: 2, SessionPerHour: 12, SessionPerDay: 60, ExemptWindow: time.Hour,
+		}))
+		Expect(got.Delivery.MaxChars).To(Equal(4000))
+		Expect(got.Delivery.RetryGap).To(Equal(30 * time.Minute))
+		Expect(got.StateDir).To(Equal("/srv/claude-notify"))
+	})
+
+	It("reads the file --config names in place of the default", func(ctx SpecContext) {
+		writeConfig(defaultFile(), "interval: 3m\n")
+		other := writeConfig(filepath.Join(home, "other.yaml"), "interval: 4m\n")
+
+		got, err := cli.LoadConfig(ctx, "--config", other)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.Daemon.Interval).To(Equal(4 * time.Minute))
+	})
+
+	It("fails when the file --config names is missing", func(ctx SpecContext) {
+		_, err := cli.LoadConfig(ctx, "--config", filepath.Join(home, "missing.yaml"))
+
+		Expect(err).To(MatchError(ContainSubstring("reading config")))
+	})
+
+	It("lets the environment override the file, and a flag the environment", func(ctx SpecContext) {
+		writeConfig(defaultFile(), "interval: 3m\nbudgets:\n  session-per-day: 10\nstate-dir: /from/file\n")
+		GinkgoT().Setenv("CLAUDE_NOTIFY_INTERVAL", "5m")
+		GinkgoT().Setenv("CLAUDE_NOTIFY_BUDGETS_SESSION_PER_DAY", "20")
+		GinkgoT().Setenv("CLAUDE_NOTIFY_STATE_DIR", "/from/env")
+		GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_LOGINS", "bob carol")
+
+		got, err := cli.LoadConfig(ctx, "--state-dir", "/from/flag")
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.Daemon.Interval).To(Equal(5 * time.Minute))
+		Expect(got.Policy.Budgets.SessionPerDay).To(Equal(20))
+		Expect(got.Policy.WakeLogins).To(Equal([]string{"bob", "carol"}))
+		Expect(got.StateDir).To(Equal("/from/flag"))
+	})
+
+	DescribeTable("rejects a value the daemon cannot run with",
+		func(ctx SpecContext, env, value string, want error, wantText string) {
+			GinkgoT().Setenv(env, value)
+
+			_, err := cli.LoadConfig(ctx)
+
+			Expect(err).To(HaveOccurred())
+			if want != nil {
+				Expect(err).To(MatchError(want))
+			}
+			Expect(err).To(MatchError(ContainSubstring(wantText)))
+		},
+		Entry("a negative budget", "CLAUDE_NOTIFY_BUDGETS_SESSION_PER_DAY", "-1", policy.ErrInvalidBudget, "session per day is negative"),
+		Entry("a budget that is not a number", "CLAUDE_NOTIFY_BUDGETS_THREAD_PER_HOUR", "four", nil, `budgets.thread-per-hour "four" is not a whole number`),
+		Entry("a duration with no unit", "CLAUDE_NOTIFY_INTERVAL", "60", nil, `interval "60" is not a duration`),
+		Entry("a zero interval", "CLAUDE_NOTIFY_INTERVAL", "0s", daemon.ErrInvalidConfig, "interval 0s is not positive"),
+		Entry("a negative delivery deadline", "CLAUDE_NOTIFY_DELIVERY_ACK_DEADLINE", "-1s", nil, "delivery.ack-deadline -1s is not positive"),
+		Entry("an end-confirm wait a hook can outlast", "CLAUDE_NOTIFY_DELIVERY_END_CONFIRM", "2s", nil, "must exceed the hook deadline"),
+		Entry("a zero delivery deadline", "CLAUDE_NOTIFY_DELIVERY_RETRY_GAP", "0s", nil, "delivery.retry-gap 0s is not positive"),
+		Entry("a zero digest length", "CLAUDE_NOTIFY_DELIVERY_MAX_CHARS", "0", nil, "delivery.max-chars 0 is not in 1..9000"),
+		Entry("a digest longer than the harness keeps", "CLAUDE_NOTIFY_DELIVERY_MAX_CHARS", "9001", nil, "delivery.max-chars 9001 is not in 1..9000"),
+		Entry("a zero budget", "CLAUDE_NOTIFY_BUDGETS_THREAD_PER_HOUR", "0", nil, "budgets.thread-per-hour must be more than zero"),
+		Entry("a sweep timeout shorter than the interval", "CLAUDE_NOTIFY_SWEEP_TIMEOUT", "30s", daemon.ErrInvalidConfig, "shorter than the interval"),
+		Entry("a zero resolve timeout", "CLAUDE_NOTIFY_RESOLVE_TIMEOUT", "0s", daemon.ErrInvalidConfig, "resolve timeout 0s is not positive"),
+		Entry("a resolve timeout the control connection would cut", "CLAUDE_NOTIFY_RESOLVE_TIMEOUT", "10s",
+			nil, "resolve-timeout 10s is more than 9s"),
+		Entry("a trusted repository that is not owner or owner/name", "CLAUDE_NOTIFY_TRUSTED_REPOS", "ok o/r/x",
+			nil, `trusted-repos entry "o/r/x" is not an owner or owner/name`),
+		Entry("a trusted owner that is not a login", "CLAUDE_NOTIFY_TRUSTED_REPOS", "-o", nil, `trusted-repos entry "-o"`),
+		Entry("a wake login that is not a login", "CLAUDE_NOTIFY_WAKE_LOGINS", "alice bob@example.com",
+			nil, `wake-logins entry "bob@example.com" is not a GitHub login`),
+		Entry("a bot login that is not a login", "CLAUDE_NOTIFY_BOT_LOGINS", "renovate[bot] a--b", nil, `bot-logins entry "a--b"`),
+	)
+
+	It("leaves the sweep timeout unset, for the daemon to take twice the interval, and reads the resolve timeout",
+		func(ctx SpecContext) {
+			GinkgoT().Setenv("CLAUDE_NOTIFY_RESOLVE_TIMEOUT", "9s")
+
+			got, err := cli.LoadConfig(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Daemon.SweepTimeout).To(BeZero())
+			Expect(got.Daemon.ResolveTimeout).To(Equal(9*time.Second), "the longest the control connection allows")
+		})
+
+	It("passes a sweep timeout that is set", func(ctx SpecContext) {
+		writeConfig(defaultFile(), "sweep-timeout: 3m\n")
+
+		got, err := cli.LoadConfig(ctx)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.Daemon.SweepTimeout).To(Equal(3 * time.Minute))
+	})
+
+	DescribeTable("fails on a key in the file that no setting reads, naming it",
+		func(ctx SpecContext, body, key string) {
+			writeConfig(defaultFile(), body)
+
+			_, err := cli.LoadConfig(ctx)
+
+			Expect(err).To(MatchError(ContainSubstring("unknown key %q", key)))
+		},
+		Entry("a misspelled top-level key", "intervall: 3m\n", "intervall"),
+		Entry("a misspelled nested key", "budgets:\n  thread-per-hr: 2\n", "budgets.thread-per-hr"),
+		Entry("a flag of another command", "session: abc\n", "session"),
+		Entry("a key of a known section set to a scalar", "budgets: 5\n", "budgets"),
+	)
+
+	DescribeTable("accepts a known section with every child commented out",
+		func(ctx SpecContext, body string) {
+			writeConfig(defaultFile(), body)
+
+			got, err := cli.LoadConfig(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Delivery).To(Equal(deliver.DefaultOptions()))
+		},
+		Entry("null", "delivery:\n  # max-chars: 4000\nbudgets:\n"),
+		Entry("an empty map", "delivery: {}\nbudgets: {}\n"),
+	)
+
+	It("accepts every key it documents in one file", func(ctx SpecContext) {
+		writeConfig(defaultFile(), `
+log-level: warn
+log-format: text
+runtime-dir: /run/x
+state-dir: /srv/x
+interval: 2m
+sweep-timeout: 4m
+resolve-timeout: 8s
+tick-interval: 5s
+grace: 2m
+fewer-checks-wait: 15m
+fast-ci-window: 5m
+running-bound: 2h
+slow-ci: 15m
+content-window: 50
+budget-floor: 2000
+trusted-repos: [jhoblitt, rook/rook]
+wake-logins: [alice]
+bot-logins: ["renovate[bot]"]
+budgets: {thread-per-hour: 4, session-per-hour: 12, session-per-day: 60, exempt-window: 6h}
+delivery: {idle-deadline: 10s, retry-gap: 1h, end-confirm: 10s, start-grace: 2m, ack-deadline: 5s,
+  status-interval: 5s, send-timeout: 5s, list-timeout: 10s, max-chars: 8000}
+`)
+
+		_, err := cli.LoadConfig(ctx)
+
+		Expect(err).NotTo(HaveOccurred())
+	})
+})
