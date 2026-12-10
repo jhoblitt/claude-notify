@@ -64,7 +64,7 @@ var _ = Describe("the core loop against GitHub", Label("integration"), func() {
 			store, rec, err := registry.Open(filepath.Join(dir, "state"))
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(store.Close)
-			pol := policy.New(policy.Config{}, viewer.Login, daemon.GitCommitFinder{})
+			pol := policy.New(policy.Config{WakeAssociations: policy.DefaultWakeAssociations()}, viewer.Login, daemon.GitCommitFinder{})
 			sessions := session.NewDirectory()
 			lister := &deliverfakes.FakeLister{}
 			lister.LiveReturns([]session.Live{{PID: e2ePID, SessionID: e2eSession, Status: session.StatusIdle}}, nil)

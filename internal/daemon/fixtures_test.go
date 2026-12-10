@@ -139,6 +139,12 @@ type harness struct {
 	now        time.Time
 }
 
+// realPolicyConfig trusts the owner octo and wakes for its default
+// associations.
+func realPolicyConfig() policy.Config {
+	return policy.Config{TrustedRepos: []string{"octo"}, WakeAssociations: policy.DefaultWakeAssociations()}
+}
+
 func newHarness() *harness {
 	h := &harness{
 		forge:      &daemonfakes.FakeForge{},
@@ -148,7 +154,7 @@ func newHarness() *harness {
 		sessions:   &daemonfakes.FakeDirectory{},
 		lookup:     &daemonfakes.FakeLookup{},
 		clock:      &daemonfakes.FakeClock{},
-		real:       policy.New(policy.Config{TrustedRepos: []string{"octo"}}, "me", nil),
+		real:       policy.New(realPolicyConfig(), "me", nil),
 		logs:       &syncBuffer{},
 		records:    map[recordKey]differ.Delivered{},
 		dets:       map[string]forge.Detection{},

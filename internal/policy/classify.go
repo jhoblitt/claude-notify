@@ -2,6 +2,7 @@ package policy
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,8 +47,12 @@ type Decision struct {
 	Disposition Disposition
 }
 
-// Class classifies a as an author in repo ("owner/name"). Standing in a
-// repository counts only where the repository is trusted.
+// Class classifies a as an author in repo ("owner/name"), the same in
+// every repository: the account; a listed login, wake-eligible; a bot,
+// wake-eligible only with a login and when WakeAssociations has AnyBot;
+// anyone else with a login wake-eligible when WakeAssociations has
+// AnyAccount or a's association, or has COLLABORATOR and a can push to
+// repo.
 func (p *Policy) Class(a forge.Actor, repo string) AuthorClass {
 	switch {
 	case p.isViewer(a):
@@ -55,11 +60,55 @@ func (p *Policy) Class(a forge.Actor, repo string) AuthorClass {
 	case listed(p.cfg.WakeLogins, a.Login):
 		return WakeEligible
 	case a.IsBot || listed(p.cfg.BotLogins, a.Login):
+		if a.Login != "" && p.allows(AnyBot) {
+			return WakeEligible
+		}
 		return Bot
-	case p.Trusted(repo) && p.standing(a, repo):
+	case a.Login != "" && (p.allows(AnyAccount) ||
+		(slices.Contains(forge.Associations, a.Association) && p.allows(a.Association)) ||
+		(p.allows("COLLABORATOR") && p.canPush(a, repo))):
 		return WakeEligible
 	}
 	return Other
+}
+
+// Named reports whether a digest may show a's login on a thread in repo,
+// answered in one step from the configuration, a's own fields and the push
+// memory: a wake-login; a listed bot; or, in a trusted repository, an
+// author who is not a bot and who is the item's owner, member or
+// collaborator or can push to repo, as a reports or as remembered.
+// Whether a can wake a session plays no part.
+func (p *Policy) Named(a forge.Actor, repo string) bool {
+	switch {
+	case a.Login == "":
+		return false
+	case listed(p.cfg.WakeLogins, a.Login):
+		return true
+	case a.IsBot || listed(p.cfg.BotLogins, a.Login):
+		return listed(p.cfg.BotLogins, a.Login)
+	case !p.Trusted(repo):
+		return false
+	}
+	switch a.Association {
+	case "OWNER", "MEMBER", "COLLABORATOR":
+		return true
+	}
+	return p.canPush(a, repo)
+}
+
+func (p *Policy) allows(entry string) bool {
+	return slices.Contains(p.cfg.WakeAssociations, entry)
+}
+
+// IsViewer reports whether a is the account itself.
+func (p *Policy) IsViewer(a forge.Actor) bool {
+	return p.isViewer(a)
+}
+
+// WakeLogin reports whether login is on the developer's wake-logins list.
+// It reads the configuration only.
+func (p *Policy) WakeLogin(login string) bool {
+	return listed(p.cfg.WakeLogins, login)
 }
 
 // ListedBot reports whether login is on the developer's bot list. A bot
@@ -72,14 +121,9 @@ func (p *Policy) isViewer(a forge.Actor) bool {
 	return a.IsViewer || (p.viewer != "" && strings.EqualFold(a.Login, p.viewer))
 }
 
-// standing reports whether a's association or push access makes them
-// wake-eligible in a trusted repo. A push answer a carries wins over a
-// remembered one.
-func (p *Policy) standing(a forge.Actor, repo string) bool {
-	switch a.Association {
-	case "OWNER", "MEMBER", "COLLABORATOR":
-		return true
-	}
+// canPush reports whether a was reported able to push to repo, by a or
+// as remembered. A push answer a carries wins over a remembered one.
+func (p *Policy) canPush(a forge.Actor, repo string) bool {
 	if a.CanPushKnown {
 		return a.CanPush
 	}
@@ -202,8 +246,8 @@ func dismissal(f *differ.Fact) bool {
 const reviewDismissed = "DISMISSED"
 
 // table is the spec's wake and hold table for an owner binding on an own
-// thread, or on a foreign thread that is trusted or whose fact a listed
-// login caused.
+// thread, or on a foreign thread that is trusted or whose fact a
+// wake-eligible author caused.
 func table(kind differ.FactKind, own, trusted bool, class AuthorClass, c cause) Disposition {
 	wakeIf := func(ok bool) Disposition {
 		if ok {

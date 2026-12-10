@@ -40,6 +40,16 @@ type FakePolicy struct {
 		arg3 bool
 		arg4 time.Time
 	}
+	WakeAssociationsStub        func() []string
+	wakeAssociationsMutex       sync.RWMutex
+	wakeAssociationsArgsForCall []struct {
+	}
+	wakeAssociationsReturns struct {
+		result1 []string
+	}
+	wakeAssociationsReturnsOnCall map[int]struct {
+		result1 []string
+	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
 }
@@ -178,6 +188,59 @@ func (fake *FakePolicy) RememberPushArgsForCall(i int) (string, string, bool, ti
 	defer fake.rememberPushMutex.RUnlock()
 	argsForCall := fake.rememberPushArgsForCall[i]
 	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
+}
+
+func (fake *FakePolicy) WakeAssociations() []string {
+	fake.wakeAssociationsMutex.Lock()
+	ret, specificReturn := fake.wakeAssociationsReturnsOnCall[len(fake.wakeAssociationsArgsForCall)]
+	fake.wakeAssociationsArgsForCall = append(fake.wakeAssociationsArgsForCall, struct {
+	}{})
+	stub := fake.WakeAssociationsStub
+	fakeReturns := fake.wakeAssociationsReturns
+	fake.recordInvocation("WakeAssociations", []interface{}{})
+	fake.wakeAssociationsMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakePolicy) WakeAssociationsCallCount() int {
+	fake.wakeAssociationsMutex.RLock()
+	defer fake.wakeAssociationsMutex.RUnlock()
+	return len(fake.wakeAssociationsArgsForCall)
+}
+
+func (fake *FakePolicy) WakeAssociationsCalls(stub func() []string) {
+	fake.wakeAssociationsMutex.Lock()
+	defer fake.wakeAssociationsMutex.Unlock()
+	fake.WakeAssociationsStub = stub
+}
+
+func (fake *FakePolicy) WakeAssociationsReturns(result1 []string) {
+	fake.wakeAssociationsMutex.Lock()
+	defer fake.wakeAssociationsMutex.Unlock()
+	fake.WakeAssociationsStub = nil
+	fake.wakeAssociationsReturns = struct {
+		result1 []string
+	}{result1}
+}
+
+func (fake *FakePolicy) WakeAssociationsReturnsOnCall(i int, result1 []string) {
+	fake.wakeAssociationsMutex.Lock()
+	defer fake.wakeAssociationsMutex.Unlock()
+	fake.WakeAssociationsStub = nil
+	if fake.wakeAssociationsReturnsOnCall == nil {
+		fake.wakeAssociationsReturnsOnCall = make(map[int]struct {
+			result1 []string
+		})
+	}
+	fake.wakeAssociationsReturnsOnCall[i] = struct {
+		result1 []string
+	}{result1}
 }
 
 func (fake *FakePolicy) Invocations() map[string][][]interface{} {

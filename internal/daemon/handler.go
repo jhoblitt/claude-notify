@@ -503,6 +503,7 @@ func (d *Daemon) status(ctx context.Context) StatusResult {
 	out := StatusResult{Sweep: d.sweep, Recovery: d.started}
 	ids := maps.Clone(d.registered)
 	d.mu.Unlock()
+	out.WakeAssociations = append([]string{}, d.deps.Policy.WakeAssociations()...)
 	for _, b := range bindings {
 		ids[b.Session] = true
 	}

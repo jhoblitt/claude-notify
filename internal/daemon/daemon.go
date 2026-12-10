@@ -57,6 +57,9 @@ type Policy interface {
 	Expire(now time.Time)
 	RememberPush(repo, login string, canPush bool, now time.Time)
 	DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []policy.Decision
+	// WakeAssociations returns the wake-associations list; status shows
+	// it.
+	WakeAssociations() []string
 }
 
 // Deliverer queues decided facts and gets them to sessions:
