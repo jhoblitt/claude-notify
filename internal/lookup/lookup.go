@@ -25,6 +25,9 @@ type Transcripts struct {
 	// cur is the read under way, which every caller waits on; nil when none
 	// is.
 	cur *read
+	// waiting counts the calls waiting on a read; only the package's specs
+	// read it.
+	waiting int
 }
 
 // read is one listing of the sessions: done is closed once out and err are
@@ -68,7 +71,13 @@ func (t *Transcripts) Created(ctx context.Context) (map[string][]forge.ThreadRef
 		t.cur = r
 		go t.list(r)
 	}
+	t.waiting++
 	t.mu.Unlock()
+	defer func() {
+		t.mu.Lock()
+		t.waiting--
+		t.mu.Unlock()
+	}()
 	select {
 	case <-ctx.Done():
 		return nil, fmt.Errorf("listing sessions: %w", ctx.Err())
