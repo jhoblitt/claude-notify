@@ -1,0 +1,31 @@
+{
+  "commits": {
+    "nodes": [
+      {
+        "commit": {
+          "oid": "abc123",
+          "statusCheckRollup": {
+            "contexts": {
+              "nodes": [
+                {
+                  "__typename": "StatusContext",
+                  "context": "ci/jenkins",
+                  "state": "PENDING",
+                  "createdAt": "2026-12-01T10:02:00Z"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "unit",
+                  "status": "COMPLETED",
+                  "conclusion": "FAILURE",
+                  "startedAt": "2026-12-01T10:01:00Z",
+                  "completedAt": "2026-12-01T10:03:00Z"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}
