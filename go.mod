@@ -3,6 +3,7 @@ module github.com/jhoblitt/claude-notify
 go 1.27
 
 require (
+	github.com/jhoblitt/claude-pr v0.1.1-0.20261210160125-f2c7e6819885
 	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/spf13/cobra v1.10.2
