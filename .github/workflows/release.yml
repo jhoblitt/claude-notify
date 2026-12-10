@@ -42,15 +42,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # semantic-release 26 refuses to start on a Node older than 26.13.
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: package.json
-
-      # The lockfile pins the whole graph; with install scripts off, none of it
-      # runs code before semantic-release holds the write-scoped token.
-      - name: Install semantic-release
-        run: npm ci --ignore-scripts --no-audit --no-fund
+          node-version: ">=26.13 <27"
 
       # semantic-release starts at 1.0.0 and has no setting for a lower first
       # version. Until claude-notify has a release, a v0.0.0 tag on the root
@@ -63,10 +59,20 @@ jobs:
             git tag v0.0.0 "$(git rev-list --max-parents=0 HEAD)"
           fi
 
+      # npx installs these exact versions, but nothing pins what they depend
+      # on. Install scripts stay off, so no package runs code at install time
+      # with the write-scoped token in the environment. Dependabot cannot see
+      # a version inside a run block, so bump these by hand.
       - name: Run semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node_modules/.bin/semantic-release
+          npm_config_ignore_scripts: "true"
+        run: |
+          npx --yes \
+            --package semantic-release@26.0.1 \
+            --package @semantic-release/commit-analyzer@13.0.1 \
+            --package conventional-changelog-conventionalcommits@10.4.1 \
+            semantic-release
 
       # The tag at HEAD goes on to goreleaser unless it already has a published
       # release, whose archives consumers pin by hash and so are never rebuilt.
