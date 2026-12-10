@@ -25,6 +25,12 @@ const (
 	OutcomeNoOwner      = "no_owner"
 	OutcomeInvalid      = "invalid"
 	OutcomeStoreFailed  = "store_failed"
+	// OutcomeNoMatch: no session's id is or begins with the one a status
+	// request named.
+	OutcomeNoMatch = "no_match"
+	// OutcomeAmbiguous: more than one session's id begins with the one a
+	// status request named, and none is it.
+	OutcomeAmbiguous = "ambiguous"
 )
 
 // Outcomes of a sweep, as status shows them.
@@ -119,6 +125,17 @@ type OwnedResult struct {
 	Owner string `json:"owner"`
 }
 
+// StatusBody is the body of a status request; a request with none asks for
+// what status has always answered.
+type StatusBody struct {
+	// Pending asks for the preview of each listed session that has facts
+	// waiting or in flight.
+	Pending bool `json:"pending,omitzero"`
+	// Session limits the answer to the session with this id, or else the
+	// one session whose id begins with it.
+	Session string `json:"session,omitzero"`
+}
+
 // StatusResult is the body of a status response. Thread names in it are
 // reduced as a digest reduces them. Sessions lists only those with
 // something to show: a binding, waiting or in-flight facts, an open digest,
@@ -148,6 +165,31 @@ type StatusResult struct {
 	Orphaned []OrphanedPending `json:"orphaned,omitzero"`
 	// WakeAssociations is the wake-associations list, never null.
 	WakeAssociations []string `json:"wake_associations"`
+	// Pending is set when the request asked for previews; a daemon that
+	// predates them never sets it.
+	Pending bool `json:"pending,omitzero"`
+	// Session is the id of the one session the answer is limited to, when
+	// the request named one.
+	Session string `json:"session,omitzero"`
+}
+
+// PendingPreview is a session's deliver.Preview: the thread sections of the
+// digest its waiting facts would make now, as the next prompt hook would
+// compose it, and of each digest it has in flight, the facts that digest
+// carries rendered as they stand now; no token, frame line or constant
+// line. Waiting is empty when the waiting facts would make no digest now;
+// Omitted counts the waiting facts it does not carry.
+type PendingPreview struct {
+	Waiting  string            `json:"waiting,omitzero"`
+	Omitted  int               `json:"omitted,omitzero"`
+	InFlight []InFlightPreview `json:"in_flight,omitzero"`
+}
+
+// InFlightPreview is one open digest's preview.
+type InFlightPreview struct {
+	Via   string    `json:"via"`
+	Since time.Time `json:"since"`
+	Text  string    `json:"text"`
 }
 
 // LiveStatus is what the daemon's own live listing showed when status was
@@ -177,6 +219,11 @@ type SessionStatus struct {
 	Mode       string          `json:"mode,omitzero"`
 	Bindings   []BindingStatus `json:"bindings,omitzero"`
 	Delivery   DeliveryStatus  `json:"delivery"`
+	// Preview is set, when a request asked for previews, for a session
+	// with facts waiting or in flight, unless it was left out to keep the
+	// answer within the size limit, which PreviewLeftOut then says.
+	Preview        *PendingPreview `json:"preview,omitzero"`
+	PreviewLeftOut bool            `json:"preview_left_out,omitzero"`
 }
 
 // BindingStatus is one binding.

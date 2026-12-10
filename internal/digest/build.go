@@ -91,6 +91,11 @@ type Options struct {
 	// Superseded adds a line saying this report replaces an older one that
 	// arrived in the same message.
 	Superseded bool
+	// BodyOnly renders only the threads' blocks and the line saying more is
+	// waiting: none of the preamble, the closing lines or the token. The
+	// threads are chosen as for the whole digest, so the body is the one
+	// that digest would carry.
+	BodyOnly bool
 }
 
 // Digest is a rendered report.
@@ -111,12 +116,12 @@ type Digest struct {
 // it are still tried. A thread too large to fit even in an otherwise
 // empty digest is rendered shortened instead: its level statements whole
 // but with failing checks counted, its other facts counted by kind, and no
-// names; it is left out only if that does not fit either. The
-// preamble and the closing token are always present, even when they alone
-// exceed o.MaxChars. An entry with no facts is left out and is not listed
-// in Included. The account is "you"; a login is shown only when
-// authors.Named allows it, a listed bot's as a bot; everyone else is
-// described in fixed words by the item's association.
+// names; it is left out only if that does not fit either. Unless
+// o.BodyOnly, the preamble and the closing token are always present, even
+// when they alone exceed o.MaxChars. An entry with no facts is left out
+// and is not listed in Included. The account is "you"; a login is shown
+// only when authors.Named allows it, a listed bot's as a bot; everyone else
+// is described in fixed words by the item's association.
 func Build(entries []Entry, authors Authors, token string, o Options) Digest {
 	d := Digest{Token: Reduce(token, maxToken)}
 	head := preamble(d.Token, o)
@@ -151,6 +156,14 @@ func Build(entries []Entry, authors Authors, token string, o Options) Digest {
 		d.Included = append(d.Included, e.Binding.Thread)
 	}
 
+	if o.BodyOnly {
+		text := body.String()
+		if d.More {
+			text += "\n" + moreWaiting
+		}
+		d.Text = strings.Trim(text, "\n")
+		return d
+	}
 	var b strings.Builder
 	b.WriteString(head)
 	b.WriteString(body.String())

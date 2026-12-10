@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/cli"
 	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/control/controlfakes"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 )
 
@@ -159,6 +160,211 @@ orphaned: session gone holds 4 facts and no binding
 			"session s1 \"a-registered-pid-1-mode-auto-b\" not registered"),
 		Entry("a name that reduces to nothing, as no name", "\u201d \u202e\n", "session s1 not registered"),
 	)
+
+	Describe("--pending and --session", func() {
+		const id = "79950fef-a85e-494f-828d-98ad458cf00b"
+
+		body := func(r control.Request) string { return string(r.Body) }
+
+		// answer serves st to every status request and returns the fake
+		// daemon, so a spec can read what was asked.
+		answer := func(st daemon.StatusResult) *controlfakes.FakeHandler {
+			raw, err := json.Marshal(st)
+			Expect(err).NotTo(HaveOccurred())
+			return startDaemon(func(control.Request) control.Response {
+				return control.Response{OK: true, Outcome: daemon.OutcomeOK, Body: raw}
+			})
+		}
+
+		pending := func() daemon.StatusResult {
+			at := time.Date(2026, 12, 10, 13, 7, 31, 0, time.FixedZone("", -7*3600))
+			return daemon.StatusResult{
+				Sweep:            daemon.SweepStatus{Outcome: daemon.SweepOK},
+				Live:             daemon.LiveStatus{Read: true, Interactive: 3},
+				WakeAssociations: []string{"OWNER"},
+				Pending:          true,
+				Sessions: []daemon.SessionStatus{
+					{
+						Session: id, Name: "rook-a2", Registered: true, PID: 34076, Mode: "auto",
+						Bindings: []daemon.BindingStatus{{Thread: "github.com/rook/rook#18715", Role: daemon.RoleOwner, Own: true}},
+						Delivery: daemon.DeliveryStatus{
+							Waiting: 4, WaitingWake: 4, InFlight: 1,
+							Digests: []daemon.DigestStatus{{State: "written", Via: "socket", Facts: 1, Since: at}},
+						},
+						Preview: &daemon.PendingPreview{
+							Waiting: "rook/rook#18715 (pull request you opened)\n" +
+								"  https://github.com/rook/rook/pull/18715\n" +
+								"- 2 new comments from a maintainer of the repository (member).",
+							Omitted: 1,
+							InFlight: []daemon.InFlightPreview{{
+								Via: "socket", Since: at,
+								Text: "rook/rook#18940 (pull request you opened)\n" +
+									"  https://github.com/rook/rook/pull/18940\n" +
+									"- CI on head 1a2b3c4: PASSED.",
+							}},
+						},
+					},
+					{
+						Session: "sess-2", Registered: true, PID: 2, Delivery: daemon.DeliveryStatus{Waiting: 2},
+						PreviewLeftOut: true,
+					},
+					{
+						Session: "sess-3", Registered: true, PID: 3,
+						Delivery: daemon.DeliveryStatus{Waiting: 2, InFlight: 1, Digests: []daemon.DigestStatus{
+							{State: "acknowledged", Via: "prompt hook", Facts: 1, Since: at},
+						}},
+						Preview: &daemon.PendingPreview{Omitted: 2, InFlight: []daemon.InFlightPreview{{
+							Via: "prompt hook", Since: at,
+							Text: "rook/rook#7 (issue you opened)\n  https://github.com/rook/rook/issues/7\n" +
+								"- Closed by @alice (member).",
+						}}},
+					},
+				},
+			}
+		}
+
+		It("prints under each session the preview of what waits and of what is in flight", func(ctx SpecContext) {
+			fake := answer(pending())
+
+			Expect(cli.Run(ctx, []string{"status", "--pending"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(Equal(`last sweep: never (ok)
+github budget: not read yet
+wake-associations: OWNER
+live listing: the daemon sees 3 interactive sessions
+session 79950fef-a85e-494f-828d-98ad458cf00b "rook-a2" registered pid 34076 mode auto
+  owner github.com/rook/rook#18715 (own, inferred)
+  delivery: 4 waiting (4 wake), 1 in flight
+  digest written via socket: 1 facts since 2026-12-10T13:07:31-07:00
+  waiting (preview of the next digest):
+    rook/rook#18715 (pull request you opened)
+      https://github.com/rook/rook/pull/18715
+    - 2 new comments from a maintainer of the repository (member).
+  waiting facts not in this preview, behind a digest in flight or for a later digest: 1
+  in flight via socket since 2026-12-10T13:07:31-07:00 (preview):
+    rook/rook#18940 (pull request you opened)
+      https://github.com/rook/rook/pull/18940
+    - CI on head 1a2b3c4: PASSED.
+session sess-2 registered pid 2
+  delivery: 2 waiting (0 wake), 0 in flight
+  preview left out to fit the answer; see it with claude-notify status --pending --session sess-2
+session sess-3 registered pid 3
+  delivery: 2 waiting (0 wake), 1 in flight
+  digest acknowledged via prompt-hook: 1 facts since 2026-12-10T13:07:31-07:00
+  waiting (preview of the next digest): none of the waiting facts would go into a digest now
+  in flight via prompt-hook since 2026-12-10T13:07:31-07:00 (preview):
+    rook/rook#7 (issue you opened)
+      https://github.com/rook/rook/issues/7
+    - Closed by @alice (member).
+`))
+			Expect(requests(fake)).To(HaveExactElements(WithTransform(body, MatchJSON(`{"pending":true}`))))
+		})
+
+		It("prints no preview and sends no body without either flag, whatever the environment says", func(ctx SpecContext) {
+			GinkgoT().Setenv("CLAUDE_NOTIFY_PENDING", "true")
+			GinkgoT().Setenv("CLAUDE_NOTIFY_SESSION", "sess-2")
+			fake := answer(pending())
+
+			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(requests(fake)).To(HaveExactElements(control.Request{Op: control.OpStatus}))
+			Expect(stdout.String()).NotTo(ContainSubstring("preview"))
+			Expect(stdout.String()).NotTo(ContainSubstring("rook/rook#18940"))
+		})
+
+		It("says none of the waiting facts would go into a digest when the preview has no text and counts none left out",
+			func(ctx SpecContext) {
+				st := pending()
+				st.Sessions = []daemon.SessionStatus{{
+					Session: "sess-4", Registered: true, PID: 4, Delivery: daemon.DeliveryStatus{Waiting: 2},
+					Preview: &daemon.PendingPreview{},
+				}}
+				answer(st)
+
+				Expect(cli.Run(ctx, []string{"status", "--pending"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+				Expect(stdout.String()).To(HaveSuffix("\nsession sess-4 registered pid 4\n" +
+					"  delivery: 2 waiting (0 wake), 0 in flight\n" +
+					"  waiting (preview of the next digest): none of the waiting facts would go into a digest now\n"))
+			})
+
+		It("prints a preview's characters only when they are printable", func(ctx SpecContext) {
+			st := pending()
+			st.Sessions = st.Sessions[:1]
+			st.Sessions[0].Preview = &daemon.PendingPreview{Waiting: "a\x1b[2J\u202eb\rc\n\nd"}
+			answer(st)
+
+			Expect(cli.Run(ctx, []string{"status", "--pending"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(HaveSuffix("  waiting (preview of the next digest):\n    a-[2J-b-c\n\n    d\n"))
+		})
+
+		It("says the daemon did not report previews when it predates them", func(ctx SpecContext) {
+			st := pending()
+			st.Pending = false
+			for i := range st.Sessions {
+				st.Sessions[i].Preview, st.Sessions[i].PreviewLeftOut = nil, false
+			}
+			answer(st)
+
+			Expect(cli.Run(ctx, []string{"status", "--pending"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(ContainSubstring("\nlive listing: the daemon sees 3 interactive sessions\n" +
+				"pending: not reported by the daemon, which predates status --pending; restart it to see what waits\n"))
+			Expect(stdout.String()).NotTo(ContainSubstring("(preview"))
+		})
+
+		It("asks for one session by id or prefix and prints it", func(ctx SpecContext) {
+			st := pending()
+			st.Session, st.Sessions = "sess-2", st.Sessions[1:2]
+			st.Sessions[0].PreviewLeftOut = false
+			fake := answer(st)
+
+			Expect(cli.Run(ctx, []string{"status", "--session", "sess-"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(requests(fake)).To(HaveExactElements(WithTransform(body, MatchJSON(`{"session":"sess-"}`))))
+			Expect(stdout.String()).To(ContainSubstring("\nsession sess-2 registered pid 2\n"))
+			Expect(stdout.String()).NotTo(ContainSubstring(id))
+		})
+
+		It("says a preview too large for the answer of one session is, without sending the reader round again",
+			func(ctx SpecContext) {
+				st := pending()
+				st.Session, st.Sessions = "sess-2", st.Sessions[1:2]
+				answer(st)
+
+				Expect(cli.Run(ctx, []string{"status", "--pending", "--session", "sess-2"}, nil, &stdout, &bytes.Buffer{})).
+					To(Succeed())
+
+				Expect(stdout.String()).To(HaveSuffix("\n  delivery: 2 waiting (0 wake), 0 in flight\n" +
+					"  preview too large to show in the answer\n"))
+			})
+
+		It("fails when the daemon did not limit the answer to one session, as a daemon that predates --session",
+			func(ctx SpecContext) {
+				answer(pending())
+
+				err := cli.Run(ctx, []string{"status", "--session", "sess-2"}, nil, &stdout, &bytes.Buffer{})
+
+				Expect(err).To(MatchError(ContainSubstring("predates status --session")))
+				Expect(stdout.String()).To(BeEmpty())
+			})
+
+		DescribeTable("fails, saying which, when no session or more than one matches",
+			func(ctx SpecContext, outcome, want string) {
+				startDaemon(func(control.Request) control.Response { return control.Response{Outcome: outcome} })
+
+				err := cli.Run(ctx, []string{"status", "--session", "se\x1bss"}, nil, &stdout, &bytes.Buffer{})
+
+				Expect(err).To(MatchError("daemon refused the request: " + want))
+				Expect(stdout.String()).To(BeEmpty())
+			},
+			Entry("no match", daemon.OutcomeNoMatch,
+				"no session's id is or begins with se-ss (no_match)"),
+			Entry("more than one match", daemon.OutcomeAmbiguous,
+				"more than one session's id begins with se-ss; give more of the id (ambiguous)"),
+		)
+	})
 
 	It("names every other registered session when the daemon named them all", func(ctx SpecContext) {
 		serve(daemon.StatusResult{

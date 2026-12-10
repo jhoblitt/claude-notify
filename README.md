@@ -220,7 +220,9 @@ the bound sessions missing from it, and each session that has bindings,
 waiting or in-flight facts, an open digest or a delivery held back, with
 those bindings and that delivery state; the other registered sessions are
 counted, and the ids of up to 20 of them, most recently registered first,
-are listed. One line always gives the `wake-associations` list; with `ANY`
+are listed. With `--pending` it also shows the text of what waits for each
+session, and with `--session` it shows one session; both are described
+below. One line always gives the `wake-associations` list; with `ANY`
 it says that any account that can comment on a bound thread can wake its
 session, and with `BOT` that bots can too. Every name from GitHub is printed
 reduced to `[A-Za-z0-9._/-]`.
@@ -238,6 +240,43 @@ other name: each character outside `[A-Za-z0-9._/-]` becomes `-`, and the
 result is cut to 64 characters, so `my work` shows as `my-work`; a name with
 nothing left is no name. It is shown nowhere but here: not in a digest, a
 hook's output, the state files or the log.
+
+```sh
+claude-notify status --pending              # also show what waits for each session
+claude-notify status --session 79950fef     # only this session: a full id or a unique prefix
+claude-notify status --pending --session 79950fef
+```
+
+`--pending` adds, under each session with facts waiting or in flight, the
+text of what waits. Under `waiting (preview of the next digest):` is the
+digest the session's waiting facts would make now, held facts included, as
+its next prompt hook would compose it; under `in flight via ... since ...
+(preview):` are the facts each digest in flight carries, rendered as they
+stand now. Both are rendered by the deliverer's own composition, with the
+same naming and trust rules as a digest, but show only the threads and the
+line saying more is waiting: not the lines that open and close a digest
+with its token, nor the two lines every digest carries, so a preview holds
+no token and a session that reads it cannot take it for a delivery. When
+the preview does not carry every waiting fact, because some wait behind a
+digest in flight or the size cap leaves them for a later digest, the line
+`waiting facts not in this preview, behind a digest in flight or for a
+later digest: N` follows it; when facts wait and none of them would go into
+a digest now, the heading says `none of the waiting facts would go into a
+digest now` instead. A preview changes nothing: no fact moves, no
+token is issued or acknowledged, no wake is counted, nothing is written,
+and the next delivery is the one that would have gone without it. The
+answer must fit the control socket's size limit: previews are left out
+first, the largest first, and a session whose preview was left out says so
+and names the command that shows it alone (with `--session`, that it is too
+large to show); only then are sessions left out. A daemon older than
+`--pending` reports no previews, and status says so.
+
+`--session` limits the answer to one session, given as its full id or as
+the start of an id no other id shares; an id that matches no session, or
+more than one, is an error that says which. A daemon older than
+`--session` cannot limit its answer, and status fails, asking for a
+restart. Both are flags only: no environment variable or configuration key
+sets them.
 
 ### doctor
 

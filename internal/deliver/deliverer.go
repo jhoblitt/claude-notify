@@ -368,21 +368,9 @@ func (d *Deliverer) save(ctx context.Context, sessionID string, q []queued) erro
 // its own. It saves the queue when its facts changed. A failed save is
 // logged: the queue in memory stands, and the next save carries it.
 func (d *Deliverer) settle(ctx context.Context, sessionID string, s *sessionState, before []differ.Fact) {
-	s.queue = refold(s.queue)
-	bindings := d.deps.Store.Bindings()
-	n := len(s.queue)
-	s.queue = slices.DeleteFunc(s.queue, func(e queued) bool {
-		_, bound := bindingOf(bindings, sessionID, e.fact.Thread)
-		return e.waiting() && !bound && e.fact.Kind != differ.BindingChanged
-	})
-	if gone := n - len(s.queue); gone > 0 {
+	if gone := s.tidy(sessionID, d.deps.Store.Bindings()); gone > 0 {
 		d.log.InfoContext(ctx, "facts of threads the session is not bound to discarded",
 			slog.String("session", sessionID), slog.Int("facts", gone))
-	}
-	for i := range s.queue {
-		if b, ok := bindingOf(bindings, sessionID, s.queue[i].fact.Thread); ok && b.Muted && s.queue[i].waiting() {
-			s.queue[i].fact.Wake = false
-		}
 	}
 	if reflect.DeepEqual(before, factsOf(s.queue)) {
 		return
@@ -390,6 +378,23 @@ func (d *Deliverer) settle(ctx context.Context, sessionID string, s *sessionStat
 	if err := d.save(ctx, sessionID, s.queue); err != nil {
 		d.log.ErrorContext(ctx, "saving queue failed", slog.String("session", sessionID), slog.Any("error", err))
 	}
+}
+
+// tidy is settle's change to s's queue, in memory only, against bindings;
+// it returns how many facts it discarded.
+func (s *sessionState) tidy(sessionID string, bindings []registry.Binding) (discarded int) {
+	s.queue = refold(s.queue)
+	n := len(s.queue)
+	s.queue = slices.DeleteFunc(s.queue, func(e queued) bool {
+		_, bound := bindingOf(bindings, sessionID, e.fact.Thread)
+		return e.waiting() && !bound && e.fact.Kind != differ.BindingChanged
+	})
+	for i := range s.queue {
+		if b, ok := bindingOf(bindings, sessionID, s.queue[i].fact.Thread); ok && b.Muted && s.queue[i].waiting() {
+			s.queue[i].fact.Wake = false
+		}
+	}
+	return n - len(s.queue)
 }
 
 // Flush writes at most one digest to each session that has waiting wake
@@ -581,6 +586,12 @@ type group struct {
 // digest's included threads name its entries one to one. A fact held back
 // by an undelivered frame is left out.
 func (s *sessionState) groups(id string, bindings []registry.Binding) []*group {
+	return s.groupsOf(id, bindings, func(e *queued) bool { return e.waiting() && !s.heldBack(e) })
+}
+
+// groupsOf collects, by entry as groups does, the facts of s's queue that
+// take accepts.
+func (s *sessionState) groupsOf(id string, bindings []registry.Binding, take func(*queued) bool) []*group {
 	var out []*group
 	find := func(t forge.ThreadRef) *group {
 		key, b := t, registry.Binding{Thread: t, Session: id}
@@ -599,7 +610,7 @@ func (s *sessionState) groups(id string, bindings []registry.Binding) []*group {
 	}
 	for i := range s.queue {
 		e := &s.queue[i]
-		if !e.waiting() || s.heldBack(e) {
+		if !take(e) {
 			continue
 		}
 		g := find(e.fact.Thread)
@@ -671,6 +682,8 @@ type composition struct {
 	// levels are stated after their thread's waiting facts.
 	levels     []differ.Fact
 	superseded bool
+	// preview renders the body only, as a preview shows it.
+	preview bool
 }
 
 // compose settles s's waiting facts, renders the eligible ones as od under
@@ -682,7 +695,29 @@ func (d *Deliverer) compose(ctx context.Context, id string, s *sessionState, od 
 ) (text string, included []forge.ThreadRef, carried int) {
 	d.settle(ctx, id, s, factsOf(s.queue))
 	bindings := d.deps.Store.Bindings()
-	gs := s.groups(id, bindings)
+	od.token = rand.Text()
+	dg, gs := d.render(id, s.groups(id, bindings), bindings, c, od.token)
+	for _, g := range gs {
+		if !slices.Contains(dg.Included, g.key) {
+			continue
+		}
+		included = append(included, g.key)
+		for _, i := range g.idx {
+			s.queue[i].in = od
+			carried++
+		}
+	}
+	if carried > 0 {
+		s.digests = append(s.digests, od)
+	}
+	return dg.Text, included, carried
+}
+
+// render orders gs as a digest takes them, the allowed entries of c first,
+// adds c's levels, and builds the digest under token. It returns the digest
+// and the groups in the order it took them; it changes nothing else.
+func (d *Deliverer) render(id string, gs []*group, bindings []registry.Binding, c composition, token string,
+) (digest.Digest, []*group) {
 	rank := func(g *group) int {
 		switch {
 		case g.firstWake >= 0 && c.allowed[g.key]:
@@ -719,24 +754,10 @@ func (d *Deliverer) compose(ctx context.Context, id string, s *sessionState, od 
 	for _, g := range gs {
 		entries = append(entries, d.entry(g, bindings))
 	}
-	od.token = rand.Text()
-	dg := digest.Build(entries, d.deps.Authors, od.token, digest.Options{
+	return digest.Build(entries, d.deps.Authors, token, digest.Options{
 		AsOf: d.asOf, BeforeStart: d.asOf.IsZero(), MaxChars: d.o.MaxChars, Superseded: c.superseded,
-	})
-	for _, g := range gs {
-		if !slices.Contains(dg.Included, g.key) {
-			continue
-		}
-		included = append(included, g.key)
-		for _, i := range g.idx {
-			s.queue[i].in = od
-			carried++
-		}
-	}
-	if carried > 0 {
-		s.digests = append(s.digests, od)
-	}
-	return dg.Text, included, carried
+		BodyOnly: c.preview,
+	}), gs
 }
 
 // currentLevels shows each waiting level statement as the binding's
@@ -814,6 +835,8 @@ type SessionStatus struct {
 	// waits for TurnRetryAt, 2 while no frame goes until a stop is heard.
 	IncompleteTurns int       `json:"incomplete_turns"`
 	TurnRetryAt     time.Time `json:"turn_retry_at,omitzero"`
+	// Preview is set by StatusPreviewing for a session it previews.
+	Preview *Preview `json:"-"`
 }
 
 // DigestStatus is one open digest.
@@ -825,9 +848,18 @@ type DigestStatus struct {
 }
 
 // Status reports every session the deliverer holds, by id.
-func (d *Deliverer) Status() []SessionStatus {
+func (d *Deliverer) Status() []SessionStatus { return d.StatusPreviewing(nil) }
+
+// StatusPreviewing is Status with the Preview of each session previewed
+// accepts that has facts waiting or in flight, taken under the same lock as
+// the counts, so the two agree. Like Status, it changes nothing.
+func (d *Deliverer) StatusPreviewing(previewed func(id string) bool) []SessionStatus {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	var bindings []registry.Binding
+	if previewed != nil {
+		bindings = d.deps.Store.Bindings()
+	}
 	out := make([]SessionStatus, 0, len(d.sessions))
 	for _, id := range slices.Sorted(maps.Keys(d.sessions)) {
 		s := d.sessions[id]
@@ -857,6 +889,9 @@ func (d *Deliverer) Status() []SessionStatus {
 			st.Digests = append(st.Digests, DigestStatus{
 				State: od.state, Via: od.kind.String(), Facts: s.count(od), Since: od.at,
 			})
+		}
+		if previewed != nil && previewed(id) && st.Waiting+st.InFlight > 0 {
+			st.Preview = new(d.preview(id, s, bindings))
 		}
 		out = append(out, st)
 	}

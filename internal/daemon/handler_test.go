@@ -661,6 +661,166 @@ var _ = Describe("Handle", func() {
 				Expect(h.logs.String()).NotTo(ContainSubstring("zqx"))
 			})
 
+		Describe("with pending", func() {
+			It("previews what waits and is in flight for each session that has any, with the counts it was taken with",
+				func(ctx SpecContext) {
+					h.bind(s1, 1, registry.Owner)
+					h.bind(s2, 2, registry.Owner)
+					h.bind("s3", 3, registry.Owner)
+					h.deliverer.StatusPreviewingReturns([]deliver.SessionStatus{
+						{Session: s1, Waiting: 3, Preview: &deliver.Preview{
+							Waiting: "waiting text", Omitted: 2,
+							InFlight: []deliver.InFlightPreview{{Via: "socket", Since: t0, Text: "in flight text"}},
+						}},
+						{Session: s2, InFlight: 1, Preview: &deliver.Preview{}},
+						{Session: "s3"},
+					})
+
+					got := statusWith(ctx, h.d, daemon.StatusBody{Pending: true})
+
+					Expect(got.Pending).To(BeTrue())
+					Expect(got.Sessions).To(HaveExactElements(
+						SatisfyAll(HaveField("Session", s1), HaveField("Delivery.Waiting", 3), HaveField("Preview", Equal(&daemon.PendingPreview{
+							Waiting: "waiting text", Omitted: 2,
+							InFlight: []daemon.InFlightPreview{{Via: "socket", Since: t0, Text: "in flight text"}},
+						}))),
+						SatisfyAll(HaveField("Session", s2), HaveField("Preview", Equal(&daemon.PendingPreview{}))),
+						SatisfyAll(HaveField("Session", "s3"), HaveField("Preview", BeNil())),
+					))
+					Expect(h.deliverer.StatusCallCount()).To(BeZero(), "the counts come from the call that previews")
+					Expect(h.deliverer.StatusPreviewingCallCount()).To(Equal(1))
+					previewed := h.deliverer.StatusPreviewingArgsForCall(0)
+					Expect(previewed(s1)).To(BeTrue())
+					Expect(previewed("any")).To(BeTrue())
+				})
+
+			It("asks for no preview and says nothing of one without it", func(ctx SpecContext) {
+				h.bind(s1, 1, registry.Owner)
+				h.deliverer.StatusReturns([]deliver.SessionStatus{{Session: s1, Waiting: 1}})
+
+				resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
+
+				Expect(h.deliverer.StatusPreviewingCallCount()).To(BeZero())
+				Expect(string(resp.Body)).NotTo(ContainSubstring("pending"))
+				Expect(string(resp.Body)).NotTo(ContainSubstring("preview"))
+			})
+
+			It("leaves out the largest preview first, before any session, marks it, and never leaves out an empty one",
+				func(ctx SpecContext) {
+					sizes := map[string]int{s1: 20000, s2: 30000, "s3": 20000, "s4": 10000, "s5": 100, "s6": 0}
+					var statuses []deliver.SessionStatus
+					for i, id := range []string{s1, s2, "s3", "s4", "s5", "s6"} {
+						h.bind(id, i+1, registry.Owner)
+						statuses = append(statuses, deliver.SessionStatus{Session: id, Waiting: 1, Preview: &deliver.Preview{
+							Waiting: strings.Repeat("x", sizes[id]), Omitted: 1,
+						}})
+					}
+					h.deliverer.StatusPreviewingReturns(statuses)
+
+					resp := h.d.Handle(ctx, request(control.OpStatus, "", daemon.StatusBody{Pending: true}))
+
+					raw, err := json.Marshal(resp)
+					Expect(err).NotTo(HaveOccurred())
+					Expect(len(raw)).To(BeNumerically("<", control.MaxMessageSize))
+					var got daemon.StatusResult
+					Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
+					Expect(got.LeftOut).To(BeZero())
+					left := map[string]bool{}
+					for _, s := range got.Sessions {
+						left[s.Session] = s.PreviewLeftOut
+						if s.PreviewLeftOut {
+							Expect(s.Preview).To(BeNil(), "session %s", s.Session)
+						} else {
+							Expect(s.Preview).To(HaveField("Waiting", HaveLen(sizes[s.Session])), "session %s", s.Session)
+						}
+					}
+					Expect(left).To(Equal(map[string]bool{s1: false, s2: true, "s3": false, "s4": false, "s5": false, "s6": false}))
+				})
+
+			It("leaves out every preview with text before it leaves out a session", func(ctx SpecContext) {
+				var statuses []deliver.SessionStatus
+				for i := range 2000 {
+					statuses = append(statuses, deliver.SessionStatus{
+						Session: fmt.Sprintf("session-%04d-%s", i, strings.Repeat("x", 30)), Waiting: 1 + i%3,
+						Preview: &deliver.Preview{Waiting: "a short preview"},
+					})
+				}
+				h.deliverer.StatusPreviewingReturns(statuses)
+
+				got := statusWith(ctx, h.d, daemon.StatusBody{Pending: true})
+
+				Expect(got.LeftOut).To(BeNumerically(">", 0))
+				Expect(got.Sessions).NotTo(BeEmpty())
+				for _, s := range got.Sessions {
+					Expect(s.Preview).To(BeNil(), "session %s", s.Session)
+					Expect(s.PreviewLeftOut).To(BeTrue(), "session %s", s.Session)
+				}
+			})
+		})
+
+		Describe("limited to one session", func() {
+			BeforeEach(func(ctx SpecContext) {
+				h.bind(s1, 1, registry.Owner)
+				h.bind("s10", 2, registry.Owner)
+				h.bind("other-a", 3, registry.Owner)
+				h.bind("other-b", 4, registry.Owner)
+				h.bind("unique-abc", 5, registry.Owner)
+				for _, id := range []string{"idle-one", "s10"} {
+					h.regs[id] = session.Registration{ID: id, PID: 7}
+					h.d.Handle(ctx, request(control.OpHook, id, daemon.HookBody{Event: deliver.EventStop}))
+				}
+				h.pending["gone"] = []differ.Fact{{Kind: differ.BindingChanged, Thread: ref(9)}}
+			})
+
+			DescribeTable("answers for the one session a full id or a unique prefix names",
+				func(ctx SpecContext, given, want string, others int) {
+					got := statusWith(ctx, h.d, daemon.StatusBody{Session: given})
+
+					Expect(got.Session).To(Equal(want))
+					Expect(got.Sessions).To(HaveExactElements(HaveField("Session", want)))
+					Expect(got.OtherRegistered).To(BeZero())
+					Expect(got.OtherRegisteredIDs).To(BeEmpty())
+					Expect(got.Orphaned).To(HaveLen(others))
+				},
+				Entry("a full id that begins another", s1, s1, 0),
+				Entry("a unique prefix", "uni", "unique-abc", 0),
+				Entry("a prefix of a registered session with nothing to show", "idle", "idle-one", 0),
+				Entry("an orphaned session's id", "gone", "gone", 1),
+			)
+
+			It("previews only the sessions the id could pick", func(ctx SpecContext) {
+				h.deliverer.StatusPreviewingReturns([]deliver.SessionStatus{
+					{Session: s1, Waiting: 1}, {Session: "s10", Waiting: 1, Preview: &deliver.Preview{Waiting: "text"}},
+				})
+
+				got := statusWith(ctx, h.d, daemon.StatusBody{Session: "s10", Pending: true})
+
+				Expect(got.Sessions).To(HaveExactElements(SatisfyAll(
+					HaveField("Session", "s10"), HaveField("Preview", Equal(&daemon.PendingPreview{Waiting: "text"})))))
+				previewed := h.deliverer.StatusPreviewingArgsForCall(0)
+				Expect([]bool{previewed("s10"), previewed(s1), previewed("other-a")}).To(Equal([]bool{true, false, false}))
+			})
+
+			DescribeTable("refuses a session it cannot pick, saying which, with nothing of any session",
+				func(ctx SpecContext, given, outcome string) {
+					h.deliverer.StatusPreviewingReturns([]deliver.SessionStatus{
+						{Session: "other-a", Waiting: 1, Preview: &deliver.Preview{Waiting: "zqx preview"}},
+					})
+
+					resp := h.d.Handle(ctx, request(control.OpStatus, "", daemon.StatusBody{Session: given, Pending: true}))
+
+					Expect(resp).To(Equal(control.Response{Outcome: outcome}))
+				},
+				Entry("no match", "nobody", daemon.OutcomeNoMatch),
+				Entry("two matches", "other-", daemon.OutcomeAmbiguous),
+			)
+		})
+
+		It("refuses a status body it cannot read", func(ctx SpecContext) {
+			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus, Body: json.RawMessage(`[1]`)})
+			Expect(resp).To(Equal(control.Response{Outcome: daemon.OutcomeBadBody}))
+		})
+
 		It("carries the wake-associations list, an empty one as an empty array", func(ctx SpecContext) {
 			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
 			Expect(string(resp.Body)).To(ContainSubstring(`"wake_associations":[]`))
@@ -691,7 +851,17 @@ var _ = Describe("Handle", func() {
 // statusOf asks d for its status and decodes the answer.
 func statusOf(ctx context.Context, d *daemon.Daemon) daemon.StatusResult {
 	GinkgoHelper()
-	resp := d.Handle(ctx, control.Request{Op: control.OpStatus})
+	return decodeStatus(d.Handle(ctx, control.Request{Op: control.OpStatus}))
+}
+
+// statusWith asks d for its status with body and decodes the answer.
+func statusWith(ctx context.Context, d *daemon.Daemon, body daemon.StatusBody) daemon.StatusResult {
+	GinkgoHelper()
+	return decodeStatus(d.Handle(ctx, request(control.OpStatus, "", body)))
+}
+
+func decodeStatus(resp control.Response) daemon.StatusResult {
+	GinkgoHelper()
 	Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
 	var got daemon.StatusResult
 	Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())

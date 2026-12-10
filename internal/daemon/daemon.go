@@ -76,6 +76,7 @@ type Deliverer interface {
 	Drop(ctx context.Context, sessionID string, t forge.ThreadRef) error
 	Moved(from, to string)
 	Status() []deliver.SessionStatus
+	StatusPreviewing(previewed func(id string) bool) []deliver.SessionStatus
 }
 
 // Directory holds the sessions registered through their hooks:

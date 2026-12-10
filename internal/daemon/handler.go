@@ -63,7 +63,15 @@ func (d *Daemon) Handle(ctx context.Context, r control.Request) control.Response
 	case control.OpAssign:
 		return d.assign(ctx, r)
 	case control.OpStatus:
-		return reply(OutcomeOK, d.status(ctx))
+		var body StatusBody
+		if len(r.Body) > 0 && json.Unmarshal(r.Body, &body) != nil {
+			return refuse(OutcomeBadBody)
+		}
+		st, outcome := d.status(ctx, body)
+		if outcome != "" {
+			return refuse(outcome)
+		}
+		return reply(OutcomeOK, st)
 	}
 	return control.Response{Outcome: control.OutcomeUnknownOp}
 }
@@ -499,11 +507,21 @@ func (d *Daemon) tellBindingChanged(ctx context.Context, b registry.Binding) err
 // status reports the sessions with something to show, counts the other
 // registered ones and names the most recently registered of them, and
 // reports the daemon's own live listing, read first and outside every lock.
-func (d *Daemon) status(ctx context.Context) StatusResult {
+// req.Pending adds the previews; req.Session limits the answer to the one
+// session it picks, shown whatever it has to show, and is refused with an
+// outcome when it picks none.
+func (d *Daemon) status(ctx context.Context, req StatusBody) (st StatusResult, outcome string) {
 	live, listed := d.readLive(ctx)
 	bindings := d.deps.Store.Bindings()
 	delivery := map[string]deliver.SessionStatus{}
-	statuses := d.deps.Deliverer.Status()
+	var statuses []deliver.SessionStatus
+	if req.Pending {
+		// Previewed with the counts, so the two agree; a session --session
+		// cannot pick is never previewed.
+		statuses = d.deps.Deliverer.StatusPreviewing(func(id string) bool { return strings.HasPrefix(id, req.Session) })
+	} else {
+		statuses = d.deps.Deliverer.Status()
+	}
 	for i := range statuses {
 		delivery[statuses[i].Session] = statuses[i]
 	}
@@ -517,6 +535,13 @@ func (d *Daemon) status(ctx context.Context) StatusResult {
 	}
 	for id := range delivery {
 		ids[id] = true
+	}
+	if req.Session != "" {
+		id, refused := d.pick(req.Session, ids)
+		if refused != "" {
+			return StatusResult{}, refused
+		}
+		ids, out.Session = map[string]bool{id: true}, id
 	}
 	out.Live = live
 	var shown []SessionStatus
@@ -538,7 +563,7 @@ func (d *Daemon) status(ctx context.Context) StatusResult {
 		if _, ok := listed[id]; s.Registered && len(s.Bindings) > 0 && listed != nil && !ok {
 			out.Live.Missing = append(out.Live.Missing, id)
 		}
-		if weight(s) == 0 {
+		if weight(s) == 0 && out.Session == "" {
 			if s.Registered {
 				reg.ID = id
 				others = append(others, reg)
@@ -559,12 +584,98 @@ func (d *Daemon) status(ctx context.Context) StatusResult {
 		}
 	}
 	out.Orphaned = d.orphaned(bindings)
+	if out.Session != "" {
+		out.Orphaned = slices.DeleteFunc(out.Orphaned, func(o OrphanedPending) bool { return o.Session != out.Session })
+	}
+	if req.Pending {
+		out.Pending = true
+		for i := range shown {
+			if p := delivery[shown[i].Session].Preview; p != nil {
+				shown[i].Preview = pendingPreview(p)
+			}
+		}
+		shown = fitPreviews(out, shown)
+	}
 	out.Sessions, out.LeftOut = fit(out, shown)
 	if out.LeftOut > 0 && out.OtherRegisteredIDs != nil {
 		out.OtherRegisteredIDs, out.OtherRegisteredNames = nil, nil
 		out.Sessions, out.LeftOut = fit(out, shown)
 	}
+	return out, ""
+}
+
+// pick returns the session given names among ids and the sessions holding
+// facts: the one whose id it is, else the only one whose id begins with it;
+// with none, or more than one, the outcome that says so.
+func (d *Daemon) pick(given string, ids map[string]bool) (id, outcome string) {
+	known := maps.Clone(ids)
+	for _, holder := range d.deps.Store.PendingSessions() {
+		known[holder] = true
+	}
+	if known[given] {
+		return given, ""
+	}
+	var found []string
+	for k := range known {
+		if strings.HasPrefix(k, given) {
+			found = append(found, k)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", OutcomeNoMatch
+	case 1:
+		return found[0], ""
+	}
+	return "", OutcomeAmbiguous
+}
+
+func pendingPreview(p *deliver.Preview) *PendingPreview {
+	out := &PendingPreview{Waiting: p.Waiting, Omitted: p.Omitted}
+	for _, f := range p.InFlight {
+		out.InFlight = append(out.InFlight, InFlightPreview{Via: f.Via, Since: f.Since, Text: f.Text})
+	}
 	return out
+}
+
+// fitPreviews returns shown with as few previews left out, the largest
+// first, as keep out within statusLimit, each one left out so marked, or
+// all of them when that is not enough; fit leaves out sessions only after.
+// A preview with no text is never left out: the mark would take more room.
+func fitPreviews(out StatusResult, shown []SessionStatus) []SessionStatus {
+	var order []int
+	for i := range shown {
+		if shown[i].Preview != nil && previewSize(shown[i].Preview) > 0 {
+			order = append(order, i)
+		}
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return previewSize(shown[b].Preview) - previewSize(shown[a].Preview) })
+	without := func(n int) []SessionStatus {
+		kept := slices.Clone(shown)
+		for _, i := range order[:n] {
+			kept[i].Preview, kept[i].PreviewLeftOut = nil, true
+		}
+		return kept
+	}
+	n := sort.Search(len(order), func(n int) bool {
+		out.Sessions = without(n)
+		return fits(out)
+	})
+	return without(n)
+}
+
+func previewSize(p *PendingPreview) int {
+	n := len(p.Waiting)
+	for _, f := range p.InFlight {
+		n += len(f.Text)
+	}
+	return n
+}
+
+// fits reports whether out, encoded, keeps within statusLimit.
+func fits(out StatusResult) bool {
+	raw, err := json.Marshal(out)
+	return err == nil && len(raw) <= statusLimit
 }
 
 // readLive reads the daemon's own live listing within liveTimeout, and
@@ -600,12 +711,11 @@ func weight(s SessionStatus) int {
 // statusLimit, leaving out those with the least to show first, and how many
 // it left out.
 func fit(out StatusResult, shown []SessionStatus) (kept []SessionStatus, leftOut int) {
-	fits := func(keep []SessionStatus) bool {
+	fitsWith := func(keep []SessionStatus) bool {
 		out.Sessions = keep
-		raw, err := json.Marshal(out)
-		return err == nil && len(raw) <= statusLimit
+		return fits(out)
 	}
-	if fits(shown) {
+	if fitsWith(shown) {
 		return shown, 0
 	}
 	order := make([]int, len(shown))
@@ -622,7 +732,7 @@ func fit(out StatusResult, shown []SessionStatus) (kept []SessionStatus, leftOut
 		return kept
 	}
 	// The largest n whose n heaviest sessions fit.
-	n := sort.Search(len(shown)+1, func(n int) bool { return !fits(keep(n)) }) - 1
+	n := sort.Search(len(shown)+1, func(n int) bool { return !fitsWith(keep(n)) }) - 1
 	n = max(n, 0)
 	return keep(n), len(shown) - n
 }
