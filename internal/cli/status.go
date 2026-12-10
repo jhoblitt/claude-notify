@@ -135,7 +135,12 @@ func printSession(w io.Writer, s *daemon.SessionStatus) {
 		for _, f := range []struct {
 			on   bool
 			name string
-		}{{b.Own, "own"}, {b.Explicit, "explicit"}, {b.Muted, "muted"}} {
+		}{
+			{b.Own, "own"},
+			{b.Explicit, "explicit"},
+			{b.Role == daemon.RoleOwner && !b.Explicit, "inferred"},
+			{b.Muted, "muted"},
+		} {
 			if f.on {
 				flags = append(flags, f.name)
 			}

@@ -31,6 +31,7 @@ var _ = Describe("configuration", func() {
 			Policy:   policy.Config{Budgets: policy.DefaultBudgets(), TrustedRepos: []string{}, WakeLogins: []string{}, BotLogins: []string{}},
 			Delivery: deliver.DefaultOptions(),
 			StateDir: filepath.Join(home, "state", "claude-notify"),
+			Infer:    true,
 		}))
 	})
 
@@ -136,8 +137,24 @@ state-dir: /srv/claude-notify
 		Entry("a trusted owner that is not a login", "CLAUDE_NOTIFY_TRUSTED_REPOS", "-o", nil, `trusted-repos entry "-o"`),
 		Entry("a wake login that is not a login", "CLAUDE_NOTIFY_WAKE_LOGINS", "alice bob@example.com",
 			nil, `wake-logins entry "bob@example.com" is not a GitHub login`),
+		Entry("an infer setting that is not true or false", "CLAUDE_NOTIFY_INFER", "maybe", nil, `infer "maybe" is not true or false`),
+		Entry("a zero infer period", "CLAUDE_NOTIFY_INFER_EVERY", "0s", daemon.ErrInvalidConfig, "infer period 0s is not positive"),
+		Entry("a zero inferred-binding cap", "CLAUDE_NOTIFY_MAX_INFERRED_PER_SESSION", "0",
+			daemon.ErrInvalidConfig, "inferred bindings per session 0 is not positive"),
 		Entry("a bot login that is not a login", "CLAUDE_NOTIFY_BOT_LOGINS", "renovate[bot] a--b", nil, `bot-logins entry "a--b"`),
 	)
+
+	It("reads owner inference's switch, period and cap", func(ctx SpecContext) {
+		writeConfig(defaultFile(), "infer: false\ninfer-every: 5m\nmax-inferred-per-session: 3\n")
+
+		got, err := cli.LoadConfig(ctx)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.Infer).To(BeFalse())
+		Expect(got.Daemon.InferEvery).To(Equal(5 * time.Minute))
+		Expect(got.Daemon.MaxInferredPerSession).To(Equal(3))
+		Expect(got.Daemon.MaxInferReads).To(Equal(daemon.Defaults().MaxInferReads))
+	})
 
 	It("leaves the sweep timeout unset, for the daemon to take twice the interval, and reads the resolve timeout",
 		func(ctx SpecContext) {
@@ -203,6 +220,9 @@ running-bound: 2h
 slow-ci: 15m
 content-window: 50
 budget-floor: 2000
+infer: true
+infer-every: 2m
+max-inferred-per-session: 20
 trusted-repos: [jhoblitt, rook/rook]
 wake-logins: [alice]
 bot-logins: ["renovate[bot]"]

@@ -57,20 +57,7 @@ var (
 // maxRef caps a reference's length before it is parsed.
 const maxRef = 512
 
-var (
-	repoPattern   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
-	numberPattern = regexp.MustCompile(`^[1-9]\d{0,9}$`)
-)
-
-// validOwner reports whether owner can be a GitHub user or organization.
-func validOwner(owner string) bool {
-	return forge.ValidLogin(owner) && !strings.HasSuffix(owner, "[bot]")
-}
-
-// validRepoName reports whether name can be a GitHub repository's name.
-func validRepoName(name string) bool {
-	return repoPattern.MatchString(name) && name != "." && name != ".."
-}
+var numberPattern = regexp.MustCompile(`^[1-9]\d{0,9}$`)
 
 // parseRef reads a thread reference: a GitHub pull request or issue URL,
 // with or without anything after the number, or OWNER/REPO#N. A URL is
@@ -101,7 +88,7 @@ func parseRef(s string) (forge.ThreadRef, error) {
 		}
 		number = n
 	}
-	if !validOwner(owner) || !validRepoName(repo) || !numberPattern.MatchString(number) {
+	if !forge.ValidOwner(owner) || !forge.ValidRepoName(repo) || !numberPattern.MatchString(number) {
 		return forge.ThreadRef{}, errBadRef
 	}
 	n, err := strconv.Atoi(number)

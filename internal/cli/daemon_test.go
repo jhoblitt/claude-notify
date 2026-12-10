@@ -6,9 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -16,6 +19,8 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/cli"
 	"github.com/jhoblitt/claude-notify/internal/cli/clifakes"
 	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -183,6 +188,70 @@ var _ = Describe("daemon", func() {
 		Expect(err).To(MatchError(ContainSubstring("thread per hour is negative")))
 		Expect(filepath.Dir(socket)).NotTo(BeADirectory())
 		Expect(gh.received()).To(BeEmpty())
+	})
+
+	Context("owner inference", func() {
+		const sessionID = "11111111-1111-1111-1111-111111111111"
+
+		// A Claude Code configuration whose one live session, registered
+		// under this test's own pid, created octo/repo#9.
+		BeforeEach(func() {
+			cfg := filepath.Join(home, "claude-config")
+			write := func(name, body string) {
+				Expect(os.MkdirAll(filepath.Dir(name), 0o700)).To(Succeed())
+				Expect(os.WriteFile(name, []byte(body), 0o600)).To(Succeed())
+			}
+			write(filepath.Join(cfg, "projects", "-work", sessionID+".jsonl"),
+				`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","id":"tu1","input":{"command":"gh pr create"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tu1","content":"https://github.com/octo/repo/pull/9\n"}]}}
+`)
+			write(filepath.Join(cfg, "sessions", "1.json"),
+				`{"sessionId":"`+sessionID+`","status":"idle","pid":`+strconv.Itoa(os.Getpid())+`}`)
+			GinkgoT().Setenv("CLAUDE_CONFIG_DIR", cfg)
+			GinkgoT().Setenv("CLAUDE_NOTIFY_INTERVAL", "100ms")
+		})
+
+		// run starts the daemon, registers the session through a hook and
+		// returns the daemon's log; the daemon stops when the spec ends.
+		run := func(ctx SpecContext) *syncBuffer {
+			runCtx, stop := context.WithCancel(ctx)
+			logs := &syncBuffer{}
+			done := make(chan error, 1)
+			go func() {
+				done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, logs)
+			}()
+			DeferCleanup(func() {
+				stop()
+				Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+			})
+			Eventually(func() error {
+				_, err := control.Call(ctx, socket, control.Request{Op: control.OpStatus})
+				return err
+			}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+			body, err := json.Marshal(daemon.HookBody{Event: deliver.EventSessionStart})
+			Expect(err).NotTo(HaveOccurred())
+			resp, err := control.Call(ctx, socket, control.Request{Op: control.OpHook, Session: sessionID, Body: body})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
+			return logs
+		}
+
+		It("reads the pull request a registered session created from GitHub, and logs that inference is on",
+			func(ctx SpecContext) {
+				logs := run(ctx)
+
+				Eventually(gh.received).WithTimeout(timeout).WithPolling(polling).Should(ContainElement("POST /graphql"))
+				Expect(logs.String()).To(ContainSubstring(`"infer":true`))
+			})
+
+		It("reads nothing with infer: false, and logs that inference is off", func(ctx SpecContext) {
+			GinkgoT().Setenv("CLAUDE_NOTIFY_INFER", "false")
+
+			logs := run(ctx)
+
+			Consistently(gh.received).WithTimeout(time.Second).WithPolling(polling).Should(Equal([]string{"GET /user"}))
+			Expect(logs.String()).To(ContainSubstring(`"infer":false`))
+		})
 	})
 
 	It("needs a runtime directory", func(ctx SpecContext) {
