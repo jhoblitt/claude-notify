@@ -7,7 +7,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
-	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -18,24 +17,30 @@ const (
 
 var asOf = time.Date(2026, 12, 9, 18, 41, 7, 0, time.UTC)
 
-// classes returns authors that know the viewer, the given logins and the
-// listed bots, and put everyone else in the other class.
-func classes(known map[string]policy.AuthorClass, listedBots ...string) *digestfakes.FakeAuthors {
+// roster is what a fake Authors knows: the developer's wake-logins and
+// listed bots, and the logins the policy names besides them (in a
+// trusted repository, those with standing there).
+type roster struct {
+	wakeLogins, listedBots, named []string
+}
+
+// authors answers as the policy would for r: the account is the actor
+// flagged as it; a wake-login or a listed bot is named anywhere, and so is
+// a login in r.named.
+func (r roster) authors() *digestfakes.FakeAuthors {
 	a := &digestfakes.FakeAuthors{}
-	a.ClassStub = func(actor forge.Actor, _ string) policy.AuthorClass {
-		if actor.IsViewer {
-			return policy.Self
-		}
-		if c, ok := known[actor.Login]; ok {
-			return c
-		}
-		return policy.Other
-	}
-	a.ListedBotStub = func(login string) bool {
-		return slices.Contains(listedBots, login)
+	a.IsViewerStub = func(actor forge.Actor) bool { return actor.IsViewer }
+	a.WakeLoginStub = func(login string) bool { return slices.Contains(r.wakeLogins, login) }
+	a.ListedBotStub = func(login string) bool { return slices.Contains(r.listedBots, login) }
+	a.NamedStub = func(actor forge.Actor, _ string) bool {
+		return slices.Contains(r.wakeLogins, actor.Login) || slices.Contains(r.listedBots, actor.Login) ||
+			slices.Contains(r.named, actor.Login)
 	}
 	return a
 }
+
+// nobodyNamed is authors that name nobody and list nobody.
+func nobodyNamed() *digestfakes.FakeAuthors { return roster{}.authors() }
 
 func ownPR(repo string, number int) registry.Binding {
 	return registry.Binding{
