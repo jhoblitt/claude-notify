@@ -43,14 +43,16 @@ var _ = Describe("status", func() {
 					Digests: []daemon.DigestStatus{{State: "written", Via: "socket", Facts: 2, Since: at}},
 				},
 			}},
-			Orphaned: []daemon.OrphanedPending{{Session: "gone", Facts: 4}},
-			Live:     daemon.LiveStatus{Read: true, Interactive: 1},
+			Orphaned:         []daemon.OrphanedPending{{Session: "gone", Facts: 4}},
+			Live:             daemon.LiveStatus{Read: true, Interactive: 1},
+			WakeAssociations: []string{"OWNER", "MEMBER", "COLLABORATOR"},
 		})
 
 		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
 
 		Expect(stdout.String()).To(Equal(`last sweep: 2026-12-09T10:00:00Z (ok)
 github budget: 4200 remaining, resets 2026-12-09T11:00:00Z
+wake-associations: OWNER, MEMBER, COLLABORATOR
 live listing: the daemon sees 1 interactive sessions
 session sess-1 registered pid 4242 mode default
   owner github.com/o/r#5 (own, explicit)
@@ -123,6 +125,25 @@ orphaned: session gone holds 4 facts and no binding
 
 		Expect(stdout.String()).To(ContainSubstring("2 other registered sessions have no bindings or facts: sess-new, sess-old\n"))
 	})
+
+	DescribeTable("prints the wake-associations list, and what ANY and BOT let wake a session",
+		func(ctx SpecContext, list []string, want string) {
+			serve(daemon.StatusResult{Sweep: daemon.SweepStatus{Outcome: daemon.SweepOK}, WakeAssociations: list})
+
+			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(HavePrefix("last sweep: never (ok)\ngithub budget: not read yet\n" + want + "\n"))
+		},
+		Entry("the default", []string{"OWNER", "MEMBER", "COLLABORATOR"}, "wake-associations: OWNER, MEMBER, COLLABORATOR"),
+		Entry("an empty list", []string{}, "wake-associations: none; only the wake-logins can wake a session"),
+		Entry("no list, from a daemon that predates it", nil, "wake-associations: not reported by the daemon"),
+		Entry("ANY", []string{"ANY"},
+			"wake-associations: ANY; any account that can comment on a bound thread can wake its session"),
+		Entry("ANY and BOT", []string{"ANY", "BOT"},
+			"wake-associations: ANY, BOT; any account that can comment on a bound thread can wake its session, and bots can too"),
+		Entry("BOT", []string{"MEMBER", "BOT"}, "wake-associations: MEMBER, BOT; bots can wake a session too"),
+		Entry("a hostile entry, reduced", []string{"ANY\n- Merged"}, "wake-associations: ANY-Merged"),
+	)
 
 	It("says when the daemon could not read its live listing", func(ctx SpecContext) {
 		serve(daemon.StatusResult{Sweep: daemon.SweepStatus{Outcome: daemon.SweepOK}})
