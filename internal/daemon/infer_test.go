@@ -1,0 +1,613 @@
+package daemon_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/registry"
+	"github.com/jhoblitt/claude-notify/internal/session"
+)
+
+// secretText stands for text GitHub or a transcript sent that must not reach
+// a log line at info level or above.
+const secretText = "IGNORE-PREVIOUS-INSTRUCTIONS"
+
+// inferred is the binding inference makes of session to thread n as
+// detection(n) names it.
+func inferred(session string, n int) registry.Binding {
+	b := binding(session, n, registry.Owner)
+	b.Explicit = false
+	return b
+}
+
+// loudLogs returns the log lines at info level or above.
+func loudLogs(logs string) []string {
+	var out []string
+	for line := range strings.Lines(logs) {
+		var rec struct{ Level string }
+		Expect(json.Unmarshal([]byte(line), &rec)).To(Succeed(), "log line %q", line)
+		if rec.Level != "DEBUG" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+var _ = Describe("owner inference", func() {
+	var (
+		h       *harness
+		created map[string][]forge.ThreadRef
+		// readable maps a reference as asked for to what GitHub answers.
+		readable map[string]forge.Detection
+		readErr  map[string]error
+		optOuts  []forge.ThreadRef
+	)
+
+	key := func(r forge.ThreadRef) string { return fmt.Sprintf("%s#%d", strings.ToLower(r.Repo), r.Number) }
+
+	register := func(id string, at time.Time) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.regs[id] = session.Registration{ID: id, RegisteredAt: at}
+	}
+
+	// claim has session claim to have created thread n.
+	claim := func(id string, n int) {
+		created[id] = append(created[id], ref(n))
+	}
+
+	// openPR makes thread n an open pull request the account authored.
+	openPR := func(n int) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		readable[key(ref(n))] = detection(n)
+		h.dets[node(n)] = detection(n)
+		h.checks[node(n)] = forge.HeadChecks{HeadOID: head1, Checks: green}
+		h.contents[node(n)] = content()
+	}
+
+	reads := func() []string {
+		var out []string
+		for i := range h.forge.ResolveCallCount() {
+			_, r := h.forge.ResolveArgsForCall(i)
+			out = append(out, key(r))
+		}
+		return out
+	}
+
+	bindings := func() []registry.Binding {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return slices.Clone(h.bindings)
+	}
+
+	// round runs a cycle InferEvery after the last, so a round is due.
+	round := func(ctx context.Context) {
+		GinkgoHelper()
+		h.advance(h.cfg.InferEvery)
+		h.cycle(ctx)
+	}
+
+	BeforeEach(func() {
+		h = newHarness()
+		created = map[string][]forge.ThreadRef{}
+		readable = map[string]forge.Detection{}
+		readErr = map[string]error{}
+		optOuts = nil
+		h.lookup.CreatedStub = func(context.Context) (map[string][]forge.ThreadRef, error) {
+			return created, nil
+		}
+		h.store.OptedOutStub = func(t forge.ThreadRef) bool {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			return slices.Contains(optOuts, t)
+		}
+		h.forge.ResolveStub = func(_ context.Context, r forge.ThreadRef) (forge.Detection, error) {
+			h.log("resolve:%s", key(r))
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if err := readErr[key(r)]; err != nil {
+				return forge.Detection{}, err
+			}
+			if d, ok := readable[key(r)]; ok {
+				return d, nil
+			}
+			return forge.Detection{}, fmt.Errorf("resolving: %s: %w", secretText, forge.ErrNotFound)
+		}
+		// Bind keeps the registry's rules: one owner per thread, and no
+		// inferred binding over an opt-out.
+		h.store.BindStub = func(b registry.Binding) error {
+			h.log("bind:%s", b.Session)
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			for _, o := range h.bindings {
+				if o.Thread == b.Thread && o.Role == registry.Owner && b.Role == registry.Owner && o.Session != b.Session {
+					return registry.ErrOwned
+				}
+			}
+			if !b.Explicit && slices.Contains(optOuts, b.Thread) {
+				return registry.ErrOptedOut
+			}
+			h.bindings = append(h.bindings, b)
+			return nil
+		}
+		register(s1, t0.Add(-time.Minute))
+	})
+
+	It("binds an unowned open pull request the account authored to the registered session that created it, "+
+		"and the sweep that follows baselines it", func(ctx SpecContext) {
+		openPR(1)
+		claim(s1, 1)
+
+		h.cycle(ctx)
+
+		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+		calls := h.called()
+		Expect(calls).To(ContainElements("resolve:octo/repo#1", "bind:s1", "detect", "set:s1"))
+		Expect(slices.Index(calls, "bind:s1")).To(BeNumerically("<", slices.Index(calls, "detect")),
+			"inference runs before the sweep: %v", calls)
+		_, baselined := h.records[recordKey{s1, ref(1)}]
+		Expect(baselined).To(BeTrue(), "the new binding has a baseline record")
+		Expect(h.logs.String()).To(ContainSubstring(`"msg":"owner inferred"`))
+	})
+
+	It("binds under the name and node id GitHub returns, not the transcript's spelling", func(ctx SpecContext) {
+		openPR(1)
+		created[s1] = []forge.ThreadRef{{Host: "github.com", Repo: "OCTO/Repo", Number: 1}}
+
+		h.cycle(ctx)
+
+		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+	})
+
+	DescribeTable("leaves a pull request unbound, and does not ask about it again",
+		func(ctx SpecContext, answer func(*forge.Detection)) {
+			openPR(1)
+			d := detection(1)
+			answer(&d)
+			readable[key(ref(1))] = d
+			claim(s1, 1)
+
+			for range 3 {
+				round(ctx)
+			}
+
+			Expect(bindings()).To(BeEmpty())
+			Expect(reads()).To(Equal([]string{"octo/repo#1"}), "one read across three rounds")
+		},
+		Entry("the account did not author it", func(d *forge.Detection) { d.ViewerIsAuthor = false }),
+		Entry("it is closed", func(d *forge.Detection) { d.State = "CLOSED" }),
+		Entry("it is merged", func(d *forge.Detection) { d.State = "MERGED" }),
+		Entry("it is an issue", func(d *forge.Detection) { d.Kind = forge.Issue }),
+		Entry("it is on another host", func(d *forge.Detection) { d.Ref.Host = "ghe.example.com" }),
+	)
+
+	It("leaves alone a reference GitHub does not show, and does not ask about it again", func(ctx SpecContext) {
+		claim(s1, 1)
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(BeEmpty())
+		Expect(reads()).To(Equal([]string{"octo/repo#1"}))
+	})
+
+	It("does not bind an opted-out thread", func(ctx SpecContext) {
+		openPR(1)
+		optOuts = []forge.ThreadRef{ref(1)}
+		claim(s1, 1)
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(BeEmpty())
+		Expect(reads()).To(HaveLen(1), "the opt-out is remembered")
+	})
+
+	DescribeTable("leaves a thread with an owner alone",
+		func(ctx SpecContext, owner registry.Binding, wantReads int) {
+			openPR(1)
+			h.bindings = []registry.Binding{owner}
+			h.observe(owner.Session, 1)
+			register(s2, t0)
+			claim(s2, 1)
+
+			round(ctx)
+			round(ctx)
+
+			Expect(bindings()).To(ConsistOf(owner))
+			Expect(reads()).To(HaveLen(wantReads))
+		},
+		Entry("an explicit owner under the same name", binding("s0", 1, registry.Owner), 0),
+		Entry("an inferred owner under the same name", inferred("s0", 1), 0),
+		Entry("an owner under the name the thread had before a rename", func() registry.Binding {
+			b := binding("s0", 1, registry.Owner)
+			b.Thread.Repo = "octo/old-name"
+			return b
+		}(), 1),
+	)
+
+	It("leaves an explicit watcher binding of the claimant as it is", func(ctx SpecContext) {
+		openPR(1)
+		watch := binding(s1, 1, registry.Watcher)
+		h.bindings = []registry.Binding{watch}
+		h.observe(s1, 1)
+		claim(s1, 1)
+
+		round(ctx)
+
+		Expect(bindings()).To(ConsistOf(watch))
+	})
+
+	It("does not move an inferred owner to a later claimant, after a restart too", func(ctx SpecContext) {
+		openPR(1)
+		claim(s1, 1)
+		round(ctx)
+		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+
+		h.rebuild()
+		register(s2, h.now)
+		claim(s2, 1)
+		round(ctx)
+
+		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+	})
+
+	It("gives nothing to a claimant that has not registered, and binds it at a later round once it has",
+		func(ctx SpecContext) {
+			openPR(1)
+			claim(s2, 1)
+
+			round(ctx)
+			Expect(bindings()).To(BeEmpty())
+			Expect(reads()).To(BeEmpty(), "no read for a thread no registered session claims")
+
+			register(s2, h.now)
+			round(ctx)
+
+			Expect(bindings()).To(ConsistOf(inferred(s2, 1)))
+		})
+
+	It("gives a thread several registered sessions claim to the most recently registered", func(ctx SpecContext) {
+		openPR(1)
+		register(s2, t0.Add(-time.Second))
+		register("s3", t0.Add(-time.Hour))
+		claim(s1, 1)
+		claim(s2, 1)
+		claim("s3", 1)
+
+		h.cycle(ctx)
+
+		Expect(bindings()).To(ConsistOf(inferred(s2, 1)))
+	})
+
+	DescribeTable("skips an invalid reference, and binds the valid ones beside it",
+		func(ctx SpecContext, bad forge.ThreadRef) {
+			openPR(1)
+			created[s1] = []forge.ThreadRef{bad, ref(1)}
+
+			h.cycle(ctx)
+
+			Expect(reads()).To(Equal([]string{"octo/repo#1"}))
+			Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+			Expect(loudLogs(h.logs.String())).NotTo(ContainElement(ContainSubstring(secretText)))
+		},
+		Entry("a repository with no owner", forge.ThreadRef{Host: "github.com", Repo: "repo" + secretText, Number: 2}),
+		Entry("an owner that is no login", forge.ThreadRef{Host: "github.com", Repo: "-octo/" + secretText, Number: 2}),
+		Entry("a bot owner", forge.ThreadRef{Host: "github.com", Repo: "app[bot]/" + secretText, Number: 2}),
+		Entry("a name with a space", forge.ThreadRef{Host: "github.com", Repo: "octo/a " + secretText, Number: 2}),
+		Entry("a name of two dots", forge.ThreadRef{Host: "github.com", Repo: "octo/..", Number: 2}),
+		Entry("a nested path", forge.ThreadRef{Host: "github.com", Repo: "octo/repo/" + secretText, Number: 2}),
+		Entry("number zero", forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: 0}),
+		Entry("a number past GitHub's", forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: 1 << 31}),
+	)
+
+	It("tries a failed read again next round, without stopping the others or logging GitHub's text",
+		func(ctx SpecContext) {
+			openPR(1)
+			openPR(2)
+			claim(s1, 1)
+			claim(s1, 2)
+			readErr[key(ref(1))] = errors.New("network down: " + secretText)
+
+			round(ctx)
+			Expect(bindings()).To(ConsistOf(inferred(s1, 2)))
+
+			delete(readErr, key(ref(1)))
+			round(ctx)
+
+			Expect(bindings()).To(ConsistOf(inferred(s1, 1), inferred(s1, 2)))
+			Expect(reads()).To(Equal([]string{"octo/repo#1", "octo/repo#2", "octo/repo#1"}))
+			Expect(loudLogs(h.logs.String())).NotTo(ContainElement(ContainSubstring(secretText)))
+			Expect(h.logs.String()).To(ContainSubstring(secretText), "the cause is logged at debug")
+		})
+
+	It("makes at most MaxInferReads reads in a round", func(ctx SpecContext) {
+		h.cfg.MaxInferReads = 2
+		h.rebuild()
+		for n := 1; n <= 3; n++ {
+			openPR(n)
+			claim(s1, n)
+		}
+
+		round(ctx)
+		Expect(reads()).To(HaveLen(2))
+		Expect(bindings()).To(HaveLen(2))
+
+		round(ctx)
+		Expect(reads()).To(HaveLen(3))
+		Expect(bindings()).To(ConsistOf(inferred(s1, 1), inferred(s1, 2), inferred(s1, 3)))
+	})
+
+	It("binds no more than MaxInferredPerSession for a session, reads nothing for it at the cap, and says so once",
+		func(ctx SpecContext) {
+			h.cfg.MaxInferredPerSession = 2
+			h.rebuild()
+			explicit := binding(s1, 9, registry.Owner)
+			h.bindings = []registry.Binding{explicit}
+			h.observe(s1, 9)
+			h.dets[node(9)] = detection(9)
+			for n := 1; n <= 3; n++ {
+				openPR(n)
+				claim(s1, n)
+			}
+
+			round(ctx)
+			round(ctx)
+
+			Expect(bindings()).To(ConsistOf(explicit, inferred(s1, 1), inferred(s1, 2)),
+				"an explicit binding does not count against the cap")
+			Expect(reads()).To(Equal([]string{"octo/repo#1", "octo/repo#2"}))
+			Expect(strings.Count(h.logs.String(), "inferring no more owners for it")).To(Equal(1))
+		})
+
+	It("makes no read while the budget GitHub last reported is below the floor", func(ctx SpecContext) {
+		h.bind("s0", 9, registry.Owner)
+		h.observe("s0", 9)
+		h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
+		h.cycle(ctx)
+
+		openPR(1)
+		claim(s1, 1)
+		round(ctx)
+
+		Expect(reads()).To(BeEmpty())
+		Expect(bindings()).NotTo(ContainElement(inferred(s1, 1)))
+	})
+
+	It("reads again once the budget has reset", func(ctx SpecContext) {
+		h.bind("s0", 9, registry.Owner)
+		h.observe("s0", 9)
+		h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Minute)}
+		h.cycle(ctx)
+		h.bindings = nil
+
+		openPR(1)
+		claim(s1, 1)
+		round(ctx)
+
+		Expect(reads()).To(Equal([]string{"octo/repo#1"}))
+	})
+
+	Context("when inference is due", func() {
+		BeforeEach(func(ctx SpecContext) {
+			h.cycle(ctx)
+			Expect(h.lookup.CreatedCallCount()).To(Equal(1), "the first sweep infers")
+		})
+
+		It("waits InferEvery between rounds", func(ctx SpecContext) {
+			h.advance(h.cfg.InferEvery - time.Second)
+			h.cycle(ctx)
+			Expect(h.lookup.CreatedCallCount()).To(Equal(1))
+
+			h.advance(time.Second)
+			h.cycle(ctx)
+			Expect(h.lookup.CreatedCallCount()).To(Equal(2))
+		})
+
+		It("runs a round at the next sweep after a session's first registration", func(ctx SpecContext) {
+			h.d.Handle(ctx, request(control.OpHook, s2, daemon.HookBody{Event: deliver.EventStop}))
+			Expect(h.lookup.CreatedCallCount()).To(Equal(1), "not inside the hook request")
+
+			h.cycle(ctx)
+
+			Expect(h.lookup.CreatedCallCount()).To(Equal(2))
+		})
+
+		It("does not run one for a registered session's later hooks, and does for its start", func(ctx SpecContext) {
+			h.d.Handle(ctx, request(control.OpHook, s2, daemon.HookBody{Event: deliver.EventStop}))
+			h.cycle(ctx)
+			Expect(h.lookup.CreatedCallCount()).To(Equal(2))
+
+			h.d.Handle(ctx, request(control.OpHook, s2, daemon.HookBody{Event: deliver.EventPrompt}))
+			h.cycle(ctx)
+			Expect(h.lookup.CreatedCallCount()).To(Equal(2), "a later hook makes no round due")
+
+			h.d.Handle(ctx, request(control.OpHook, s2, daemon.HookBody{Event: deliver.EventSessionStart}))
+			h.cycle(ctx)
+			Expect(h.lookup.CreatedCallCount()).To(Equal(3), "a session start does")
+		})
+	})
+
+	// loudCount counts the log lines at info level or above that hold text.
+	loudCount := func(text string) int {
+		n := 0
+		for _, l := range loudLogs(h.logs.String()) {
+			if strings.Contains(l, text) {
+				n++
+			}
+		}
+		return n
+	}
+
+	It("reads a reference that keeps failing after 1, 2, 4 and 8 rounds, then gives it up for the run, warning once",
+		func(ctx SpecContext) {
+			claim(s1, 1)
+			readErr[key(ref(1))] = errors.New("forbidden: " + secretText)
+
+			var readIn []int
+			for r := 1; r <= 40; r++ {
+				before := h.forge.ResolveCallCount()
+				round(ctx)
+				if h.forge.ResolveCallCount() > before {
+					readIn = append(readIn, r)
+				}
+			}
+
+			Expect(readIn).To(Equal([]int{1, 2, 4, 8, 16}))
+			Expect(loudCount("failed; trying again later")).To(Equal(1))
+			Expect(loudCount("failed too often")).To(Equal(1))
+			Expect(loudLogs(h.logs.String())).NotTo(ContainElement(ContainSubstring(secretText)))
+		})
+
+	It("reads references never read before those being retried", func(ctx SpecContext) {
+		h.cfg.MaxInferReads = 1
+		h.rebuild()
+		openPR(2)
+		claim(s1, 1)
+		readErr[key(ref(1))] = errors.New("down")
+		round(ctx)
+
+		claim(s1, 2)
+		round(ctx)
+
+		Expect(reads()).To(Equal([]string{"octo/repo#1", "octo/repo#2"}))
+		Expect(bindings()).To(ConsistOf(inferred(s1, 2)))
+	})
+
+	It("shares a round's reads among the sessions in turn, and bounds each session's reads in a run",
+		func(ctx SpecContext) {
+			h.cfg.MaxReadsPerSession = 30
+			h.rebuild()
+			register(s2, t0)
+			for n := 1; n <= 100; n++ {
+				claim(s1, n) // GitHub shows none of them
+			}
+			openPR(1001)
+			openPR(1002)
+			claim(s2, 1001)
+			claim(s2, 1002)
+
+			round(ctx)
+			Expect(reads()).To(HaveLen(h.cfg.MaxInferReads))
+			Expect(bindings()).To(ConsistOf(inferred(s2, 1001), inferred(s2, 1002)),
+				"the session with two references is not held behind the one with a hundred")
+
+			for range 5 {
+				round(ctx)
+			}
+			Expect(reads()).To(HaveLen(32), "thirty for s1, two for s2")
+			Expect(loudCount("as many inference reads as allowed")).To(Equal(1))
+		})
+
+	It("bounds a session's reads at four times the per-session cap when no bound is set", func(ctx SpecContext) {
+		h.cfg.MaxInferredPerSession = 1
+		h.rebuild()
+		for n := 1; n <= 10; n++ {
+			claim(s1, n)
+		}
+
+		round(ctx)
+		round(ctx)
+
+		Expect(reads()).To(HaveLen(4))
+	})
+
+	It("gives a pull request whose most recent claimant is at its cap to no one, and does not read it",
+		func(ctx SpecContext) {
+			h.cfg.MaxInferredPerSession = 1
+			h.rebuild()
+			openPR(9)
+			h.bindings = []registry.Binding{inferred(s1, 9)}
+			h.observe(s1, 9)
+			register(s2, t0.Add(-time.Hour))
+			openPR(1)
+			claim(s1, 1)
+			claim(s2, 1)
+
+			round(ctx)
+
+			Expect(bindings()).To(ConsistOf(inferred(s1, 9)))
+			Expect(reads()).To(BeEmpty(), "no other claimant is tried")
+		})
+
+	It("does not bind a thread opted out under the name a transcript uses, which GitHub now calls another",
+		func(ctx SpecContext) {
+			openPR(1)
+			old := forge.ThreadRef{Host: "github.com", Repo: "octo/old-name", Number: 1}
+			readable[key(old)] = detection(1)
+			optOuts = []forge.ThreadRef{old}
+			created[s1] = []forge.ThreadRef{old}
+
+			round(ctx)
+
+			Expect(bindings()).To(BeEmpty())
+		})
+
+	It("skips a round whose transcript read runs out of time, and says so", func(ctx SpecContext) {
+		h.cfg.LookupTimeout = 20 * time.Millisecond
+		h.rebuild()
+		openPR(1)
+		claim(s1, 1)
+		h.lookup.CreatedStub = func(lctx context.Context) (map[string][]forge.ThreadRef, error) {
+			<-lctx.Done()
+			return nil, lctx.Err()
+		}
+
+		h.cycle(ctx)
+
+		Expect(reads()).To(BeEmpty())
+		Expect(loudCount("ran out of time")).To(Equal(1))
+		Expect(h.called()).To(ContainElement("flush"), "the sweep still runs")
+	})
+
+	It("warns of an invalid reference once in a run", func(ctx SpecContext) {
+		created[s1] = []forge.ThreadRef{{Host: "github.com", Repo: "no-owner", Number: 1}}
+
+		round(ctx)
+		round(ctx)
+		round(ctx)
+
+		Expect(loudCount("invalid pull request references")).To(Equal(1))
+	})
+
+	It("infers nothing with no lookup", func(ctx SpecContext) {
+		deps := h.deps()
+		deps.Lookup = nil
+		d, err := daemon.New(deps, h.cfg)
+		Expect(err).NotTo(HaveOccurred())
+		openPR(1)
+		claim(s1, 1)
+
+		Expect(d.Cycle(ctx)).To(Succeed())
+
+		Expect(h.lookup.CreatedCallCount()).To(BeZero())
+		Expect(reads()).To(BeEmpty())
+	})
+
+	It("uses what the transcripts gave when some could not be read, and logs no transcript text above debug",
+		func(ctx SpecContext) {
+			openPR(1)
+			claim(s1, 1)
+			h.lookup.CreatedStub = func(context.Context) (map[string][]forge.ThreadRef, error) {
+				return created, errors.New("unreadable: " + secretText)
+			}
+
+			h.cycle(ctx)
+
+			Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+			Expect(loudLogs(h.logs.String())).NotTo(ContainElement(ContainSubstring(secretText)))
+		})
+})

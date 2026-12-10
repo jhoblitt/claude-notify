@@ -2,6 +2,7 @@ package forge_test
 
 import (
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -133,4 +134,26 @@ var _ = DescribeTable("ValidLogin",
 	Entry("a double hyphen", "a--b", false),
 	Entry("an underscore", "a_b", false),
 	Entry("a bot suffix in the middle", "a[bot]b", false),
+)
+
+var _ = DescribeTable("ValidRef",
+	func(repo string, number int, want bool) {
+		Expect(forge.ValidRef(repo, number)).To(Equal(want), "reference %q #%d", repo, number)
+	},
+	Entry("owner/name", "octo-cat/repo.go_x-1", 7, true),
+	Entry("the largest number", "octo/repo", math.MaxInt32, true),
+	Entry("a hundred-character name", "octo/"+strings.Repeat("r", 100), 1, true),
+	Entry("no owner", "repo", 1, false),
+	Entry("an empty owner", "/repo", 1, false),
+	Entry("an owner that is no login", "-octo/repo", 1, false),
+	Entry("a bot owner", "app[bot]/repo", 1, false),
+	Entry("an empty name", "octo/", 1, false),
+	Entry("a name of one dot", "octo/.", 1, false),
+	Entry("a name of two dots", "octo/..", 1, false),
+	Entry("a name with a space", "octo/a b", 1, false),
+	Entry("a nested path", "octo/repo/x", 1, false),
+	Entry("a name over a hundred characters", "octo/"+strings.Repeat("r", 101), 1, false),
+	Entry("number zero", "octo/repo", 0, false),
+	Entry("a negative number", "octo/repo", -1, false),
+	Entry("a number past GitHub's", "octo/repo", math.MaxInt32+1, false),
 )

@@ -50,6 +50,8 @@ type config struct {
 	Policy   policy.Config
 	Delivery deliver.Options
 	StateDir string
+	// Infer turns owner inference from the sessions' transcripts on.
+	Infer bool
 }
 
 // durationKey, intKey: a configuration key and the field it fills.
@@ -76,6 +78,7 @@ func (c *config) keys() ([]durationKey, []intKey) {
 		{"fast-ci-window", &d.FastCIWindow},
 		{"running-bound", &d.RunningBound},
 		{"slow-ci", &d.SlowCI},
+		{"infer-every", &d.InferEvery},
 		{"budgets.exempt-window", &p.ExemptWindow},
 		{"delivery.idle-deadline", &o.IdleDeadline},
 		{"delivery.retry-gap", &o.RetryGap},
@@ -88,6 +91,7 @@ func (c *config) keys() ([]durationKey, []intKey) {
 	}, []intKey{
 		{"content-window", &d.ContentWindow},
 		{"budget-floor", &d.BudgetFloor},
+		{"max-inferred-per-session", &d.MaxInferredPerSession},
 		{"budgets.thread-per-hour", &p.ThreadPerHour},
 		{"budgets.session-per-hour", &p.SessionPerHour},
 		{"budgets.session-per-day", &p.SessionPerDay},
@@ -100,6 +104,7 @@ func defaultConfig() config {
 		Daemon:   daemon.Defaults(),
 		Policy:   policy.Config{Budgets: policy.DefaultBudgets()},
 		Delivery: deliver.DefaultOptions(),
+		Infer:    true,
 	}
 }
 
@@ -117,6 +122,7 @@ func setDefaults(v *viper.Viper) {
 	for _, k := range []string{"trusted-repos", "wake-logins", "bot-logins"} {
 		v.SetDefault(k, []string{})
 	}
+	v.SetDefault("infer", strconv.FormatBool(c.Infer))
 	v.SetDefault("state-dir", "")
 	v.SetDefault("runtime-dir", "")
 }
@@ -146,6 +152,11 @@ func loadConfig(v *viper.Viper) (config, error) {
 			continue
 		}
 		*k.dst = n
+	}
+	if infer, err := strconv.ParseBool(v.GetString("infer")); err == nil {
+		c.Infer = infer
+	} else {
+		errs = append(errs, fmt.Errorf("%w: infer %q is not true or false", errInvalidConfig, v.GetString("infer")))
 	}
 	c.Policy.TrustedRepos = v.GetStringSlice("trusted-repos")
 	c.Policy.WakeLogins = v.GetStringSlice("wake-logins")
@@ -227,7 +238,7 @@ func validLists(c policy.Config) error {
 	var errs []error
 	for _, r := range c.TrustedRepos {
 		owner, name, hasName := strings.Cut(r, "/")
-		if !validOwner(owner) || (hasName && !validRepoName(name)) {
+		if !forge.ValidOwner(owner) || (hasName && !forge.ValidRepoName(name)) {
 			errs = append(errs, fmt.Errorf("%w: trusted-repos entry %q is not an owner or owner/name", errInvalidConfig, r))
 		}
 	}

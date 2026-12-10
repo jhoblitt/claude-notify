@@ -54,7 +54,8 @@ type thread struct {
 	reread bool
 }
 
-// Cycle is one sweep: it detects every bound thread, makes the content and
+// Cycle is one sweep, preceded by an owner inference round when one is due
+// (infer.go): it detects every bound thread, makes the content and
 // CI reads that are due, diffs each binding against its observed record,
 // has the policy decide the facts, offers them to the deliverer and then
 // stores the new record, and finally flushes the deliverer. It fails only
@@ -65,6 +66,7 @@ type thread struct {
 func (d *Daemon) Cycle(ctx context.Context) error {
 	d.cycleMu.Lock()
 	defer d.cycleMu.Unlock()
+	d.inferIfDue(ctx)
 	sweepCtx, cancel := context.WithTimeout(ctx, d.cfg.SweepTimeout)
 	err := d.sweepAll(sweepCtx)
 	cancel()

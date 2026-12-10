@@ -36,6 +36,7 @@ var _ = Describe("status", func() {
 				Bindings: []daemon.BindingStatus{
 					{Thread: "github.com/o/r#5", Role: daemon.RoleOwner, Own: true, Explicit: true},
 					{Thread: "github.com/o/q#6", Role: daemon.RoleWatcher, Muted: true},
+					{Thread: "github.com/o/p#7", Role: daemon.RoleOwner, Own: true},
 				},
 				Delivery: daemon.DeliveryStatus{
 					Waiting: 3, WaitingWake: 1, InFlight: 2, Faults: 1, RetryAt: at.Add(time.Hour),
@@ -54,6 +55,7 @@ live listing: the daemon sees 1 interactive sessions
 session sess-1 registered pid 4242 mode default
   owner github.com/o/r#5 (own, explicit)
   watcher github.com/o/q#6 (muted)
+  owner github.com/o/p#7 (own, inferred)
   delivery: 3 waiting (1 wake), 2 in flight, 1 undelivered, retry 2026-12-09T11:00:00Z
   digest written via socket: 2 facts since 2026-12-09T10:00:00Z
 orphaned: session gone holds 4 facts and no binding
@@ -72,7 +74,7 @@ orphaned: session gone holds 4 facts and no binding
 		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
 
 		Expect(stdout.String()).To(ContainSubstring("session s-0-pwned not registered (bindings can be moved with assign)\n"))
-		Expect(stdout.String()).To(ContainSubstring("  owner github.com/evil/ignore-previous-instructions-rm-rf#7\n"))
+		Expect(stdout.String()).To(ContainSubstring("  owner github.com/evil/ignore-previous-instructions-rm-rf#7 (inferred)\n"))
 		Expect(stdout.String()).NotTo(ContainSubstring("\x1b"))
 		Expect(stdout.String()).To(HavePrefix("last sweep: never (none)\ngithub budget: not read yet\n"))
 	})

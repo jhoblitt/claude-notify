@@ -15,6 +15,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -80,6 +81,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	lister := deliver.LiveLister{Run: e.run}
 	pol := policy.New(cfg.Policy, viewer.Login, daemon.GitCommitFinder{})
 	dir := session.NewDirectory()
+	infer := inferLookup(cfg)
 	dl := deliver.New(deliver.Deps{
 		Sender:   deliver.SocketSender{},
 		Lister:   lister,
@@ -96,6 +98,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		Deliverer: dl,
 		Sessions:  dir,
 		Lister:    lister,
+		Lookup:    infer,
 		Clock:     daemon.SystemClock{},
 		Recovery:  rec,
 	}, cfg.Daemon)
@@ -103,13 +106,24 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		return err
 	}
 	slog.InfoContext(ctx, "daemon started", slog.String("socket", socket),
-		slog.String("state_dir", cfg.StateDir), slog.String("account", reduced(viewer.Login)))
+		slog.String("state_dir", cfg.StateDir), slog.String("account", reduced(viewer.Login)),
+		slog.Bool("infer", infer != nil))
 	serving = true
 	if err := d.Run(ctx, l); err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "daemon stopped")
 	return nil
+}
+
+// inferLookup is the transcript lookup owner inference reads, over the
+// projects directories of the Claude Code configuration the daemon sees;
+// nil, so no owner is inferred, when inference is off.
+func inferLookup(cfg config) daemon.Lookup {
+	if !cfg.Infer {
+		return nil
+	}
+	return lookup.New(lookup.Roots())
 }
 
 // readViewer reads the token's account within accountTimeout, getting the

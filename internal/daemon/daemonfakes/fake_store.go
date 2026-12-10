@@ -58,6 +58,17 @@ type FakeStore struct {
 	moveSessionReturnsOnCall map[int]struct {
 		result1 error
 	}
+	OptedOutStub        func(forge.ThreadRef) bool
+	optedOutMutex       sync.RWMutex
+	optedOutArgsForCall []struct {
+		arg1 forge.ThreadRef
+	}
+	optedOutReturns struct {
+		result1 bool
+	}
+	optedOutReturnsOnCall map[int]struct {
+		result1 bool
+	}
 	PendingStub        func(string) []differ.Fact
 	pendingMutex       sync.RWMutex
 	pendingArgsForCall []struct {
@@ -359,6 +370,67 @@ func (fake *FakeStore) MoveSessionReturnsOnCall(i int, result1 error) {
 	}
 	fake.moveSessionReturnsOnCall[i] = struct {
 		result1 error
+	}{result1}
+}
+
+func (fake *FakeStore) OptedOut(arg1 forge.ThreadRef) bool {
+	fake.optedOutMutex.Lock()
+	ret, specificReturn := fake.optedOutReturnsOnCall[len(fake.optedOutArgsForCall)]
+	fake.optedOutArgsForCall = append(fake.optedOutArgsForCall, struct {
+		arg1 forge.ThreadRef
+	}{arg1})
+	stub := fake.OptedOutStub
+	fakeReturns := fake.optedOutReturns
+	fake.recordInvocation("OptedOut", []interface{}{arg1})
+	fake.optedOutMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) OptedOutCallCount() int {
+	fake.optedOutMutex.RLock()
+	defer fake.optedOutMutex.RUnlock()
+	return len(fake.optedOutArgsForCall)
+}
+
+func (fake *FakeStore) OptedOutCalls(stub func(forge.ThreadRef) bool) {
+	fake.optedOutMutex.Lock()
+	defer fake.optedOutMutex.Unlock()
+	fake.OptedOutStub = stub
+}
+
+func (fake *FakeStore) OptedOutArgsForCall(i int) forge.ThreadRef {
+	fake.optedOutMutex.RLock()
+	defer fake.optedOutMutex.RUnlock()
+	argsForCall := fake.optedOutArgsForCall[i]
+	return argsForCall.arg1
+}
+
+func (fake *FakeStore) OptedOutReturns(result1 bool) {
+	fake.optedOutMutex.Lock()
+	defer fake.optedOutMutex.Unlock()
+	fake.OptedOutStub = nil
+	fake.optedOutReturns = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakeStore) OptedOutReturnsOnCall(i int, result1 bool) {
+	fake.optedOutMutex.Lock()
+	defer fake.optedOutMutex.Unlock()
+	fake.OptedOutStub = nil
+	if fake.optedOutReturnsOnCall == nil {
+		fake.optedOutReturnsOnCall = make(map[int]struct {
+			result1 bool
+		})
+	}
+	fake.optedOutReturnsOnCall[i] = struct {
+		result1 bool
 	}{result1}
 }
 

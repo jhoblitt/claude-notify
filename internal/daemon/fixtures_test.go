@@ -118,6 +118,7 @@ type harness struct {
 	policy    *daemonfakes.FakePolicy
 	deliverer *daemonfakes.FakeDeliverer
 	sessions  *daemonfakes.FakeDirectory
+	lookup    *daemonfakes.FakeLookup
 	clock     *daemonfakes.FakeClock
 	real      *policy.Policy
 	logs      *syncBuffer
@@ -145,6 +146,7 @@ func newHarness() *harness {
 		policy:     &daemonfakes.FakePolicy{},
 		deliverer:  &daemonfakes.FakeDeliverer{},
 		sessions:   &daemonfakes.FakeDirectory{},
+		lookup:     &daemonfakes.FakeLookup{},
 		clock:      &daemonfakes.FakeClock{},
 		real:       policy.New(policy.Config{TrustedRepos: []string{"octo"}}, "me", nil),
 		logs:       &syncBuffer{},
@@ -170,7 +172,7 @@ func newHarness() *harness {
 func (h *harness) deps() daemon.Deps {
 	return daemon.Deps{
 		Forge: h.forge, Store: h.store, Policy: h.policy, Deliverer: h.deliverer,
-		Sessions: h.sessions, Clock: h.clock,
+		Sessions: h.sessions, Lookup: h.lookup, Clock: h.clock,
 		Logger: slog.New(slog.NewJSONHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
 }

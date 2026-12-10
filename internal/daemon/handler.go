@@ -111,7 +111,7 @@ func (d *Daemon) hook(ctx context.Context, r control.Request) control.Response {
 			"bindings its previous session held, if any, were not moved and can be moved with assign",
 			slog.String("session", r.Session), slog.Int("pid", reg.PID))
 	}
-	d.noteRegistered(r.Session)
+	d.noteRegistered(r.Session, body.Event == deliver.EventSessionStart)
 	got := d.deps.Deliverer.OnHook(ctx, deliver.HookEvent{
 		Session: r.Session, Event: body.Event, Prompt: body.Prompt, Mode: body.Mode,
 		Source: body.Source, AckToken: body.AckToken, At: now,
@@ -219,9 +219,15 @@ func (d *Daemon) retryMoves(ctx context.Context) {
 	d.mu.Unlock()
 }
 
-func (d *Daemon) noteRegistered(id string) {
+// noteRegistered records id as registered. Its first registration since the
+// daemon started, and a session start, make owner inference due at the next
+// sweep; it never runs inside the hook request.
+func (d *Daemon) noteRegistered(id string, sessionStart bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if !d.registered[id] || sessionStart {
+		d.inferDue = true
+	}
 	d.registered[id] = true
 }
 
