@@ -170,8 +170,8 @@ These run in any shell that can reach the control socket, which a sandboxed
 session's shell cannot. In a session's own shell they act for that session;
 anywhere else, name the session with `--session`. `claude-notify status`
 lists the ids of the sessions with bindings or facts, and of up to 20
-sessions without bindings, most recently registered first;
-`claude agents --json` maps an id to its session's name. `assign`, and
+sessions without bindings, most recently registered first, each with its
+session's name when the daemon's live listing gives one. `assign`, and
 naming any other session, are refused inside a session: they are for a
 person to run. That refusal is a guard against accidents, not a security
 control: any process running as you outside the sandbox can reach the
@@ -224,6 +224,20 @@ are listed. One line always gives the `wake-associations` list; with `ANY`
 it says that any account that can comment on a bound thread can wake its
 session, and with `BOT` that bots can too. Every name from GitHub is printed
 reduced to `[A-Za-z0-9._/-]`.
+
+A session the daemon's live listing names, by `/rename` or by the name
+Claude Code gave it (the listing does not say which), has that name after
+its id, on its own line and among the other registered sessions:
+
+```
+session 79950fef-a85e-494f-828d-98ad458cf00b "rook-a2" registered pid 34076 mode auto
+```
+
+The name is text claude-notify did not write, so it is reduced like every
+other name: each character outside `[A-Za-z0-9._/-]` becomes `-`, and the
+result is cut to 64 characters, so `my work` shows as `my-work`; a name with
+nothing left is no name. It is shown nowhere but here: not in a digest, a
+hook's output, the state files or the log.
 
 ### doctor
 

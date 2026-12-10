@@ -25,6 +25,14 @@ import (
 // maxNameLen caps a thread name in the status output.
 const maxNameLen = 200
 
+// maxSessionNameLen caps a session's listed name in the status output.
+const maxSessionNameLen = 64
+
+// sessionName is a session's listed name as status carries it: reduced as
+// a digest reduces a name, so that only [A-Za-z0-9._/-] remains, and
+// capped; empty when nothing is left.
+func sessionName(listed string) string { return digest.ReduceOrEmpty(listed, maxSessionNameLen) }
+
 // liveTimeout bounds the live-listing read a status request makes.
 const liveTimeout = 5 * time.Second
 
@@ -514,7 +522,7 @@ func (d *Daemon) status(ctx context.Context) StatusResult {
 	var shown []SessionStatus
 	var others []session.Registration
 	for _, id := range slices.Sorted(maps.Keys(ids)) {
-		s := SessionStatus{Session: id, Delivery: deliveryStatus(delivery[id])}
+		s := SessionStatus{Session: id, Name: sessionName(listed[id]), Delivery: deliveryStatus(delivery[id])}
 		reg, registered := d.deps.Sessions.Get(id)
 		if registered {
 			s.Registered, s.PID, s.Mode = true, reg.PID, reg.Mode
@@ -527,7 +535,7 @@ func (d *Daemon) status(ctx context.Context) StatusResult {
 				s.Bindings = append(s.Bindings, bindingStatus(b))
 			}
 		}
-		if s.Registered && len(s.Bindings) > 0 && listed != nil && !listed[id] {
+		if _, ok := listed[id]; s.Registered && len(s.Bindings) > 0 && listed != nil && !ok {
 			out.Live.Missing = append(out.Live.Missing, id)
 		}
 		if weight(s) == 0 {
@@ -543,20 +551,26 @@ func (d *Daemon) status(ctx context.Context) StatusResult {
 	slices.SortStableFunc(others, func(a, b session.Registration) int { return b.RegisteredAt.Compare(a.RegisteredAt) })
 	for _, r := range others[:min(len(others), maxOtherIDs)] {
 		out.OtherRegisteredIDs = append(out.OtherRegisteredIDs, r.ID)
+		if name := sessionName(listed[r.ID]); name != "" {
+			if out.OtherRegisteredNames == nil {
+				out.OtherRegisteredNames = map[string]string{}
+			}
+			out.OtherRegisteredNames[r.ID] = name
+		}
 	}
 	out.Orphaned = d.orphaned(bindings)
 	out.Sessions, out.LeftOut = fit(out, shown)
 	if out.LeftOut > 0 && out.OtherRegisteredIDs != nil {
-		out.OtherRegisteredIDs = nil
+		out.OtherRegisteredIDs, out.OtherRegisteredNames = nil, nil
 		out.Sessions, out.LeftOut = fit(out, shown)
 	}
 	return out
 }
 
 // readLive reads the daemon's own live listing within liveTimeout, and
-// returns what status shows of it and the session ids it lists; nil ids when
-// it could not be read.
-func (d *Daemon) readLive(ctx context.Context) (status LiveStatus, listed map[string]bool) {
+// returns what status shows of it and, by the id of each session it lists,
+// that session's name; nil when it could not be read.
+func (d *Daemon) readLive(ctx context.Context) (status LiveStatus, listed map[string]string) {
 	if d.deps.Lister == nil {
 		return LiveStatus{}, nil
 	}
@@ -567,11 +581,13 @@ func (d *Daemon) readLive(ctx context.Context) (status LiveStatus, listed map[st
 		d.log.WarnContext(ctx, "reading the live listing for status failed", slog.Any("error", err))
 		return LiveStatus{}, nil
 	}
-	ids := make(map[string]bool, len(live))
+	names := make(map[string]string, len(live))
 	for _, l := range live {
-		ids[l.SessionID] = true
+		if names[l.SessionID] == "" {
+			names[l.SessionID] = l.Name
+		}
 	}
-	return LiveStatus{Read: true, Interactive: len(live)}, ids
+	return LiveStatus{Read: true, Interactive: len(live)}, names
 }
 
 // weight is how much a session has to show; zero for nothing.

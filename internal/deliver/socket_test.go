@@ -48,6 +48,7 @@ var _ = Describe("socket digests", func() {
 
 		Expect(h.onDisk(s1)).To(BeEmpty())
 		Expect(h.status(s1).InFlight).To(BeZero())
+		h.expectNoListedName(reply)
 	})
 
 	It("takes a late prompt event in a busy session for a delivery, with no fault", func() {
@@ -71,6 +72,8 @@ var _ = Describe("socket digests", func() {
 		h.offer(s1, wake(state(1, "OPEN")))
 		h.flush()
 		Expect(h.sender.SendCallCount()).To(Equal(2), "no fault holds the next frame back")
+		Expect(reply.Context).NotTo(BeEmpty())
+		h.expectNoListedName(reply)
 	})
 
 	It("returns the facts of a turn that ended without a stop, and the next prompt hook carries them", func() {

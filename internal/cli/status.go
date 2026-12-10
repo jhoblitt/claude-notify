@@ -74,7 +74,7 @@ func printStatus(w io.Writer, st daemon.StatusResult) {
 		printSession(w, &st.Sessions[i])
 	}
 	if st.OtherRegistered > 0 {
-		printOthers(w, st.OtherRegistered, st.OtherRegisteredIDs)
+		printOthers(w, st.OtherRegistered, st.OtherRegisteredIDs, st.OtherRegisteredNames)
 	}
 	if st.LeftOut > 0 {
 		fmt.Fprintf(w, "%d sessions with less to show were left out to fit the answer\n", st.LeftOut)
@@ -114,13 +114,14 @@ func printWakeAssociations(w io.Writer, list []string) {
 }
 
 // printOthers writes the count of registered sessions with nothing to show,
-// then the ones the daemon named and how many more there are.
-func printOthers(w io.Writer, n int, ids []string) {
+// then the ones the daemon named, each with its listed name, and how many
+// more there are.
+func printOthers(w io.Writer, n int, ids []string, listed map[string]string) {
 	fmt.Fprintf(w, "%d other registered sessions have no bindings or facts", n)
 	if len(ids) > 0 {
 		names := make([]string, len(ids))
 		for i, id := range ids {
-			names[i] = reduced(id)
+			names[i] = reduced(id) + sessionName(listed[id])
 		}
 		fmt.Fprintf(w, ": %s", strings.Join(names, ", "))
 		if rest := n - len(ids); rest > 0 {
@@ -149,7 +150,7 @@ func printLive(w io.Writer, l daemon.LiveStatus) {
 }
 
 func printSession(w io.Writer, s *daemon.SessionStatus) {
-	fmt.Fprintf(w, "session %s", reduced(s.Session))
+	fmt.Fprintf(w, "session %s%s", reduced(s.Session), sessionName(s.Name))
 	switch {
 	case s.Registered:
 		fmt.Fprintf(w, " registered pid %d", s.PID)
@@ -208,6 +209,19 @@ func printSession(w io.Writer, s *daemon.SessionStatus) {
 
 // reduced is name reduced for printing.
 func reduced(name string) string { return digest.Reduce(name, maxName) }
+
+// maxSessionName caps a session's listed name.
+const maxSessionName = 64
+
+// sessionName is a session's listed name as it follows the id: a space and
+// the name, reduced and capped again, between quotes; nothing for a name
+// that reduces to nothing.
+func sessionName(name string) string {
+	if name = digest.ReduceOrEmpty(name, maxSessionName); name == "" {
+		return ""
+	}
+	return ` "` + name + `"`
+}
 
 // threadName reduces a thread name of the form HOST/OWNER/REPO#N, keeping
 // the number's '#'.

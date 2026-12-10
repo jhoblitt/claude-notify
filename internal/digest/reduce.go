@@ -16,6 +16,13 @@ func Reduce(name string, limit int) string {
 	return placeholder
 }
 
+// ReduceOrEmpty is Reduce, except that a name that reduces to nothing comes
+// back empty rather than as "unnamed", for a name that may be absent.
+func ReduceOrEmpty(name string, limit int) string {
+	s, _ := reduce(name, limit)
+	return s
+}
+
 // reduce is Reduce, with ok false when nothing is left.
 func reduce(name string, limit int) (string, bool) {
 	var b strings.Builder

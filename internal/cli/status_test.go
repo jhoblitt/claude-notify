@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -113,6 +114,51 @@ orphaned: session gone holds 4 facts and no binding
 		Expect(stdout.String()).NotTo(ContainSubstring("\x1b"))
 		Expect(stdout.String()).To(ContainSubstring("4 sessions with less to show were left out to fit the answer\n"))
 	})
+
+	It("prints a session's name quoted after its id, on its own line and among the other registered sessions",
+		func(ctx SpecContext) {
+			serve(daemon.StatusResult{
+				Sweep: daemon.SweepStatus{Outcome: daemon.SweepOK},
+				Sessions: []daemon.SessionStatus{{
+					Session: "79950fef-a85e-494f-828d-98ad458cf00b", Name: "rook-a2", Registered: true, PID: 34076, Mode: "auto",
+				}},
+				OtherRegistered:      3,
+				OtherRegisteredIDs:   []string{"idle-1", "idle-2"},
+				OtherRegisteredNames: map[string]string{"idle-1": "my-work", "elsewhere": "not-listed"},
+			})
+
+			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(ContainSubstring(
+				"\nsession 79950fef-a85e-494f-828d-98ad458cf00b \"rook-a2\" registered pid 34076 mode auto\n"))
+			Expect(stdout.String()).To(ContainSubstring(
+				"\n3 other registered sessions have no bindings or facts: idle-1 \"my-work\", idle-2, and 1 more\n"))
+			Expect(stdout.String()).NotTo(ContainSubstring("not-listed"))
+		})
+
+	DescribeTable("prints a name reduced, whatever the daemon sent, so it can neither reach the terminal nor forge the line",
+		func(ctx SpecContext, name, line string) {
+			serve(daemon.StatusResult{
+				Sweep:    daemon.SweepStatus{Outcome: daemon.SweepOK},
+				Sessions: []daemon.SessionStatus{{Session: "s1", Name: name, Delivery: daemon.DeliveryStatus{Waiting: 1}}},
+			})
+
+			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(ContainSubstring("\n" + line + "\n"))
+			Expect(stdout.String()).To(MatchRegexp(`^[\x20-\x7e\n]*$`), "only printable ASCII is printed")
+		},
+		Entry("a name of 200 characters, cut to 64", strings.Repeat("n", 200),
+			"session s1 \""+strings.Repeat("n", 64)+"\" not registered"),
+		Entry("a space, as a separator", "my work", "session s1 \"my-work\" not registered"),
+		Entry("a newline, an escape sequence and a right-to-left override",
+			"rook\nsession s2 registered\x1b[2J\u202eevil",
+			"session s1 \"rook-session-s2-registered-2J-evil\" not registered"),
+		Entry("lookalike quotes that would end the name early",
+			"a\u201d registered pid 1 mode auto \u201cb",
+			"session s1 \"a-registered-pid-1-mode-auto-b\" not registered"),
+		Entry("a name that reduces to nothing, as no name", "\u201d \u202e\n", "session s1 not registered"),
+	)
 
 	It("names every other registered session when the daemon named them all", func(ctx SpecContext) {
 		serve(daemon.StatusResult{

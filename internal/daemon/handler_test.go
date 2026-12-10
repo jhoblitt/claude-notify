@@ -625,6 +625,42 @@ var _ = Describe("Handle", func() {
 			Expect(time.Until(deadline)).To(BeNumerically("<=", 5*time.Second))
 		})
 
+		It("names each session as its live listing does, reduced and capped, and no session the listing does not show",
+			func(ctx SpecContext) {
+				long := strings.Repeat("n", 200)
+				lister := &daemonfakes.FakeLister{}
+				lister.LiveReturns([]session.Live{
+					{PID: 1, SessionID: s1, Status: session.StatusIdle, Name: "rook-a2\x1b]0;zqx\x07"},
+					{PID: 2, SessionID: s2, Status: session.StatusBusy, Name: long},
+					{PID: 3, SessionID: "s3", Status: session.StatusIdle, Name: "my work zqx"},
+					{PID: 4, SessionID: "s4", Status: session.StatusIdle, Name: "\u201d \u202e"},
+					{PID: 5, SessionID: "s5", Status: session.StatusIdle},
+				}, nil)
+				deps := h.deps()
+				deps.Lister = lister
+				d, err := daemon.New(deps, h.cfg)
+				Expect(err).NotTo(HaveOccurred())
+				h.bind(s1, 1, registry.Owner)
+				h.bind(s2, 2, registry.Owner)
+				h.bind("s-gone", 3, registry.Owner)
+				for i, id := range []string{s1, s2, "s3", "s4", "s5"} {
+					h.regs[id] = session.Registration{ID: id, PID: i + 1}
+					d.Handle(ctx, request(control.OpHook, id, daemon.HookBody{Event: deliver.EventStop}))
+				}
+
+				got := statusOf(ctx, d)
+
+				Expect(got.Sessions).To(HaveExactElements(
+					SatisfyAll(HaveField("Session", "s-gone"), HaveField("Name", "")),
+					SatisfyAll(HaveField("Session", s1), HaveField("Name", "rook-a2-0-zqx")),
+					SatisfyAll(HaveField("Session", s2), HaveField("Name", strings.Repeat("n", 64))),
+				))
+				Expect(got.OtherRegisteredIDs).To(ConsistOf("s3", "s4", "s5"))
+				Expect(got.OtherRegisteredNames).To(Equal(map[string]string{"s3": "my-work-zqx"}),
+					"a name that reduces to nothing is no name")
+				Expect(h.logs.String()).NotTo(ContainSubstring("zqx"))
+			})
+
 		It("carries the wake-associations list, an empty one as an empty array", func(ctx SpecContext) {
 			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
 			Expect(string(resp.Body)).To(ContainSubstring(`"wake_associations":[]`))

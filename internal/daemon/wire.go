@@ -132,6 +132,10 @@ type StatusResult struct {
 	// registered first, so a session just started can be found. They are
 	// the first thing left out to keep the answer within the size limit.
 	OtherRegisteredIDs []string `json:"other_registered_ids,omitzero"`
+	// OtherRegisteredNames gives, by id, the name the live listing shows
+	// for those of OtherRegisteredIDs it names, reduced as Name is; left
+	// out with them.
+	OtherRegisteredNames map[string]string `json:"other_registered_names,omitzero"`
 	// LeftOut counts the sessions with something to show that were left
 	// out, those with the least first, to keep the answer within the
 	// control socket's size limit.
@@ -161,8 +165,13 @@ type LiveStatus struct {
 }
 
 // SessionStatus is one session's bindings, registration and delivery state.
+// Name is the session's name in the live listing read for this answer,
+// reduced as a digest reduces a name and capped at 64 characters. It is
+// empty when the listing does not show the session, names it nothing, or
+// names it with nothing that survives the reduction.
 type SessionStatus struct {
 	Session    string          `json:"session"`
+	Name       string          `json:"name,omitzero"`
 	Registered bool            `json:"registered"`
 	PID        int             `json:"pid,omitzero"`
 	Mode       string          `json:"mode,omitzero"`

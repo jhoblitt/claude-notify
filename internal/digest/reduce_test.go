@@ -29,3 +29,15 @@ var _ = Describe("Reduce", func() {
 		Entry("a name with nothing allowed in it", "\n\t\u202e", 10, "unnamed"),
 	)
 })
+
+var _ = Describe("ReduceOrEmpty", func() {
+	DescribeTable("a name's reduced form, or nothing",
+		func(name string, limit int, want string) {
+			Expect(digest.ReduceOrEmpty(name, limit)).To(Equal(want))
+		},
+		Entry("a name, reduced and capped as Reduce does", "my work\u202e!", 6, "my-wor"),
+		Entry("an empty name", "", 10, ""),
+		Entry("a name with nothing allowed in it", "\n\t\u202e", 10, ""),
+		Entry("a name that is the placeholder word", "unnamed", 10, "unnamed"),
+	)
+})

@@ -1,8 +1,11 @@
 package deliver_test
 
 import (
+	"bytes"
 	"context"
+	"io/fs"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -31,6 +34,9 @@ const (
 	head2  = "2222222222222222222222222222222222222222"
 	period = 10 * time.Millisecond
 	wait   = 5 * time.Second
+	// listedName starts every name the live listing gives a session; it
+	// goes nowhere but status.
+	listedName = "zqx-listed-name"
 )
 
 var (
@@ -106,6 +112,8 @@ type harness struct {
 	authors  *digestfakes.FakeAuthors
 	opts     deliver.Options
 	d        *deliver.Deliverer
+	// logs holds the deliverer's log at info level and above.
+	logs *syncBuffer
 	// opened are the stores opened on dir. One store at a time holds the
 	// directory, so opening another closes them; they stay usable.
 	opened []*registry.Store
@@ -130,9 +138,10 @@ func newHarness() *harness {
 		opts:     deliver.DefaultOptions(),
 		now:      t0,
 		live: []session.Live{
-			{PID: pid1, SessionID: s1, Status: session.StatusIdle},
-			{PID: pid2, SessionID: s2, Status: session.StatusIdle},
+			{PID: pid1, SessionID: s1, Status: session.StatusIdle, Name: listedName + "-1\n"},
+			{PID: pid2, SessionID: s2, Status: session.StatusIdle, Name: listedName + "-2"},
 		},
+		logs: &syncBuffer{},
 		regs: map[string]session.Registration{
 			s1: {ID: s1, PID: pid1, Socket: "/run/cc-socks/101.sock", Token: "secret-1"},
 			s2: {ID: s2, PID: pid2, Socket: "/run/cc-socks/102.sock", Token: "secret-2"},
@@ -200,9 +209,56 @@ func (h *harness) start() *deliver.Deliverer {
 		Store:    h.store,
 		Clock:    h.clock,
 		Authors:  h.authors,
-		Logger:   slog.New(slog.DiscardHandler),
+		Logger:   slog.New(slog.NewJSONHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelInfo})),
 	}, h.opts)
 	return h.d
+}
+
+// expectNoListedName checks that no frame written, none of replies, no
+// state file and no log line carries a name the live listing gave a
+// session.
+func (h *harness) expectNoListedName(replies ...deliver.HookReply) {
+	GinkgoHelper()
+	Expect(h.sender.SendCallCount()).To(BeNumerically(">", 0), "the spec must write a frame")
+	for i := range h.sender.SendCallCount() {
+		_, reg, from, text := h.sender.SendArgsForCall(i)
+		Expect(reg.Socket+reg.Token+from+text).NotTo(ContainSubstring(listedName), "frame %d", i)
+	}
+	for i, r := range replies {
+		Expect(r.Context+r.Token).NotTo(ContainSubstring(listedName), "hook reply %d", i)
+	}
+	var files int
+	Expect(filepath.WalkDir(h.dir, func(path string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(raw)).NotTo(ContainSubstring(listedName), "state file %s", path)
+		files++
+		return nil
+	})).To(Succeed())
+	Expect(files).To(BeNumerically(">", 0), "the spec must leave state files")
+	Expect(h.logs.String()).To(ContainSubstring(`"level":"INFO"`), "the spec must log")
+	Expect(h.logs.String()).NotTo(ContainSubstring(listedName))
+}
+
+// syncBuffer is a log sink the deliverer's callers may share.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func (h *harness) advance(d time.Duration) {
