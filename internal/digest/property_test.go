@@ -3,6 +3,7 @@ package digest_test
 import (
 	"math/rand/v2"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
-	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -33,8 +33,9 @@ const (
 	pLabels  = pLabel + `(, ` + pLabel + `){0,9}(, and ` + pN + ` more)?`
 	pCheck   = `"` + pChars + `{1,40}"`
 	pChecks  = pCheck + `(, ` + pCheck + `){0,4}(, and ` + pN + ` more)?`
-	pActor   = `(you|another account|a bot|an eligible account|@` + pLogin + `( \((owner|member|collaborator|bot)\))?)`
-	pCounted = `(` + pActor + `|` + pN + ` other accounts|` + pN + ` bots)`
+	pActor   = `(you|another account|a bot|a contributor|a first-time contributor|an eligible account|@` + pLogin +
+		`( \((owner|member|collaborator|bot)\))?|a maintainer of the repository( \((owner|member|collaborator)\))?)`
+	pCounted = `(` + pActor + `|` + pN + ` (other accounts|bots|contributors|first-time contributors|maintainers of the repository))`
 	pBy      = `( by ` + pActor + `)?`
 	pNoun    = `(comments?|reviews?|inline review comments?|items?)`
 	pState   = `(OPEN|CLOSED|MERGED|UNKNOWN)`
@@ -160,11 +161,19 @@ func randActor(r *rand.Rand) forge.Actor {
 		return forge.Actor{}
 	}
 	return forge.Actor{
-		Login:       randString(r),
-		IsViewer:    r.IntN(6) == 0,
-		IsBot:       r.IntN(4) == 0,
-		Association: randVocab(r, "OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "NONE", forge.Unknown),
+		Login:        randString(r),
+		IsViewer:     r.IntN(6) == 0,
+		IsBot:        r.IntN(4) == 0,
+		Association:  randAssociation(r),
+		CanPush:      r.IntN(2) == 0,
+		CanPushKnown: r.IntN(2) == 0,
 	}
+}
+
+// randAssociation returns any of GitHub's associations, none, GitHub's
+// unknown value, or a hostile string.
+func randAssociation(r *rand.Rand) string {
+	return randVocab(r, append(slices.Clone(forge.Associations), "", forge.Unknown)...)
 }
 
 // randLongName returns a name of allowed characters, often longer than
@@ -233,15 +242,15 @@ func randEntry(r *rand.Rand) digest.Entry {
 	}
 }
 
-// randAuthors puts each login in a class, the unknown zero class included,
-// and on the bot list or not, from its length, so one login keeps its
-// class across a build.
+// randAuthors puts each login on the wake-logins and the bot list or not,
+// and names it or not, from its length, so one login keeps its place
+// across a build.
 func randAuthors() *digestfakes.FakeAuthors {
 	a := &digestfakes.FakeAuthors{}
-	a.ClassStub = func(actor forge.Actor, _ string) policy.AuthorClass {
-		return policy.AuthorClass(len(actor.Login) % 5)
-	}
+	a.IsViewerStub = func(actor forge.Actor) bool { return actor.IsViewer }
 	a.ListedBotStub = func(login string) bool { return len(login)%2 == 0 }
+	a.WakeLoginStub = func(login string) bool { return len(login)%3 == 0 }
+	a.NamedStub = func(actor forge.Actor, _ string) bool { return len(actor.Login)%5 < 3 }
 	return a
 }
 
@@ -259,45 +268,70 @@ func randOptions(r *rand.Rand) digest.Options {
 	return o
 }
 
-// The prefixes that tell markedAuthors an author's class. Every counted
-// author's login carries countedMarker.
+// The markers that open every author's login: namedMarker when the
+// policy names the author, unnamedMarker when it does not; and the
+// prefixes that follow and put a login on a list in markedAuthors.
 const (
-	countedMarker = "zqxcountedq"
-	otherPrefix   = countedMarker + "o"
-	unknownPrefix = countedMarker + "u"
-	unlistedBot   = countedMarker + "b"
-	eligiblePfx   = "eligible"
+	namedMarker   = "zqxnamedq"
+	unnamedMarker = "zqxunnamedq"
+	wakeLoginPfx  = "wakelogin"
 	listedBotPfx  = "listedbot"
 )
 
-// markedAuthors classifies an author by the prefix of the login.
-func markedAuthors() *digestfakes.FakeAuthors {
+// markedAuthors answers as the policy would for logins markedActor made:
+// a login is named when it carries namedMarker, and on a list, when that
+// list is on, by its prefix.
+func markedAuthors(listWake, listBots bool) *digestfakes.FakeAuthors {
 	a := &digestfakes.FakeAuthors{}
-	a.ClassStub = func(actor forge.Actor, _ string) policy.AuthorClass {
-		switch {
-		case actor.IsViewer:
-			return policy.Self
-		case strings.HasPrefix(actor.Login, otherPrefix):
-			return policy.Other
-		case strings.HasPrefix(actor.Login, unknownPrefix):
-			return 0
-		case strings.HasPrefix(actor.Login, unlistedBot), strings.HasPrefix(actor.Login, listedBotPfx):
-			return policy.Bot
-		}
-		return policy.WakeEligible
+	a.IsViewerStub = func(actor forge.Actor) bool { return actor.IsViewer }
+	a.NamedStub = func(actor forge.Actor, _ string) bool { return strings.HasPrefix(actor.Login, namedMarker) }
+	a.WakeLoginStub = func(login string) bool {
+		return listWake && strings.HasPrefix(strings.TrimPrefix(login, namedMarker), wakeLoginPfx)
 	}
-	a.ListedBotStub = func(login string) bool { return strings.HasPrefix(login, listedBotPfx) }
+	a.ListedBotStub = func(login string) bool {
+		return listBots && strings.HasPrefix(strings.TrimPrefix(login, namedMarker), listedBotPfx)
+	}
 	return a
 }
 
-func markedActor(r *rand.Rand) forge.Actor {
-	prefix := []string{otherPrefix, unknownPrefix, unlistedBot, eligiblePfx, listedBotPfx}[r.IntN(5)]
-	return forge.Actor{
-		Login:       prefix + randString(r),
-		IsViewer:    r.IntN(8) == 0,
-		IsBot:       prefix == unlistedBot || prefix == listedBotPfx,
-		Association: randVocab(r, "OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "NONE", forge.Unknown),
+// markedActor returns a random author on a thread whose repository's
+// trust is trusted, under markedAuthors(listWake, listBots), its login
+// opened by namedMarker when the rule names it and by unnamedMarker
+// otherwise. The rule: a wake-login; else a bot only when listed; else, in
+// a trusted repository, an author who is the item's owner, member or
+// collaborator or can push, as the item reports or, failing a report, as
+// remembered, which is a coin toss. The account is "you", so its login is
+// always marked unnamed.
+func markedActor(r *rand.Rand, trusted, listWake, listBots bool) forge.Actor {
+	prefix := []string{"", wakeLoginPfx, listedBotPfx}[r.IntN(3)]
+	a := forge.Actor{
+		Login:        prefix + randString(r),
+		IsViewer:     r.IntN(8) == 0,
+		IsBot:        r.IntN(4) == 0,
+		Association:  randAssociation(r),
+		CanPush:      r.IntN(2) == 0,
+		CanPushKnown: r.IntN(2) == 0,
 	}
+	canPush := r.IntN(2) == 0
+	if a.CanPushKnown {
+		canPush = a.CanPush
+	}
+	listedBot := listBots && prefix == listedBotPfx
+	var named bool
+	switch {
+	case listWake && prefix == wakeLoginPfx:
+		named = true
+	case a.IsBot || listedBot:
+		named = listedBot
+	case trusted:
+		named = slices.Contains([]string{"OWNER", "MEMBER", "COLLABORATOR"}, a.Association) || canPush
+	}
+	if named && !a.IsViewer {
+		a.Login = namedMarker + a.Login
+	} else {
+		a.Login = unnamedMarker + a.Login
+	}
+	return a
 }
 
 var _ = Describe("Build with hostile input", func() {
@@ -330,19 +364,23 @@ var _ = Describe("Build with hostile input", func() {
 		}
 	})
 
-	It("never names an author of the other or unknown class or a bot the developer did not list", func() {
-		for iteration := range 500 {
+	It("never shows the login of an author the safety rule does not let it name", func() {
+		for iteration := range 1000 {
+			listWake, listBots := r.IntN(2) == 0, r.IntN(2) == 0
 			entries := make([]digest.Entry, 1+r.IntN(5))
 			for i := range entries {
 				entries[i] = randEntry(r)
 				for j := range entries[i].Facts {
-					entries[i].Facts[j].Actor = markedActor(r)
+					entries[i].Facts[j].Actor = markedActor(r, entries[i].Trusted, listWake, listBots)
 				}
 			}
 
-			d := digest.Build(entries, markedAuthors(), token, randOptions(r))
+			d := digest.Build(entries, markedAuthors(listWake, listBots), token, randOptions(r))
 
-			Expect(d.Text).NotTo(ContainSubstring(countedMarker), "iteration %d", iteration)
+			Expect(d.Text).NotTo(ContainSubstring(unnamedMarker), "iteration %d", iteration)
+			for line := range strings.SplitSeq(d.Text, "\n") {
+				Expect(matchesTemplate(line)).To(BeTrue(), "iteration %d: line %q is not a template line", iteration, line)
+			}
 		}
 	})
 

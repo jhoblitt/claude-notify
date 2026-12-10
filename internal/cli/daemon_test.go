@@ -254,6 +254,35 @@ var _ = Describe("daemon", func() {
 		})
 	})
 
+	DescribeTable("logs at start, and status shows, the wake-associations list the policy holds",
+		func(ctx SpecContext, value, logged, line string) {
+			if value != "" {
+				GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_ASSOCIATIONS", value)
+			}
+			runCtx, stop := context.WithCancel(ctx)
+			logs := &syncBuffer{}
+			done := make(chan error, 1)
+			go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, logs) }()
+			DeferCleanup(func() {
+				stop()
+				Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+			})
+			Eventually(func() error {
+				_, err := control.Call(ctx, socket, control.Request{Op: control.OpStatus})
+				return err
+			}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+
+			out := &syncBuffer{}
+			Expect(cli.Run(ctx, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
+
+			Expect(logs.String()).To(ContainSubstring(`"wake_associations":` + logged))
+			Expect(out.String()).To(ContainSubstring("\n" + line + "\n"))
+		},
+		Entry("by default", "", `["OWNER","MEMBER","COLLABORATOR"]`, "wake-associations: OWNER, MEMBER, COLLABORATOR"),
+		Entry("any account and bots", "any bot", `["ANY","BOT"]`,
+			"wake-associations: ANY, BOT; any account that can comment on a bound thread can wake its session, and bots can too"),
+	)
+
 	It("needs a runtime directory", func(ctx SpecContext) {
 		GinkgoT().Setenv("XDG_RUNTIME_DIR", "")
 

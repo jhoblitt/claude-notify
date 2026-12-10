@@ -30,9 +30,10 @@ var (
 
 func testConfig() policy.Config {
 	return policy.Config{
-		TrustedRepos: []string{"trusted-org", "solo/listed"},
-		WakeLogins:   []string{"friend"},
-		BotLogins:    []string{"ci-helper"},
+		TrustedRepos:     []string{"trusted-org", "solo/listed"},
+		WakeLogins:       []string{"friend"},
+		BotLogins:        []string{"ci-helper"},
+		WakeAssociations: policy.DefaultWakeAssociations(),
 	}
 }
 

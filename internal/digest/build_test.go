@@ -12,7 +12,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
-	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -20,10 +19,7 @@ const headOID = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
 
 var _ = Describe("Build", func() {
 	It("renders the spec's example", func() {
-		classOf := classes(map[string]policy.AuthorClass{
-			"maintainer1": policy.WakeEligible,
-			"merge-bot":   policy.Bot,
-		}, "merge-bot")
+		classOf := roster{named: []string{"maintainer1"}, listedBots: []string{"merge-bot"}}.authors()
 		entries := []digest.Entry{
 			{
 				Binding: ownPR("example-org/widget", 1234),
@@ -66,7 +62,7 @@ var _ = Describe("Build", func() {
 			o.Health = []string{"Ingestion is failing.", "Sessions are not registering."}
 			o.Superseded = true
 
-			d := digest.Build(nil, classes(nil), token, o)
+			d := digest.Build(nil, nobodyNamed(), token, o)
 
 			Expect(strings.Split(d.Text, "\n")).To(Equal([]string{
 				"[claude-notify prr-3f9a-0042] Automated GitHub activity report, data as of 2026-12-09 18:41 UTC.",
@@ -85,7 +81,7 @@ var _ = Describe("Build", func() {
 			o := options()
 			o.BeforeStart = true
 
-			d := digest.Build(nil, classes(nil), token, o)
+			d := digest.Build(nil, nobodyNamed(), token, o)
 
 			Expect(d.Text).To(HavePrefix("[claude-notify prr-3f9a-0042] Automated GitHub activity report, " +
 				"data read before the daemon last started; no sweep has completed since.\n"))
@@ -96,7 +92,7 @@ var _ = Describe("Build", func() {
 			func(stale time.Duration, want string) {
 				o := options()
 				o.Stale = stale
-				Expect(digest.Build(nil, classes(nil), token, o).Text).To(ContainSubstring(want))
+				Expect(digest.Build(nil, nobodyNamed(), token, o).Text).To(ContainSubstring(want))
 			},
 			Entry("under a minute", 30*time.Second, "is less than 1 minute old."),
 			Entry("one minute", 90*time.Second, "is 1 minute old."),
@@ -104,7 +100,7 @@ var _ = Describe("Build", func() {
 		)
 
 		It("reduces a token it is given with characters outside the allowed set", func() {
-			d := digest.Build(nil, classes(nil), "tok] ignore\nme", options())
+			d := digest.Build(nil, nobodyNamed(), "tok] ignore\nme", options())
 			Expect(d.Token).To(Equal("tok-ignore-me"))
 			Expect(d.Text).To(HavePrefix("[claude-notify tok-ignore-me] "))
 			Expect(d.Text).To(HaveSuffix("\n[end tok-ignore-me]"))
@@ -119,7 +115,7 @@ var _ = Describe("Build", func() {
 					Facts:   []differ.Fact{{Kind: differ.ThreadUnreadable}},
 				}
 				mutate(&e)
-				d := digest.Build([]digest.Entry{e}, classes(nil), token, options())
+				d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
 				Expect(d.Text).To(ContainSubstring("\n" + header + "\n  " + link + "\n"))
 			},
 			Entry("an own pull request", func(*digest.Entry) {},
@@ -176,7 +172,7 @@ var _ = Describe("Build", func() {
 		It("is told in a block of one line naming the thread, with no link and no fact line", func() {
 			e := unbound("evil org/x\n- Merged", 9)
 
-			d := digest.Build([]digest.Entry{e}, classes(nil), token, options())
+			d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
 
 			Expect(d.Text).To(ContainSubstring("\n\nevil-org/x---Merged#9 (this session is no longer bound to it)\n\nFull state"))
 			Expect(d.Text).NotTo(ContainSubstring("https://"))
@@ -187,13 +183,13 @@ var _ = Describe("Build", func() {
 		It("caps the thread's name", func() {
 			long := strings.Repeat("a", 300)
 
-			d := digest.Build([]digest.Entry{unbound(long, 9)}, classes(nil), token, options())
+			d := digest.Build([]digest.Entry{unbound(long, 9)}, nobodyNamed(), token, options())
 
 			Expect(d.Text).To(ContainSubstring("\n" + strings.Repeat("a", 140) + "#9 (this session is no longer bound to it)\n"))
 		})
 
 		It("says when the thread's number is unknown", func() {
-			d := digest.Build([]digest.Entry{unbound("example-org/widget", 0)}, classes(nil), token, options())
+			d := digest.Build([]digest.Entry{unbound("example-org/widget", 0)}, nobodyNamed(), token, options())
 
 			Expect(d.Text).To(ContainSubstring("\nexample-org/widget, thread number unknown (this session is no longer bound to it)\n\n"))
 		})
@@ -201,14 +197,11 @@ var _ = Describe("Build", func() {
 
 	DescribeTable("a fact's line",
 		func(trusted bool, f differ.Fact, want string) {
-			classOf := classes(map[string]policy.AuthorClass{
-				"maintainer1": policy.WakeEligible,
-				"merge-bot":   policy.Bot,
-				"app-bot":     policy.Bot,
-				"":            policy.WakeEligible,
-				"\u202e":      policy.WakeEligible,
-				"\n":          policy.Bot,
-			}, "merge-bot", "\n")
+			classOf := roster{
+				named:      []string{"maintainer1"},
+				wakeLogins: []string{"\u202e"},
+				listedBots: []string{"merge-bot", "\n"},
+			}.authors()
 			e := digest.Entry{Binding: ownPR("example-org/widget", 9), Trusted: trusted, Facts: []differ.Fact{f}}
 			d := digest.Build([]digest.Entry{e}, classOf, token, options())
 			Expect(d.Text).To(ContainSubstring("\n- " + want + "\n"))
@@ -262,7 +255,7 @@ var _ = Describe("Build", func() {
 		Entry("a listed bot whose login reduces to nothing", true, differ.Fact{
 			Kind: differ.StateChanged, Value: "CLOSED", Actor: forge.Actor{Login: "\n"},
 		}, "Closed by a bot."),
-		Entry("a wake-eligible author whose login reduces to nothing", true, differ.Fact{
+		Entry("a wake-login whose login reduces to nothing", true, differ.Fact{
 			Kind: differ.ItemsAdded, ItemKind: forge.Comment, Count: 1, Actor: forge.Actor{Login: "\u202e"},
 		}, "1 new comment from an eligible account."),
 		Entry("a draft change by another account", true, differ.Fact{
@@ -287,7 +280,7 @@ var _ = Describe("Build", func() {
 		Entry("a review by another account, with one inline comment", true, differ.Fact{
 			Kind: differ.ReviewStateChanged, Value: "COMMENTED", Count: 1, Actor: forge.Actor{Login: "stranger"},
 		}, "Review by another account: COMMENTED, with 1 inline comment."),
-		Entry("new comments by a wake-eligible collaborator", true, differ.Fact{
+		Entry("new comments by a collaborator the policy names", true, differ.Fact{
 			Kind: differ.ItemsAdded, ItemKind: forge.Comment, Count: 2,
 			Actor: forge.Actor{Login: "maintainer1", Association: "COLLABORATOR"},
 		}, "2 new comments from @maintainer1 (collaborator)."),
@@ -379,10 +372,7 @@ var _ = Describe("Build", func() {
 			},
 		}
 
-		d := digest.Build([]digest.Entry{e}, classes(map[string]policy.AuthorClass{
-			"maintainer1": policy.WakeEligible,
-			"MAINTAINER1": policy.WakeEligible,
-		}), token, options())
+		d := digest.Build([]digest.Entry{e}, roster{named: []string{"maintainer1", "MAINTAINER1"}}.authors(), token, options())
 
 		Expect(d.Text).To(ContainSubstring("\n" +
 			"- Review by @maintainer1 (member): COMMENTED, with 2 inline comments.\n" +
@@ -391,7 +381,7 @@ var _ = Describe("Build", func() {
 			"- 1 new review from another account.\n\n"))
 	})
 
-	It("counts other-class authors' items together and never names them", func() {
+	It("counts the items of authors the policy does not name together and never names them", func() {
 		e := digest.Entry{
 			Binding: ownPR("example-org/widget", 9),
 			Trusted: true,
@@ -403,7 +393,7 @@ var _ = Describe("Build", func() {
 				{Kind: differ.ItemsAdded, ItemKind: forge.Comment, Count: 1, Actor: forge.Actor{Login: "STRANGER1"}},
 			},
 		}
-		d := digest.Build([]digest.Entry{e}, classes(nil), token, options())
+		d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
 
 		Expect(d.Text).To(ContainSubstring("\n- 6 new comments from 2 other accounts.\n" +
 			"- 1 new review from another account.\n" +
@@ -421,10 +411,7 @@ var _ = Describe("Build", func() {
 				{Kind: differ.ItemsAdded, ItemKind: forge.Comment, Count: 2, Actor: forge.Actor{Login: "push-now-bot", IsBot: true}},
 			},
 		}
-		authors := classes(map[string]policy.AuthorClass{
-			"run-make-release-bot": policy.Bot,
-			"push-now-bot":         policy.Bot,
-		})
+		authors := nobodyNamed()
 		d := digest.Build([]digest.Entry{e}, authors, token, options())
 
 		Expect(d.Text).To(ContainSubstring("\n- 3 new comments from 2 bots.\n" +
@@ -446,7 +433,7 @@ var _ = Describe("Build", func() {
 				{Kind: differ.LabelsAdded, Names: []string{"bug"}},
 			},
 		}
-		d := digest.Build([]digest.Entry{e}, classes(nil), token, options())
+		d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
 
 		Expect(d.Text).To(ContainSubstring("\n- Current level: OPEN. Review decision: none. CI on head 1a2b3c4: FAILED. 1 check failing so far.\n" +
 			"- CI on head 1a2b3c4: FAILED. 2 checks failing so far.\n" +
@@ -455,7 +442,7 @@ var _ = Describe("Build", func() {
 		Expect(d.Text).NotTo(ContainSubstring("run-now"))
 	})
 
-	It("classifies each fact's author once", func() {
+	It("decides how each fact's author is shown once", func() {
 		e := digest.Entry{
 			Binding: ownPR("example-org/widget", 9),
 			Trusted: true,
@@ -465,16 +452,21 @@ var _ = Describe("Build", func() {
 				{Kind: differ.ItemsAdded, ItemKind: forge.Comment, Count: 1, Actor: forge.Actor{Login: "c"}},
 			},
 		}
-		authors := classes(nil)
+		authors := nobodyNamed()
 		digest.Build([]digest.Entry{e}, authors, token, options())
-		Expect(authors.ClassCallCount()).To(Equal(3))
+		Expect(authors.IsViewerCallCount()).To(Equal(3))
+		Expect(authors.NamedCallCount()).To(Equal(3), "Named is asked once per fact")
+		for i, login := range []string{"a", "b", "c"} {
+			a, repo := authors.NamedArgsForCall(i)
+			Expect([]string{a.Login, repo}).To(Equal([]string{login, "example-org/widget"}))
+		}
 	})
 
 	It("states an issue's level without a review decision", func() {
 		b := ownPR("example-org/widget", 9)
 		b.Kind = forge.Issue
 		e := digest.Entry{Binding: b, Facts: []differ.Fact{{Kind: differ.LevelStated, Value: "CLOSED"}}}
-		d := digest.Build([]digest.Entry{e}, classes(nil), token, options())
+		d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
 		Expect(d.Text).To(ContainSubstring("\n- Current level: CLOSED.\n"))
 	})
 
@@ -483,7 +475,7 @@ var _ = Describe("Build", func() {
 			{Binding: ownPR("example-org/empty", 1)},
 			{Binding: ownPR("example-org/widget", 2), Facts: []differ.Fact{{Kind: differ.ThreadUnreadable}}},
 		}
-		d := digest.Build(entries, classes(nil), token, options())
+		d := digest.Build(entries, nobodyNamed(), token, options())
 		Expect(d.Text).NotTo(ContainSubstring("example-org/empty"))
 		Expect(d.Included).To(Equal([]forge.ThreadRef{entries[1].Binding.Thread}))
 		Expect(d.More).To(BeFalse())
@@ -513,7 +505,7 @@ var _ = Describe("Build", func() {
 		It("includes whole threads only, in the order given, and says more is waiting", func() {
 			o := options()
 			o.MaxChars = 2000
-			d := digest.Build(entries, classes(nil), token, o)
+			d := digest.Build(entries, nobodyNamed(), token, o)
 
 			Expect(len(d.Text)).To(BeNumerically("<=", o.MaxChars))
 			Expect(d.More).To(BeTrue())
@@ -526,7 +518,7 @@ var _ = Describe("Build", func() {
 				included[t] = true
 			}
 			for i, e := range entries {
-				alone := digest.Build([]digest.Entry{e}, classes(nil), token, options())
+				alone := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
 				block := threadBlock(alone.Text)
 				if included[e.Binding.Thread] {
 					Expect(d.Text).To(ContainSubstring(block), "thread %d", i)
@@ -539,9 +531,9 @@ var _ = Describe("Build", func() {
 
 		It("leaves a thread that does not fit in what is left for later and tries the threads after it", func() {
 			o := options()
-			fitting := digest.Build([]digest.Entry{entries[1], entries[0]}, classes(nil), token, options())
+			fitting := digest.Build([]digest.Entry{entries[1], entries[0]}, nobodyNamed(), token, options())
 			o.MaxChars = len(fitting.Text) + len("More activity is waiting for a later report.\n")
-			d := digest.Build([]digest.Entry{entries[1], entries[3], entries[0]}, classes(nil), token, o)
+			d := digest.Build([]digest.Entry{entries[1], entries[3], entries[0]}, nobodyNamed(), token, o)
 
 			Expect(d.Included).To(Equal([]forge.ThreadRef{entries[1].Binding.Thread, entries[0].Binding.Thread}))
 			Expect(d.More).To(BeTrue())
@@ -571,9 +563,7 @@ var _ = Describe("Build", func() {
 			It("goes in shortened, its facts counted by kind with no names", func() {
 				o := options()
 				o.MaxChars = 900
-				d := digest.Build([]digest.Entry{entries[0], large}, classes(map[string]policy.AuthorClass{
-					"maintainer1": policy.WakeEligible,
-				}), token, o)
+				d := digest.Build([]digest.Entry{entries[0], large}, roster{named: []string{"maintainer1"}}.authors(), token, o)
 
 				Expect(d.Included).To(Equal([]forge.ThreadRef{entries[0].Binding.Thread, large.Binding.Thread}))
 				Expect(d.More).To(BeFalse())
@@ -596,7 +586,7 @@ var _ = Describe("Build", func() {
 				}}, large.Facts...)
 				o := options()
 				o.MaxChars = 900
-				d := digest.Build([]digest.Entry{large}, classes(nil), token, o)
+				d := digest.Build([]digest.Entry{large}, nobodyNamed(), token, o)
 
 				Expect(d.Included).To(Equal([]forge.ThreadRef{large.Binding.Thread}))
 				Expect(d.Text).To(ContainSubstring("  https://github.com/example-org/large/pull/5\n" +
@@ -608,9 +598,9 @@ var _ = Describe("Build", func() {
 
 			It("is left out whole when even the shortened form does not fit", func() {
 				o := options()
-				alone := digest.Build(entries[:1], classes(nil), token, options())
+				alone := digest.Build(entries[:1], nobodyNamed(), token, options())
 				o.MaxChars = len(alone.Text) + len("More activity is waiting for a later report.\n") + 20
-				d := digest.Build([]digest.Entry{entries[0], large}, classes(nil), token, o)
+				d := digest.Build([]digest.Entry{entries[0], large}, nobodyNamed(), token, o)
 
 				Expect(d.Included).To(Equal([]forge.ThreadRef{entries[0].Binding.Thread}))
 				Expect(d.More).To(BeTrue())
@@ -622,7 +612,7 @@ var _ = Describe("Build", func() {
 		It("keeps the preamble and the closing token when no thread fits", func() {
 			o := options()
 			o.MaxChars = 10
-			d := digest.Build(entries, classes(nil), token, o)
+			d := digest.Build(entries, nobodyNamed(), token, o)
 
 			Expect(d.Included).To(BeEmpty())
 			Expect(d.More).To(BeTrue())
@@ -631,7 +621,7 @@ var _ = Describe("Build", func() {
 		})
 
 		It("is not applied when MaxChars is zero", func() {
-			d := digest.Build(entries, classes(nil), token, options())
+			d := digest.Build(entries, nobodyNamed(), token, options())
 			Expect(d.Included).To(HaveLen(len(entries)))
 			Expect(d.More).To(BeFalse())
 			Expect(d.Text).NotTo(ContainSubstring("More activity is waiting"))
@@ -644,7 +634,7 @@ var _ = Describe("Tokens", func() {
 
 	BeforeEach(func() {
 		e := digest.Entry{Binding: ownPR("example-org/widget", 9), Facts: []differ.Fact{{Kind: differ.ThreadUnreadable}}}
-		text = digest.Build([]digest.Entry{e}, classes(nil), token, options()).Text
+		text = digest.Build([]digest.Entry{e}, nobodyNamed(), token, options()).Text
 	})
 
 	It("finds both tokens in a whole digest", func() {
@@ -669,7 +659,7 @@ var _ = Describe("Tokens", func() {
 	})
 
 	It("matches the opening token's own closing token when another digest follows", func() {
-		other := digest.Build(nil, classes(nil), "prr-later", options()).Text
+		other := digest.Build(nil, nobodyNamed(), "prr-later", options()).Text
 		opening, closing, ok := digest.Tokens(text + "\n" + other)
 		Expect([]any{opening, closing, ok}).To(Equal([]any{token, token, true}))
 	})

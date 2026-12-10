@@ -70,7 +70,7 @@ var _ = Describe("Class", func() {
 		Entry("a collaborator in a trusted repository",
 			forge.Actor{Login: "collab", Association: "COLLABORATOR"}, trustedRepo, policy.WakeEligible),
 		Entry("a member of the account's own repository", member, accountRepo, policy.WakeEligible),
-		Entry("a member outside trusted repositories", member, strangeRepo, policy.Other),
+		Entry("a member outside trusted repositories", member, strangeRepo, policy.WakeEligible),
 		Entry("a contributor in a trusted repository",
 			forge.Actor{Login: "drive-by", Association: "CONTRIBUTOR"}, trustedRepo, policy.Other),
 		Entry("a review author who can push in a trusted repository",
@@ -78,7 +78,7 @@ var _ = Describe("Class", func() {
 			trustedRepo, policy.WakeEligible),
 		Entry("a review author who can push outside trusted repositories",
 			forge.Actor{Login: "secret-maint", Association: "NONE", CanPush: true, CanPushKnown: true},
-			strangeRepo, policy.Other),
+			strangeRepo, policy.WakeEligible),
 		Entry("a stranger", stranger, trustedRepo, policy.Other),
 		Entry("no actor", nobody, trustedRepo, policy.Other),
 	)
@@ -114,9 +114,9 @@ var _ = Describe("Class", func() {
 			Expect(p.Class(plain, trustedRepo)).To(Equal(policy.WakeEligible))
 		})
 
-		It("grants nothing in a repository that is not trusted", func() {
+		It("counts in a repository that is not trusted too", func() {
 			p.RememberPush(strangeRepo, "secret-maint", true, t0)
-			Expect(p.Class(plain, strangeRepo)).To(Equal(policy.Other))
+			Expect(p.Class(plain, strangeRepo)).To(Equal(policy.WakeEligible))
 		})
 
 		It("lasts until 90 days after it was last confirmed", func() {
@@ -293,7 +293,7 @@ var _ = Describe("DecideAll", func() {
 		Entry("foreign, trusted: review decision changed with nothing beside it", trustedRepo, false,
 			withValue(fact(differ.ReviewDecisionChanged, trustedRepo, nobody), "APPROVED"), policy.Hold),
 		Entry("own, untrusted repository: comment by a member", strangeRepo, true,
-			withItems(fact(differ.ItemsAdded, strangeRepo, member), forge.Comment), policy.Hold),
+			withItems(fact(differ.ItemsAdded, strangeRepo, member), forge.Comment), policy.Wake),
 		Entry("foreign, trusted: CI failure", trustedRepo, false,
 			fact(differ.CIFailing, trustedRepo, nobody), policy.Hold),
 		Entry("foreign, trusted: all green", trustedRepo, false,
@@ -307,7 +307,7 @@ var _ = Describe("DecideAll", func() {
 		Entry("foreign, trusted: merged with no recorded actor", trustedRepo, false,
 			withValue(fact(differ.StateChanged, trustedRepo, nobody), "MERGED"), policy.Hold),
 		Entry("foreign, untrusted: comment by a member", strangeRepo, false,
-			withItems(fact(differ.ItemsAdded, strangeRepo, member), forge.Comment), policy.Hold),
+			withItems(fact(differ.ItemsAdded, strangeRepo, member), forge.Comment), policy.Wake),
 		Entry("foreign, untrusted: review decision changed", strangeRepo, false,
 			withValue(fact(differ.ReviewDecisionChanged, strangeRepo, nobody), "APPROVED"), policy.Hold),
 		Entry("foreign, untrusted: closed by its author", strangeRepo, false,

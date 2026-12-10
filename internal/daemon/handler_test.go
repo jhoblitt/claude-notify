@@ -625,6 +625,15 @@ var _ = Describe("Handle", func() {
 			Expect(time.Until(deadline)).To(BeNumerically("<=", 5*time.Second))
 		})
 
+		It("carries the wake-associations list, an empty one as an empty array", func(ctx SpecContext) {
+			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
+			Expect(string(resp.Body)).To(ContainSubstring(`"wake_associations":[]`))
+
+			h.policy.WakeAssociationsReturns([]string{"ANY", "BOT"})
+
+			Expect(statusOf(ctx, h.d).WakeAssociations).To(Equal([]string{"ANY", "BOT"}))
+		})
+
 		It("says its live listing could not be read, without the error's text", func(ctx SpecContext) {
 			lister := &daemonfakes.FakeLister{}
 			lister.LiveReturns(nil, errors.New("SECRET exec: claude: not found"))

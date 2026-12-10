@@ -20,7 +20,12 @@ type Config struct {
 	TrustedRepos []string // "owner" or "owner/name"
 	WakeLogins   []string // wake-eligible in every repository
 	BotLogins    []string // automation accounts GitHub does not type as bots
-	Budgets      Budgets
+	// WakeAssociations lists, in upper case, the author associations that
+	// make an author wake-eligible in every repository, with AnyAccount and
+	// AnyBot; ParseWakeAssociations checks a list. Push access counts as
+	// COLLABORATOR. Empty, only the WakeLogins wake.
+	WakeAssociations []string
+	Budgets          Budgets
 }
 
 // Budgets limits how often wakes reach sessions. A zero field takes its
@@ -107,6 +112,7 @@ func New(cfg Config, viewerLogin string, finder CommitFinder) *Policy {
 	cfg.TrustedRepos = slices.Clone(cfg.TrustedRepos)
 	cfg.WakeLogins = slices.Clone(cfg.WakeLogins)
 	cfg.BotLogins = slices.Clone(cfg.BotLogins)
+	cfg.WakeAssociations = slices.Clone(cfg.WakeAssociations)
 	cfg.Budgets = cfg.Budgets.withDefaults()
 	return &Policy{
 		cfg:      cfg,
@@ -133,6 +139,12 @@ func (p *Policy) Trusted(repo string) bool {
 	return slices.ContainsFunc(p.cfg.TrustedRepos, func(t string) bool {
 		return strings.EqualFold(t, owner) || strings.EqualFold(t, repo)
 	})
+}
+
+// WakeAssociations returns the configured wake-associations list, never
+// nil.
+func (p *Policy) WakeAssociations() []string {
+	return append([]string{}, p.cfg.WakeAssociations...)
 }
 
 // listed reports whether login is in logins.

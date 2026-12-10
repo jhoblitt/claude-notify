@@ -13,21 +13,27 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
-	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
 //go:generate go tool counterfeiter -generate
 
 // Authors is what a digest needs to know about who did something:
-// *policy.Policy provides it.
+// *policy.Policy provides it. Whether an author can wake a session never
+// decides how they are shown.
 //
 //counterfeiter:generate . Authors
 type Authors interface {
-	// Class classifies a as an author in repo ("owner/name").
-	Class(a forge.Actor, repo string) policy.AuthorClass
+	// IsViewer reports whether a is the account itself.
+	IsViewer(a forge.Actor) bool
+	// Named reports whether a's login may be shown on a thread in repo
+	// ("owner/name"). It is asked once per fact; its answer alone decides.
+	Named(a forge.Actor, repo string) bool
 	// ListedBot reports whether login is on the developer's bot list.
 	ListedBot(login string) bool
+	// WakeLogin reports whether login is on the developer's wake-logins
+	// list.
+	WakeLogin(login string) bool
 }
 
 // The length caps applied to each kind of name.
@@ -108,9 +114,9 @@ type Digest struct {
 // names; it is left out only if that does not fit either. The
 // preamble and the closing token are always present, even when they alone
 // exceed o.MaxChars. An entry with no facts is left out and is not listed
-// in Included. authors decides who is named: wake-eligible authors and
-// listed bots by login, the account as "you", everyone else in fixed
-// words.
+// in Included. The account is "you"; a login is shown only when
+// authors.Named allows it, a listed bot's as a bot; everyone else is
+// described in fixed words by the item's association.
 func Build(entries []Entry, authors Authors, token string, o Options) Digest {
 	d := Digest{Token: Reduce(token, maxToken)}
 	head := preamble(d.Token, o)

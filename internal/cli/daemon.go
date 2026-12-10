@@ -107,7 +107,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	}
 	slog.InfoContext(ctx, "daemon started", slog.String("socket", socket),
 		slog.String("state_dir", cfg.StateDir), slog.String("account", reduced(viewer.Login)),
-		slog.Bool("infer", infer != nil))
+		slog.Bool("infer", infer != nil), slog.Any("wake_associations", pol.WakeAssociations()))
 	serving = true
 	if err := d.Run(ctx, l); err != nil {
 		return err

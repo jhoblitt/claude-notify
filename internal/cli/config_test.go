@@ -27,8 +27,11 @@ var _ = Describe("configuration", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got).To(Equal(cli.Config{
-			Daemon:   daemon.Defaults(),
-			Policy:   policy.Config{Budgets: policy.DefaultBudgets(), TrustedRepos: []string{}, WakeLogins: []string{}, BotLogins: []string{}},
+			Daemon: daemon.Defaults(),
+			Policy: policy.Config{
+				Budgets: policy.DefaultBudgets(), TrustedRepos: []string{}, WakeLogins: []string{}, BotLogins: []string{},
+				WakeAssociations: []string{"OWNER", "MEMBER", "COLLABORATOR"},
+			},
 			Delivery: deliver.DefaultOptions(),
 			StateDir: filepath.Join(home, "state", "claude-notify"),
 			Infer:    true,
@@ -144,6 +147,61 @@ state-dir: /srv/claude-notify
 		Entry("a bot login that is not a login", "CLAUDE_NOTIFY_BOT_LOGINS", "renovate[bot] a--b", nil, `bot-logins entry "a--b"`),
 	)
 
+	Describe("wake-associations", func() {
+		It("defaults to the owner, members and collaborators", func(ctx SpecContext) {
+			got, err := cli.LoadConfig(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Policy.WakeAssociations).To(Equal([]string{"OWNER", "MEMBER", "COLLABORATOR"}))
+		})
+
+		It("is read from the file, in any case, and stored in upper case", func(ctx SpecContext) {
+			writeConfig(defaultFile(), "wake-associations: [any, Bot, first_time_contributor]\n")
+
+			got, err := cli.LoadConfig(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Policy.WakeAssociations).To(Equal([]string{"ANY", "BOT", "FIRST_TIME_CONTRIBUTOR"}))
+		})
+
+		It("is read from the environment over the file", func(ctx SpecContext) {
+			writeConfig(defaultFile(), "wake-associations: [OWNER]\n")
+			GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_ASSOCIATIONS", "contributor none")
+
+			got, err := cli.LoadConfig(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Policy.WakeAssociations).To(Equal([]string{"CONTRIBUTOR", "NONE"}))
+		})
+
+		It("drops a repeated entry, keeping the first order", func(ctx SpecContext) {
+			writeConfig(defaultFile(), "wake-associations: [member, ANY, MEMBER, any]\n")
+
+			got, err := cli.LoadConfig(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Policy.WakeAssociations).To(Equal([]string{"MEMBER", "ANY"}))
+		})
+
+		It("accepts an empty list", func(ctx SpecContext) {
+			writeConfig(defaultFile(), "wake-associations: []\n")
+
+			got, err := cli.LoadConfig(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Policy.WakeAssociations).To(BeEmpty())
+		})
+
+		It("rejects an unknown entry, naming it", func(ctx SpecContext) {
+			GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_ASSOCIATIONS", "OWNER maintainer")
+
+			_, err := cli.LoadConfig(ctx)
+
+			Expect(err).To(MatchError(policy.ErrInvalidAssociation))
+			Expect(err).To(MatchError(ContainSubstring(`wake-associations: invalid wake association: "maintainer"`)))
+		})
+	})
+
 	It("reads owner inference's switch, period and cap", func(ctx SpecContext) {
 		writeConfig(defaultFile(), "infer: false\ninfer-every: 5m\nmax-inferred-per-session: 3\n")
 
@@ -225,6 +283,7 @@ infer-every: 2m
 max-inferred-per-session: 20
 trusted-repos: [jhoblitt, rook/rook]
 wake-logins: [alice]
+wake-associations: [OWNER, MEMBER, COLLABORATOR]
 bot-logins: ["renovate[bot]"]
 budgets: {thread-per-hour: 4, session-per-hour: 12, session-per-day: 60, exempt-window: 6h}
 delivery: {idle-deadline: 10s, retry-gap: 1h, end-confirm: 10s, start-grace: 2m, ack-deadline: 5s,

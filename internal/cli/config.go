@@ -102,7 +102,7 @@ func (c *config) keys() ([]durationKey, []intKey) {
 func defaultConfig() config {
 	return config{
 		Daemon:   daemon.Defaults(),
-		Policy:   policy.Config{Budgets: policy.DefaultBudgets()},
+		Policy:   policy.Config{Budgets: policy.DefaultBudgets(), WakeAssociations: policy.DefaultWakeAssociations()},
 		Delivery: deliver.DefaultOptions(),
 		Infer:    true,
 	}
@@ -123,6 +123,7 @@ func setDefaults(v *viper.Viper) {
 		v.SetDefault(k, []string{})
 	}
 	v.SetDefault("infer", strconv.FormatBool(c.Infer))
+	v.SetDefault("wake-associations", c.Policy.WakeAssociations)
 	v.SetDefault("state-dir", "")
 	v.SetDefault("runtime-dir", "")
 }
@@ -157,6 +158,11 @@ func loadConfig(v *viper.Viper) (config, error) {
 		c.Infer = infer
 	} else {
 		errs = append(errs, fmt.Errorf("%w: infer %q is not true or false", errInvalidConfig, v.GetString("infer")))
+	}
+	if assocs, err := policy.ParseWakeAssociations(v.GetStringSlice("wake-associations")); err == nil {
+		c.Policy.WakeAssociations = assocs
+	} else {
+		errs = append(errs, fmt.Errorf("%w: wake-associations: %w", errInvalidConfig, err))
 	}
 	c.Policy.TrustedRepos = v.GetStringSlice("trusted-repos")
 	c.Policy.WakeLogins = v.GetStringSlice("wake-logins")

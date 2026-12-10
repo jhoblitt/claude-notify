@@ -104,6 +104,7 @@ listed repository or login GitHub could never name are errors.
 interval: 1m                    # between sweeps
 trusted-repos: [jhoblitt, rook/rook]   # owners or owner/name; your own are always trusted
 wake-logins: [alice]            # may wake a session in any repository
+wake-associations: [OWNER, MEMBER, COLLABORATOR]   # who else may wake a session; see below
 bot-logins: [renovate-bot]      # automation GitHub does not mark as a bot
 budget-floor: 2000              # GraphQL points left for the sessions' own use
 budgets:                        # wakes; zero or negative is rejected
@@ -127,6 +128,29 @@ delivery value must be more than zero. Owner inference reads `infer`
 (default `true`), `infer-every` (default 2m) and `max-inferred-per-session`
 (default 20); the last two must be more than zero. `--log-level` and
 `--log-format` set the log's level and format.
+
+`wake-associations` (default `[OWNER, MEMBER, COLLABORATOR]`) lists who,
+besides the `wake-logins`, may wake a session, in every repository; "How it
+decides to wake you" says exactly what each entry allows. Its entries are
+GitHub's author associations, `OWNER`, `MEMBER`, `COLLABORATOR`,
+`CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN` and
+`NONE`, and two more: `ANY`, every account that is not a bot and not your
+own, and `BOT`, bots. Entries match in any case; any other entry is an
+error, and a repeated entry counts once. An empty list leaves only the
+`wake-logins` able to wake a session; set it in the file as
+`wake-associations: []`, since an empty `CLAUDE_NOTIFY_WAKE_ASSOCIATIONS`
+is ignored and the file or the default applies. The daemon logs the list at start and `status` prints it. Three
+examples:
+
+- `wake-associations: [OWNER, MEMBER, COLLABORATOR]`, the default: a
+  repository's owner, the members of the organisation that owns it, and its
+  collaborators wake a session, and so does anyone GitHub reported able to
+  push to it; a drive-by commenter and a bot do not.
+- `wake-associations: [ANY]`: any account that comments on or reviews a
+  bound thread wakes its session, but a bot does not, unless it is on
+  `wake-logins`.
+- `wake-associations: [ANY, BOT]`: a comment or review by any account on a
+  bound thread wakes its session, bots included; your own never does.
 
 ### Binding threads
 
@@ -196,7 +220,10 @@ the bound sessions missing from it, and each session that has bindings,
 waiting or in-flight facts, an open digest or a delivery held back, with
 those bindings and that delivery state; the other registered sessions are
 counted, and the ids of up to 20 of them, most recently registered first,
-are listed. Every name from GitHub is printed reduced to `[A-Za-z0-9._/-]`.
+are listed. One line always gives the `wake-associations` list; with `ANY`
+it says that any account that can comment on a bound thread can wake its
+session, and with `BOT` that bots can too. Every name from GitHub is printed
+reduced to `[A-Za-z0-9._/-]`.
 
 ### doctor
 
@@ -211,30 +238,74 @@ anything.
 
 ### How it decides to wake you
 
-Authors are classified from what GitHub computes, never from text:
-the account itself; bots (and the `bot-logins`); wake-eligible authors (the
-`wake-logins` anywhere, and in trusted repositories, owners, members,
-collaborators and authors GitHub reports can push); everyone else. Only
-wake-eligible authors wake.
+Whether an author's comment or review on any thread, or their close, merge
+or reopen of a thread someone else opened, can wake a session is decided
+from what GitHub computes, never from text, the same way in every
+repository; the first rule that fits decides:
+
+1. your own account never can;
+2. a login on `wake-logins` always can;
+3. a bot, one GitHub marks as a bot or one on `bot-logins`, can only when
+   `wake-associations` has `BOT`;
+4. anyone else can when `wake-associations` has `ANY`, or has the
+   association GitHub reports for their comment or review, or has
+   `COLLABORATOR` and GitHub reported them able to push to the repository on
+   a review within the last 90 days, unless the item itself reports that
+   they cannot.
+
+An association describes the author's standing in the repository: `OWNER`
+owns it, `MEMBER` is a member of the organisation that owns it (every
+member, whether or not they can write to that repository), `COLLABORATOR`
+was added to it, `CONTRIBUTOR` has committed to it before, and
+`FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN` and `NONE` are the
+rest. GitHub reports no association for whoever closed, merged or reopened a
+thread, so on a thread someone else opened such an action wakes a session
+only by rules 2 and 3, `ANY`, or push access.
+
+`ANY` means that anyone on GitHub who can comment on a thread a session is
+bound to can wake that session, within the budgets, by commenting or
+reviewing; the author of a thread someone else opened can also wake it by
+closing or reopening that thread. claude-notify never relays what they
+wrote, but a woken session will usually go and read the thread with its own
+tools, so their text reaches the session that way.
 
 A session is woken for:
 
 - on its own threads: the first CI failure on the current head, a later
-  change to the failing set, all-green once per head and again after a
-  later failure on it (never while GitHub's rollup for the head is
-  failing), a review decision change it did not cause, and close, merge or
-  reopen;
+  change to the failing set, all-green once per head and again after a later
+  failure on it (never while GitHub's rollup for the head is failing), a
+  review decision change it did not cause, and close, merge or reopen by
+  anyone, your own account included;
 - on its own threads in trusted repositories: a head change it did not make;
-- on its own threads, and on others' threads in trusted repositories: a
-  review or comment by a wake-eligible author;
+- on its own threads and others': a review or comment by an author who can
+  wake it;
+- on others' threads: close, merge or reopen by an actor who can wake it;
 - on others' threads in trusted repositories: a review decision change that
-  comes with a wake-eligible review, and close, merge or reopen by a
-  wake-eligible actor.
+  comes with a review by an author who can wake it.
 
-Everything else (labels, edits, bots, other authors, the account's own
-activity, binding changes, muted threads, every watcher's copy) is held,
-and the session reads it at the start of its next turn. Wakes are limited
-by the three budgets above.
+Everything else is held, and the session reads it at the start of its next
+turn; that includes label and draft changes, edits, comments and reviews by
+authors who cannot wake it (your own account's included), your account's
+close, merge or reopen of someone else's thread, a review decision change it
+caused, binding changes, muted threads, and every watcher's copy. A head
+change judged the session's own (a force-push by your account, or a push
+whose commit the session's repository already has), and your account's own
+label and draft changes, are dropped rather than held. Wakes are limited by
+the three budgets above.
+
+Who is named in a digest is decided apart from who can wake, so allowing an
+author to wake never makes their login appear. A login is shown only for a
+`wake-logins` login, a `bot-logins` bot (as a bot), or, in a trusted
+repository, an author who is not a bot and whom GitHub reports on the item
+as owner, member or collaborator or as able to push, or reported able to
+push to it within the last 90 days unless the item itself reports that they
+cannot: the naming v0.1.0 had there. In other repositories only those two
+lists are named. Everyone else is described by the item's association: "a
+maintainer of the repository" (owner, member, collaborator or able to push,
+with the standing word), "a contributor", "a first-time contributor",
+"another account", or "a bot"; authors described alike are counted together.
+Label names, and check names on your own threads, are shown only for trusted
+repositories.
 
 ### Not yet
 

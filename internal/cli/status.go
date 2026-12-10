@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/digest"
+	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
 func newStatusCmd(v *viper.Viper) *cobra.Command {
@@ -57,6 +59,7 @@ func printStatus(w io.Writer, st daemon.StatusResult) {
 	} else {
 		fmt.Fprintf(w, "github budget: %d remaining, resets %s\n", sw.BudgetRemaining, when(sw.BudgetResetAt))
 	}
+	printWakeAssociations(w, st.WakeAssociations)
 	if st.Recovery.BindingsRestored {
 		fmt.Fprintln(w, "at start: bindings were restored from their backup")
 	}
@@ -79,6 +82,35 @@ func printStatus(w io.Writer, st daemon.StatusResult) {
 	for _, o := range st.Orphaned {
 		fmt.Fprintf(w, "orphaned: session %s holds %d facts and no binding\n", reduced(o.Session), o.Facts)
 	}
+}
+
+// printWakeAssociations writes the wake-associations list, and in words
+// what ANY and BOT in it let wake a session. A daemon that predates the
+// list sends none, which is not an empty list.
+func printWakeAssociations(w io.Writer, list []string) {
+	if list == nil {
+		fmt.Fprintln(w, "wake-associations: not reported by the daemon")
+		return
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(w, "wake-associations: none; only the wake-logins can wake a session")
+		return
+	}
+	names := make([]string, len(list))
+	for i, a := range list {
+		names[i] = reduced(a)
+	}
+	fmt.Fprintf(w, "wake-associations: %s", strings.Join(names, ", "))
+	anyAccount, bots := slices.Contains(list, policy.AnyAccount), slices.Contains(list, policy.AnyBot)
+	switch {
+	case anyAccount && bots:
+		fmt.Fprint(w, "; any account that can comment on a bound thread can wake its session, and bots can too")
+	case anyAccount:
+		fmt.Fprint(w, "; any account that can comment on a bound thread can wake its session")
+	case bots:
+		fmt.Fprint(w, "; bots can wake a session too")
+	}
+	fmt.Fprintln(w)
 }
 
 // printOthers writes the count of registered sessions with nothing to show,

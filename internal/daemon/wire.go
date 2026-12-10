@@ -142,6 +142,8 @@ type StatusResult struct {
 	Recovery RecoveryStatus `json:"recovery"`
 	// Orphaned is every session known now to hold facts with no binding.
 	Orphaned []OrphanedPending `json:"orphaned,omitzero"`
+	// WakeAssociations is the wake-associations list, never null.
+	WakeAssociations []string `json:"wake_associations"`
 }
 
 // LiveStatus is what the daemon's own live listing showed when status was

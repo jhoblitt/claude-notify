@@ -7,7 +7,6 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
-	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
 // The caps on names in fact lines: each name's length, and how many one
@@ -24,17 +23,39 @@ const (
 type authorKind int
 
 const (
-	noAuthor        authorKind = iota // the fact names no author
-	selfAuthor                        // "you"
-	namedAuthor                       // a wake-eligible author or a listed bot, by login
-	eligibleUnnamed                   // a wake-eligible author whose login reduces to nothing
-	botAuthor                         // a bot the developer did not list: counted
-	otherAuthor                       // anyone else: counted
+	noAuthor          authorKind = iota // the fact names no author
+	selfAuthor                          // "you"
+	namedAuthor                         // by login
+	eligibleUnnamed                     // a wake-login whose login reduces to nothing
+	maintainerAuthor                    // an unnamed owner, member, collaborator or pusher: counted
+	contributorAuthor                   // an unnamed contributor: counted
+	firstTimerAuthor                    // an unnamed first-time contributor: counted
+	botAuthor                           // a bot the developer did not list: counted
+	otherAuthor                         // anyone else: counted
 )
+
+// counted reports whether authors of kind k are counted together on one
+// line rather than named.
+func (k authorKind) counted() bool {
+	_, ok := described[k]
+	return ok
+}
+
+// described is the fixed words for each counted kind of author: one
+// account, and the plural that follows a count of several.
+var described = map[authorKind]nouns{
+	maintainerAuthor:  {"a maintainer of the repository", "maintainers of the repository"},
+	contributorAuthor: {"a contributor", "contributors"},
+	firstTimerAuthor:  {"a first-time contributor", "first-time contributors"},
+	botAuthor:         {"a bot", "bots"},
+	otherAuthor:       {"another account", "other accounts"},
+}
 
 type author struct {
 	kind authorKind
 	name string // namedAuthor only
+	// standing is a maintainerAuthor's association word, if any.
+	standing string
 	// key tells counted authors apart; it is never printed.
 	key string
 }
@@ -47,43 +68,66 @@ func (a author) phrase() string {
 		return a.name
 	case eligibleUnnamed:
 		return "an eligible account"
-	case botAuthor:
-		return "a bot"
-	case otherAuthor:
-		return "another account"
 	}
-	return ""
+	words, ok := described[a.kind]
+	if !ok {
+		return ""
+	}
+	if a.standing != "" {
+		return words.one + " (" + a.standing + ")"
+	}
+	return words.one
 }
 
 var standings = map[string]string{"OWNER": "owner", "MEMBER": "member", "COLLABORATOR": "collaborator"}
 
+// classify decides how a is shown on a thread in repo. Whether the login
+// is shown is authors.Named's answer, asked once; the lists only choose
+// how a shown login reads. Everyone else is described in fixed words
+// chosen by the item's association, never by whether a can wake.
 func classify(authors Authors, a forge.Actor, repo string) author {
 	if a.Login == "" && !a.IsViewer {
 		return author{}
 	}
 	key := strings.ToLower(a.Login)
-	switch authors.Class(a, repo) {
-	case policy.Self:
+	standing := standings[a.Association]
+	listedBot := authors.ListedBot(a.Login)
+	switch {
+	case authors.IsViewer(a):
 		return author{kind: selfAuthor}
-	case policy.Bot:
-		if authors.ListedBot(a.Login) {
-			if login, ok := reduce(a.Login, maxLogin); ok {
-				return author{kind: namedAuthor, name: "@" + login + " (bot)"}
-			}
-		}
-		return author{kind: botAuthor, key: key}
-	case policy.WakeEligible:
+	case authors.Named(a, repo):
+		wakeLogin := authors.WakeLogin(a.Login)
+		bot := !wakeLogin && (a.IsBot || listedBot)
 		login, ok := reduce(a.Login, maxLogin)
-		if !ok {
+		switch {
+		case ok && bot:
+			return author{kind: namedAuthor, name: "@" + login + " (bot)"}
+		case ok:
+			return author{kind: namedAuthor, name: withStanding("@"+login, standing)}
+		case bot:
+			return author{kind: botAuthor, key: key}
+		case wakeLogin:
 			return author{kind: eligibleUnnamed}
 		}
-		name := "@" + login
-		if standing, ok := standings[a.Association]; ok {
-			name += " (" + standing + ")"
-		}
-		return author{kind: namedAuthor, name: name}
+	case a.IsBot || listedBot:
+		return author{kind: botAuthor, key: key}
+	}
+	switch {
+	case standing != "" || (a.CanPushKnown && a.CanPush):
+		return author{kind: maintainerAuthor, standing: standing, key: key}
+	case a.Association == "CONTRIBUTOR":
+		return author{kind: contributorAuthor, key: key}
+	case a.Association == "FIRST_TIME_CONTRIBUTOR", a.Association == "FIRST_TIMER":
+		return author{kind: firstTimerAuthor, key: key}
 	}
 	return author{kind: otherAuthor, key: key}
+}
+
+func withStanding(name, standing string) string {
+	if standing == "" {
+		return name
+	}
+	return name + " (" + standing + ")"
 }
 
 // renderer renders one thread's facts. Each fact's author is classified
@@ -323,17 +367,14 @@ func (r *renderer) items(i int) (string, bool) {
 	a := r.authors[i]
 	n := nonNegative(f.Count)
 	who := a.phrase()
-	if a.kind == otherAuthor || a.kind == botAuthor {
+	if a.kind.counted() {
 		first, total, accounts := r.counted(i)
 		if !first {
 			return "", false
 		}
 		n = total
-		switch {
-		case accounts > 1 && a.kind == botAuthor:
-			who = strconv.Itoa(accounts) + " bots"
-		case accounts > 1:
-			who = strconv.Itoa(accounts) + " other accounts"
+		if accounts > 1 {
+			who = strconv.Itoa(accounts) + " " + described[a.kind].many
 		}
 	}
 	ns := noun(f.ItemKind)

@@ -162,12 +162,8 @@ func newHarness() *harness {
 	}
 	h.budget.CheckWakeReturns(true)
 	h.trust.TrustedReturns(true)
-	h.authors.ClassStub = func(a forge.Actor, _ string) policy.AuthorClass {
-		if a.Login == bob.Login {
-			return policy.Other
-		}
-		return policy.WakeEligible
-	}
+	h.authors.WakeLoginStub = func(login string) bool { return login != bob.Login }
+	h.authors.NamedStub = func(a forge.Actor, _ string) bool { return a.Login != bob.Login }
 	return h
 }
 
