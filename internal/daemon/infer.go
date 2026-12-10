@@ -1,0 +1,460 @@
+package daemon
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/registry"
+)
+
+const (
+	// maxReadFailures is how many reads of a reference may fail in a row
+	// before inference gives it up for the daemon's run.
+	maxReadFailures = 5
+	// maxRetryGap is the most rounds a failed reference waits for its next
+	// read.
+	maxRetryGap = 32
+	// maxWarned bounds the problems inference remembers having logged; past
+	// it, a new problem is logged at debug only.
+	maxWarned = 10000
+	// maxWarnedKey caps the length of a remembered problem's key.
+	maxWarnedKey = 256
+
+	readFailedMsg = "reading a created pull request failed; trying again later"
+)
+
+// inference is what owner inference remembers through the daemon's run.
+// d.cycleMu guards it.
+type inference struct {
+	// round counts the rounds run.
+	round int
+	// settled holds the references inference has its answer for.
+	settled map[refKey]bool
+	// retries holds the references whose last read failed.
+	retries map[refKey]retry
+	// reads counts the reads made for each winning session.
+	reads map[string]int
+	// atCap and atReadBound hold the sessions last found at their cap or
+	// their read bound, so each is logged once.
+	atCap, atReadBound map[string]bool
+	// warned holds the problems already logged at warn.
+	warned map[string]bool
+}
+
+func newInference() inference {
+	return inference{
+		settled:     map[refKey]bool{},
+		retries:     map[refKey]retry{},
+		reads:       map[string]int{},
+		atCap:       map[string]bool{},
+		atReadBound: map[string]bool{},
+		warned:      map[string]bool{},
+	}
+}
+
+// retry is a reference whose reads have failed fails times in a row, to be
+// read again at round next.
+type retry struct{ fails, next int }
+
+// refKey is a transcript's reference as inference remembers it, host and
+// repository case-folded as GitHub compares them.
+type refKey struct {
+	host, repo string
+	number     int
+}
+
+func keyOf(r forge.ThreadRef) refKey {
+	return refKey{strings.ToLower(r.Host), strings.ToLower(r.Repo), r.Number}
+}
+
+func compareKeys(a, b refKey) int {
+	return cmp.Or(strings.Compare(a.host, b.host), strings.Compare(a.repo, b.repo), cmp.Compare(a.number, b.number))
+}
+
+// claimant is a registered session that created a pull request.
+type claimant struct {
+	session      string
+	registeredAt time.Time
+}
+
+// candidate is one pull request the transcripts name, with the registered
+// sessions that created it.
+type candidate struct {
+	key       refKey
+	ref       forge.ThreadRef // as the first claimant's transcript spells it
+	claimants []claimant
+	retried   bool // an earlier read of it failed
+}
+
+// winner is the claimant that registered most recently; the lowest id breaks
+// a tie.
+func (c *candidate) winner() string {
+	w := slices.MaxFunc(c.claimants, func(a, b claimant) int {
+		return cmp.Or(a.registeredAt.Compare(b.registeredAt), strings.Compare(b.session, a.session))
+	})
+	return w.session
+}
+
+// inferIfDue runs an inference round when a lookup is wired and a round is
+// due: a session first registered or started since the last one, none has
+// run, or Config.InferEvery has passed. A round runs within
+// Config.SweepTimeout. d.cycleMu must be held.
+func (d *Daemon) inferIfDue(ctx context.Context) {
+	if d.deps.Lookup == nil || !d.takeInferDue() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, d.cfg.SweepTimeout)
+	defer cancel()
+	d.infer(ctx)
+}
+
+// takeInferDue reports whether a round is due and, if it is, starts it, so a
+// registration during the round makes the next one due.
+func (d *Daemon) takeInferDue() bool {
+	now := d.deps.Clock.Now()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.inferDue && !d.inferredAt.IsZero() && now.Sub(d.inferredAt) < d.cfg.InferEvery {
+		return false
+	}
+	d.inferDue, d.inferredAt = false, now
+	return true
+}
+
+// infer binds as owner each unowned open pull request the account authored
+// to the registered session that created it. The round's reads go to the
+// winning sessions in turn, one each per pass. Transcript text reaches a log
+// line above debug only as a validated reference; GitHub's error text not at
+// all. d.cycleMu must be held.
+func (d *Daemon) infer(ctx context.Context) {
+	d.inf.round++
+	created, ok := d.readCreated(ctx)
+	if !ok {
+		return
+	}
+	queues := d.queues(ctx, created)
+	if len(queues) == 0 {
+		return
+	}
+	bs := d.deps.Store.Bindings()
+	remaining, known := d.inferBudget()
+	reads := 0
+	for active := slices.Sorted(maps.Keys(queues)); len(active) > 0; {
+		var next []string
+		for _, s := range active {
+			c := d.nextCandidate(ctx, s, queues, bs)
+			if c == nil {
+				continue
+			}
+			if reads == d.cfg.MaxInferReads {
+				d.log.DebugContext(ctx, "inference reads for this round spent")
+				return
+			}
+			if known && remaining-reads < d.cfg.BudgetFloor {
+				d.log.WarnContext(ctx, "github budget below the floor; no inference reads this round",
+					slog.Int("remaining", remaining), slog.Int("floor", d.cfg.BudgetFloor))
+				return
+			}
+			reads++
+			d.inf.reads[s]++
+			if det, ok := d.inferRead(ctx, c); ok && d.bindInferred(ctx, c, s, det) {
+				bs = d.deps.Store.Bindings()
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			next = append(next, s)
+		}
+		active = next
+	}
+}
+
+// readCreated reads the transcripts within Config.LookupTimeout and reports
+// whether the round goes on: a read that ran out of time skips it, while
+// one that read only some of them goes on with what it read.
+func (d *Daemon) readCreated(ctx context.Context) (map[string][]forge.ThreadRef, bool) {
+	lctx, cancel := context.WithTimeout(ctx, d.cfg.LookupTimeout)
+	defer cancel()
+	created, err := d.deps.Lookup.Created(lctx)
+	if err == nil {
+		return created, true
+	}
+	d.log.DebugContext(ctx, "reading session transcripts", slog.Any("error", err))
+	if lctx.Err() != nil {
+		d.log.WarnContext(ctx, "reading session transcripts ran out of time; inference round skipped",
+			slog.Duration("timeout", d.cfg.LookupTimeout))
+		return nil, false
+	}
+	if d.warnOnce("transcripts") {
+		d.log.WarnContext(ctx, "some session transcripts could not be read; inferring owners from the rest")
+	}
+	return created, true
+}
+
+// queues returns, by winning session, the valid references the registered
+// sessions created that are due a read: those never read first, then those
+// being retried, each in reference order. It logs how many invalid
+// references the transcripts name.
+func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRef) map[string][]*candidate {
+	byKey := map[refKey]*candidate{}
+	invalid, newInvalid := 0, 0
+	for _, id := range slices.Sorted(maps.Keys(created)) {
+		reg, ok := d.deps.Sessions.Get(id)
+		if !ok {
+			continue
+		}
+		for _, r := range created[id] {
+			if !forge.ValidRef(r.Repo, r.Number) {
+				invalid++
+				if d.warnOnce(fmt.Sprintf("invalid %s %s#%d", id, r.Repo, r.Number)) {
+					newInvalid++
+				}
+				continue
+			}
+			k := keyOf(r)
+			if d.inf.settled[k] {
+				continue
+			}
+			rt, retried := d.inf.retries[k]
+			if retried && rt.next > d.inf.round {
+				continue
+			}
+			c := byKey[k]
+			if c == nil {
+				c = &candidate{key: k, ref: r, retried: retried}
+				byKey[k] = c
+			}
+			c.claimants = append(c.claimants, claimant{session: id, registeredAt: reg.RegisteredAt})
+		}
+	}
+	if newInvalid > 0 {
+		d.log.WarnContext(ctx, "invalid pull request references in session transcripts skipped", slog.Int("count", newInvalid))
+	} else if invalid > 0 {
+		d.log.DebugContext(ctx, "invalid pull request references in session transcripts skipped", slog.Int("count", invalid))
+	}
+	queues := map[string][]*candidate{}
+	for _, c := range byKey {
+		w := c.winner()
+		queues[w] = append(queues[w], c)
+	}
+	for _, q := range queues {
+		slices.SortFunc(q, func(a, b *candidate) int {
+			if a.retried != b.retried {
+				if b.retried {
+					return -1
+				}
+				return 1
+			}
+			return compareKeys(a.key, b.key)
+		})
+	}
+	return queues
+}
+
+// nextCandidate takes from session's queue the next reference to read,
+// settling those bs shows owned by name on the way; nil when the queue is
+// spent or the session is at its cap or its read bound, which empties it.
+func (d *Daemon) nextCandidate(ctx context.Context, session string, queues map[string][]*candidate,
+	bs []registry.Binding,
+) *candidate {
+	for len(queues[session]) > 0 {
+		if d.atCap(ctx, bs, session) || d.atReadBound(ctx, session) {
+			queues[session] = nil
+			return nil
+		}
+		c := queues[session][0]
+		queues[session] = queues[session][1:]
+		if ownedByName(bs, c.ref) {
+			d.settle(c.key)
+			continue
+		}
+		return c
+	}
+	return nil
+}
+
+// settle records that inference has its answer for k.
+func (d *Daemon) settle(k refKey) {
+	d.inf.settled[k] = true
+	delete(d.inf.retries, k)
+}
+
+// warnOnce reports whether the problem named key is to be logged at warn:
+// the first time it is seen in the daemon's run, while fewer than maxWarned
+// problems are remembered.
+func (d *Daemon) warnOnce(key string) bool {
+	key = key[:min(len(key), maxWarnedKey)]
+	if d.inf.warned[key] || len(d.inf.warned) >= maxWarned {
+		return false
+	}
+	d.inf.warned[key] = true
+	return true
+}
+
+// inferBudget returns the GraphQL budget the last sweep's detection read
+// reported, and whether it still stands: none was read, or its reset time
+// has passed, leaves it unknown.
+func (d *Daemon) inferBudget() (remaining int, known bool) {
+	now := d.deps.Clock.Now()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.sweep.BudgetRemaining, now.Before(d.sweep.BudgetResetAt)
+}
+
+// ownedByName reports whether a binding names t, comparing host and
+// repository without case, as its owner.
+func ownedByName(bs []registry.Binding, t forge.ThreadRef) bool {
+	return slices.ContainsFunc(bs, func(b registry.Binding) bool {
+		return b.Role == registry.Owner && b.Thread.Number == t.Number &&
+			strings.EqualFold(b.Thread.Repo, t.Repo) && strings.EqualFold(b.Thread.Host, t.Host)
+	})
+}
+
+// atCap reports whether session holds Config.MaxInferredPerSession inferred
+// owner bindings in bs, logging it once each time the session reaches the
+// cap. d.cycleMu must be held.
+func (d *Daemon) atCap(ctx context.Context, bs []registry.Binding, session string) bool {
+	n := 0
+	for _, b := range bs {
+		if b.Session == session && b.Role == registry.Owner && !b.Explicit {
+			n++
+		}
+	}
+	if n < d.cfg.MaxInferredPerSession {
+		delete(d.inf.atCap, session)
+		return false
+	}
+	if !d.inf.atCap[session] {
+		d.inf.atCap[session] = true
+		d.log.WarnContext(ctx, "session holds as many inferred owner bindings as allowed; inferring no more owners for it",
+			slog.String("session", session), slog.Int("cap", d.cfg.MaxInferredPerSession))
+	}
+	return true
+}
+
+// atReadBound reports whether inference has made Config.MaxReadsPerSession
+// reads for session in this run, logging it once. d.cycleMu must be held.
+func (d *Daemon) atReadBound(ctx context.Context, session string) bool {
+	if d.inf.reads[session] < d.cfg.MaxReadsPerSession {
+		return false
+	}
+	if !d.inf.atReadBound[session] {
+		d.inf.atReadBound[session] = true
+		d.log.WarnContext(ctx, "session's pull requests took as many inference reads as allowed; "+
+			"reading no more of them until the daemon restarts",
+			slog.String("session", session), slog.Int("reads", d.cfg.MaxReadsPerSession))
+	}
+	return true
+}
+
+// inferRead reads c from GitHub, as a binding command's reference is
+// resolved, and reports whether it is an open pull request the account
+// authored on the reference's host. Any other answer settles c; a failed
+// read is tried again after a gap that doubles with each failure in a row,
+// and the maxReadFailures-th settles c.
+func (d *Daemon) inferRead(ctx context.Context, c *candidate) (forge.Detection, bool) {
+	rctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
+	defer cancel()
+	det, err := d.deps.Forge.Resolve(rctx, forge.ThreadRef{Host: c.ref.Host, Repo: c.ref.Repo, Number: c.ref.Number})
+	thread := slog.String("thread", threadName(c.ref))
+	if err != nil {
+		d.log.DebugContext(ctx, "reading a created pull request", thread, slog.Any("error", err))
+		if errors.Is(err, forge.ErrNotFound) {
+			d.settle(c.key)
+			return forge.Detection{}, false
+		}
+		d.readFailed(ctx, c, thread)
+		return forge.Detection{}, false
+	}
+	delete(d.inf.retries, c.key)
+	var reason string
+	switch {
+	case !strings.EqualFold(det.Ref.Host, c.ref.Host):
+		reason = "another host"
+	case det.Kind != forge.PullRequest:
+		reason = "not a pull request"
+	case !det.ViewerIsAuthor:
+		reason = "not the account's"
+	case det.State != "OPEN":
+		reason = "not open"
+	}
+	if reason != "" {
+		d.settle(c.key)
+		d.log.DebugContext(ctx, "created pull request not inferred", thread, slog.String("reason", reason))
+		return forge.Detection{}, false
+	}
+	return det, true
+}
+
+// readFailed counts a failed read of c and sets when it is read again.
+func (d *Daemon) readFailed(ctx context.Context, c *candidate, thread slog.Attr) {
+	rt := d.inf.retries[c.key]
+	rt.fails++
+	if rt.fails >= maxReadFailures {
+		d.settle(c.key)
+		d.log.WarnContext(ctx, "reading a created pull request failed too often; not tried again until the daemon restarts",
+			thread, slog.Int("failures", rt.fails))
+		return
+	}
+	rt.next = d.inf.round + min(1<<(rt.fails-1), maxRetryGap)
+	d.inf.retries[c.key] = rt
+	if d.warnOnce("read " + thread.Value.String()) {
+		d.log.WarnContext(ctx, readFailedMsg, thread)
+	} else {
+		d.log.DebugContext(ctx, readFailedMsg, thread, slog.Int("failures", rt.fails))
+	}
+}
+
+// bindInferred binds session as det's owner, under the binding lock and
+// GitHub's name, unless the thread has an owner, the session already has a
+// binding to it, an opt-out is recorded under GitHub's name or the
+// transcript's, or the session has reached its cap; it reports whether it
+// bound. d.cycleMu must be held.
+func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string, det forge.Detection) bool {
+	d.bindMu.Lock()
+	defer d.bindMu.Unlock()
+	bs := d.deps.Store.Bindings()
+	if slices.ContainsFunc(bs, func(b registry.Binding) bool {
+		return b.NodeID == det.NodeID && (b.Role == registry.Owner || b.Session == session)
+	}) || d.deps.Store.OptedOut(det.Ref) || d.deps.Store.OptedOut(c.ref) {
+		d.settle(c.key)
+		return false
+	}
+	if d.atCap(ctx, bs, session) {
+		return false
+	}
+	attrs := []any{slog.String("session", session), slog.String("thread", threadName(det.Ref))}
+	err := d.deps.Store.Bind(registry.Binding{
+		Thread:  det.Ref,
+		NodeID:  det.NodeID,
+		RepoID:  det.RepoID,
+		Kind:    det.Kind,
+		Own:     true,
+		Session: session,
+		Role:    registry.Owner,
+	})
+	switch {
+	case err == nil, errors.Is(err, registry.ErrNotDurable):
+		d.settle(c.key)
+		d.log.InfoContext(ctx, "owner inferred", attrs...)
+		if err != nil {
+			d.log.WarnContext(ctx, "inferred binding written but not synced", attrs...)
+		}
+		return true
+	case errors.Is(err, registry.ErrOwned), errors.Is(err, registry.ErrOptedOut):
+		d.settle(c.key)
+		d.log.DebugContext(ctx, "created pull request not inferred", append(attrs, slog.Any("error", err))...)
+	default:
+		d.log.ErrorContext(ctx, "storing an inferred binding failed; trying again next round", attrs...)
+		d.log.DebugContext(ctx, "storing an inferred binding", append(attrs, slog.Any("error", err))...)
+	}
+	return false
+}

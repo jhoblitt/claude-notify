@@ -85,4 +85,19 @@ var _ = Describe("New", func() {
 	It("accepts the defaults", func() {
 		Expect(daemon.Defaults().Validate()).To(Succeed())
 	})
+
+	DescribeTable("refuses an inference setting it cannot run with",
+		func(change func(*daemon.Config), want string) {
+			cfg := daemon.Defaults()
+			change(&cfg)
+			_, err := daemon.New(daemon.Deps{}, cfg)
+			Expect(err).To(MatchError(daemon.ErrInvalidConfig))
+			Expect(err).To(MatchError(ContainSubstring(want)))
+		},
+		Entry("a zero period", func(c *daemon.Config) { c.InferEvery = 0 }, "infer period 0s is not positive"),
+		Entry("no reads a round", func(c *daemon.Config) { c.MaxInferReads = 0 }, "inference reads per round 0"),
+		Entry("a zero cap", func(c *daemon.Config) { c.MaxInferredPerSession = 0 }, "inferred bindings per session 0"),
+		Entry("a negative read bound", func(c *daemon.Config) { c.MaxReadsPerSession = -1 }, "inference reads per session -1"),
+		Entry("a zero lookup timeout", func(c *daemon.Config) { c.LookupTimeout = 0 }, "lookup timeout 0s is not positive"),
+	)
 })

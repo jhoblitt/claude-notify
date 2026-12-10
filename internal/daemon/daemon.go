@@ -46,6 +46,7 @@ type Store interface {
 	Bind(b registry.Binding) error
 	Unbind(session string, t forge.ThreadRef) error
 	Rebind(t forge.ThreadRef, from, to string) error
+	OptedOut(t forge.ThreadRef) bool
 	MoveSession(from, to string) error
 }
 
@@ -90,6 +91,15 @@ type Lister interface {
 	Live(ctx context.Context) ([]session.Live, error)
 }
 
+// Lookup reads, from the sessions' transcripts, the GitHub pull requests
+// each live session created, by session id and unvalidated, within ctx:
+// *lookup.Transcripts.
+//
+//counterfeiter:generate . Lookup
+type Lookup interface {
+	Created(ctx context.Context) (map[string][]forge.ThreadRef, error)
+}
+
 // Clock tells the time.
 //
 //counterfeiter:generate . Clock
@@ -108,7 +118,8 @@ type Listener interface {
 // Deps are the daemon's collaborators. A nil Clock reads the system clock; a
 // nil Logger is slog.Default(). Recovery is what registry.Open repaired.
 // Lister is the live listing status reads; with none, status reports it
-// unread.
+// unread. Lookup is what owner inference reads; with none, no owner is
+// inferred.
 type Deps struct {
 	Forge     Forge
 	Store     Store
@@ -116,6 +127,7 @@ type Deps struct {
 	Deliverer Deliverer
 	Sessions  Directory
 	Lister    Lister
+	Lookup    Lookup
 	Clock     Clock
 	Logger    *slog.Logger
 	Recovery  registry.Recovery
@@ -157,6 +169,21 @@ type Config struct {
 	// a usable read, its detection batch or a due read failing, before its
 	// sessions are told it could not be read; until then it is skipped.
 	UnreadableAfter int
+	// InferEvery is the longest time between owner inference rounds; a
+	// session's registration makes one due at the next sweep sooner.
+	InferEvery time.Duration
+	// MaxInferReads bounds the GitHub reads one inference round makes.
+	MaxInferReads int
+	// MaxInferredPerSession caps the owner bindings inference makes for one
+	// session; at the cap it makes no more for it.
+	MaxInferredPerSession int
+	// MaxReadsPerSession bounds the GitHub reads inference makes, in one
+	// daemon run, for the pull requests one session created; zero takes
+	// four times MaxInferredPerSession.
+	MaxReadsPerSession int
+	// LookupTimeout bounds one read of the sessions' transcripts; a round
+	// whose read runs out of time is skipped.
+	LookupTimeout time.Duration
 }
 
 // Defaults returns the design's starting values.
@@ -173,6 +200,11 @@ func Defaults() Config {
 		RunningBound:    2 * time.Hour,
 		SlowCI:          15 * time.Minute,
 		UnreadableAfter: 5,
+
+		InferEvery:            2 * time.Minute,
+		MaxInferReads:         20,
+		MaxInferredPerSession: 20,
+		LookupTimeout:         10 * time.Second,
 	}
 }
 
@@ -199,6 +231,8 @@ func (c Config) Validate() error {
 	positive("fast CI window", c.FastCIWindow)
 	positive("running bound", c.RunningBound)
 	positive("slow CI period", c.SlowCI)
+	positive("infer period", c.InferEvery)
+	positive("lookup timeout", c.LookupTimeout)
 	if c.FewerChecksWait < c.Grace {
 		errs = append(errs, fmt.Errorf("fewer-checks wait %v is shorter than grace %v: %w",
 			c.FewerChecksWait, c.Grace, ErrInvalidConfig))
@@ -209,6 +243,16 @@ func (c Config) Validate() error {
 	}
 	if c.UnreadableAfter < 1 {
 		errs = append(errs, fmt.Errorf("unreadable-after %d is not positive: %w", c.UnreadableAfter, ErrInvalidConfig))
+	}
+	if c.MaxInferReads < 1 {
+		errs = append(errs, fmt.Errorf("inference reads per round %d is not positive: %w", c.MaxInferReads, ErrInvalidConfig))
+	}
+	if c.MaxInferredPerSession < 1 {
+		errs = append(errs, fmt.Errorf("inferred bindings per session %d is not positive: %w",
+			c.MaxInferredPerSession, ErrInvalidConfig))
+	}
+	if c.MaxReadsPerSession < 0 {
+		errs = append(errs, fmt.Errorf("inference reads per session %d is negative: %w", c.MaxReadsPerSession, ErrInvalidConfig))
 	}
 	if c.BudgetFloor < 0 {
 		errs = append(errs, fmt.Errorf("budget floor %d is negative: %w", c.BudgetFloor, ErrInvalidConfig))
@@ -222,9 +266,10 @@ type Daemon struct {
 	cfg  Config
 	log  *slog.Logger
 
-	// cycleMu runs one Cycle at a time and guards memory.
+	// cycleMu runs one Cycle at a time and guards memory and inf.
 	cycleMu sync.Mutex
 	memory  map[string]threadMemory // by node id
+	inf     inference
 
 	// bindMu orders binding changes against a cycle's writes, so a cycle
 	// never offers or stores for a binding a request has just changed.
@@ -237,6 +282,10 @@ type Daemon struct {
 	// moves are the cleared sessions' moves that failed, oldest first,
 	// tried again at the start of each sweep.
 	moves []move
+	// inferDue is set by a session's first registration or its start;
+	// inferredAt is when the last inference round began.
+	inferDue   bool
+	inferredAt time.Time
 }
 
 // move is one cleared session's move of records from one id to another.
@@ -250,6 +299,9 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 	if cfg.SweepTimeout == 0 {
 		cfg.SweepTimeout = 2 * cfg.Interval
 	}
+	if cfg.MaxReadsPerSession == 0 {
+		cfg.MaxReadsPerSession = 4 * cfg.MaxInferredPerSession
+	}
 	if deps.Clock == nil {
 		deps.Clock = SystemClock{}
 	}
@@ -262,6 +314,7 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 		cfg:        cfg,
 		log:        log,
 		memory:     map[string]threadMemory{},
+		inf:        newInference(),
 		registered: map[string]bool{},
 		sweep:      SweepStatus{Outcome: SweepNone},
 	}, nil
