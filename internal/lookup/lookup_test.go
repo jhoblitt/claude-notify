@@ -113,6 +113,10 @@ var _ = Describe("Transcripts", func() {
 				got, readErr := t.Created(ctx)
 				waited <- result{got, readErr}
 			}()
+			// Ending the read before the call has joined it would let the call
+			// start a second read, which blocks on the FIFO for ever.
+			Eventually(t.Waiting).WithTimeout(5*time.Second).WithPolling(time.Millisecond).Should(Equal(1),
+				"the second call waits on the read the first one gave up on")
 			w, err := os.OpenFile(fifo, os.O_WRONLY, 0)
 			Expect(err).NotTo(HaveOccurred())
 			_, err = w.WriteString(transcript)
