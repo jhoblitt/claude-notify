@@ -7,9 +7,26 @@ Routes GitHub pull request and issue activity to the Claude Code session that ow
 
 ## Install
 
+Each [release](https://github.com/jhoblitt/claude-notify/releases) publishes
+a linux/amd64 and a linux/arm64 archive with `claude-notify` at its root, a
+`checksums.txt` over them, and a cosign keyless signature of that file:
+
+```sh
+v=0.1.0 arch=amd64
+curl -fsSLO "https://github.com/jhoblitt/claude-notify/releases/download/v$v/claude-notify_${v}_linux_$arch.tar.gz"
+curl -fsSLO "https://github.com/jhoblitt/claude-notify/releases/download/v$v/checksums.txt"
+sha256sum --ignore-missing -c checksums.txt
+tar -xzf "claude-notify_${v}_linux_$arch.tar.gz" claude-notify && install -m 0755 claude-notify ~/bin/claude-notify
+```
+
+Or install from source with the Go toolchain, no clone needed:
+
 ```sh
 go install github.com/jhoblitt/claude-notify/cmd/claude-notify@latest
 ```
+
+`@latest` resolves to the newest release; `@main` builds the newest commit,
+which may not be released yet.
 
 claude-notify reads GitHub with the token in `CLAUDE_NOTIFY_GITHUB_TOKEN`, or
 else the one `gh auth token` prints; with neither, log in with
@@ -264,6 +281,12 @@ commitlint enforces this on every pull request. Every GitHub Action is pinned
 to a commit SHA: run `pinact run` after editing a workflow and `actionlint`
 before committing it. Where a `Makefile` is present, `make check` is the local gate,
 `make tools` installs the pinned linter, and that pin lives in the `Makefile`.
+
+Every push to `main` runs CI, then semantic-release cuts the next version
+from the commits since the last tag and goreleaser publishes it: a `feat`
+cuts a minor, a `fix`, a `perf` or a revert a patch, and a breaking change a
+minor while the version is below 1.0.0. Other types release nothing by
+themselves.
 
 ## License
 

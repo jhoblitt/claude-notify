@@ -1,29 +1,40 @@
-# Managed by go-conventions (references/release.md owns the release contract;
-# the workflow hygiene this complies with is github-conventions' references/workflows.md).
 name: release
+
+# Every push to main runs the CI suite, then semantic-release cuts the next
+# version from the conventional commits since the last tag (.releaserc.yml)
+# and pushes the tag, and goreleaser publishes the GitHub release for that tag
+# (.goreleaser.yaml). goreleaser runs here rather than on a tag push because a
+# tag pushed with GITHUB_TOKEN triggers no workflow.
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions:
   contents: read
 
-# Serialized on a constant group and never cancelled mid-run: two tags pushed
-# together would otherwise race to publish the same artifacts.
+# Serialized on a constant group and never cancelled mid-run: two runs would
+# race to compute the same next version from the same baseline tag. A group
+# holds one pending run, so a third push cancels the queued second; nothing is
+# lost, since the next run releases every commit since the last tag.
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  goreleaser:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  semantic-release:
+    needs: ci
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     # Forks must not publish under the upstream name.
     if: github.repository == 'jhoblitt/claude-notify'
     permissions:
       contents: write
-      id-token: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,6 +42,74 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+
+      # The lockfile pins the whole graph; with install scripts off, none of it
+      # runs code before semantic-release holds the write-scoped token.
+      - name: Install semantic-release
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # semantic-release starts at 1.0.0 and has no setting for a lower first
+      # version. Until claude-notify has a release, a v0.0.0 tag on the root
+      # commit makes the first one 0.1.0. semantic-release pushes every local
+      # tag, so the seed reaches origin in the same push as v0.1.0 and is never
+      # the newest version `go install …@latest` would resolve.
+      - name: Seed the 0.x line
+        run: |
+          if [ -z "$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*')" ]; then
+            git tag v0.0.0 "$(git rev-list --max-parents=0 HEAD)"
+          fi
+
+      - name: Run semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node_modules/.bin/semantic-release
+
+      # The tag at HEAD goes on to goreleaser unless it already has a published
+      # release, whose archives consumers pin by hash and so are never rebuilt.
+      # A re-run therefore publishes a tag an earlier attempt pushed but never
+      # released. Runs even when semantic-release failed after pushing.
+      - name: Read the release tag
+        id: tag
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$(git tag --points-at HEAD --list 'v[0-9]*.[0-9]*.[0-9]*')
+          if [ -n "$tag" ]; then
+            git ls-remote --exit-code --tags origin "refs/tags/$tag"
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+              tag=""
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  goreleaser:
+    needs: semantic-release
+    # Without a status function a failed semantic-release job would skip this
+    # one, even when it had already pushed the tag.
+    if: ${{ !cancelled() && needs.semantic-release.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      TAG: ${{ needs.semantic-release.outputs.tag }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # check-latest as ci.yml sets it, so the release builds with the Go patch
+      # the ci job ahead of it tested rather than the runner's cached one.
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -40,8 +119,6 @@ jobs:
       # The binary carries no -X ldflags: go build stamps the module version
       # from the tag. Prove the checkout produces that stamp before releasing.
       - name: Assert the tag is the version the binary reports
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
           go build -o "$RUNNER_TEMP/claude-notify" ./cmd/claude-notify
           stamped=$(go version -m "$RUNNER_TEMP/claude-notify" | awk '$1 == "mod" { print $3 }')
@@ -53,7 +130,9 @@ jobs:
       - name: Install syft
         uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
 
-      # version: references/release.md, "The release workflow".
+      # An exact goreleaser, since this job holds a write token and an OIDC
+      # token. Dependabot bumps only the action, not this input, so bump it by
+      # hand.
       - name: goreleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
