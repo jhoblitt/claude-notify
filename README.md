@@ -64,6 +64,14 @@ session's next turn. `claude-notify status` shows what the daemon's listing
 holds, and `claude-notify doctor` fails when the daemon sees no session
 while doctor's own listing sees some.
 
+The daemon also finds the pull requests your sessions created from that
+configuration directory (`~/.claude` with no `CLAUDE_CONFIG_DIR`): it must
+be able to read both its `projects` directory, where the transcripts are,
+and its `sessions` directory, and must see the sessions' processes, which it
+needs to tell a running session from one that has exited. The directories
+are found when the daemon starts; with another configuration directory it
+infers no owners (see "Binding threads").
+
 ### Configuration
 
 Values come from flags, then `CLAUDE_NOTIFY_*` environment variables, then
@@ -98,8 +106,10 @@ The daemon also reads `state-dir` (an absolute path; `~` is not expanded),
 `running-bound`, `slow-ci`, `content-window`, and under `delivery`,
 `idle-deadline`, `end-confirm` (more than 2s), `start-grace`,
 `ack-deadline`, `status-interval`, `send-timeout` and `list-timeout`; every
-delivery value must be more than zero. `--log-level` and `--log-format` set
-the log's level and format.
+delivery value must be more than zero. Owner inference reads `infer`
+(default `true`), `infer-every` (default 2m) and `max-inferred-per-session`
+(default 20); the last two must be more than zero. `--log-level` and
+`--log-format` set the log's level and format.
 
 ### Binding threads
 
@@ -129,6 +139,37 @@ control socket and the state files.
 A binding for a session id the daemon has not seen since it started is
 made, with a note: it takes effect when that session next runs a hook, or
 never, if the id is wrong.
+
+A session is also bound, as owner and with no command, to the pull requests
+it creates with `gh pr create`. Every `infer-every`, and at the next sweep
+after a session first registers or starts, the daemon reads which pull
+requests the running sessions created and binds each one that is open, that
+GitHub reports your account authored, that no session owns, and that no
+`unsubscribe` opted out, to the session that created it, once that session
+has registered through its hooks; when several did, the one that registered
+most recently gets it. Only running sessions claim: a session that created a
+pull request and exited is bound to it when it is resumed.
+
+Inference never moves or removes a binding: `unsubscribe` and `assign` treat
+an inferred binding like any other. After an `unsubscribe`, the pull request
+is not inferred again while the session's transcript or GitHub still names
+it as it was named then; after a rename of its repository it can be. Like
+any new binding, an inferred one starts at the pull request's current state.
+Closed and merged pull requests, issues, and pull requests a session only
+mentioned are not inferred, and `status` marks an inferred binding
+`inferred`.
+
+The daemon asks GitHub about each pull request once a run; a pull request
+that was closed when it first asked is not looked at again until the daemon
+restarts, so `subscribe` binds one that was reopened. A read that fails is
+tried again after 1, 2, 4 and 8 rounds, then not until the daemon restarts.
+A round makes at most 20 reads, shared in turn among the sessions, and none
+below `budget-floor`; one session's pull requests take at most four times
+`max-inferred-per-session` reads a run. A session is given at most
+`max-inferred-per-session` inferred bindings (explicit ones do not count);
+at that cap it is given no more, and a pull request it is the most recent
+claimant of is not offered to another session. `infer: false` turns
+inference off.
 
 ### status
 
@@ -185,8 +226,6 @@ by the three budgets above.
 - Control from inside the sandbox: the binding commands need the control
   socket, which a sandboxed session cannot reach.
 - Retirement of bindings to closed threads and to sessions that are gone.
-- Owner inference: a session is not bound to the pull requests it opens
-  until it runs `subscribe`.
 - Confirmation for threads in repositories that are not trusted: there is
   no step for a person to confirm such a thread before its foreign activity
   is relayed.
