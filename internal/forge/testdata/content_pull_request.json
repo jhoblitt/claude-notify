@@ -1,0 +1,90 @@
+{
+  "data": {
+    "viewer": { "login": "jhoblitt" },
+    "node": {
+      "__typename": "PullRequest",
+      "comments": {
+        "totalCount": 1,
+        "nodes": [
+          {
+            "id": "IC_kwDOAAAB",
+            "createdAt": "2026-12-01T10:00:00Z",
+            "lastEditedAt": "2026-12-01T11:00:00Z",
+            "authorAssociation": "NONE",
+            "author": { "__typename": "Bot", "login": "github-actions" }
+          }
+        ]
+      },
+      "reviews": {
+        "totalCount": 3,
+        "nodes": [
+          {
+            "id": "PRR_kwDOAAA1",
+            "createdAt": "2026-12-01T10:04:00Z",
+            "submittedAt": "2026-12-01T10:05:00Z",
+            "lastEditedAt": null,
+            "state": "CHANGES_REQUESTED",
+            "authorAssociation": "NONE",
+            "authorCanPushToRepository": true,
+            "author": { "__typename": "User", "login": "outsider" },
+            "comments": { "totalCount": 0 }
+          },
+          {
+            "id": "PRR_kwDOAAA2",
+            "createdAt": "2026-12-01T10:09:00Z",
+            "submittedAt": "2026-12-01T10:13:00Z",
+            "lastEditedAt": null,
+            "state": "COMMENTED",
+            "authorAssociation": "MEMBER",
+            "authorCanPushToRepository": true,
+            "author": { "__typename": "User", "login": "maintainer" },
+            "comments": { "totalCount": 2 }
+          },
+          {
+            "id": "PRR_kwDOAAA3",
+            "createdAt": "2026-12-01T10:20:00Z",
+            "submittedAt": null,
+            "lastEditedAt": null,
+            "state": "PENDING",
+            "authorAssociation": "OWNER",
+            "authorCanPushToRepository": true,
+            "author": { "__typename": "User", "login": "JHoblitt" },
+            "comments": { "totalCount": 0 }
+          }
+        ]
+      },
+      "pullRequestTimeline": {
+        "nodes": [
+          {
+            "__typename": "LabeledEvent",
+            "actor": { "__typename": "User", "login": "maintainer" },
+            "label": { "name": "bug" }
+          },
+          {
+            "__typename": "UnlabeledEvent",
+            "actor": { "__typename": "User", "login": "maintainer" },
+            "label": { "name": "triage" }
+          },
+          {
+            "__typename": "PullRequestCommit",
+            "commit": {
+              "oid": "c0ffee1",
+              "author": { "user": { "login": "outsider" } },
+              "committer": { "user": null }
+            }
+          },
+          {
+            "__typename": "HeadRefForcePushedEvent",
+            "actor": { "__typename": "User", "login": "jhoblitt" },
+            "beforeCommit": { "oid": "c0ffee1" },
+            "afterCommit": { "oid": "abc123" }
+          },
+          {
+            "__typename": "ReadyForReviewEvent",
+            "actor": { "__typename": "User", "login": "jhoblitt" }
+          }
+        ]
+      }
+    }
+  }
+}

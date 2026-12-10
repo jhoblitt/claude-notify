@@ -1,0 +1,40 @@
+{
+  "data": {
+    "viewer": { "login": "jhoblitt" },
+    "node": {
+      "__typename": "Issue",
+      "comments": {
+        "totalCount": 2,
+        "nodes": [
+          {
+            "id": "IC_kwDOAAB1",
+            "createdAt": "2026-12-02T09:00:00Z",
+            "lastEditedAt": null,
+            "authorAssociation": "CONTRIBUTOR",
+            "author": { "__typename": "User", "login": "reporter" }
+          },
+          {
+            "id": "IC_kwDOAAB2",
+            "createdAt": "2026-12-02T09:30:00Z",
+            "lastEditedAt": null,
+            "authorAssociation": "OWNER",
+            "author": { "__typename": "User", "login": "jhoblitt" }
+          }
+        ]
+      },
+      "issueTimeline": {
+        "nodes": [
+          {
+            "__typename": "LabeledEvent",
+            "actor": { "__typename": "User", "login": "jhoblitt" },
+            "label": { "name": "question" }
+          },
+          {
+            "__typename": "ClosedEvent",
+            "actor": { "__typename": "Bot", "login": "stale" }
+          }
+        ]
+      }
+    }
+  }
+}

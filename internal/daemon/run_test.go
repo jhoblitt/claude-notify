@@ -1,0 +1,88 @@
+package daemon_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/daemon/daemonfakes"
+	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/registry"
+)
+
+var _ = Describe("Run", func() {
+	const (
+		timeout = 5 * time.Second
+		polling = 10 * time.Millisecond
+	)
+
+	It("serves the socket it was given, sweeps at once, reports what start found, and stops with its context",
+		func(ctx SpecContext) {
+			path := control.SocketPath(filepath.Join(GinkgoT().TempDir(), "rt"))
+			l, err := control.Listen(ctx, path)
+			Expect(err).NotTo(HaveOccurred())
+			h := newHarness()
+			h.pending["gone"] = []differ.Fact{{Kind: differ.BindingChanged, Thread: ref(9)}}
+			deps := h.deps()
+			deps.Recovery = registry.Recovery{StateReset: true}
+			d, err := daemon.New(deps, h.cfg)
+			Expect(err).NotTo(HaveOccurred())
+			runCtx, stop := context.WithCancel(ctx)
+			done := make(chan error, 1)
+			go func() { done <- d.Run(runCtx, l) }()
+
+			Eventually(h.deliverer.FlushCallCount).WithTimeout(timeout).WithPolling(polling).
+				Should(BeNumerically(">=", 1), "the first sweep runs at once")
+			resp, err := control.Call(ctx, path, control.Request{Op: control.OpStatus})
+			Expect(err).NotTo(HaveOccurred())
+			var got daemon.StatusResult
+			Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
+			Expect(got.Recovery).To(Equal(daemon.RecoveryStatus{
+				StateReset: true, Orphaned: []daemon.OrphanedPending{{Session: "gone", Facts: 1}},
+			}))
+			Expect(h.logs.String()).To(ContainSubstring(`"level":"ERROR","msg":"observed state and pending facts were lost`))
+			Expect(h.logs.String()).To(ContainSubstring(`"level":"ERROR","msg":"session holds pending facts and no binding","session":"gone"`))
+
+			_, err = control.Listen(ctx, path)
+			Expect(err).To(MatchError(control.ErrAlreadyRunning), "the running daemon holds the socket")
+
+			stop()
+			Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+			Expect(path).NotTo(BeAnExistingFile())
+		})
+
+	It("returns the server's error, and stops its loops", func(ctx SpecContext) {
+		h := newHarness()
+		l := &daemonfakes.FakeListener{}
+		l.ServeReturns(errors.New("accept failed"))
+
+		Expect(h.d.Run(ctx, l)).To(MatchError(ContainSubstring("accept failed")))
+	})
+})
+
+var _ = Describe("New", func() {
+	It("refuses a configuration that fails validation", func() {
+		cfg := daemon.Defaults()
+		cfg.Interval = 0
+		_, err := daemon.New(daemon.Deps{}, cfg)
+		Expect(err).To(MatchError(daemon.ErrInvalidConfig))
+	})
+
+	It("refuses a sweep timeout shorter than the interval", func() {
+		cfg := daemon.Defaults()
+		cfg.SweepTimeout = cfg.Interval / 2
+		_, err := daemon.New(daemon.Deps{}, cfg)
+		Expect(err).To(MatchError(daemon.ErrInvalidConfig))
+	})
+
+	It("accepts the defaults", func() {
+		Expect(daemon.Defaults().Validate()).To(Succeed())
+	})
+})

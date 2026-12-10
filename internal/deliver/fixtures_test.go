@@ -1,0 +1,298 @@
+package deliver_test
+
+import (
+	"context"
+	"log/slog"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/deliver/deliverfakes"
+	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/digest"
+	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/policy"
+	"github.com/jhoblitt/claude-notify/internal/registry"
+	"github.com/jhoblitt/claude-notify/internal/session"
+)
+
+const (
+	s1     = "s1"
+	s2     = "s2"
+	pid1   = 101
+	pid2   = 102
+	head1  = "1111111111111111111111111111111111111111"
+	head2  = "2222222222222222222222222222222222222222"
+	period = 10 * time.Millisecond
+	wait   = 5 * time.Second
+)
+
+var (
+	t0    = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	alice = forge.Actor{Login: "alice", Association: "MEMBER"}
+	bob   = forge.Actor{Login: "bob", Association: "NONE"}
+)
+
+func ref(n int) forge.ThreadRef {
+	return forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: n}
+}
+
+func ownerBinding(session string, n int) registry.Binding {
+	return registry.Binding{
+		Thread:  ref(n),
+		NodeID:  "PR_node",
+		RepoID:  "R_repo",
+		Kind:    forge.PullRequest,
+		Own:     true,
+		Session: session,
+		Role:    registry.Owner,
+	}
+}
+
+// header is how a digest opens a thread's block.
+func header(n int) string {
+	return "octo/repo#" + strconv.Itoa(n) + " ("
+}
+
+func wake(f differ.Fact) policy.Decision {
+	return policy.Decision{Fact: f, Disposition: policy.Wake}
+}
+
+func hold(f differ.Fact) policy.Decision {
+	return policy.Decision{Fact: f, Disposition: policy.Hold}
+}
+
+func suppress(f differ.Fact) policy.Decision {
+	return policy.Decision{Fact: f, Disposition: policy.Suppress}
+}
+
+func state(n int, v string) differ.Fact {
+	return differ.Fact{Kind: differ.StateChanged, Thread: ref(n), Actor: alice, Value: v}
+}
+
+func comments(n int, a forge.Actor, count int) differ.Fact {
+	return differ.Fact{Kind: differ.ItemsAdded, Thread: ref(n), Actor: a, Count: count, ItemKind: forge.Comment}
+}
+
+func ciFailing(n int, head string, names ...string) differ.Fact {
+	return differ.Fact{Kind: differ.CIFailing, Thread: ref(n), HeadOID: head, Names: names}
+}
+
+// woken returns f as the queue holds a wake fact.
+func woken(f differ.Fact) differ.Fact {
+	f.Wake = true
+	return f
+}
+
+// harness is a deliverer over a real registry in a temporary directory,
+// with every other dependency faked. Session s1 (pid 101) and s2 (pid 102)
+// are registered and listed idle; s1 owns threads 1 and 2.
+type harness struct {
+	dir      string
+	reg      *registry.Store
+	store    *deliverfakes.FakeStore
+	sender   *deliverfakes.FakeSender
+	lister   *deliverfakes.FakeLister
+	sessions *deliverfakes.FakeSessions
+	budget   *deliverfakes.FakeBudget
+	trust    *deliverfakes.FakeTrust
+	clock    *deliverfakes.FakeClock
+	authors  *digestfakes.FakeAuthors
+	opts     deliver.Options
+	d        *deliver.Deliverer
+	// opened are the stores opened on dir. One store at a time holds the
+	// directory, so opening another closes them; they stay usable.
+	opened []*registry.Store
+
+	mu   sync.Mutex
+	now  time.Time
+	live []session.Live
+	regs map[string]session.Registration
+}
+
+func newHarness() *harness {
+	GinkgoHelper()
+	h := &harness{
+		dir:      filepath.Join(GinkgoT().TempDir(), "state"),
+		sender:   &deliverfakes.FakeSender{},
+		lister:   &deliverfakes.FakeLister{},
+		sessions: &deliverfakes.FakeSessions{},
+		budget:   &deliverfakes.FakeBudget{},
+		trust:    &deliverfakes.FakeTrust{},
+		clock:    &deliverfakes.FakeClock{},
+		authors:  &digestfakes.FakeAuthors{},
+		opts:     deliver.DefaultOptions(),
+		now:      t0,
+		live: []session.Live{
+			{PID: pid1, SessionID: s1, Status: session.StatusIdle},
+			{PID: pid2, SessionID: s2, Status: session.StatusIdle},
+		},
+		regs: map[string]session.Registration{
+			s1: {ID: s1, PID: pid1, Socket: "/run/cc-socks/101.sock", Token: "secret-1"},
+			s2: {ID: s2, PID: pid2, Socket: "/run/cc-socks/102.sock", Token: "secret-2"},
+		},
+	}
+	h.reg = h.openStore()
+	Expect(h.reg.Bind(ownerBinding(s1, 1))).To(Succeed())
+	Expect(h.reg.Bind(ownerBinding(s1, 2))).To(Succeed())
+	h.store = &deliverfakes.FakeStore{}
+	h.delegateStore()
+
+	h.clock.NowStub = func() time.Time {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.now
+	}
+	h.lister.LiveStub = func(context.Context) ([]session.Live, error) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return append([]session.Live(nil), h.live...), nil
+	}
+	h.sessions.GetStub = func(id string) (session.Registration, bool) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		r, ok := h.regs[id]
+		return r, ok
+	}
+	h.budget.CheckWakeReturns(true)
+	h.trust.TrustedReturns(true)
+	h.authors.ClassStub = func(a forge.Actor, _ string) policy.AuthorClass {
+		if a.Login == bob.Login {
+			return policy.Other
+		}
+		return policy.WakeEligible
+	}
+	return h
+}
+
+func (h *harness) openStore() *registry.Store {
+	GinkgoHelper()
+	for _, s := range h.opened {
+		Expect(s.Close()).To(Succeed())
+	}
+	s, _, err := registry.Open(h.dir)
+	Expect(err).NotTo(HaveOccurred())
+	h.opened = []*registry.Store{s}
+	DeferCleanup(s.Close)
+	return s
+}
+
+// delegateStore points the fake store at the real one.
+func (h *harness) delegateStore() {
+	h.store.BindingsStub = func() []registry.Binding { return h.reg.Bindings() }
+	h.store.DeliveredStub = func(s string, t forge.ThreadRef) (differ.Delivered, bool) {
+		return h.reg.Delivered(s, t)
+	}
+	h.store.PendingStub = func(s string) []differ.Fact { return h.reg.Pending(s) }
+	h.store.SetPendingStub = func(s string, facts []differ.Fact) error { return h.reg.SetPending(s, facts) }
+}
+
+// start makes the deliverer from h.opts.
+func (h *harness) start() *deliver.Deliverer {
+	h.d = deliver.New(deliver.Deps{
+		Sender:   h.sender,
+		Lister:   h.lister,
+		Sessions: h.sessions,
+		Budget:   h.budget,
+		Trust:    h.trust,
+		Store:    h.store,
+		Clock:    h.clock,
+		Authors:  h.authors,
+		Logger:   slog.New(slog.DiscardHandler),
+	}, h.opts)
+	return h.d
+}
+
+func (h *harness) advance(d time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.now = h.now.Add(d)
+}
+
+func (h *harness) setStatus(id, status string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := range h.live {
+		if h.live[i].SessionID == id {
+			h.live[i].Status = status
+		}
+	}
+}
+
+func (h *harness) setLive(live ...session.Live) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.live = live
+}
+
+func (h *harness) offer(session string, ds ...policy.Decision) {
+	GinkgoHelper()
+	Expect(h.d.Offer(context.Background(), session, ds)).To(Succeed())
+}
+
+func (h *harness) flush() {
+	h.d.Flush(context.Background())
+}
+
+func (h *harness) tick() {
+	h.d.Tick(context.Background())
+}
+
+func (h *harness) hook(session, event string, mutate ...func(*deliver.HookEvent)) deliver.HookReply {
+	e := deliver.HookEvent{Session: session, Event: event, Mode: "default", At: h.clock.Now()}
+	for _, m := range mutate {
+		m(&e)
+	}
+	return h.d.OnHook(context.Background(), e)
+}
+
+// prompt runs the prompt hook with text as the prompt.
+func (h *harness) prompt(session, text string) deliver.HookReply {
+	return h.hook(session, deliver.EventPrompt, func(e *deliver.HookEvent) { e.Prompt = text })
+}
+
+func (h *harness) stop(session string) {
+	h.hook(session, deliver.EventStop)
+}
+
+func (h *harness) ack(session string, r deliver.HookReply) {
+	h.hook(session, deliver.EventAck, func(e *deliver.HookEvent) { e.AckToken = r.Token })
+}
+
+// frame returns the text of the i-th frame written.
+func (h *harness) frame(i int) string {
+	GinkgoHelper()
+	Expect(h.sender.SendCallCount()).To(BeNumerically(">", i), "frames written")
+	_, _, _, text := h.sender.SendArgsForCall(i)
+	return text
+}
+
+// onDisk is the session's queue as a freshly opened store reads it.
+func (h *harness) onDisk(session string) []differ.Fact {
+	GinkgoHelper()
+	return h.openStore().Pending(session)
+}
+
+func (h *harness) status(session string) deliver.SessionStatus {
+	GinkgoHelper()
+	for _, s := range h.d.Status() {
+		if s.Session == session {
+			return s
+		}
+	}
+	return deliver.SessionStatus{Session: session}
+}
+
+// token returns the sequence token text carries.
+func token(text string) string {
+	GinkgoHelper()
+	open, _, ok := digest.Tokens(text)
+	Expect(ok).To(BeTrue(), "a whole digest in %q", text)
+	return open
+}

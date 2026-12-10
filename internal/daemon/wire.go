@@ -1,0 +1,225 @@
+package daemon
+
+import (
+	"fmt"
+	"log/slog"
+	"strconv"
+	"time"
+)
+
+// Outcomes a Response carries, besides control's own. Every response the
+// daemon makes names one of these.
+const (
+	OutcomeOK = "ok"
+	// OutcomeNoticeFailed: the binding changed, but the affected session's
+	// binding-changed fact could not be queued.
+	OutcomeNoticeFailed = "notice_failed"
+	OutcomeNoSession    = "no_session"
+	OutcomeBadBody      = "bad_body"
+	OutcomeNotFound     = "not_found"
+	OutcomeUnresolved   = "unresolved"
+	OutcomeWrongHost    = "wrong_host"
+	OutcomeOwned        = "owned"
+	OutcomeNotBound     = "not_bound"
+	OutcomeNotOwner     = "not_owner"
+	OutcomeNoOwner      = "no_owner"
+	OutcomeInvalid      = "invalid"
+	OutcomeStoreFailed  = "store_failed"
+)
+
+// Outcomes of a sweep, as status shows them.
+const (
+	SweepNone         = "none"
+	SweepOK           = "ok"
+	SweepPartial      = "partial"
+	SweepBudgetFloor  = "budget_floor"
+	SweepDetectFailed = "detect_failed"
+)
+
+// Roles as status shows them.
+const (
+	RoleOwner   = "owner"
+	RoleWatcher = "watcher"
+)
+
+// HookBody is the body of a hook request; Request.Session is the session id.
+// Token is the session's messaging token and goes only to the session
+// directory: String, GoString and LogValue leave it out, and Prompt with it.
+type HookBody struct {
+	Event    string `json:"event"`
+	Source   string `json:"source,omitzero"`
+	Prompt   string `json:"prompt,omitzero"`
+	Mode     string `json:"mode,omitzero"`
+	Cwd      string `json:"cwd,omitzero"`
+	Socket   string `json:"socket,omitzero"`
+	Token    string `json:"token,omitzero"`
+	AckToken string `json:"ack_token,omitzero"`
+}
+
+func (b HookBody) String() string {
+	return fmt.Sprintf("HookBody{Event:%q Source:%q Mode:%q Cwd:%q Socket:%q AckToken:%q Prompt:%d bytes Token:%s}",
+		b.Event, b.Source, b.Mode, b.Cwd, b.Socket, b.AckToken, len(b.Prompt), redacted(b.Token))
+}
+
+// GoString renders b for %#v without its token or prompt.
+func (b HookBody) GoString() string { return b.String() }
+
+// LogValue renders b for slog without its token or prompt.
+func (b HookBody) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("event", b.Event),
+		slog.String("source", b.Source),
+		slog.String("mode", b.Mode),
+		slog.String("cwd", b.Cwd),
+		slog.String("socket", b.Socket),
+		slog.String("ack_token", b.AckToken),
+		slog.Int("prompt_bytes", len(b.Prompt)),
+		slog.String("token", redacted(b.Token)),
+	)
+}
+
+func redacted(secret string) string {
+	if secret == "" {
+		return "none"
+	}
+	return "redacted"
+}
+
+// HookResult is the body of a hook response: what the hook prints, and the
+// token it acknowledges with once it has.
+type HookResult struct {
+	Context string `json:"context,omitzero"`
+	Token   string `json:"token,omitzero"`
+}
+
+// ThreadBody is the body of a bind, watch, unbind, mute, unmute or assign
+// request. Target is the session an assign moves the thread to.
+type ThreadBody struct {
+	Host   string `json:"host,omitzero"`
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Target string `json:"target,omitzero"`
+}
+
+func (b ThreadBody) String() string {
+	return b.Host + "/" + b.Repo + "#" + strconv.Itoa(b.Number)
+}
+
+// BindResult is the body of a successful bind, watch or assign response.
+type BindResult struct {
+	// NotRegistered is set when the session the binding is for has run no
+	// hook since the daemon started: the binding stands, and takes effect
+	// for that session once it does.
+	NotRegistered bool `json:"not_registered,omitzero"`
+}
+
+// OwnedResult is the body of an owned refusal: the session that owns the
+// thread.
+type OwnedResult struct {
+	Owner string `json:"owner"`
+}
+
+// StatusResult is the body of a status response. Thread names in it are
+// reduced as a digest reduces them. Sessions lists only those with
+// something to show: a binding, waiting or in-flight facts, an open digest,
+// or a count that holds delivery back.
+type StatusResult struct {
+	Sessions []SessionStatus `json:"sessions"`
+	// OtherRegistered counts the registered sessions not listed because
+	// they have nothing to show.
+	OtherRegistered int `json:"other_registered"`
+	// OtherRegisteredIDs names up to maxOtherIDs of them, most recently
+	// registered first, so a session just started can be found. They are
+	// the first thing left out to keep the answer within the size limit.
+	OtherRegisteredIDs []string `json:"other_registered_ids,omitzero"`
+	// LeftOut counts the sessions with something to show that were left
+	// out, those with the least first, to keep the answer within the
+	// control socket's size limit.
+	LeftOut int         `json:"left_out,omitzero"`
+	Live    LiveStatus  `json:"live"`
+	Sweep   SweepStatus `json:"sweep"`
+	// Recovery is what the daemon found when it started.
+	Recovery RecoveryStatus `json:"recovery"`
+	// Orphaned is every session known now to hold facts with no binding.
+	Orphaned []OrphanedPending `json:"orphaned,omitzero"`
+}
+
+// LiveStatus is what the daemon's own live listing showed when status was
+// asked for. It is the listing the deliverer confirms every frame against,
+// read in the daemon's environment.
+type LiveStatus struct {
+	// Read is false when the listing could not be read; the daemon's log
+	// has the cause.
+	Read bool `json:"read"`
+	// Interactive counts the interactive sessions the listing shows.
+	Interactive int `json:"interactive"`
+	// Missing lists the registered sessions holding bindings that the
+	// listing does not show; no socket digest reaches them.
+	Missing []string `json:"missing,omitzero"`
+}
+
+// SessionStatus is one session's bindings, registration and delivery state.
+type SessionStatus struct {
+	Session    string          `json:"session"`
+	Registered bool            `json:"registered"`
+	PID        int             `json:"pid,omitzero"`
+	Mode       string          `json:"mode,omitzero"`
+	Bindings   []BindingStatus `json:"bindings,omitzero"`
+	Delivery   DeliveryStatus  `json:"delivery"`
+}
+
+// BindingStatus is one binding.
+type BindingStatus struct {
+	Thread   string `json:"thread"`
+	Role     string `json:"role"`
+	Own      bool   `json:"own"`
+	Explicit bool   `json:"explicit"`
+	Muted    bool   `json:"muted"`
+}
+
+// DeliveryStatus is a session's queue and open digests.
+type DeliveryStatus struct {
+	Waiting     int            `json:"waiting"`
+	WaitingWake int            `json:"waiting_wake"`
+	InFlight    int            `json:"in_flight"`
+	Digests     []DigestStatus `json:"digests,omitzero"`
+	Faults      int            `json:"faults,omitzero"`
+	RetryAt     time.Time      `json:"retry_at,omitzero"`
+	// IncompleteTurns counts consecutive turns that ended without a stop
+	// while a digest was open in them: 1 while one more frame waits for
+	// TurnRetryAt, 2 while no frame goes until the session completes a
+	// turn.
+	IncompleteTurns int       `json:"incomplete_turns,omitzero"`
+	TurnRetryAt     time.Time `json:"turn_retry_at,omitzero"`
+}
+
+// DigestStatus is one open digest.
+type DigestStatus struct {
+	State string    `json:"state"`
+	Via   string    `json:"via"`
+	Facts int       `json:"facts"`
+	Since time.Time `json:"since"`
+}
+
+// SweepStatus is the last sweep: when it ran, how it ended, and the GraphQL
+// budget GitHub last reported.
+type SweepStatus struct {
+	At              time.Time `json:"at,omitzero"`
+	Outcome         string    `json:"outcome"`
+	BudgetRemaining int       `json:"budget_remaining"`
+	BudgetResetAt   time.Time `json:"budget_reset_at,omitzero"`
+}
+
+// RecoveryStatus is what the registry repaired at open, and the sessions
+// found holding facts with no binding.
+type RecoveryStatus struct {
+	BindingsRestored bool              `json:"bindings_restored"`
+	StateReset       bool              `json:"state_reset"`
+	Orphaned         []OrphanedPending `json:"orphaned,omitzero"`
+}
+
+// OrphanedPending is a session holding facts with no binding left.
+type OrphanedPending struct {
+	Session string `json:"session"`
+	Facts   int    `json:"facts"`
+}

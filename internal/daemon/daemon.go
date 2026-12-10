@@ -1,0 +1,335 @@
+// Package daemon is claude-notify's sweep loop and control-socket handler: it
+// reads every bound thread from GitHub, diffs it against what was last
+// observed, has the policy decide each fact, hands the decisions to the
+// deliverer, and answers the hook and the human's commands.
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/policy"
+	"github.com/jhoblitt/claude-notify/internal/registry"
+	"github.com/jhoblitt/claude-notify/internal/session"
+)
+
+//go:generate go tool counterfeiter -generate
+
+// Forge reads threads from GitHub: *forge.Client.
+//
+//counterfeiter:generate . Forge
+type Forge interface {
+	Detect(ctx context.Context, nodeIDs []string) ([]forge.Detection, forge.Budget, error)
+	Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error)
+	Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error)
+	Resolve(ctx context.Context, ref forge.ThreadRef) (forge.Detection, error)
+}
+
+// Store holds the bindings and the observed records: *registry.Store. The
+// daemon is its only writer.
+//
+//counterfeiter:generate . Store
+type Store interface {
+	Bindings() []registry.Binding
+	Delivered(session string, t forge.ThreadRef) (differ.Delivered, bool)
+	SetDelivered(session string, t forge.ThreadRef, d differ.Delivered) error
+	Pending(session string) []differ.Fact
+	PendingSessions() []string
+	Bind(b registry.Binding) error
+	Unbind(session string, t forge.ThreadRef) error
+	Rebind(t forge.ThreadRef, from, to string) error
+	MoveSession(from, to string) error
+}
+
+// Policy decides facts and remembers push access: *policy.Policy.
+//
+//counterfeiter:generate . Policy
+type Policy interface {
+	Expire(now time.Time)
+	RememberPush(repo, login string, canPush bool, now time.Time)
+	DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []policy.Decision
+}
+
+// Deliverer queues decided facts and gets them to sessions:
+// *deliver.Deliverer.
+//
+//counterfeiter:generate . Deliverer
+type Deliverer interface {
+	Swept(at time.Time)
+	Offer(ctx context.Context, sessionID string, decided []policy.Decision) error
+	Flush(ctx context.Context)
+	Tick(ctx context.Context)
+	OnHook(ctx context.Context, e deliver.HookEvent) deliver.HookReply
+	Hold(ctx context.Context, sessionID string, t forge.ThreadRef) error
+	Drop(ctx context.Context, sessionID string, t forge.ThreadRef) error
+	Moved(from, to string)
+	Status() []deliver.SessionStatus
+}
+
+// Directory holds the sessions registered through their hooks:
+// *session.Directory.
+//
+//counterfeiter:generate . Directory
+type Directory interface {
+	Register(r session.Registration, source string) (movedFrom string)
+	Get(id string) (session.Registration, bool)
+}
+
+// Lister reads the live-session listing: deliver.LiveLister.
+//
+//counterfeiter:generate . Lister
+type Lister interface {
+	Live(ctx context.Context) ([]session.Live, error)
+}
+
+// Clock tells the time.
+//
+//counterfeiter:generate . Clock
+type Clock interface {
+	Now() time.Time
+}
+
+// Listener is the control socket, already held: *control.Listener. Serve
+// closes it when it returns.
+//
+//counterfeiter:generate . Listener
+type Listener interface {
+	Serve(ctx context.Context, h control.Handler) error
+}
+
+// Deps are the daemon's collaborators. A nil Clock reads the system clock; a
+// nil Logger is slog.Default(). Recovery is what registry.Open repaired.
+// Lister is the live listing status reads; with none, status reports it
+// unread.
+type Deps struct {
+	Forge     Forge
+	Store     Store
+	Policy    Policy
+	Deliverer Deliverer
+	Sessions  Directory
+	Lister    Lister
+	Clock     Clock
+	Logger    *slog.Logger
+	Recovery  registry.Recovery
+}
+
+// Config is the daemon's cadence and limits.
+type Config struct {
+	// Interval is the time between sweeps.
+	Interval time.Duration
+	// SweepTimeout bounds one sweep, every read and command in it included;
+	// zero takes twice Interval.
+	SweepTimeout time.Duration
+	// ResolveTimeout bounds the GitHub read a control request makes to
+	// resolve a thread's name; it stays below the control connection's own
+	// deadline, so the request is answered.
+	ResolveTimeout time.Duration
+	// TickInterval is the time between the deliverer's ticks.
+	TickInterval time.Duration
+	// Grace is how long a head must hold green before it is reported.
+	Grace time.Duration
+	// FewerChecksWait is how long a settled head missing some of the
+	// previous head's checks waits before it is reported green.
+	FewerChecksWait time.Duration
+	// ContentWindow is how many of each kind of item a content read takes.
+	ContentWindow int
+	// BudgetFloor is the GraphQL budget left for the sessions' own use:
+	// below it a sweep makes no content or CI reads.
+	BudgetFloor int
+	// FastCIWindow is how long a pull request's checks are read every sweep
+	// after its head or rollup was seen to change.
+	FastCIWindow time.Duration
+	// RunningBound is how long checks are read every sweep while one runs,
+	// counted from when one was first seen running on the head.
+	RunningBound time.Duration
+	// SlowCI is the gap between reads of a head that is not reported green
+	// and has nothing else calling for a read.
+	SlowCI time.Duration
+	// UnreadableAfter is how many consecutive sweeps a thread may go without
+	// a usable read, its detection batch or a due read failing, before its
+	// sessions are told it could not be read; until then it is skipped.
+	UnreadableAfter int
+}
+
+// Defaults returns the design's starting values.
+func Defaults() Config {
+	return Config{
+		Interval:        time.Minute,
+		ResolveTimeout:  8 * time.Second,
+		TickInterval:    5 * time.Second,
+		Grace:           2 * time.Minute,
+		FewerChecksWait: 15 * time.Minute,
+		ContentWindow:   50,
+		BudgetFloor:     2000,
+		FastCIWindow:    5 * time.Minute,
+		RunningBound:    2 * time.Hour,
+		SlowCI:          15 * time.Minute,
+		UnreadableAfter: 5,
+	}
+}
+
+// ErrInvalidConfig reports a Config that cannot be run.
+var ErrInvalidConfig = errors.New("invalid daemon configuration")
+
+// Validate rejects a configuration the daemon cannot run with.
+func (c Config) Validate() error {
+	var errs []error
+	positive := func(name string, d time.Duration) {
+		if d <= 0 {
+			errs = append(errs, fmt.Errorf("%s %v is not positive: %w", name, d, ErrInvalidConfig))
+		}
+	}
+	positive("interval", c.Interval)
+	if c.SweepTimeout != 0 && c.SweepTimeout < c.Interval {
+		errs = append(errs, fmt.Errorf("sweep timeout %v is shorter than the interval %v: %w",
+			c.SweepTimeout, c.Interval, ErrInvalidConfig))
+	}
+	positive("resolve timeout", c.ResolveTimeout)
+	positive("tick interval", c.TickInterval)
+	positive("grace", c.Grace)
+	positive("fewer-checks wait", c.FewerChecksWait)
+	positive("fast CI window", c.FastCIWindow)
+	positive("running bound", c.RunningBound)
+	positive("slow CI period", c.SlowCI)
+	if c.FewerChecksWait < c.Grace {
+		errs = append(errs, fmt.Errorf("fewer-checks wait %v is shorter than grace %v: %w",
+			c.FewerChecksWait, c.Grace, ErrInvalidConfig))
+	}
+	if c.ContentWindow < 1 || c.ContentWindow > forge.MaxWindow {
+		errs = append(errs, fmt.Errorf("content window %d is not in 1..%d: %w",
+			c.ContentWindow, forge.MaxWindow, ErrInvalidConfig))
+	}
+	if c.UnreadableAfter < 1 {
+		errs = append(errs, fmt.Errorf("unreadable-after %d is not positive: %w", c.UnreadableAfter, ErrInvalidConfig))
+	}
+	if c.BudgetFloor < 0 {
+		errs = append(errs, fmt.Errorf("budget floor %d is negative: %w", c.BudgetFloor, ErrInvalidConfig))
+	}
+	return errors.Join(errs...)
+}
+
+// Daemon runs the sweep and answers control requests.
+type Daemon struct {
+	deps Deps
+	cfg  Config
+	log  *slog.Logger
+
+	// cycleMu runs one Cycle at a time and guards memory.
+	cycleMu sync.Mutex
+	memory  map[string]threadMemory // by node id
+
+	// bindMu orders binding changes against a cycle's writes, so a cycle
+	// never offers or stores for a binding a request has just changed.
+	bindMu sync.Mutex
+
+	mu         sync.Mutex
+	registered map[string]bool
+	sweep      SweepStatus
+	started    RecoveryStatus
+	// moves are the cleared sessions' moves that failed, oldest first,
+	// tried again at the start of each sweep.
+	moves []move
+}
+
+// move is one cleared session's move of records from one id to another.
+type move struct{ from, to string }
+
+// New returns a daemon over deps, or an error for a cfg that fails Validate.
+func New(deps Deps, cfg Config) (*Daemon, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	if cfg.SweepTimeout == 0 {
+		cfg.SweepTimeout = 2 * cfg.Interval
+	}
+	if deps.Clock == nil {
+		deps.Clock = SystemClock{}
+	}
+	log := deps.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Daemon{
+		deps:       deps,
+		cfg:        cfg,
+		log:        log,
+		memory:     map[string]threadMemory{},
+		registered: map[string]bool{},
+		sweep:      SweepStatus{Outcome: SweepNone},
+	}, nil
+}
+
+// Run serves the control socket l, which the caller took with
+// control.Listen before opening the store, so a second daemon fails there
+// having written nothing. It then logs what the registry repaired and runs
+// the sweep and the deliverer's ticks until ctx ends.
+func (d *Daemon) Run(ctx context.Context, l Listener) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	served := make(chan error, 1)
+	// Serve returns when ctx ends, or early on an accept failure.
+	go func() { served <- l.Serve(ctx, d) }()
+	d.reportStart(ctx)
+
+	var wg sync.WaitGroup
+	wg.Go(func() { d.every(ctx, d.cfg.Interval, d.sweepOnce) })
+	wg.Go(func() { d.every(ctx, d.cfg.TickInterval, d.deps.Deliverer.Tick) })
+	err := <-served
+	cancel()
+	wg.Wait()
+	if err != nil {
+		return fmt.Errorf("serving control socket: %w", err)
+	}
+	return nil
+}
+
+// every runs fn at once and then every interval until ctx ends.
+func (d *Daemon) every(ctx context.Context, interval time.Duration, fn func(context.Context)) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		fn(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func (d *Daemon) sweepOnce(ctx context.Context) {
+	if err := d.Cycle(ctx); err != nil && ctx.Err() == nil {
+		d.log.ErrorContext(ctx, "sweep failed", slog.Any("error", err))
+	}
+}
+
+// reportStart logs, at error level, what the registry repaired at open and
+// the sessions holding facts with no binding, and keeps both for status.
+func (d *Daemon) reportStart(ctx context.Context) {
+	rec := RecoveryStatus{
+		BindingsRestored: d.deps.Recovery.BindingsRestored,
+		StateReset:       d.deps.Recovery.StateReset,
+		Orphaned:         d.orphaned(d.deps.Store.Bindings()),
+	}
+	if rec.BindingsRestored {
+		d.log.ErrorContext(ctx, "bindings were restored from their backup")
+	}
+	if rec.StateReset {
+		d.log.ErrorContext(ctx, "observed state and pending facts were lost; every binding will be baselined")
+	}
+	for _, o := range rec.Orphaned {
+		d.log.ErrorContext(ctx, "session holds pending facts and no binding",
+			slog.String("session", o.Session), slog.Int("facts", o.Facts))
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.started = rec
+}

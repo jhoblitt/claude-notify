@@ -10,12 +10,22 @@ import (
 )
 
 var _ = Describe("Run", func() {
-	It("greets the name given by --name on stdout", func(ctx SpecContext) {
+	It("lists every command in its help", func(ctx SpecContext) {
 		var stdout, stderr bytes.Buffer
 
-		err := cli.Run(ctx, []string{"--name", "gopher"}, &bytes.Buffer{}, &stdout, &stderr)
+		err := cli.Run(ctx, []string{"--help"}, &bytes.Buffer{}, &stdout, &stderr)
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(stdout.String()).To(Equal("hello, gopher\n"))
+		for _, name := range []string{
+			"daemon", "hook", "subscribe", "watch", "unsubscribe", "mute", "unmute", "assign", "status", "doctor",
+		} {
+			Expect(stdout.String()).To(MatchRegexp(`(?m)^  %s\s`, name), "command %q", name)
+		}
+	})
+
+	It("rejects an unknown log format", func(ctx SpecContext) {
+		err := cli.Run(ctx, []string{"--log-format", "xml", "status"}, &bytes.Buffer{}, &bytes.Buffer{}, &bytes.Buffer{})
+
+		Expect(err).To(MatchError(ContainSubstring(`unknown log format "xml"`)))
 	})
 })

@@ -12,22 +12,50 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/version"
 )
 
+//go:generate go tool counterfeiter -generate
+
+// CommandRunner runs a program and returns its standard output: gh for the
+// token, claude for the live listing.
+//
+//counterfeiter:generate . CommandRunner
+type CommandRunner interface {
+	Output(ctx context.Context, name string, args ...string) ([]byte, error)
+}
+
+// edges are what the commands reach besides files, the environment and
+// the control socket.
+type edges struct {
+	run          CommandRunner
+	githubAPI    string
+	hookDeadline time.Duration
+}
+
+func realEdges() edges {
+	return edges{run: daemon.ExecRunner{}, githubAPI: "https://api.github.com", hookDeadline: hookDeadline}
+}
+
 // Run executes the command tree against args and returns the first error.
 func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	cmd := newRootCmd(stdin, stdout, stderr)
+	return run(ctx, realEdges(), args, stdin, stdout, stderr)
+}
+
+func run(ctx context.Context, e edges, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	cmd := newRootCmd(viper.New(), e, stdin, stdout, stderr)
 	cmd.SetArgs(args)
 	return cmd.ExecuteContext(ctx)
 }
 
-func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
-	v := viper.New()
+func newRootCmd(v *viper.Viper, e edges, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	setDefaults(v)
 	cmd := &cobra.Command{
 		Use:           "claude-notify",
 		Short:         "Routes GitHub pull request and issue activity to the Claude Code session that owns each thread",
@@ -37,28 +65,30 @@ func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			return configure(cmd, v, stderr)
 		},
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			slog.InfoContext(cmd.Context(), "greeting", slog.String("name", v.GetString("name")))
-			fmt.Fprintf(cmd.OutOrStdout(), "hello, %s\n", v.GetString("name"))
-			return nil
-		},
 	}
 	cmd.SetIn(stdin)
 	cmd.SetOut(stdout)
 	cmd.SetErr(stderr)
 
 	pf := cmd.PersistentFlags()
-	pf.String("config", "", "config file to read after flags and environment")
+	pf.String("config", "", "config file (default $XDG_CONFIG_HOME/claude-notify/config.yaml)")
 	pf.String("log-level", "info", "log level: debug, info, warn, or error (CLAUDE_NOTIFY_LOG_LEVEL)")
 	pf.String("log-format", "json", "log format: json or text (CLAUDE_NOTIFY_LOG_FORMAT)")
-	cmd.Flags().String("name", "world", "who to greet (CLAUDE_NOTIFY_NAME)")
+	pf.String("runtime-dir", "", "directory holding the control socket (default $XDG_RUNTIME_DIR)")
 
+	cmd.AddCommand(
+		newDaemonCmd(v, e),
+		newHookCmd(v, e, stderr),
+		newStatusCmd(v),
+		newDoctorCmd(v, e),
+	)
+	cmd.AddCommand(newThreadCmds(v)...)
 	return cmd
 }
 
 // configure binds the command's flags and the environment into v, reads the
-// config file when one is named, and installs the default logger. It runs
-// before every command, so a subcommand's own flags are bound as well.
+// config file, and installs the default logger. It runs before every
+// command, so a subcommand's own flags are bound as well.
 func configure(cmd *cobra.Command, v *viper.Viper, stderr io.Writer) error {
 	v.SetEnvPrefix("CLAUDE_NOTIFY")
 	v.SetEnvKeyReplacer(strings.NewReplacer("-", "_", ".", "_"))
@@ -66,10 +96,17 @@ func configure(cmd *cobra.Command, v *viper.Viper, stderr io.Writer) error {
 	if err := v.BindPFlags(cmd.Flags()); err != nil {
 		return fmt.Errorf("binding flags: %w", err)
 	}
-	if cfg := v.GetString("config"); cfg != "" {
+	cfg, err := configFile(v)
+	if err != nil {
+		return err
+	}
+	if cfg != "" {
 		v.SetConfigFile(cfg)
 		if err := v.ReadInConfig(); err != nil {
 			return fmt.Errorf("reading config %s: %w", cfg, err)
+		}
+		if err := checkFileKeys(cfg); err != nil {
+			return err
 		}
 	}
 	return setupLogging(v, stderr)

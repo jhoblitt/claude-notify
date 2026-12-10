@@ -1,0 +1,266 @@
+package forge
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// maxResponseBytes bounds how much of a response body is read.
+const maxResponseBytes = 16 << 20
+
+var (
+	// ErrRefused reports a request the client will not send because it
+	// could write: a GraphQL mutation, or a REST method other than GET.
+	ErrRefused = errors.New("refused: the github client only reads")
+	// ErrNotFound reports a thread or repository GitHub does not show.
+	ErrNotFound = errors.New("not found")
+	// ErrMalformed reports a response the client cannot interpret.
+	ErrMalformed = errors.New("malformed response")
+	// ErrBatchFailed marks the error of a thread whose batch request failed
+	// as a whole, a transport or server failure that says nothing about
+	// the thread itself.
+	ErrBatchFailed = errors.New("batch request failed")
+)
+
+// Client reads from one GitHub host.
+type Client struct {
+	http       *http.Client
+	baseURL    string
+	graphQLURL string
+	token      TokenSource
+}
+
+// NewClient returns a client for the API rooted at baseURL, such as
+// https://api.github.com. Every request it sends, including those of
+// redirects, passes a guard that admits only GET and GraphQL queries.
+func NewClient(httpClient *http.Client, baseURL string, token TokenSource) *Client {
+	var hc http.Client
+	if httpClient != nil {
+		hc = *httpClient
+	}
+	next := hc.Transport
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	baseURL = strings.TrimSuffix(baseURL, "/")
+	graphQLURL := baseURL + "/graphql"
+	hc.Transport = readOnlyTransport{graphQLURL: graphQLURL, next: next}
+	return &Client{http: &hc, baseURL: baseURL, graphQLURL: graphQLURL, token: token}
+}
+
+type graphQLRequest struct {
+	Query     string         `json:"query"`
+	Variables map[string]any `json:"variables,omitzero"`
+}
+
+type graphQLError struct {
+	Type    string `json:"type"`
+	Message string `json:"message"`
+	Path    []any  `json:"path"`
+}
+
+// UnclassifiedError is the QueryError type of an error whose GitHub type
+// is not one the client knows.
+const UnclassifiedError = "unclassified"
+
+// knownErrorTypes are the GraphQL error types a QueryError names as given.
+var knownErrorTypes = []string{
+	"NOT_FOUND", "FORBIDDEN", "RATE_LIMITED", "INTERNAL", "UNPROCESSABLE", "MAX_NODE_LIMIT_EXCEEDED",
+}
+
+// QueryError is an error GitHub reported for part of a GraphQL query. Its
+// text names only the error type, so GitHub's free text never reaches a
+// log line or a digest by accident; Message returns that text for a
+// caller that means to log it.
+type QueryError struct {
+	Type    string // one of the known types, or UnclassifiedError
+	message string
+}
+
+func (e *QueryError) Error() string { return "graphql error " + e.Type }
+
+// Message returns the message GitHub wrote, verbatim and untrusted.
+func (e *QueryError) Message() string { return e.message }
+
+// Unwrap lets a NOT_FOUND error match ErrNotFound.
+func (e *QueryError) Unwrap() error {
+	if e.Type == "NOT_FOUND" {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (e graphQLError) err() error {
+	t := e.Type
+	if !slices.Contains(knownErrorTypes, t) {
+		t = UnclassifiedError
+	}
+	return &QueryError{Type: t, message: e.Message}
+}
+
+// alias returns the top-level field the error is attributed to, or "".
+func (e graphQLError) alias() string {
+	if len(e.Path) == 0 {
+		return ""
+	}
+	if s, ok := e.Path[0].(string); ok {
+		return s
+	}
+	return ""
+}
+
+// graphQL sends one query and returns its data and errors undecoded, so
+// the caller can attribute each error to the part of the query it hit.
+func (c *Client) graphQL(ctx context.Context, document string, variables map[string]any) (json.RawMessage, []graphQLError, error) {
+	tok, err := c.token.Token(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("getting token: %w", err)
+	}
+	body, err := json.Marshal(graphQLRequest{Query: document, Variables: variables})
+	if err != nil {
+		return nil, nil, fmt.Errorf("encoding query: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.graphQLURL, bytes.NewReader(body))
+	if err != nil {
+		return nil, nil, fmt.Errorf("building query: %w", err)
+	}
+	req.Header.Set("Authorization", "bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, nil, fmt.Errorf("querying github: %w", err)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	if err = errors.Join(err, resp.Body.Close()); err != nil {
+		return nil, nil, fmt.Errorf("reading github response: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, nil, fmt.Errorf("querying github: status %s", statusText(resp.StatusCode))
+	}
+	var out struct {
+		Data   json.RawMessage `json:"data"`
+		Errors []graphQLError  `json:"errors"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		// The decoder's text can quote the body.
+		return nil, nil, fmt.Errorf("decoding github response: %w", ErrMalformed)
+	}
+	return out.Data, out.Errors, nil
+}
+
+// getREST sends a GET for path, which must be escaped, with query, and
+// decodes the JSON response into v.
+func (c *Client) getREST(ctx context.Context, path string, query url.Values, v any) error {
+	_, err := c.getRESTHeader(ctx, path, query, v)
+	return err
+}
+
+// getRESTHeader is getREST, also returning the response's header.
+func (c *Client) getRESTHeader(ctx context.Context, path string, query url.Values, v any) (http.Header, error) {
+	tok, err := c.token.Token(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("getting token: %w", err)
+	}
+	target := c.baseURL + path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, http.NoBody)
+	if err != nil {
+		return nil, fmt.Errorf("building request: %w", err)
+	}
+	req.Header.Set("Authorization", "bearer "+tok)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("requesting %s: %w", path, err)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	if err = errors.Join(err, resp.Body.Close()); err != nil {
+		return nil, fmt.Errorf("reading %s: %w", path, err)
+	}
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return nil, fmt.Errorf("requesting %s: %w", path, ErrNotFound)
+	default:
+		return nil, fmt.Errorf("requesting %s: status %s", path, statusText(resp.StatusCode))
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return nil, fmt.Errorf("decoding %s: %w: undecodable response", path, ErrMalformed)
+	}
+	return resp.Header, nil
+}
+
+// statusText names a status by its code and Go's text for it, never by the
+// reason phrase the server sent.
+func statusText(code int) string {
+	return strconv.Itoa(code) + " " + http.StatusText(code)
+}
+
+// splitRepo splits an "owner/name" repository.
+func splitRepo(repo string) (owner, name string, ok bool) {
+	owner, name, ok = strings.Cut(repo, "/")
+	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
+		return "", "", false
+	}
+	return owner, name, true
+}
+
+// readOnlyTransport refuses, before anything reaches the network, every
+// request but a GET and a POST of a GraphQL document with no mutation to
+// the GraphQL endpoint.
+type readOnlyTransport struct {
+	graphQLURL string
+	next       http.RoundTripper
+}
+
+func (t readOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := t.admit(req); err != nil {
+		if req.Body != nil {
+			err = errors.Join(err, req.Body.Close())
+		}
+		return nil, err
+	}
+	return t.next.RoundTrip(req)
+}
+
+func (t readOnlyTransport) admit(req *http.Request) error {
+	if req.Method == http.MethodGet {
+		return nil
+	}
+	target := *req.URL
+	target.RawQuery, target.Fragment = "", ""
+	if req.Method != http.MethodPost || target.String() != t.graphQLURL {
+		return fmt.Errorf("%w: %s %s", ErrRefused, req.Method, target.Redacted())
+	}
+	if req.GetBody == nil {
+		return fmt.Errorf("%w: graphql body cannot be inspected", ErrRefused)
+	}
+	body, err := req.GetBody()
+	if err != nil {
+		return fmt.Errorf("%w: reading graphql body: %w", ErrRefused, err)
+	}
+	raw, err := io.ReadAll(io.LimitReader(body, maxResponseBytes))
+	if err = errors.Join(err, body.Close()); err != nil {
+		return fmt.Errorf("%w: reading graphql body: %w", ErrRefused, err)
+	}
+	var doc graphQLRequest
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("%w: decoding graphql body: %w", ErrRefused, err)
+	}
+	if strings.Contains(strings.ToLower(doc.Query), "mutation") {
+		return fmt.Errorf("%w: graphql mutation", ErrRefused)
+	}
+	return nil
+}

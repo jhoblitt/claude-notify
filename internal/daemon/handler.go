@@ -1,0 +1,656 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"maps"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/digest"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/policy"
+	"github.com/jhoblitt/claude-notify/internal/registry"
+	"github.com/jhoblitt/claude-notify/internal/session"
+)
+
+// maxNameLen caps a thread name in the status output.
+const maxNameLen = 200
+
+// liveTimeout bounds the live-listing read a status request makes.
+const liveTimeout = 5 * time.Second
+
+// maxOtherIDs caps how many registered sessions with nothing to show a
+// status result names.
+const maxOtherIDs = 20
+
+// statusLimit is the most a status result may take when encoded, leaving
+// room under the control socket's size limit for the response around it.
+const statusLimit = control.MaxMessageSize - 1024
+
+// Handle answers one control request. Its outcome is always a word from the
+// closed lists in wire.go and control; no error text reaches a response.
+func (d *Daemon) Handle(ctx context.Context, r control.Request) control.Response {
+	switch r.Op {
+	case control.OpHook:
+		return d.hook(ctx, r)
+	case control.OpBind:
+		return d.bind(ctx, r, registry.Owner)
+	case control.OpWatch:
+		return d.bind(ctx, r, registry.Watcher)
+	case control.OpUnbind:
+		return d.unbind(ctx, r)
+	case control.OpMute:
+		return d.mute(ctx, r, true)
+	case control.OpUnmute:
+		return d.mute(ctx, r, false)
+	case control.OpAssign:
+		return d.assign(ctx, r)
+	case control.OpStatus:
+		return reply(OutcomeOK, d.status(ctx))
+	}
+	return control.Response{Outcome: control.OutcomeUnknownOp}
+}
+
+// reply is a successful response carrying body.
+func reply(outcome string, body any) control.Response {
+	resp := control.Response{OK: true, Outcome: outcome}
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return control.Response{Outcome: control.OutcomeInternal}
+		}
+		resp.Body = raw
+	}
+	return resp
+}
+
+func refuse(outcome string) control.Response {
+	return control.Response{Outcome: outcome}
+}
+
+// refuseWith is a refusal carrying body.
+func refuseWith(outcome string, body any) control.Response {
+	resp := reply(outcome, body)
+	if resp.Outcome == control.OutcomeInternal {
+		return resp
+	}
+	resp.OK = false
+	return resp
+}
+
+// hook registers the calling session from the body, follows a cleared
+// session's move to its new id, and hands the event to the deliverer.
+func (d *Daemon) hook(ctx context.Context, r control.Request) control.Response {
+	if r.Session == "" {
+		return refuse(OutcomeNoSession)
+	}
+	var body HookBody
+	if err := json.Unmarshal(r.Body, &body); err != nil {
+		return refuse(OutcomeBadBody)
+	}
+	now := d.deps.Clock.Now()
+	reg := d.registration(ctx, r.Session, body)
+	reg.RegisteredAt = now
+	// A registration with no pid matches no process, so it moves nothing.
+	from := d.deps.Sessions.Register(reg, body.Source)
+	switch {
+	case from != "" && reg.PID != 0:
+		d.moveSession(ctx, from, r.Session)
+		d.forget(from)
+	case body.Source == session.SourceClear && reg.PID != 0:
+		d.log.WarnContext(ctx, "cleared session's process had no earlier registration since the daemon started; "+
+			"bindings its previous session held, if any, were not moved and can be moved with assign",
+			slog.String("session", r.Session), slog.Int("pid", reg.PID))
+	}
+	d.noteRegistered(r.Session)
+	got := d.deps.Deliverer.OnHook(ctx, deliver.HookEvent{
+		Session: r.Session, Event: body.Event, Prompt: body.Prompt, Mode: body.Mode,
+		Source: body.Source, AckToken: body.AckToken, At: now,
+	})
+	return reply(OutcomeOK, HookResult{Context: got.Context, Token: got.Token})
+}
+
+// registration builds id's registration from body; a field the body leaves
+// empty, or a socket whose name carries no pid, keeps its registered value.
+func (d *Daemon) registration(ctx context.Context, id string, body HookBody) session.Registration {
+	reg, _ := d.deps.Sessions.Get(id)
+	reg.ID = id
+	if body.Socket != "" {
+		pid, err := session.PIDFromSocket(body.Socket)
+		if err != nil {
+			d.log.WarnContext(ctx, "hook socket has no pid; registered socket kept",
+				slog.String("session", id), slog.String("socket", body.Socket))
+		} else {
+			reg.Socket, reg.PID = body.Socket, pid
+		}
+	}
+	keep := func(field *string, v string) {
+		if v != "" {
+			*field = v
+		}
+	}
+	keep(&reg.Token, body.Token)
+	keep(&reg.Cwd, body.Cwd)
+	keep(&reg.Mode, body.Mode)
+	return reg
+}
+
+// moveSession moves a cleared session's records from its old id to its new
+// one, then the deliverer's. MoveSession completes a move it left half done,
+// so a failure is tried once more; one that still fails leaves the deliverer
+// as it was, since the records did not move, and is kept to be tried again
+// at the start of each sweep. The directory has already dropped the old id,
+// so no later registration would find it.
+func (d *Daemon) moveSession(ctx context.Context, from, to string) {
+	d.bindMu.Lock()
+	defer d.bindMu.Unlock()
+	err := d.deps.Store.MoveSession(from, to)
+	if err != nil && !errors.Is(err, registry.ErrNotDurable) {
+		d.log.WarnContext(ctx, "moving session records failed; trying again",
+			slog.String("from", from), slog.String("to", to), slog.Any("error", err))
+		if d.tryMove(ctx, from, to) == moveFailed {
+			d.mu.Lock()
+			d.moves = append(d.moves, move{from, to})
+			d.mu.Unlock()
+		}
+		return
+	}
+	d.deps.Deliverer.Moved(from, to)
+}
+
+// moveResult is how one try at a move ended.
+type moveResult int
+
+const (
+	moveDone moveResult = iota
+	// moveFailed: the move may succeed if tried again.
+	moveFailed
+	// moveRefused: the store will never make the move as it stands.
+	moveRefused
+)
+
+// tryMove moves from's records to to and then the deliverer's, logging a
+// failure at error level with both ids. d.bindMu must be held.
+func (d *Daemon) tryMove(ctx context.Context, from, to string) moveResult {
+	err := d.deps.Store.MoveSession(from, to)
+	switch {
+	case err == nil, errors.Is(err, registry.ErrNotDurable):
+		d.deps.Deliverer.Moved(from, to)
+		return moveDone
+	case errors.Is(err, registry.ErrSessionInUse), errors.Is(err, registry.ErrInvalid):
+		d.log.ErrorContext(ctx, "moving session records refused; their bindings can be moved with assign",
+			slog.String("from", from), slog.String("to", to), slog.Any("error", err))
+		return moveRefused
+	}
+	d.log.ErrorContext(ctx, "moving session records failed; trying again next sweep",
+		slog.String("from", from), slog.String("to", to), slog.Any("error", err))
+	return moveFailed
+}
+
+// retryMoves tries again, in order, each move that failed, and keeps the
+// ones that fail again.
+func (d *Daemon) retryMoves(ctx context.Context) {
+	d.mu.Lock()
+	moves := d.moves
+	d.moves = nil
+	d.mu.Unlock()
+	if len(moves) == 0 {
+		return
+	}
+	d.bindMu.Lock()
+	var failed []move
+	for _, m := range moves {
+		if d.tryMove(ctx, m.from, m.to) == moveFailed {
+			failed = append(failed, m)
+		}
+	}
+	d.bindMu.Unlock()
+	d.mu.Lock()
+	d.moves = append(failed, d.moves...)
+	d.mu.Unlock()
+}
+
+func (d *Daemon) noteRegistered(id string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.registered[id] = true
+}
+
+func (d *Daemon) forget(id string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.registered, id)
+}
+
+// threadBody decodes r's body and checks it names a thread.
+func threadBody(r control.Request) (ThreadBody, bool) {
+	var body ThreadBody
+	if err := json.Unmarshal(r.Body, &body); err != nil {
+		return ThreadBody{}, false
+	}
+	owner, name, ok := strings.Cut(body.Repo, "/")
+	return body, ok && owner != "" && name != "" && body.Number > 0
+}
+
+// bind resolves the thread at GitHub and binds the calling session to it
+// explicitly. Bindings are matched by node id, since a rename leaves them
+// under the old name: another session owning the node refuses an owner
+// binding, and a binding the session already has keeps its stored name, so
+// it is updated rather than doubled. A new binding takes GitHub's name.
+func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role) control.Response {
+	if r.Session == "" {
+		return refuse(OutcomeNoSession)
+	}
+	body, ok := threadBody(r)
+	if !ok {
+		return refuse(OutcomeBadBody)
+	}
+	det, outcome := d.resolve(ctx, body)
+	if outcome != "" {
+		return refuse(outcome)
+	}
+	d.bindMu.Lock()
+	defer d.bindMu.Unlock()
+	thread := det.Ref
+	for _, b := range d.deps.Store.Bindings() {
+		switch {
+		case b.NodeID != det.NodeID:
+		case b.Session == r.Session:
+			thread = b.Thread
+		case role == registry.Owner && b.Role == registry.Owner:
+			return refuseWith(OutcomeOwned, OwnedResult{Owner: b.Session})
+		}
+	}
+	return d.boundFor(r.Session, d.stored(ctx, d.deps.Store.Bind(registry.Binding{
+		Thread:   thread,
+		NodeID:   det.NodeID,
+		RepoID:   det.RepoID,
+		Kind:     det.Kind,
+		Own:      det.ViewerIsAuthor,
+		Session:  r.Session,
+		Role:     role,
+		Explicit: true,
+	})))
+}
+
+// boundFor adds to resp, when it is a success, whether id is a session the
+// daemon has not seen register since it started.
+func (d *Daemon) boundFor(id string, resp control.Response) control.Response {
+	if !resp.OK {
+		return resp
+	}
+	if _, ok := d.deps.Sessions.Get(id); ok {
+		return resp
+	}
+	return reply(resp.Outcome, BindResult{NotRegistered: true})
+}
+
+// resolve reads the thread body names from GitHub within ResolveTimeout; a
+// failure, a timeout included, is an outcome, and GitHub's text goes only to
+// the log.
+func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detection, outcome string) {
+	ctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
+	defer cancel()
+	det, err := d.deps.Forge.Resolve(ctx, forge.ThreadRef{Host: body.Host, Repo: body.Repo, Number: body.Number})
+	if err != nil {
+		d.log.WarnContext(ctx, "resolving thread failed", slog.String("thread", body.String()), slog.Any("error", err))
+		if errors.Is(err, forge.ErrNotFound) {
+			return forge.Detection{}, OutcomeNotFound
+		}
+		return forge.Detection{}, OutcomeUnresolved
+	}
+	if body.Host != "" && !strings.EqualFold(body.Host, det.Ref.Host) {
+		return forge.Detection{}, OutcomeWrongHost
+	}
+	return det, ""
+}
+
+// stored maps a registry write's error to an outcome.
+func (d *Daemon) stored(ctx context.Context, err error) control.Response {
+	switch {
+	case err == nil:
+		return reply(OutcomeOK, nil)
+	case errors.Is(err, registry.ErrNotDurable):
+		d.log.WarnContext(ctx, "binding change written but not synced", slog.Any("error", err))
+		return reply(OutcomeOK, nil)
+	case errors.Is(err, registry.ErrOwned):
+		return refuse(OutcomeOwned)
+	case errors.Is(err, registry.ErrNotBound):
+		return refuse(OutcomeNotBound)
+	case errors.Is(err, registry.ErrNotOwner):
+		return refuse(OutcomeNotOwner)
+	case errors.Is(err, registry.ErrInvalid):
+		return refuse(OutcomeInvalid)
+	}
+	d.log.ErrorContext(ctx, "binding change failed", slog.Any("error", err))
+	return refuse(OutcomeStoreFailed)
+}
+
+// nodeOf returns the node id of the thread body names: that of a binding
+// stored under the name, comparing host and repository without case as
+// GitHub does, else the one GitHub resolves the name to, so a name typed
+// after a rename finds a binding stored under the old one.
+func (d *Daemon) nodeOf(ctx context.Context, body ThreadBody) (node, outcome string) {
+	for _, b := range d.deps.Store.Bindings() {
+		t := b.Thread
+		if t.Number == body.Number && strings.EqualFold(t.Repo, body.Repo) &&
+			(body.Host == "" || strings.EqualFold(t.Host, body.Host)) {
+			return b.NodeID, ""
+		}
+	}
+	det, outcome := d.resolve(ctx, body)
+	return det.NodeID, outcome
+}
+
+// target checks r names a session and a thread, and returns the thread's
+// node id.
+func (d *Daemon) target(ctx context.Context, r control.Request) (node, outcome string) {
+	if r.Session == "" {
+		return "", OutcomeNoSession
+	}
+	body, ok := threadBody(r)
+	if !ok {
+		return "", OutcomeBadBody
+	}
+	return d.nodeOf(ctx, body)
+}
+
+// bindingTo returns id's binding to node. d.bindMu must be held.
+func (d *Daemon) bindingTo(id, node string) (registry.Binding, bool) {
+	bs := d.deps.Store.Bindings()
+	i := slices.IndexFunc(bs, func(b registry.Binding) bool { return b.NodeID == node && b.Session == id })
+	if i < 0 {
+		return registry.Binding{}, false
+	}
+	return bs[i], true
+}
+
+func (d *Daemon) unbind(ctx context.Context, r control.Request) control.Response {
+	node, outcome := d.target(ctx, r)
+	if outcome != "" {
+		return refuse(outcome)
+	}
+	d.bindMu.Lock()
+	defer d.bindMu.Unlock()
+	b, ok := d.bindingTo(r.Session, node)
+	if !ok {
+		return refuse(OutcomeNotBound)
+	}
+	resp := d.stored(ctx, d.deps.Store.Unbind(b.Session, b.Thread))
+	if resp.OK {
+		d.dropQueued(ctx, b)
+	}
+	return resp
+}
+
+// dropQueued drops the waiting facts of b's thread from b's session, which
+// is no longer bound to it. A failure is logged: the binding change stands.
+func (d *Daemon) dropQueued(ctx context.Context, b registry.Binding) {
+	if err := d.deps.Deliverer.Drop(ctx, b.Session, b.Thread); err != nil {
+		d.log.ErrorContext(ctx, "dropping the facts of a thread left failed",
+			slog.String("session", b.Session), slog.String("thread", b.Thread.String()), slog.Any("error", err))
+	}
+}
+
+// mute parks or resumes the calling session's binding by binding it again
+// with Muted changed.
+func (d *Daemon) mute(ctx context.Context, r control.Request, muted bool) control.Response {
+	node, outcome := d.target(ctx, r)
+	if outcome != "" {
+		return refuse(outcome)
+	}
+	d.bindMu.Lock()
+	defer d.bindMu.Unlock()
+	b, ok := d.bindingTo(r.Session, node)
+	if !ok {
+		return refuse(OutcomeNotBound)
+	}
+	b.Muted = muted
+	resp := d.stored(ctx, d.deps.Store.Bind(b))
+	if resp.OK && muted {
+		if err := d.deps.Deliverer.Hold(ctx, b.Session, b.Thread); err != nil {
+			d.log.ErrorContext(ctx, "holding the facts of a muted thread failed",
+				slog.String("session", b.Session), slog.String("thread", b.Thread.String()), slog.Any("error", err))
+		}
+	}
+	return resp
+}
+
+// assign moves a thread's ownership to body.Target, whoever owns it now,
+// drops the former owner's waiting facts for it and tells the former owner:
+// its binding was moved by a request naming another session. Naming the
+// current owner changes nothing.
+func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response {
+	body, ok := threadBody(r)
+	if !ok || body.Target == "" {
+		return refuse(OutcomeBadBody)
+	}
+	node, outcome := d.nodeOf(ctx, body)
+	if outcome != "" {
+		return refuse(outcome)
+	}
+	d.bindMu.Lock()
+	defer d.bindMu.Unlock()
+	bs := d.deps.Store.Bindings()
+	i := slices.IndexFunc(bs, func(b registry.Binding) bool { return b.NodeID == node && b.Role == registry.Owner })
+	if i < 0 {
+		return refuse(OutcomeNoOwner)
+	}
+	former := bs[i]
+	if former.Session == body.Target {
+		return d.boundFor(body.Target, reply(OutcomeOK, nil))
+	}
+	// Rebind replaces a watcher binding the target has under the owner's
+	// name; one under another name, left by a rename, would stay beside the
+	// moved owner binding. A watcher's unbind records no opt-out.
+	for _, b := range bs {
+		if b.NodeID == node && b.Session == body.Target && b.Role == registry.Watcher && b.Thread != former.Thread {
+			if resp := d.stored(ctx, d.deps.Store.Unbind(b.Session, b.Thread)); !resp.OK {
+				return resp
+			}
+		}
+	}
+	if resp := d.stored(ctx, d.deps.Store.Rebind(former.Thread, former.Session, body.Target)); !resp.OK {
+		return resp
+	}
+	d.dropQueued(ctx, former)
+	if err := d.tellBindingChanged(ctx, former); err != nil {
+		d.log.ErrorContext(ctx, "queueing binding change failed",
+			slog.String("session", former.Session), slog.String("thread", former.Thread.String()), slog.Any("error", err))
+		return d.boundFor(body.Target, reply(OutcomeNoticeFailed, nil))
+	}
+	return d.boundFor(body.Target, reply(OutcomeOK, nil))
+}
+
+// tellBindingChanged offers b's session a binding-changed fact, decided by
+// the policy against the binding as it was.
+func (d *Daemon) tellBindingChanged(ctx context.Context, b registry.Binding) error {
+	dir := ""
+	if reg, ok := d.deps.Sessions.Get(b.Session); ok {
+		dir = reg.Cwd
+	}
+	facts := []differ.Fact{{Kind: differ.BindingChanged, Thread: b.Thread}}
+	return d.deps.Deliverer.Offer(ctx, b.Session, d.deps.Policy.DecideAll(ctx, facts, b, dir))
+}
+
+// status reports the sessions with something to show, counts the other
+// registered ones and names the most recently registered of them, and
+// reports the daemon's own live listing, read first and outside every lock.
+func (d *Daemon) status(ctx context.Context) StatusResult {
+	live, listed := d.readLive(ctx)
+	bindings := d.deps.Store.Bindings()
+	delivery := map[string]deliver.SessionStatus{}
+	statuses := d.deps.Deliverer.Status()
+	for i := range statuses {
+		delivery[statuses[i].Session] = statuses[i]
+	}
+	d.mu.Lock()
+	out := StatusResult{Sweep: d.sweep, Recovery: d.started}
+	ids := maps.Clone(d.registered)
+	d.mu.Unlock()
+	for _, b := range bindings {
+		ids[b.Session] = true
+	}
+	for id := range delivery {
+		ids[id] = true
+	}
+	out.Live = live
+	var shown []SessionStatus
+	var others []session.Registration
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		s := SessionStatus{Session: id, Delivery: deliveryStatus(delivery[id])}
+		reg, registered := d.deps.Sessions.Get(id)
+		if registered {
+			s.Registered, s.PID, s.Mode = true, reg.PID, reg.Mode
+		}
+		if m := delivery[id].Mode; m != "" {
+			s.Mode = m
+		}
+		for _, b := range bindings {
+			if b.Session == id {
+				s.Bindings = append(s.Bindings, bindingStatus(b))
+			}
+		}
+		if s.Registered && len(s.Bindings) > 0 && listed != nil && !listed[id] {
+			out.Live.Missing = append(out.Live.Missing, id)
+		}
+		if weight(s) == 0 {
+			if s.Registered {
+				reg.ID = id
+				others = append(others, reg)
+			}
+			continue
+		}
+		shown = append(shown, s)
+	}
+	out.OtherRegistered = len(others)
+	slices.SortStableFunc(others, func(a, b session.Registration) int { return b.RegisteredAt.Compare(a.RegisteredAt) })
+	for _, r := range others[:min(len(others), maxOtherIDs)] {
+		out.OtherRegisteredIDs = append(out.OtherRegisteredIDs, r.ID)
+	}
+	out.Orphaned = d.orphaned(bindings)
+	out.Sessions, out.LeftOut = fit(out, shown)
+	if out.LeftOut > 0 && out.OtherRegisteredIDs != nil {
+		out.OtherRegisteredIDs = nil
+		out.Sessions, out.LeftOut = fit(out, shown)
+	}
+	return out
+}
+
+// readLive reads the daemon's own live listing within liveTimeout, and
+// returns what status shows of it and the session ids it lists; nil ids when
+// it could not be read.
+func (d *Daemon) readLive(ctx context.Context) (status LiveStatus, listed map[string]bool) {
+	if d.deps.Lister == nil {
+		return LiveStatus{}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, liveTimeout)
+	defer cancel()
+	live, err := d.deps.Lister.Live(ctx)
+	if err != nil {
+		d.log.WarnContext(ctx, "reading the live listing for status failed", slog.Any("error", err))
+		return LiveStatus{}, nil
+	}
+	ids := make(map[string]bool, len(live))
+	for _, l := range live {
+		ids[l.SessionID] = true
+	}
+	return LiveStatus{Read: true, Interactive: len(live)}, ids
+}
+
+// weight is how much a session has to show; zero for nothing.
+func weight(s SessionStatus) int {
+	dl := s.Delivery
+	return len(s.Bindings) + dl.Waiting + dl.InFlight + len(dl.Digests) + dl.Faults + dl.IncompleteTurns
+}
+
+// fit returns as many of shown, in their order, as keep out within
+// statusLimit, leaving out those with the least to show first, and how many
+// it left out.
+func fit(out StatusResult, shown []SessionStatus) (kept []SessionStatus, leftOut int) {
+	fits := func(keep []SessionStatus) bool {
+		out.Sessions = keep
+		raw, err := json.Marshal(out)
+		return err == nil && len(raw) <= statusLimit
+	}
+	if fits(shown) {
+		return shown, 0
+	}
+	order := make([]int, len(shown))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return weight(shown[b]) - weight(shown[a]) })
+	keep := func(n int) []SessionStatus {
+		idx := slices.Sorted(slices.Values(order[:n]))
+		kept := make([]SessionStatus, len(idx))
+		for i, j := range idx {
+			kept[i] = shown[j]
+		}
+		return kept
+	}
+	// The largest n whose n heaviest sessions fit.
+	n := sort.Search(len(shown)+1, func(n int) bool { return !fits(keep(n)) }) - 1
+	n = max(n, 0)
+	return keep(n), len(shown) - n
+}
+
+// orphaned returns the sessions that hold facts with no binding.
+func (d *Daemon) orphaned(bindings []registry.Binding) []OrphanedPending {
+	var out []OrphanedPending
+	for _, id := range d.deps.Store.PendingSessions() {
+		if slices.ContainsFunc(bindings, func(b registry.Binding) bool { return b.Session == id }) {
+			continue
+		}
+		if n := len(d.deps.Store.Pending(id)); n > 0 {
+			out = append(out, OrphanedPending{Session: id, Facts: n})
+		}
+	}
+	return out
+}
+
+func bindingStatus(b registry.Binding) BindingStatus {
+	role := RoleWatcher
+	if b.Role == registry.Owner {
+		role = RoleOwner
+	}
+	return BindingStatus{Thread: threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit, Muted: b.Muted}
+}
+
+// threadName renders t with every part GitHub named reduced, as a digest
+// shows it.
+func threadName(t forge.ThreadRef) string {
+	return digest.Reduce(t.Host, maxNameLen) + "/" + digest.Reduce(t.Repo, maxNameLen) + "#" + strconv.Itoa(t.Number)
+}
+
+func deliveryStatus(s deliver.SessionStatus) DeliveryStatus {
+	out := DeliveryStatus{
+		Waiting: s.Waiting, WaitingWake: s.WaitingWake, InFlight: s.InFlight,
+		Faults: s.Faults, RetryAt: s.RetryAt,
+		IncompleteTurns: s.IncompleteTurns, TurnRetryAt: s.TurnRetryAt,
+	}
+	for _, dg := range s.Digests {
+		out.Digests = append(out.Digests, DigestStatus{State: string(dg.State), Via: dg.Via, Facts: dg.Facts, Since: dg.Since})
+	}
+	return out
+}
+
+// Ensure the real parts satisfy the daemon's interfaces.
+var (
+	_ Forge     = (*forge.Client)(nil)
+	_ Store     = (*registry.Store)(nil)
+	_ Policy    = (*policy.Policy)(nil)
+	_ Deliverer = (*deliver.Deliverer)(nil)
+	_ Directory = (*session.Directory)(nil)
+	_ Listener  = (*control.Listener)(nil)
+	_ Lister    = deliver.LiveLister{}
+)

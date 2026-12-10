@@ -1,0 +1,685 @@
+package daemon_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/daemon/daemonfakes"
+	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/policy"
+	"github.com/jhoblitt/claude-notify/internal/registry"
+	"github.com/jhoblitt/claude-notify/internal/session"
+)
+
+const secretToken = "tok-SECRET-0123"
+
+func request(op, sess string, body any) control.Request {
+	GinkgoHelper()
+	raw, err := json.Marshal(body)
+	Expect(err).NotTo(HaveOccurred())
+	return control.Request{Op: op, Session: sess, Body: raw}
+}
+
+func threadReq(op, sess string, n int) control.Request {
+	return request(op, sess, daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Number: n})
+}
+
+func promptBody() daemon.HookBody {
+	return daemon.HookBody{
+		Event: deliver.EventPrompt, Prompt: "fix the bug", Mode: "default", Cwd: "/work/s1",
+		Socket: "/run/user/1000/cc-socks/4242.sock", Token: secretToken,
+	}
+}
+
+var _ = Describe("Handle", func() {
+	var h *harness
+
+	BeforeEach(func() {
+		h = newHarness()
+		h.sessions.RegisterStub = func(r session.Registration, source string) string {
+			h.log("register:%s", r.ID)
+			return ""
+		}
+		h.store.MoveSessionStub = func(from, to string) error {
+			h.log("move:%s->%s", from, to)
+			return nil
+		}
+		h.deliverer.MovedStub = func(from, to string) { h.log("moved:%s->%s", from, to) }
+		h.deliverer.OnHookStub = func(_ context.Context, e deliver.HookEvent) deliver.HookReply {
+			h.log("onhook:%s", e.Session)
+			return deliver.HookReply{Context: "digest text", Token: "ack-1"}
+		}
+	})
+
+	Describe("hook", func() {
+		It("registers the session and returns the deliverer's reply", func(ctx SpecContext) {
+			resp := h.d.Handle(ctx, request(control.OpHook, s1, promptBody()))
+
+			Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
+			Expect(resp.Outcome).To(Equal(daemon.OutcomeOK))
+			var got daemon.HookResult
+			Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
+			Expect(got).To(Equal(daemon.HookResult{Context: "digest text", Token: "ack-1"}))
+
+			reg, source := h.sessions.RegisterArgsForCall(0)
+			Expect(reg).To(Equal(session.Registration{
+				ID: s1, Socket: "/run/user/1000/cc-socks/4242.sock", Token: secretToken,
+				Cwd: "/work/s1", Mode: "default", PID: 4242, RegisteredAt: t0,
+			}))
+			Expect(source).To(BeEmpty())
+			_, ev := h.deliverer.OnHookArgsForCall(0)
+			Expect(ev).To(Equal(deliver.HookEvent{
+				Session: s1, Event: deliver.EventPrompt, Prompt: "fix the bug", Mode: "default", At: t0,
+			}))
+			Expect(h.called()).To(Equal([]string{"register:s1", "onhook:s1"}))
+		})
+
+		It("passes the acknowledged token and the start source to the deliverer", func(ctx SpecContext) {
+			h.d.Handle(ctx, request(control.OpHook, s1, daemon.HookBody{Event: deliver.EventAck, AckToken: "ack-1"}))
+			h.d.Handle(ctx, request(control.OpHook, s1, daemon.HookBody{
+				Event: deliver.EventSessionStart, Source: session.SourceResume,
+			}))
+
+			_, ack := h.deliverer.OnHookArgsForCall(0)
+			Expect(ack.AckToken).To(Equal("ack-1"))
+			_, start := h.deliverer.OnHookArgsForCall(1)
+			Expect(start.Source).To(Equal(session.SourceResume))
+			_, source := h.sessions.RegisterArgsForCall(1)
+			Expect(source).To(Equal(session.SourceResume))
+		})
+
+		It("keeps what the session registered before where the body is silent", func(ctx SpecContext) {
+			h.regs[s1] = session.Registration{
+				ID: s1, Socket: "/run/cc-socks/7.sock", PID: 7, Token: secretToken, Cwd: "/w", Mode: deliver.ModeBypass,
+			}
+			h.d.Handle(ctx, request(control.OpHook, s1, daemon.HookBody{Event: deliver.EventStop, Socket: "/run/bad-name"}))
+
+			reg, _ := h.sessions.RegisterArgsForCall(0)
+			Expect(reg).To(Equal(session.Registration{
+				ID: s1, Socket: "/run/cc-socks/7.sock", PID: 7, Token: secretToken, Cwd: "/w",
+				Mode: deliver.ModeBypass, RegisteredAt: t0,
+			}))
+		})
+
+		It("moves a cleared session's records, then the deliverer's, before the event", func(ctx SpecContext) {
+			h.sessions.RegisterStub = func(r session.Registration, _ string) string {
+				h.log("register:%s", r.ID)
+				return "old"
+			}
+			body := promptBody()
+			body.Event, body.Source = deliver.EventSessionStart, session.SourceClear
+
+			h.d.Handle(ctx, request(control.OpHook, s1, body))
+
+			Expect(h.called()).To(Equal([]string{"register:s1", "move:old->s1", "moved:old->s1", "onhook:s1"}))
+		})
+
+		It("moves nothing when the clearing session has no pid", func(ctx SpecContext) {
+			h.sessions.RegisterStub = nil
+			h.sessions.RegisterReturns("old")
+			body := daemon.HookBody{Event: deliver.EventSessionStart, Source: session.SourceClear}
+
+			h.d.Handle(ctx, request(control.OpHook, s1, body))
+
+			Expect(h.store.MoveSessionCallCount()).To(BeZero())
+			Expect(h.deliverer.MovedCallCount()).To(BeZero())
+			Expect(h.deliverer.OnHookCallCount()).To(Equal(1))
+		})
+
+		It("moves nothing when two sessions without sockets register and one clears", func(ctx SpecContext) {
+			deps := h.deps()
+			deps.Sessions = session.NewDirectory()
+			d, err := daemon.New(deps, h.cfg)
+			Expect(err).NotTo(HaveOccurred())
+
+			d.Handle(ctx, request(control.OpHook, "old", daemon.HookBody{Event: deliver.EventSessionStart, Source: session.SourceStartup}))
+			d.Handle(ctx, request(control.OpHook, s1, daemon.HookBody{Event: deliver.EventSessionStart, Source: session.SourceClear}))
+
+			Expect(h.store.MoveSessionCallCount()).To(BeZero())
+			Expect(h.deliverer.MovedCallCount()).To(BeZero())
+			_, kept := deps.Sessions.Get("old")
+			Expect(kept).To(BeTrue(), "the other session must stay registered")
+		})
+
+		It("leaves the deliverer alone when the records could not be moved, and still answers", func(ctx SpecContext) {
+			h.sessions.RegisterReturns("old")
+			h.sessions.RegisterStub = nil
+			h.store.MoveSessionStub = nil
+			h.store.MoveSessionReturns(errors.New("disk full"))
+
+			resp := h.d.Handle(ctx, request(control.OpHook, s1, promptBody()))
+
+			Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
+			Expect(h.store.MoveSessionCallCount()).To(Equal(2), "a failed move is tried once more")
+			Expect(h.deliverer.MovedCallCount()).To(BeZero())
+			Expect(h.deliverer.OnHookCallCount()).To(Equal(1))
+		})
+
+		It("warns once a cleared session arrives from a process with no earlier registration", func(ctx SpecContext) {
+			body := promptBody()
+			body.Event, body.Source = deliver.EventSessionStart, session.SourceClear
+
+			h.d.Handle(ctx, request(control.OpHook, s1, body))
+
+			Expect(h.store.MoveSessionCallCount()).To(BeZero())
+			Expect(strings.Count(h.logs.String(), `"level":"WARN"`)).To(Equal(1))
+			Expect(h.logs.String()).To(ContainSubstring("can be moved with assign"))
+			Expect(h.logs.String()).To(ContainSubstring(`"pid":4242`))
+
+			body.Source = session.SourceStartup
+			h.d.Handle(ctx, request(control.OpHook, s2, body))
+			Expect(strings.Count(h.logs.String(), `"level":"WARN"`)).To(Equal(1), "a startup is no clear")
+		})
+
+		It("tries a move that failed again at the start of each sweep until it succeeds", func(ctx SpecContext) {
+			h.sessions.RegisterStub = nil
+			h.sessions.RegisterReturns("old")
+			fail := true
+			h.store.MoveSessionStub = func(from, to string) error {
+				h.log("move:%s->%s", from, to)
+				if fail {
+					return errors.New("disk full")
+				}
+				return nil
+			}
+
+			h.d.Handle(ctx, request(control.OpHook, s1, promptBody()))
+			Expect(h.store.MoveSessionCallCount()).To(Equal(2))
+			Expect(h.logs.String()).To(MatchRegexp(`"level":"ERROR","msg":"moving session records failed[^"]*","from":"old","to":"s1"`))
+
+			h.cycle(ctx)
+			Expect(h.store.MoveSessionCallCount()).To(Equal(3))
+			Expect(h.deliverer.MovedCallCount()).To(BeZero())
+
+			fail = false
+			h.cycle(ctx)
+			Expect(h.store.MoveSessionCallCount()).To(Equal(4))
+			Expect(h.deliverer.MovedCallCount()).To(Equal(1))
+			from, to := h.deliverer.MovedArgsForCall(0)
+			Expect([]string{from, to}).To(Equal([]string{"old", s1}))
+
+			h.cycle(ctx)
+			Expect(h.store.MoveSessionCallCount()).To(Equal(4), "a move that succeeded is not tried again")
+		})
+
+		It("stops trying a move the store refuses for good", func(ctx SpecContext) {
+			h.sessions.RegisterStub = nil
+			h.sessions.RegisterReturns("old")
+			h.store.MoveSessionStub = nil
+			h.store.MoveSessionReturns(fmt.Errorf("moving: %w", registry.ErrSessionInUse))
+
+			h.d.Handle(ctx, request(control.OpHook, s1, promptBody()))
+			h.cycle(ctx)
+
+			Expect(h.store.MoveSessionCallCount()).To(Equal(2))
+			Expect(h.logs.String()).To(ContainSubstring("moving session records refused"))
+		})
+
+		It("refuses a hook that names no session", func(ctx SpecContext) {
+			resp := h.d.Handle(ctx, request(control.OpHook, "", promptBody()))
+			Expect(resp).To(Equal(control.Response{Outcome: daemon.OutcomeNoSession}))
+			Expect(h.sessions.RegisterCallCount()).To(BeZero())
+		})
+
+		It("refuses a body that does not decode", func(ctx SpecContext) {
+			resp := h.d.Handle(ctx, control.Request{Op: control.OpHook, Session: s1, Body: json.RawMessage(`[1]`)})
+			Expect(resp).To(Equal(control.Response{Outcome: daemon.OutcomeBadBody}))
+		})
+
+		It("never writes the session's token to a log line", func(ctx SpecContext) {
+			h.sessions.RegisterReturns("old")
+			h.sessions.RegisterStub = nil
+			h.store.MoveSessionStub = nil
+			h.store.MoveSessionReturns(errors.New("disk full"))
+			h.d.Handle(ctx, request(control.OpHook, s1, promptBody()))
+			body := promptBody()
+			body.Socket = "/run/user/1000/cc-socks/not-a-pid.sock"
+			h.d.Handle(ctx, request(control.OpHook, s2, body))
+
+			Expect(h.logs.String()).To(ContainSubstring("moving session records failed"), "the spec must exercise logging")
+			Expect(h.logs.String()).To(ContainSubstring("hook socket has no pid"))
+			Expect(h.logs.String()).NotTo(ContainSubstring(secretToken))
+		})
+	})
+
+	Describe("bind and watch", func() {
+		var resolved forge.Detection
+
+		BeforeEach(func() {
+			resolved = detection(1)
+			resolved.Ref.Repo = "Octo/Repo"
+			h.forge.ResolveReturns(resolved, nil)
+			h.regs[s1] = session.Registration{ID: s1, PID: 1}
+			h.regs[s2] = session.Registration{ID: s2, PID: 2}
+		})
+
+		It("resolves the reference and binds the session explicitly as owner, under GitHub's spelling", func(ctx SpecContext) {
+			resp := h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))
+
+			Expect(resp).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+			_, asked := h.forge.ResolveArgsForCall(0)
+			Expect(asked).To(Equal(ref(1)))
+			Expect(h.store.BindArgsForCall(0)).To(Equal(registry.Binding{
+				Thread: resolved.Ref, NodeID: node(1), RepoID: "R_repo", Kind: forge.PullRequest,
+				Own: true, Session: s1, Role: registry.Owner, Explicit: true,
+			}))
+		})
+
+		It("binds a session it has not seen register, and says so", func(ctx SpecContext) {
+			resp := h.d.Handle(ctx, threadReq(control.OpBind, "s-typo", 1))
+
+			Expect(resp).To(Equal(control.Response{
+				OK: true, Outcome: daemon.OutcomeOK, Body: json.RawMessage(`{"not_registered":true}`),
+			}))
+			Expect(h.store.BindArgsForCall(0)).To(HaveField("Session", "s-typo"))
+		})
+
+		It("binds a watcher explicitly", func(ctx SpecContext) {
+			h.d.Handle(ctx, threadReq(control.OpWatch, s2, 1))
+			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(
+				HaveField("Role", registry.Watcher), HaveField("Explicit", true), HaveField("Session", s2)))
+		})
+
+		It("binds nothing for a reference that does not resolve, and says so without GitHub's text", func(ctx SpecContext) {
+			h.forge.ResolveReturns(forge.Detection{}, fmt.Errorf("resolving: SECRET-GITHUB-TEXT: %w", forge.ErrNotFound))
+
+			resp := h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))
+
+			Expect(resp).To(Equal(control.Response{Outcome: daemon.OutcomeNotFound}))
+			Expect(h.store.BindCallCount()).To(BeZero())
+		})
+
+		It("binds nothing when GitHub could not be asked", func(ctx SpecContext) {
+			h.forge.ResolveReturns(forge.Detection{}, errors.New("network down"))
+			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{Outcome: daemon.OutcomeUnresolved}))
+			Expect(h.store.BindCallCount()).To(BeZero())
+		})
+
+		It("binds nothing when the thread resolved on another host than the one named", func(ctx SpecContext) {
+			req := request(control.OpBind, s1, daemon.ThreadBody{Host: "ghe.example.com", Repo: "octo/repo", Number: 1})
+			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeWrongHost}))
+			Expect(h.store.BindCallCount()).To(BeZero())
+		})
+
+		It("reports a thread another session owns", func(ctx SpecContext) {
+			h.store.BindReturns(fmt.Errorf("binding: %w", registry.ErrOwned))
+			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{Outcome: daemon.OutcomeOwned}))
+		})
+
+		Context("after the repository was renamed", func() {
+			BeforeEach(func() {
+				h.bind(s1, 1, registry.Owner)
+				h.bindings[0].Thread.Repo = "octo/old-name"
+			})
+
+			It("refuses an owner binding for a node another session owns under the old name, naming the owner", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, threadReq(control.OpBind, s2, 1))).To(Equal(control.Response{
+					Outcome: daemon.OutcomeOwned, Body: json.RawMessage(`{"owner":"s1"}`),
+				}))
+				Expect(h.store.BindCallCount()).To(BeZero())
+			})
+
+			It("lets another session watch it", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, threadReq(control.OpWatch, s2, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+				Expect(h.store.BindArgsForCall(0)).To(HaveField("Thread", resolved.Ref))
+			})
+
+			It("updates the session's own binding under its stored name instead of adding one", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, threadReq(control.OpWatch, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+				Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(
+					HaveField("Thread.Repo", "octo/old-name"), HaveField("Role", registry.Watcher)))
+			})
+
+			It("finds the binding stored under the old name when unbinding by the new one", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, threadReq(control.OpUnbind, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+				sess, t := h.store.UnbindArgsForCall(0)
+				Expect([]any{sess, t.Repo}).To(Equal([]any{s1, "octo/old-name"}))
+			})
+
+			It("answers when GitHub does not within the resolve bound", func(ctx SpecContext) {
+				h.cfg.ResolveTimeout = 50 * time.Millisecond
+				h.rebuild()
+				h.forge.ResolveStub = func(rctx context.Context, _ forge.ThreadRef) (forge.Detection, error) {
+					<-rctx.Done()
+					return forge.Detection{}, rctx.Err()
+				}
+				start := time.Now()
+
+				resp := h.d.Handle(ctx, request(control.OpUnbind, s1, daemon.ThreadBody{Repo: "octo/typed", Number: 1}))
+
+				Expect(resp).To(Equal(control.Response{Outcome: daemon.OutcomeUnresolved}))
+				Expect(time.Since(start)).To(BeNumerically("<", time.Second))
+			}, SpecTimeout(2*time.Second))
+
+			It("finds the owner stored under the old name when assigning by the new one", func(ctx SpecContext) {
+				req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2})
+				Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+				t, from, to := h.store.RebindArgsForCall(0)
+				Expect([]any{t.Repo, from, to}).To(Equal([]any{"octo/old-name", s1, s2}))
+			})
+		})
+
+		It("refuses a body that names no thread", func(ctx SpecContext) {
+			req := request(control.OpBind, s1, daemon.ThreadBody{Repo: "no-slash", Number: 1})
+			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeBadBody}))
+			Expect(h.forge.ResolveCallCount()).To(BeZero())
+		})
+	})
+
+	Describe("unbind, mute and unmute", func() {
+		BeforeEach(func() {
+			h.bind(s1, 1, registry.Owner)
+		})
+
+		It("unbinds the session's binding, matching the repository without case, and drops its waiting facts", func(ctx SpecContext) {
+			req := request(control.OpUnbind, s1, daemon.ThreadBody{Repo: "OCTO/repo", Number: 1})
+			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+			sess, t := h.store.UnbindArgsForCall(0)
+			Expect([]any{sess, t}).To(Equal([]any{s1, ref(1)}))
+			Expect(h.deliverer.DropCallCount()).To(Equal(1))
+			_, sess, t = h.deliverer.DropArgsForCall(0)
+			Expect([]any{sess, t}).To(Equal([]any{s1, ref(1)}))
+		})
+
+		It("keeps the waiting facts when the unbind was not stored", func(ctx SpecContext) {
+			h.store.UnbindReturns(errors.New("disk full"))
+			Expect(h.d.Handle(ctx, threadReq(control.OpUnbind, s1, 1))).To(Equal(control.Response{Outcome: daemon.OutcomeStoreFailed}))
+			Expect(h.deliverer.DropCallCount()).To(BeZero())
+		})
+
+		It("says a session not bound to the thread is not bound", func(ctx SpecContext) {
+			Expect(h.d.Handle(ctx, threadReq(control.OpUnbind, s2, 1))).To(Equal(control.Response{Outcome: daemon.OutcomeNotBound}))
+			Expect(h.store.UnbindCallCount()).To(BeZero())
+		})
+
+		It("mutes and unmutes by binding again with Muted changed, holding the waiting facts on a mute", func(ctx SpecContext) {
+			h.d.Handle(ctx, threadReq(control.OpMute, s1, 1))
+			muted := binding(s1, 1, registry.Owner)
+			muted.Muted = true
+			Expect(h.store.BindArgsForCall(0)).To(Equal(muted))
+			Expect(h.deliverer.HoldCallCount()).To(Equal(1))
+			_, sess, t := h.deliverer.HoldArgsForCall(0)
+			Expect([]any{sess, t}).To(Equal([]any{s1, ref(1)}))
+
+			h.bindings[0].Muted = true
+			h.d.Handle(ctx, threadReq(control.OpUnmute, s1, 1))
+			Expect(h.store.BindArgsForCall(1)).To(Equal(binding(s1, 1, registry.Owner)))
+			Expect(h.deliverer.HoldCallCount()).To(Equal(1), "an unmute leaves the queue alone")
+		})
+	})
+
+	Describe("assign", func() {
+		BeforeEach(func() {
+			h.bind(s1, 1, registry.Owner)
+			h.regs[s1] = session.Registration{ID: s1, PID: 1}
+			h.regs[s2] = session.Registration{ID: s2, PID: 2}
+			h.store.RebindStub = func(t forge.ThreadRef, from, to string) error {
+				h.log("rebind:%s->%s", from, to)
+				return nil
+			}
+			h.deliverer.DropStub = func(_ context.Context, sess string, _ forge.ThreadRef) error {
+				h.log("drop:%s", sess)
+				return nil
+			}
+		})
+
+		It("moves the thread, drops the former owner's waiting facts and offers it a binding-changed fact", func(ctx SpecContext) {
+			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2})
+
+			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+			t, from, to := h.store.RebindArgsForCall(0)
+			Expect([]any{t, from, to}).To(Equal([]any{ref(1), s1, s2}))
+			Expect(h.called()).To(Equal([]string{"rebind:s1->s2", "drop:s1", "decide:s1", "offer:s1"}))
+			Expect(h.offered(s1)).To(Equal([][]policy.Decision{{{
+				Fact: differ.Fact{Kind: differ.BindingChanged, Thread: ref(1)}, Disposition: policy.Hold,
+			}}}))
+			Expect(h.offered(s2)).To(BeEmpty(), "the request named the new owner")
+		})
+
+		It("says so when the binding changed but the notice could not be queued", func(ctx SpecContext) {
+			h.deliverer.OfferStub = nil
+			h.deliverer.OfferReturns(errors.New("disk full"))
+			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2})
+			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeNoticeFailed}))
+		})
+
+		It("answers ok and changes nothing when the target already owns the thread", func(ctx SpecContext) {
+			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s1})
+
+			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+			Expect(h.store.RebindCallCount()).To(BeZero())
+			Expect(h.deliverer.OfferCallCount()).To(BeZero())
+			Expect(h.deliverer.DropCallCount()).To(BeZero())
+		})
+
+		It("moves the thread to a session it has not seen register, and says so", func(ctx SpecContext) {
+			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: "s-typo"})
+
+			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{
+				OK: true, Outcome: daemon.OutcomeOK, Body: json.RawMessage(`{"not_registered":true}`),
+			}))
+			_, _, to := h.store.RebindArgsForCall(0)
+			Expect(to).To(Equal("s-typo"))
+		})
+
+		It("moves nothing when the thread has no owner", func(ctx SpecContext) {
+			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 2, Target: s2})
+			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeNoOwner}))
+			Expect(h.store.RebindCallCount()).To(BeZero())
+			Expect(h.deliverer.OfferCallCount()).To(BeZero())
+		})
+	})
+
+	Describe("status", func() {
+		It("reports sessions, their bindings and delivery, the last sweep and orphaned facts", func(ctx SpecContext) {
+			h.bind(s1, 1, registry.Owner)
+			h.bindings[0].Thread.Repo = "octo/re po!"
+			h.regs[s1] = session.Registration{ID: s1, PID: 4242, Mode: "default"}
+			h.deliverer.StatusReturns([]deliver.SessionStatus{{
+				Session: s1, Mode: "acceptEdits", Waiting: 2, WaitingWake: 1,
+				Digests: []deliver.DigestStatus{{State: deliver.DigestWritten, Via: "socket", Facts: 1, Since: t0}},
+			}})
+			h.d.Handle(ctx, request(control.OpHook, "s3", daemon.HookBody{Event: deliver.EventStop}))
+			h.pending["s3"] = []differ.Fact{{Kind: differ.BindingChanged, Thread: ref(9)}}
+			h.regs["s3"] = session.Registration{ID: "s3"}
+			h.cycle(ctx)
+
+			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
+
+			Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
+			var got daemon.StatusResult
+			Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
+			Expect(got.Sessions).To(Equal([]daemon.SessionStatus{
+				{
+					Session: s1, Registered: true, PID: 4242, Mode: "acceptEdits",
+					Bindings: []daemon.BindingStatus{{
+						Thread: "github.com/octo/re-po#1", Role: daemon.RoleOwner, Own: true, Explicit: true,
+					}},
+					Delivery: daemon.DeliveryStatus{
+						Waiting: 2, WaitingWake: 1,
+						Digests: []daemon.DigestStatus{{State: "written", Via: "socket", Facts: 1, Since: t0}},
+					},
+				},
+			}))
+			Expect(got.OtherRegistered).To(Equal(1), "s3 has nothing to show")
+			Expect(got.OtherRegisteredIDs).To(Equal([]string{"s3"}))
+			Expect(got.Sweep).To(Equal(daemon.SweepStatus{
+				At: t0, Outcome: daemon.SweepOK, BudgetRemaining: 5000, BudgetResetAt: t0.Add(time.Hour),
+			}))
+			Expect(got.Orphaned).To(Equal([]daemon.OrphanedPending{{Session: "s3", Facts: 1}}))
+			Expect(got.Live).To(Equal(daemon.LiveStatus{}), "no lister")
+		})
+
+		It("carries the incomplete-turn count and the time of the next attempt", func(ctx SpecContext) {
+			h.deliverer.StatusReturns([]deliver.SessionStatus{{
+				Session: s1, Faults: 1, RetryAt: t0.Add(time.Hour), IncompleteTurns: 1, TurnRetryAt: t0.Add(2 * time.Hour),
+			}})
+
+			got := statusOf(ctx, h.d)
+
+			Expect(got.Sessions).To(HaveExactElements(HaveField("Delivery", daemon.DeliveryStatus{
+				Faults: 1, RetryAt: t0.Add(time.Hour), IncompleteTurns: 1, TurnRetryAt: t0.Add(2 * time.Hour),
+			})))
+		})
+
+		It("lists only the sessions with something to show and counts the other registered ones", func(ctx SpecContext) {
+			for i := range 2000 {
+				id := fmt.Sprintf("session-%04d-%s", i, strings.Repeat("x", 30))
+				h.regs[id] = session.Registration{ID: id, PID: 10000 + i}
+				h.d.Handle(ctx, request(control.OpHook, id, daemon.HookBody{Event: deliver.EventStop}))
+				if i%700 == 0 {
+					h.bindings = append(h.bindings, binding(id, i, registry.Owner))
+				}
+			}
+
+			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
+
+			Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
+			raw, err := json.Marshal(resp)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(len(raw)).To(BeNumerically("<", control.MaxMessageSize))
+			var got daemon.StatusResult
+			Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
+			Expect(got.Sessions).To(HaveLen(3))
+			Expect(got.OtherRegistered).To(Equal(1997))
+			Expect(got.OtherRegisteredIDs).To(HaveLen(20))
+			Expect(got.LeftOut).To(BeZero())
+		})
+
+		It("names up to 20 registered sessions with nothing to show, most recently registered first", func(ctx SpecContext) {
+			var want []string
+			for i := range 25 {
+				id := fmt.Sprintf("idle-%02d", i)
+				h.regs[id] = session.Registration{ID: id, PID: 100 + i, RegisteredAt: t0.Add(time.Duration(i) * time.Minute)}
+				h.d.Handle(ctx, request(control.OpHook, id, daemon.HookBody{Event: deliver.EventStop}))
+				want = append([]string{id}, want...)
+			}
+
+			got := statusOf(ctx, h.d)
+
+			Expect(got.OtherRegistered).To(Equal(25))
+			Expect(got.OtherRegisteredIDs).To(Equal(want[:20]))
+		})
+
+		It("leaves out the sessions with the least to show when the answer would not fit, and says how many", func(ctx SpecContext) {
+			var statuses []deliver.SessionStatus
+			for i := range 2000 {
+				id := fmt.Sprintf("session-%04d-%s", i, strings.Repeat("x", 30))
+				statuses = append(statuses, deliver.SessionStatus{Session: id, Waiting: 1 + i%3})
+			}
+			heavy := "session-0001-" + strings.Repeat("x", 30)
+			statuses[1].Waiting = 50
+			h.deliverer.StatusReturns(statuses)
+			h.regs["idle"] = session.Registration{ID: "idle", PID: 7}
+			h.d.Handle(ctx, request(control.OpHook, "idle", daemon.HookBody{Event: deliver.EventStop}))
+
+			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
+
+			raw, err := json.Marshal(resp)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(len(raw)).To(BeNumerically("<", control.MaxMessageSize))
+			var got daemon.StatusResult
+			Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
+			Expect(got.LeftOut).To(BeNumerically(">", 0))
+			Expect(got.OtherRegistered).To(Equal(1))
+			Expect(got.OtherRegisteredIDs).To(BeEmpty(), "the ids go before any session")
+			Expect(len(got.Sessions) + got.LeftOut).To(Equal(2000))
+			Expect(got.Sessions).To(ContainElement(HaveField("Session", heavy)))
+			for _, s := range got.Sessions {
+				Expect(s.Delivery.Waiting).To(BeNumerically(">=", 2), "a session with the least to show was kept: %s", s.Session)
+			}
+		})
+
+		It("reports its own live listing and the registered, bound sessions missing from it", func(ctx SpecContext) {
+			lister := &daemonfakes.FakeLister{}
+			lister.LiveReturns([]session.Live{{PID: 2, SessionID: s2, Status: session.StatusIdle}}, nil)
+			deps := h.deps()
+			deps.Lister = lister
+			d, err := daemon.New(deps, h.cfg)
+			Expect(err).NotTo(HaveOccurred())
+			h.bind(s1, 1, registry.Owner)
+			h.bind(s2, 2, registry.Owner)
+			h.bind("s-gone", 3, registry.Owner)
+			h.regs[s1] = session.Registration{ID: s1, PID: 1}
+			h.regs[s2] = session.Registration{ID: s2, PID: 2}
+
+			got := statusOf(ctx, d)
+
+			Expect(got.Live).To(Equal(daemon.LiveStatus{Read: true, Interactive: 1, Missing: []string{s1}}))
+			lctx := lister.LiveArgsForCall(0)
+			deadline, ok := lctx.Deadline()
+			Expect(ok).To(BeTrue())
+			Expect(time.Until(deadline)).To(BeNumerically("<=", 5*time.Second))
+		})
+
+		It("says its live listing could not be read, without the error's text", func(ctx SpecContext) {
+			lister := &daemonfakes.FakeLister{}
+			lister.LiveReturns(nil, errors.New("SECRET exec: claude: not found"))
+			deps := h.deps()
+			deps.Lister = lister
+			d, err := daemon.New(deps, h.cfg)
+			Expect(err).NotTo(HaveOccurred())
+
+			resp := d.Handle(ctx, control.Request{Op: control.OpStatus})
+
+			Expect(string(resp.Body)).NotTo(ContainSubstring("SECRET"))
+			var got daemon.StatusResult
+			Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
+			Expect(got.Live).To(Equal(daemon.LiveStatus{}))
+		})
+	})
+})
+
+// statusOf asks d for its status and decodes the answer.
+func statusOf(ctx context.Context, d *daemon.Daemon) daemon.StatusResult {
+	GinkgoHelper()
+	resp := d.Handle(ctx, control.Request{Op: control.OpStatus})
+	Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
+	var got daemon.StatusResult
+	Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
+	return got
+}
+
+var _ = Describe("assign after a rename, over the real registry", func() {
+	It("leaves the target exactly one binding to the node, as owner", func(ctx SpecContext) {
+		h := newHarness()
+		h.regs[s2] = session.Registration{ID: s2, PID: 2}
+		store, _, err := registry.Open(filepath.Join(GinkgoT().TempDir(), "state"))
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(store.Close)
+		owner := binding(s1, 1, registry.Owner)
+		owner.Thread.Repo = "octo/old-name"
+		Expect(store.Bind(owner)).To(Succeed())
+		Expect(store.Bind(binding(s2, 1, registry.Watcher))).To(Succeed(), "the target watches under the new name")
+		deps := h.deps()
+		deps.Store = store
+		d, err := daemon.New(deps, h.cfg)
+		Expect(err).NotTo(HaveOccurred())
+
+		resp := d.Handle(ctx, request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2}))
+
+		Expect(resp).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+		var forNode []registry.Binding
+		for _, b := range store.Bindings() {
+			if b.NodeID == node(1) {
+				forNode = append(forNode, b)
+			}
+		}
+		Expect(forNode).To(ConsistOf(SatisfyAll(
+			HaveField("Session", s2), HaveField("Role", registry.Owner), HaveField("Thread.Repo", "octo/old-name"))))
+		Expect(store.OptedOut(ref(1))).To(BeFalse(), "removing the watcher binding records no opt-out")
+	})
+})

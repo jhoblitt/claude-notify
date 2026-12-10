@@ -7,11 +7,216 @@ Routes GitHub pull request and issue activity to the Claude Code session that ow
 
 ## Install
 
-None yet.
+```sh
+go install github.com/jhoblitt/claude-notify/cmd/claude-notify@latest
+```
+
+claude-notify reads GitHub with the token in `CLAUDE_NOTIFY_GITHUB_TOKEN`, or
+else the one `gh auth token` prints; with neither, log in with
+`gh auth login` or set the variable. It only reads, so a read-only token is
+enough.
+
+Add the three hooks to a Claude Code settings file, such as
+`~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [{"hooks": [{"type": "command", "command": "claude-notify hook session-start"}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "claude-notify hook user-prompt-submit"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "claude-notify hook stop"}]}]
+  }
+}
+```
+
+The hook commands always exit 0 and finish within 2 seconds. When the daemon
+cannot be reached, `session-start` and `user-prompt-submit` give the session
+the line "claude-notify is unreachable; GitHub thread state is unknown."
 
 ## Usage
 
-None yet.
+[docs/demo.md](docs/demo.md) walks through one session and one pull request,
+from binding the thread to waking the session.
+
+### The daemon
+
+```sh
+claude-notify daemon
+```
+
+The daemon sweeps the threads sessions are bound to, works out what changed,
+and delivers a digest to each owning session: over the session's messaging
+socket when the session has registered through its hooks and is not in
+bypass-permissions mode, otherwise through its hooks at its next turn. It
+holds its control socket at `$XDG_RUNTIME_DIR/claude-notify/control.sock`
+(it refuses to start without `XDG_RUNTIME_DIR`; only one daemon runs at a
+time), keeps bindings and state in `$XDG_STATE_HOME/claude-notify` (default
+`~/.local/state/claude-notify`; a second daemon cannot open a state
+directory one already holds), and stops cleanly on SIGINT or SIGTERM. It
+reads the token's account once at start and exits if it cannot.
+
+Run the daemon with the `CLAUDE_CONFIG_DIR` your sessions use and with
+`claude` on its `PATH`. Before every socket digest it confirms the session
+in `claude agents --json`, run in its own environment, as an `interactive`
+entry; with another configuration directory, or no `claude`, it sees none of
+your sessions and writes no socket digest, and everything waits for each
+session's next turn. `claude-notify status` shows what the daemon's listing
+holds, and `claude-notify doctor` fails when the daemon sees no session
+while doctor's own listing sees some.
+
+### Configuration
+
+Values come from flags, then `CLAUDE_NOTIFY_*` environment variables, then
+`$XDG_CONFIG_HOME/claude-notify/config.yaml` (default
+`~/.config/claude-notify/config.yaml`, or the file `--config` names), then the
+defaults below. An environment variable is the key in upper case with `-` and
+`.` as `_`: `budgets.thread-per-hour` is
+`CLAUDE_NOTIFY_BUDGETS_THREAD_PER_HOUR`; lists there are space-separated.
+A key the file has that no setting reads, a value of the wrong kind, and a
+listed repository or login GitHub could never name are errors.
+
+```yaml
+interval: 1m                    # between sweeps
+trusted-repos: [jhoblitt, rook/rook]   # owners or owner/name; your own are always trusted
+wake-logins: [alice]            # may wake a session in any repository
+bot-logins: [renovate-bot]      # automation GitHub does not mark as a bot
+budget-floor: 2000              # GraphQL points left for the sessions' own use
+budgets:                        # wakes; zero or negative is rejected
+  thread-per-hour: 4
+  session-per-hour: 12
+  session-per-day: 60
+  exempt-window: 6h             # first close, merge or reopen per thread skips the hourly budgets
+delivery:
+  max-chars: 8000               # longest digest, at most 9000
+  retry-gap: 1h                 # before the one retry of an undelivered digest
+```
+
+The daemon also reads `state-dir` (an absolute path; `~` is not expanded),
+`runtime-dir`, `sweep-timeout` (default twice the interval),
+`resolve-timeout` (how long a binding command may wait on GitHub; default
+8s, at most 9s, below the control connection's own 10s limit), `tick-interval`, `grace`, `fewer-checks-wait`, `fast-ci-window`,
+`running-bound`, `slow-ci`, `content-window`, and under `delivery`,
+`idle-deadline`, `end-confirm` (more than 2s), `start-grace`,
+`ack-deadline`, `status-interval`, `send-timeout` and `list-timeout`; every
+delivery value must be more than zero. `--log-level` and `--log-format` set
+the log's level and format.
+
+### Binding threads
+
+A thread is named by its URL, `https://github.com/OWNER/REPO/pull/N` or
+`https://github.com/OWNER/REPO/issues/N`, or as `OWNER/REPO#N`.
+
+```sh
+claude-notify subscribe OWNER/REPO#N     # this session owns the thread
+claude-notify watch OWNER/REPO#N         # this session watches it; watchers never wake
+claude-notify unsubscribe OWNER/REPO#N
+claude-notify mute OWNER/REPO#N          # the thread no longer wakes; its facts wait for the next turn
+claude-notify unmute OWNER/REPO#N        # let it wake again
+claude-notify assign OWNER/REPO#N SESSION   # move ownership to SESSION
+```
+
+These run in any shell that can reach the control socket, which a sandboxed
+session's shell cannot. In a session's own shell they act for that session;
+anywhere else, name the session with `--session`. `claude-notify status`
+lists the ids of the sessions with bindings or facts, and of up to 20
+sessions without bindings, most recently registered first;
+`claude agents --json` maps an id to its session's name. `assign`, and
+naming any other session, are refused inside a session: they are for a
+person to run. That refusal is a guard against accidents, not a security
+control: any process running as you outside the sandbox can reach the
+control socket and the state files.
+
+A binding for a session id the daemon has not seen since it started is
+made, with a note: it takes effect when that session next runs a hook, or
+never, if the id is wrong.
+
+### status
+
+`claude-notify status` shows the last sweep, the GitHub budget the daemon
+last saw, the interactive sessions the daemon's own live listing holds and
+the bound sessions missing from it, and each session that has bindings,
+waiting or in-flight facts, an open digest or a delivery held back, with
+those bindings and that delivery state; the other registered sessions are
+counted, and the ids of up to 20 of them, most recently registered first,
+are listed. Every name from GitHub is printed reduced to `[A-Za-z0-9._/-]`.
+
+### doctor
+
+`claude-notify doctor` checks the configuration, the token and whether it can
+write, the daemon's control socket, the budget, the three hooks in a Claude
+Code settings file (`--settings`, default `settings.json` in
+`$CLAUDE_CONFIG_DIR` or `~/.claude`), that `claude agents --json` parses,
+and that the daemon's own live listing sees the sessions doctor's does.
+Each check prints `ok`, `warn` or `fail`; doctor exits non-zero if any
+failed. It never edits the settings file and makes no request that changes
+anything.
+
+### How it decides to wake you
+
+Authors are classified from what GitHub computes, never from text:
+the account itself; bots (and the `bot-logins`); wake-eligible authors (the
+`wake-logins` anywhere, and in trusted repositories, owners, members,
+collaborators and authors GitHub reports can push); everyone else. Only
+wake-eligible authors wake.
+
+A session is woken for:
+
+- on its own threads: the first CI failure on the current head, a later
+  change to the failing set, all-green once per head and again after a
+  later failure on it (never while GitHub's rollup for the head is
+  failing), a review decision change it did not cause, and close, merge or
+  reopen;
+- on its own threads in trusted repositories: a head change it did not make;
+- on its own threads, and on others' threads in trusted repositories: a
+  review or comment by a wake-eligible author;
+- on others' threads in trusted repositories: a review decision change that
+  comes with a wake-eligible review, and close, merge or reopen by a
+  wake-eligible actor.
+
+Everything else (labels, edits, bots, other authors, the account's own
+activity, binding changes, muted threads, every watcher's copy) is held,
+and the session reads it at the start of its next turn. Wakes are limited
+by the three budgets above.
+
+### Not yet
+
+- Health notifications: a failing wake path, failing sweeps, stranded wake
+  facts, and sessions that never registered are not reported to you.
+- Control from inside the sandbox: the binding commands need the control
+  socket, which a sandboxed session cannot reach.
+- Retirement of bindings to closed threads and to sessions that are gone.
+- Owner inference: a session is not bound to the pull requests it opens
+  until it runs `subscribe`.
+- Confirmation for threads in repositories that are not trusted: there is
+  no step for a person to confirm such a thread before its foreign activity
+  is relayed.
+- Reading past the 50 most recent items of each kind on a thread
+  (`content-window`); older activity is not compared.
+- Growing gaps after a turn that ended without a stop: the daemon sends one
+  more socket digest after `retry-gap` and then none until the session
+  completes a turn.
+- Slowing down near the budget floor: below `budget-floor` content and CI
+  reads stop outright, and nothing tells you the budget ran out.
+- A "state was rebuilt" notice in a digest: recovery at start is logged and
+  shown by `status` only.
+- Following a repository rename: a binding keeps the repository name it was
+  made under.
+- A timed flush: a held fact waits for the session's next turn or its next
+  wake.
+- Restarting itself: the daemon exits when it cannot read GitHub at start,
+  so a service manager or a person must start it again.
+- Keeping state in memory across a restart: a restarted daemon forgets which
+  digests were in flight, so their facts are sent again, and each session's
+  permission mode until that session's next turn. Wake budgets start again
+  and remembered push access is forgotten, so an author whose push access
+  GitHub reports only with a review wakes nothing until their next review.
+  It also forgets which sessions registered, so a bound session gets nothing
+  on its socket until one of its hooks runs again (its next prompt or the
+  end of its turn); what waited is delivered then. A `/clear` in a session
+  before then, or while the daemon is down, leaves the old session's
+  bindings under its old id: the daemon logs a warning, `status` shows that
+  id as `not registered (bindings can be moved with assign)`, and
+  `claude-notify assign` moves each thread to the new id.
 
 ## Development
 
