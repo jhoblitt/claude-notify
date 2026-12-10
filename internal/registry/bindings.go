@@ -1,0 +1,267 @@
+package registry
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+)
+
+// Role is a session's part in a thread. The zero value is unknown.
+type Role int
+
+// The roles. A thread has at most one owner and any number of watchers.
+const (
+	Owner Role = iota + 1
+	Watcher
+)
+
+// Binding ties one thread to one session.
+type Binding struct {
+	Thread         forge.ThreadRef
+	NodeID, RepoID string
+	Kind           forge.ThreadKind
+	Own            bool // the account opened the thread
+	Session        string
+	Role           Role
+	Explicit       bool
+	Muted          bool
+}
+
+func (b Binding) valid() bool {
+	return b.Session != "" &&
+		(b.Role == Owner || b.Role == Watcher) &&
+		b.Thread.Host != "" && b.Thread.Repo != "" && b.Thread.Number > 0 &&
+		b.NodeID != "" && b.RepoID != ""
+}
+
+// bindingsDoc is the bindings and opt-outs bindings.json holds.
+type bindingsDoc struct {
+	Bindings []Binding
+	OptOuts  []forge.ThreadRef
+}
+
+func (d bindingsDoc) clone() bindingsDoc {
+	return bindingsDoc{Bindings: slices.Clone(d.Bindings), OptOuts: slices.Clone(d.OptOuts)}
+}
+
+// find returns the index of session's binding to t, or -1.
+func (d bindingsDoc) find(session string, t forge.ThreadRef) int {
+	return slices.IndexFunc(d.Bindings, func(b Binding) bool {
+		return b.Session == session && b.Thread == t
+	})
+}
+
+// owner returns the index of t's owner binding, or -1.
+func (d bindingsDoc) owner(t forge.ThreadRef) int {
+	return slices.IndexFunc(d.Bindings, func(b Binding) bool {
+		return b.Role == Owner && b.Thread == t
+	})
+}
+
+// validate checks the invariants Bind enforces, so a file that breaks them
+// is treated as unreadable.
+func (d bindingsDoc) validate() error {
+	type pair struct {
+		session string
+		thread  forge.ThreadRef
+	}
+	seen := map[pair]bool{}
+	owned := map[forge.ThreadRef]bool{}
+	for _, b := range d.Bindings {
+		if !b.valid() {
+			return fmt.Errorf("binding of %s to %q: %w", b.Thread, b.Session, ErrInvalid)
+		}
+		p := pair{b.Session, b.Thread}
+		if seen[p] {
+			return fmt.Errorf("binding of %s to %q is repeated: %w", b.Thread, b.Session, ErrInvalid)
+		}
+		seen[p] = true
+		if b.Role == Owner {
+			if owned[b.Thread] {
+				return fmt.Errorf("binding %s to %q: %w", b.Thread, b.Session, ErrOwned)
+			}
+			owned[b.Thread] = true
+		}
+	}
+	return nil
+}
+
+// Bindings returns every binding.
+func (s *Store) Bindings() []Binding {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.bindings.Bindings)
+}
+
+// Bind adds b, or replaces the binding b.Session already has to b.Thread.
+// It refuses an owner binding for a thread another session owns, and an
+// inferred binding for a thread with an opt-out; an explicit owner binding
+// clears the opt-out. A new binding has no delivered record.
+func (s *Store) Bind(b Binding) error {
+	if !b.valid() {
+		return fmt.Errorf("binding %s to %q: %w", b.Thread, b.Session, ErrInvalid)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	doc := s.bindings.clone()
+	i := doc.find(b.Session, b.Thread)
+	if b.Role == Owner {
+		if o := doc.owner(b.Thread); o >= 0 && o != i {
+			return fmt.Errorf("binding %s to %q: %w", b.Thread, b.Session, ErrOwned)
+		}
+	}
+	if o := slices.Index(doc.OptOuts, b.Thread); o >= 0 {
+		if !b.Explicit {
+			return fmt.Errorf("binding %s to %q: %w", b.Thread, b.Session, ErrOptedOut)
+		}
+		if b.Role == Owner {
+			doc.OptOuts = slices.Delete(doc.OptOuts, o, o+1)
+		}
+	}
+	if i >= 0 {
+		doc.Bindings[i] = b
+	} else {
+		doc.Bindings = append(doc.Bindings, b)
+	}
+	_, err := s.saveBindings(doc)
+	return err
+}
+
+// Unbind removes session's binding to t and, when that binding was t's
+// owner, records an opt-out for t. The session's pending facts are kept;
+// its delivered record for t is dropped.
+// If the bindings are saved but the state is not, the error says so and
+// the binding stays removed.
+func (s *Store) Unbind(session string, t forge.ThreadRef) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	doc := s.bindings.clone()
+	i := doc.find(session, t)
+	if i < 0 {
+		return fmt.Errorf("unbinding %s from %q: %w", t, session, ErrNotBound)
+	}
+	if doc.Bindings[i].Role == Owner && !slices.Contains(doc.OptOuts, t) {
+		doc.OptOuts = append(doc.OptOuts, t)
+	}
+	doc.Bindings = slices.Delete(doc.Bindings, i, i+1)
+	written, err := s.saveBindings(doc)
+	if !written {
+		return err
+	}
+	delivered := maps.Clone(s.delivered)
+	delete(delivered, deliveredKey{session, t})
+	return errors.Join(err, s.followBindings(delivered, s.pending))
+}
+
+// OptedOut reports whether an opt-out is recorded for t.
+func (s *Store) OptedOut(t forge.ThreadRef) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Contains(s.bindings.OptOuts, t)
+}
+
+// Rebind moves the ownership of t from session from to session to. It fails
+// unless from owns t. The moved binding is explicit and unmuted; a watcher
+// binding to already has is replaced, keeping its delivered record, and
+// from's delivered record for t is dropped. If the bindings are saved but
+// the state is not, the error says so and the move stands.
+func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
+	if to == "" || to == from {
+		return fmt.Errorf("moving %s from %q to %q: %w", t, from, to, ErrInvalid)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	doc := s.bindings.clone()
+	i := doc.owner(t)
+	if i < 0 || doc.Bindings[i].Session != from {
+		return fmt.Errorf("moving %s from %q: %w", t, from, ErrNotOwner)
+	}
+	watcher := doc.find(to, t)
+	doc.Bindings[i].Session = to
+	doc.Bindings[i].Explicit = true
+	doc.Bindings[i].Muted = false
+	if watcher >= 0 {
+		doc.Bindings = slices.Delete(doc.Bindings, watcher, watcher+1)
+	}
+	written, err := s.saveBindings(doc)
+	if !written {
+		return err
+	}
+	delivered := maps.Clone(s.delivered)
+	delete(delivered, deliveredKey{from, t})
+	return errors.Join(err, s.followBindings(delivered, s.pending))
+}
+
+// MoveSession re-keys every binding, delivered record and pending fact of
+// session from to session to; pending facts already under to come first.
+// It is refused when both sessions have bindings of their own, and does
+// nothing when from has nothing.
+//
+// bindings.json is written first and is the commit point. A crash before
+// state.json is written costs the session its delivered records for the
+// moved bindings, which are then baselined, and leaves its pending facts
+// under from. Calling MoveSession again completes the move: with no
+// bindings left under from, it moves what state remains there.
+func (s *Store) MoveSession(from, to string) error {
+	if from == "" || to == "" || from == to {
+		return fmt.Errorf("moving session %q to %q: %w", from, to, ErrInvalid)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fromBound, toBound := s.hasBindings(from), s.hasBindings(to)
+	if fromBound && toBound {
+		return fmt.Errorf("moving session %q to %q: %w", from, to, ErrSessionInUse)
+	}
+
+	delivered := make(map[deliveredKey]differ.Delivered, len(s.delivered))
+	stateMoved := false
+	for k := range s.delivered {
+		if k.Session == from {
+			stateMoved = true
+			continue
+		}
+		delivered[k] = s.delivered[k]
+	}
+	for k := range s.delivered {
+		if k.Session != from {
+			continue
+		}
+		moved := deliveredKey{to, k.Thread}
+		if _, ok := delivered[moved]; !ok {
+			delivered[moved] = s.delivered[k]
+		}
+	}
+	pending := maps.Clone(s.pending)
+	if facts := pending[from]; len(facts) > 0 {
+		stateMoved = true
+		delete(pending, from)
+		pending[to] = slices.Concat(pending[to], facts)
+	}
+
+	if !fromBound {
+		if !stateMoved {
+			return nil
+		}
+		_, err := s.saveState(delivered, pending)
+		return err
+	}
+	doc := s.bindings.clone()
+	for i := range doc.Bindings {
+		if doc.Bindings[i].Session == from {
+			doc.Bindings[i].Session = to
+		}
+	}
+	written, err := s.saveBindings(doc)
+	if !written {
+		return err
+	}
+	return errors.Join(err, s.followBindings(delivered, pending))
+}
+
+func (s *Store) hasBindings(session string) bool {
+	return slices.ContainsFunc(s.bindings.Bindings, func(b Binding) bool { return b.Session == session })
+}
