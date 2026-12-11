@@ -42,6 +42,9 @@ type storedBinding struct {
 	Role     string       `json:"role"`
 	Explicit bool         `json:"explicit"`
 	Muted    bool         `json:"muted"`
+	// BackportOf is omitted when zero: a file with no backport stays byte
+	// for byte the format v0.3.0 reads and writes.
+	BackportOf int `json:"backport_of,omitzero"`
 }
 
 type storedState struct {
@@ -140,15 +143,16 @@ func encodeBindings(doc bindingsDoc) storedBindings {
 	}
 	for _, b := range doc.Bindings {
 		out.Bindings = append(out.Bindings, storedBinding{
-			Thread:   storeThread(b.Thread),
-			NodeID:   b.NodeID,
-			RepoID:   b.RepoID,
-			Kind:     int(b.Kind),
-			Own:      b.Own,
-			Session:  b.Session,
-			Role:     roleWords[b.Role],
-			Explicit: b.Explicit,
-			Muted:    b.Muted,
+			Thread:     storeThread(b.Thread),
+			NodeID:     b.NodeID,
+			RepoID:     b.RepoID,
+			Kind:       int(b.Kind),
+			Own:        b.Own,
+			Session:    b.Session,
+			Role:       roleWords[b.Role],
+			Explicit:   b.Explicit,
+			Muted:      b.Muted,
+			BackportOf: b.BackportOf,
 		})
 	}
 	for _, t := range doc.OptOuts {
@@ -162,15 +166,16 @@ func (s storedBindings) doc() bindingsDoc {
 	for i := range s.Bindings {
 		b := &s.Bindings[i]
 		doc.Bindings = append(doc.Bindings, Binding{
-			Thread:   b.Thread.ref(),
-			NodeID:   b.NodeID,
-			RepoID:   b.RepoID,
-			Kind:     forge.ThreadKind(b.Kind),
-			Own:      b.Own,
-			Session:  b.Session,
-			Role:     roleFromWord(b.Role),
-			Explicit: b.Explicit,
-			Muted:    b.Muted,
+			Thread:     b.Thread.ref(),
+			NodeID:     b.NodeID,
+			RepoID:     b.RepoID,
+			Kind:       forge.ThreadKind(b.Kind),
+			Own:        b.Own,
+			Session:    b.Session,
+			Role:       roleFromWord(b.Role),
+			Explicit:   b.Explicit,
+			Muted:      b.Muted,
+			BackportOf: b.BackportOf,
 		})
 	}
 	for _, t := range s.OptOuts {

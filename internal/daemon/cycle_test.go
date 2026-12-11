@@ -129,6 +129,18 @@ var _ = Describe("Cycle", func() {
 			Expect(kinds(h.offered(s1)[0])).To(Equal([]string{kd(differ.ThreadUnreadable, policy.Hold)}))
 		})
 
+		It("reads a recorded backport, which the account did not author, as the thread it is bound to", func(ctx SpecContext) {
+			h.bindings[0].Own, h.bindings[0].BackportOf = false, 19026
+			det := detection(1)
+			det.ViewerIsAuthor = false
+			h.dets[node(1)] = det
+
+			h.cycle(ctx)
+
+			Expect(kinds(h.offered(s1)[0])).To(Equal([]string{kd(differ.ItemsAdded, policy.Wake)}))
+			Expect(h.logs.String()).NotTo(ContainSubstring("no longer matches"))
+		})
+
 		It("remembers push access from reviews before the policy decides", func(ctx SpecContext) {
 			carol := forge.Actor{Login: "carol", Association: "NONE", CanPush: true, CanPushKnown: true}
 			h.contents[node(1)] = content(forge.Item{
@@ -447,9 +459,12 @@ var _ = Describe("Cycle", func() {
 		listed := h.store.BindingsStub
 		calls := 0
 		h.store.BindingsStub = func() []registry.Binding {
-			calls++
 			bs := listed()
-			if calls > 2 {
+			if slices.Contains(h.called(), "detect") {
+				// The first listing after the detection read is the sweep's.
+				calls++
+			}
+			if calls > 1 {
 				bs = slices.DeleteFunc(bs, func(b registry.Binding) bool { return b.Session == s2 })
 			}
 			return bs

@@ -231,7 +231,7 @@ var _ = Describe("Store", func() {
 	It("round-trips every field of a binding, a delivered record and a fact", func() {
 		n := 0
 		b := filled[registry.Binding](&n)
-		b.Role = registry.Watcher
+		b.Role, b.Kind = registry.Owner, forge.PullRequest
 		d := filled[differ.Delivered](&n)
 		f := filled[differ.Fact](&n)
 		s := open(dir)

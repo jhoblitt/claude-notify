@@ -47,6 +47,12 @@ type inference struct {
 	atCap, atReadBound map[string]bool
 	// warned holds the problems already logged at warn.
 	warned map[string]bool
+
+	// backports holds the backports discovery has its answer for.
+	backports map[refKey]bool
+	// searches counts the backport searches made; it picks each search's
+	// first group.
+	searches int
 }
 
 func newInference() inference {
@@ -57,6 +63,7 @@ func newInference() inference {
 		atCap:       map[string]bool{},
 		atReadBound: map[string]bool{},
 		warned:      map[string]bool{},
+		backports:   map[refKey]bool{},
 	}
 }
 
@@ -129,20 +136,32 @@ func (d *Daemon) takeInferDue() bool {
 	return true
 }
 
-// infer binds as owner each unowned open pull request the account authored
-// to the registered session that created it. The round's reads go to the
-// winning sessions in turn, one each per pass. Transcript text reaches a log
-// line above debug only as a validated reference; GitHub's error text not at
-// all. d.cycleMu must be held.
+// infer runs one round: it binds the pull requests the sessions created
+// (inferCreated), then the backports of the account's bound pull requests
+// (inferBackports). d.cycleMu must be held.
 func (d *Daemon) infer(ctx context.Context) {
 	d.inf.round++
+	reads := d.inferCreated(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	d.inferBackports(ctx, reads)
+}
+
+// inferCreated binds as owner each unowned open pull request the account
+// authored to the registered session that created it, and returns how many
+// reads it made. The round's reads go to the winning sessions in turn, one
+// each per pass. Transcript text reaches a log line above debug only as a
+// validated reference; GitHub's error text not at all. d.cycleMu must be
+// held.
+func (d *Daemon) inferCreated(ctx context.Context) int {
 	created, ok := d.readCreated(ctx)
 	if !ok {
-		return
+		return 0
 	}
 	queues := d.queues(ctx, created)
 	if len(queues) == 0 {
-		return
+		return 0
 	}
 	bs := d.deps.Store.Bindings()
 	remaining, known := d.inferBudget()
@@ -156,12 +175,12 @@ func (d *Daemon) infer(ctx context.Context) {
 			}
 			if reads == d.cfg.MaxInferReads {
 				d.log.DebugContext(ctx, "inference reads for this round spent")
-				return
+				return reads
 			}
 			if known && remaining-reads < d.cfg.BudgetFloor {
 				d.log.WarnContext(ctx, "github budget below the floor; no inference reads this round",
 					slog.Int("remaining", remaining), slog.Int("floor", d.cfg.BudgetFloor))
-				return
+				return reads
 			}
 			reads++
 			d.inf.reads[s]++
@@ -169,12 +188,13 @@ func (d *Daemon) infer(ctx context.Context) {
 				bs = d.deps.Store.Bindings()
 			}
 			if ctx.Err() != nil {
-				return
+				return reads
 			}
 			next = append(next, s)
 		}
 		active = next
 	}
+	return reads
 }
 
 // readCreated reads the transcripts within Config.LookupTimeout and reports
@@ -319,12 +339,12 @@ func ownedByName(bs []registry.Binding, t forge.ThreadRef) bool {
 }
 
 // atCap reports whether session holds Config.MaxInferredPerSession inferred
-// owner bindings in bs, logging it once each time the session reaches the
-// cap. d.cycleMu must be held.
+// owner bindings in bs, backports aside, logging it once each time the
+// session reaches the cap. d.cycleMu must be held.
 func (d *Daemon) atCap(ctx context.Context, bs []registry.Binding, session string) bool {
 	n := 0
 	for _, b := range bs {
-		if b.Session == session && b.Role == registry.Owner && !b.Explicit {
+		if b.Session == session && b.Role == registry.Owner && !b.Explicit && !b.IsBackport() {
 			n++
 		}
 	}
@@ -432,7 +452,7 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string,
 		return false
 	}
 	attrs := []any{slog.String("session", session), slog.String("thread", threadName(det.Ref))}
-	err := d.deps.Store.Bind(registry.Binding{
+	stored, final := d.storeInferred(ctx, registry.Binding{
 		Thread:  det.Ref,
 		NodeID:  det.NodeID,
 		RepoID:  det.RepoID,
@@ -440,21 +460,33 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string,
 		Own:     true,
 		Session: session,
 		Role:    registry.Owner,
-	})
-	switch {
-	case err == nil, errors.Is(err, registry.ErrNotDurable):
+	}, attrs)
+	if final {
 		d.settle(c.key)
-		d.log.InfoContext(ctx, "owner inferred", attrs...)
-		if err != nil {
-			d.log.WarnContext(ctx, "inferred binding written but not synced", attrs...)
-		}
-		return true
-	case errors.Is(err, registry.ErrOwned), errors.Is(err, registry.ErrOptedOut):
-		d.settle(c.key)
-		d.log.DebugContext(ctx, "created pull request not inferred", append(attrs, slog.Any("error", err))...)
-	default:
-		d.log.ErrorContext(ctx, "storing an inferred binding failed; trying again next round", attrs...)
-		d.log.DebugContext(ctx, "storing an inferred binding", append(attrs, slog.Any("error", err))...)
 	}
-	return false
+	if stored {
+		d.log.InfoContext(ctx, "owner inferred", attrs...)
+	}
+	return stored
+}
+
+// storeInferred stores b, a binding inference made, and logs every answer
+// but success. It reports whether b took effect, and whether the answer is
+// final: a binding refused for an owner or an opt-out is not tried again,
+// while one the store failed to write is.
+func (d *Daemon) storeInferred(ctx context.Context, b registry.Binding, attrs []any) (stored, final bool) {
+	err := d.deps.Store.Bind(b)
+	switch {
+	case err == nil:
+		return true, true
+	case errors.Is(err, registry.ErrNotDurable):
+		d.log.WarnContext(ctx, "inferred binding written but not synced", attrs...)
+		return true, true
+	case errors.Is(err, registry.ErrOwned), errors.Is(err, registry.ErrOptedOut):
+		d.log.DebugContext(ctx, "inferred binding refused", append(attrs, slog.Any("error", err))...)
+		return false, true
+	}
+	d.log.ErrorContext(ctx, "storing an inferred binding failed; trying again next round", attrs...)
+	d.log.DebugContext(ctx, "storing an inferred binding", append(attrs, slog.Any("error", err))...)
+	return false, false
 }

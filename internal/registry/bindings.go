@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
@@ -19,23 +20,45 @@ const (
 	Watcher
 )
 
-// Binding ties one thread to one session.
+// Binding ties one thread to one session. The three flags sit together so
+// the struct stays under the size gocritic's rangeValCopy reports for the
+// many loops that copy a binding.
 type Binding struct {
 	Thread         forge.ThreadRef
 	NodeID, RepoID string
 	Kind           forge.ThreadKind
-	Own            bool // the account opened the thread
 	Session        string
 	Role           Role
+	Own            bool // the account opened the thread
 	Explicit       bool
 	Muted          bool
+	// BackportOf is the number of the pull request, in the same
+	// repository, that this pull request backports, recorded on an owner
+	// binding when the original is one the account opened; zero for any
+	// other binding.
+	BackportOf int
+}
+
+// IsBackport reports whether b records a backport: a pull request with a
+// BackportOf in the thread-number range.
+func (b Binding) IsBackport() bool {
+	return b.Kind == forge.PullRequest && b.BackportOf > 0 && b.BackportOf <= math.MaxInt32
+}
+
+// TreatedAsOwn reports whether every decision that asks whether the
+// account opened the thread treats it as the account's: it did, or the
+// thread is a recorded backport of a pull request it opened. Own alone
+// still says who opened it.
+func (b Binding) TreatedAsOwn() bool {
+	return b.Own || b.IsBackport()
 }
 
 func (b Binding) valid() bool {
 	return b.Session != "" &&
 		(b.Role == Owner || b.Role == Watcher) &&
 		b.Thread.Host != "" && b.Thread.Repo != "" && b.Thread.Number > 0 &&
-		b.NodeID != "" && b.RepoID != ""
+		b.NodeID != "" && b.RepoID != "" &&
+		(b.BackportOf == 0 || b.IsBackport() && b.Role == Owner)
 }
 
 // bindingsDoc is the bindings and opt-outs bindings.json holds.

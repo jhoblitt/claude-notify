@@ -4,12 +4,28 @@ package daemonfakes
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 type FakeForge struct {
+	BackportsStub        func(context.Context, [][]string, time.Duration) (forge.BackportSearch, error)
+	backportsMutex       sync.RWMutex
+	backportsArgsForCall []struct {
+		arg1 context.Context
+		arg2 [][]string
+		arg3 time.Duration
+	}
+	backportsReturns struct {
+		result1 forge.BackportSearch
+		result2 error
+	}
+	backportsReturnsOnCall map[int]struct {
+		result1 forge.BackportSearch
+		result2 error
+	}
 	ChecksStub        func(context.Context, []forge.Detection) (map[string]forge.HeadChecks, error)
 	checksMutex       sync.RWMutex
 	checksArgsForCall []struct {
@@ -71,6 +87,77 @@ type FakeForge struct {
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
+}
+
+func (fake *FakeForge) Backports(arg1 context.Context, arg2 [][]string, arg3 time.Duration) (forge.BackportSearch, error) {
+	var arg2Copy [][]string
+	if arg2 != nil {
+		arg2Copy = make([][]string, len(arg2))
+		copy(arg2Copy, arg2)
+	}
+	fake.backportsMutex.Lock()
+	ret, specificReturn := fake.backportsReturnsOnCall[len(fake.backportsArgsForCall)]
+	fake.backportsArgsForCall = append(fake.backportsArgsForCall, struct {
+		arg1 context.Context
+		arg2 [][]string
+		arg3 time.Duration
+	}{arg1, arg2Copy, arg3})
+	stub := fake.BackportsStub
+	fakeReturns := fake.backportsReturns
+	fake.recordInvocation("Backports", []interface{}{arg1, arg2Copy, arg3})
+	fake.backportsMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *FakeForge) BackportsCallCount() int {
+	fake.backportsMutex.RLock()
+	defer fake.backportsMutex.RUnlock()
+	return len(fake.backportsArgsForCall)
+}
+
+func (fake *FakeForge) BackportsCalls(stub func(context.Context, [][]string, time.Duration) (forge.BackportSearch, error)) {
+	fake.backportsMutex.Lock()
+	defer fake.backportsMutex.Unlock()
+	fake.BackportsStub = stub
+}
+
+func (fake *FakeForge) BackportsArgsForCall(i int) (context.Context, [][]string, time.Duration) {
+	fake.backportsMutex.RLock()
+	defer fake.backportsMutex.RUnlock()
+	argsForCall := fake.backportsArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *FakeForge) BackportsReturns(result1 forge.BackportSearch, result2 error) {
+	fake.backportsMutex.Lock()
+	defer fake.backportsMutex.Unlock()
+	fake.BackportsStub = nil
+	fake.backportsReturns = struct {
+		result1 forge.BackportSearch
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *FakeForge) BackportsReturnsOnCall(i int, result1 forge.BackportSearch, result2 error) {
+	fake.backportsMutex.Lock()
+	defer fake.backportsMutex.Unlock()
+	fake.BackportsStub = nil
+	if fake.backportsReturnsOnCall == nil {
+		fake.backportsReturnsOnCall = make(map[int]struct {
+			result1 forge.BackportSearch
+			result2 error
+		})
+	}
+	fake.backportsReturnsOnCall[i] = struct {
+		result1 forge.BackportSearch
+		result2 error
+	}{result1, result2}
 }
 
 func (fake *FakeForge) Checks(arg1 context.Context, arg2 []forge.Detection) (map[string]forge.HeadChecks, error) {

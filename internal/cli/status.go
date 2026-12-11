@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -219,11 +221,13 @@ func printSession(w io.Writer, s *daemon.SessionStatus) {
 	fmt.Fprintln(w)
 	for _, b := range s.Bindings {
 		var flags []string
+		backport := b.BackportOf > 0 && b.BackportOf <= math.MaxInt32
 		for _, f := range []struct {
 			on   bool
 			name string
 		}{
-			{b.Own, "own"},
+			{backport, "backport of #" + strconv.Itoa(b.BackportOf)},
+			{b.Own && !backport, "own"},
 			{b.Explicit, "explicit"},
 			{b.Role == daemon.RoleOwner && !b.Explicit, "inferred"},
 			{b.Muted, "muted"},

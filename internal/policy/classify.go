@@ -184,7 +184,8 @@ func (p *Policy) expire(now time.Time) {
 // actor, so it is judged by the facts beside it: it holds when they show
 // a head change judged the session's own or a review by the account, and
 // on a foreign thread it wakes only beside a review by a wake-eligible
-// author.
+// author. A recorded backport of the account's pull request is decided as
+// the account's own thread.
 func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []Decision {
 	repo := b.Thread.Repo
 	trusted := p.Trusted(repo)
@@ -202,6 +203,7 @@ func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.
 			c.eligibleReview = true
 		}
 	}
+	own := b.TreatedAsOwn()
 	out := make([]Decision, len(facts))
 	for i := range facts {
 		f := &facts[i]
@@ -212,10 +214,10 @@ func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.
 			d = Suppress
 		case b.Role != registry.Owner || b.Muted || dismissal(f):
 			d = Hold
-		case !b.Own && !trusted && class != WakeEligible:
+		case !own && !trusted && class != WakeEligible:
 			d = Hold
 		default:
-			d = table(f.Kind, b.Own, trusted, class, c)
+			d = table(f.Kind, own, trusted, class, c)
 		}
 		out[i] = Decision{Fact: *f, Disposition: d}
 	}

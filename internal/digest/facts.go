@@ -145,7 +145,7 @@ func newRenderer(e *Entry, authors Authors) *renderer {
 	r := &renderer{
 		entry:      e,
 		authors:    make([]author, len(e.Facts)),
-		checkNames: e.Trusted && e.Binding.Own,
+		checkNames: e.Trusted && e.Binding.TreatedAsOwn(),
 		told:       make([]bool, len(e.Facts)),
 	}
 	reviewed := map[string]bool{}

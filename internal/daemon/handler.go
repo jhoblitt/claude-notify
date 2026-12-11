@@ -266,8 +266,9 @@ func threadBody(r control.Request) (ThreadBody, bool) {
 // bind resolves the thread at GitHub and binds the calling session to it
 // explicitly. Bindings are matched by node id, since a rename leaves them
 // under the old name: another session owning the node refuses an owner
-// binding, and a binding the session already has keeps its stored name, so
-// it is updated rather than doubled. A new binding takes GitHub's name.
+// binding, and a binding the session already has keeps its stored name, and
+// as an owner binding its backport record, so it is updated rather than
+// doubled. A new binding takes GitHub's name.
 func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role) control.Response {
 	if r.Session == "" {
 		return refuse(OutcomeNoSession)
@@ -282,25 +283,29 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 	}
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
-	thread := det.Ref
+	thread, backportOf := det.Ref, 0
 	for _, b := range d.deps.Store.Bindings() {
 		switch {
 		case b.NodeID != det.NodeID:
 		case b.Session == r.Session:
 			thread = b.Thread
+			if role == registry.Owner {
+				backportOf = b.BackportOf
+			}
 		case role == registry.Owner && b.Role == registry.Owner:
 			return refuseWith(OutcomeOwned, OwnedResult{Owner: b.Session})
 		}
 	}
 	return d.boundFor(r.Session, d.stored(ctx, d.deps.Store.Bind(registry.Binding{
-		Thread:   thread,
-		NodeID:   det.NodeID,
-		RepoID:   det.RepoID,
-		Kind:     det.Kind,
-		Own:      det.ViewerIsAuthor,
-		Session:  r.Session,
-		Role:     role,
-		Explicit: true,
+		Thread:     thread,
+		NodeID:     det.NodeID,
+		RepoID:     det.RepoID,
+		Kind:       det.Kind,
+		Own:        det.ViewerIsAuthor,
+		Session:    r.Session,
+		Role:       role,
+		Explicit:   true,
+		BackportOf: backportOf,
 	})))
 }
 
@@ -756,7 +761,11 @@ func bindingStatus(b registry.Binding) BindingStatus {
 	if b.Role == registry.Owner {
 		role = RoleOwner
 	}
-	return BindingStatus{Thread: threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit, Muted: b.Muted}
+	s := BindingStatus{Thread: threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit, Muted: b.Muted}
+	if b.IsBackport() {
+		s.BackportOf = b.BackportOf
+	}
+	return s
 }
 
 // threadName renders t with every part GitHub named reduced, as a digest

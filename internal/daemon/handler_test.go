@@ -371,6 +371,28 @@ var _ = Describe("Handle", func() {
 			})
 		})
 
+		It("keeps the backport record of the session's own binding when it subscribes to it by hand", func(ctx SpecContext) {
+			h.bind(s1, 1, registry.Owner)
+			h.bindings[0].Own, h.bindings[0].Explicit, h.bindings[0].BackportOf = false, false, 19026
+			resolved.ViewerIsAuthor = false
+			h.forge.ResolveReturns(resolved, nil)
+
+			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(
+				HaveField("BackportOf", 19026), HaveField("Explicit", true), HaveField("Own", false)))
+		})
+
+		It("drops the backport record when the session that owns the backport watches it instead", func(ctx SpecContext) {
+			h.bind(s1, 1, registry.Owner)
+			h.bindings[0].Own, h.bindings[0].BackportOf = false, 19026
+
+			Expect(h.d.Handle(ctx, threadReq(control.OpWatch, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(
+				HaveField("Role", registry.Watcher), HaveField("BackportOf", 0)))
+		})
+
 		It("refuses a body that names no thread", func(ctx SpecContext) {
 			req := request(control.OpBind, s1, daemon.ThreadBody{Repo: "no-slash", Number: 1})
 			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeBadBody}))
@@ -521,6 +543,20 @@ var _ = Describe("Handle", func() {
 			}))
 			Expect(got.Orphaned).To(Equal([]daemon.OrphanedPending{{Session: "s3", Facts: 1}}))
 			Expect(got.Live).To(Equal(daemon.LiveStatus{}), "no lister")
+		})
+
+		It("carries a recorded backport's number, and no number a binding could not hold", func(ctx SpecContext) {
+			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 2, registry.Owner)
+			h.bindings[0].Own, h.bindings[0].BackportOf = false, 19026
+			h.bindings[1].Kind, h.bindings[1].BackportOf = forge.Issue, 19026
+
+			got := statusOf(ctx, h.d)
+
+			Expect(got.Sessions).To(HaveExactElements(HaveField("Bindings", []daemon.BindingStatus{
+				{Thread: "github.com/octo/repo#1", Role: daemon.RoleOwner, Explicit: true, BackportOf: 19026},
+				{Thread: "github.com/octo/repo#2", Role: daemon.RoleOwner, Own: true, Explicit: true},
+			})))
 		})
 
 		It("carries the incomplete-turn count and the time of the next attempt", func(ctx SpecContext) {

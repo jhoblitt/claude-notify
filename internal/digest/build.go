@@ -62,7 +62,8 @@ type Entry struct {
 	Facts   []differ.Fact
 	// Trusted is whether the thread's repository is trusted. Label names
 	// are shown only when it is; check names only when it is and the
-	// thread is the account's own.
+	// thread is the account's own or a recorded backport of its pull
+	// request.
 	Trusted bool
 	// OwnerSession is the session that owns the thread, named in a
 	// watcher's copy; empty when no session owns it.
@@ -223,7 +224,10 @@ func header(e *Entry) string {
 		kind = "issue"
 	}
 	part := kind + " you did not open"
-	if b.Own {
+	switch {
+	case b.IsBackport():
+		part = "backport of your pull request #" + strconv.Itoa(b.BackportOf)
+	case b.Own:
 		part = kind + " you opened"
 	}
 	if b.Role == registry.Watcher {

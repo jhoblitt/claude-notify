@@ -8,6 +8,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -82,6 +83,12 @@ var _ = Describe("Bindings", func() {
 			Entry("negative number", func(b *registry.Binding) { b.Thread.Number = -1 }),
 			Entry("no node id", func(b *registry.Binding) { b.NodeID = "" }),
 			Entry("no repository id", func(b *registry.Binding) { b.RepoID = "" }),
+			Entry("a negative backport record", func(b *registry.Binding) { b.BackportOf = -1 }),
+			Entry("a backport record past the thread-number range", func(b *registry.Binding) { b.BackportOf = 1 << 31 }),
+			Entry("a backport record on an issue", func(b *registry.Binding) { b.Kind, b.BackportOf = forge.Issue, 7 }),
+			Entry("a backport record on a watcher binding", func(b *registry.Binding) {
+				b.Role, b.BackportOf = registry.Watcher, 7
+			}),
 		)
 	})
 
@@ -198,6 +205,16 @@ var _ = Describe("Bindings", func() {
 		It("refuses an empty or unchanged target session", func() {
 			Expect(s.Rebind(ref(1), "s1", "")).To(MatchError(registry.ErrInvalid))
 			Expect(s.Rebind(ref(1), "s1", "s1")).To(MatchError(registry.ErrInvalid))
+		})
+
+		It("moves a backport record with the binding", func() {
+			bp := binding("s1", 1, registry.Owner)
+			bp.Own, bp.BackportOf = false, 19026
+			Expect(s.Bind(bp)).To(Succeed())
+
+			Expect(s.Rebind(ref(1), "s1", "s2")).To(Succeed())
+
+			Expect(open(dir).Bindings()).To(ConsistOf(HaveField("BackportOf", 19026)))
 		})
 	})
 
@@ -316,6 +333,17 @@ var _ = Describe("Bindings", func() {
 		It("refuses an empty id", func() {
 			Expect(s.MoveSession("old", "")).To(MatchError(registry.ErrInvalid))
 			Expect(s.MoveSession("", "new")).To(MatchError(registry.ErrInvalid))
+		})
+
+		It("carries a backport record to the new id", func() {
+			bp := binding("old", 3, registry.Owner)
+			bp.Own, bp.BackportOf = false, 1
+			Expect(s.Bind(bp)).To(Succeed())
+
+			Expect(s.MoveSession("old", "new")).To(Succeed())
+
+			bp.Session = "new"
+			Expect(open(dir).Bindings()).To(ContainElement(bp))
 		})
 	})
 })

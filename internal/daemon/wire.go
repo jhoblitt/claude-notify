@@ -226,13 +226,15 @@ type SessionStatus struct {
 	PreviewLeftOut bool            `json:"preview_left_out,omitzero"`
 }
 
-// BindingStatus is one binding.
+// BindingStatus is one binding. BackportOf is the number of the account's
+// pull request a recorded backport backports; zero for any other binding.
 type BindingStatus struct {
-	Thread   string `json:"thread"`
-	Role     string `json:"role"`
-	Own      bool   `json:"own"`
-	Explicit bool   `json:"explicit"`
-	Muted    bool   `json:"muted"`
+	Thread     string `json:"thread"`
+	Role       string `json:"role"`
+	Own        bool   `json:"own"`
+	Explicit   bool   `json:"explicit"`
+	Muted      bool   `json:"muted"`
+	BackportOf int    `json:"backport_of,omitzero"`
 }
 
 // DeliveryStatus is a session's queue and open digests.
