@@ -1,0 +1,34 @@
+# An example systemd user unit for the claude-notify daemon. Install it with:
+#
+#   install -D -m 0644 claude-notify.service ~/.config/systemd/user/claude-notify.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now claude-notify.service
+#
+# and read its log with `journalctl --user -u claude-notify`.
+
+[Unit]
+Description=claude-notify: GitHub thread activity for Claude Code sessions
+Documentation=https://github.com/jhoblitt/claude-notify
+
+[Service]
+Type=simple
+# The daemon lists live sessions with `claude agents --json` and reads their
+# transcripts, so it must see the config directory the sessions use. Set this
+# only when your sessions use a directory other than the default ~/.claude.
+#Environment=CLAUDE_CONFIG_DIR=%h/.claude-work
+# PATH must reach `claude`, which lists the sessions; `git`, which recognises
+# a session's own pushes (without it they are not recognised and can wake the
+# session); and `gh`, which supplies the GitHub token unless
+# CLAUDE_NOTIFY_GITHUB_TOKEN is set.
+Environment=PATH=%h/.local/bin:%h/go/bin:/usr/local/bin:/usr/bin:/bin
+# Where `go install` puts the binary by default; change it if yours is elsewhere.
+ExecStart=%h/go/bin/claude-notify daemon
+# It exits non-zero whenever it cannot start: GitHub unreadable, an invalid
+# configuration, no XDG_RUNTIME_DIR, a control socket or state directory
+# another daemon holds. The log says why. A configuration mistake therefore
+# restarts it every RestartSec until fixed. A clean stop exits 0.
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
