@@ -459,9 +459,12 @@ var _ = Describe("Cycle", func() {
 		listed := h.store.BindingsStub
 		calls := 0
 		h.store.BindingsStub = func() []registry.Binding {
-			calls++
 			bs := listed()
-			if calls > 2 {
+			if slices.Contains(h.called(), "detect") {
+				// The first listing after the detection read is the sweep's.
+				calls++
+			}
+			if calls > 1 {
 				bs = slices.DeleteFunc(bs, func(b registry.Binding) bool { return b.Session == s2 })
 			}
 			return bs
