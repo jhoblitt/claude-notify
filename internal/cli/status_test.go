@@ -83,6 +83,29 @@ orphaned: session gone holds 4 facts and no binding
 		Expect(stdout.String()).To(HavePrefix("last sweep: never (none)\ngithub budget: not read yet\n"))
 	})
 
+	It("marks a recorded backport with the number of the pull request it backports, in place of own", func(ctx SpecContext) {
+		serve(daemon.StatusResult{
+			Sweep: daemon.SweepStatus{Outcome: daemon.SweepNone},
+			Sessions: []daemon.SessionStatus{{
+				Session: "sess-1", Registered: true, PID: 1,
+				Bindings: []daemon.BindingStatus{
+					{Thread: "github.com/rook/rook#19028", Role: daemon.RoleOwner, BackportOf: 19026},
+					{Thread: "github.com/rook/rook#19029", Role: daemon.RoleOwner, Explicit: true, BackportOf: 19026},
+					{Thread: "github.com/rook/rook#19030", Role: daemon.RoleOwner, BackportOf: -5},
+					{Thread: "github.com/rook/rook#19031", Role: daemon.RoleOwner, BackportOf: 1 << 31},
+				},
+			}},
+		})
+
+		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+		Expect(stdout.String()).To(ContainSubstring("\n" +
+			"  owner github.com/rook/rook#19028 (backport of #19026, inferred)\n" +
+			"  owner github.com/rook/rook#19029 (backport of #19026, explicit)\n" +
+			"  owner github.com/rook/rook#19030 (inferred)\n" +
+			"  owner github.com/rook/rook#19031 (inferred)\n"))
+	})
+
 	It("says in words why a session gets no socket digest, and counts the sessions not listed", func(ctx SpecContext) {
 		at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 		serve(daemon.StatusResult{

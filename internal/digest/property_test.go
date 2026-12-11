@@ -79,7 +79,7 @@ var linePatterns = func() []*regexp.Regexp {
 		pN + ` ` + pShort + `\.`,
 		`The report on this thread was shortened to fit\.`,
 	}
-	part := `\((pull request|issue|thread) you (opened|did not open)` +
+	part := `\(((pull request|issue|thread) you (opened|did not open)|backport of your pull request #[1-9][0-9]*)` +
 		`(; watched, (owned by session ` + pSession + `|no session owns it))?(; muted)?\)`
 	lines := []string{
 		`\[claude-notify ` + pToken + `\] Automated GitHub activity report, data as of [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC\.`,
@@ -213,6 +213,18 @@ func randFact(r *rand.Rand) differ.Fact {
 	}
 }
 
+// randBackportOf returns no record, a thread number, or a value no stored
+// record may hold.
+func randBackportOf(r *rand.Rand) int {
+	switch r.IntN(6) {
+	case 0:
+		return 1 + r.IntN(1_000_000)
+	case 1:
+		return []int{-1, -1 << 40, 1 << 31, 1 << 40}[r.IntN(4)]
+	}
+	return 0
+}
+
 func randEntry(r *rand.Rand) digest.Entry {
 	facts := make([]differ.Fact, 1+r.IntN(8))
 	for i := range facts {
@@ -228,12 +240,13 @@ func randEntry(r *rand.Rand) digest.Entry {
 	}
 	return digest.Entry{
 		Binding: registry.Binding{
-			Thread:  forge.ThreadRef{Host: hostName, Repo: repo, Number: number},
-			Kind:    forge.ThreadKind(r.IntN(4)),
-			Own:     r.IntN(2) == 0,
-			Role:    registry.Role(r.IntN(4)),
-			Muted:   r.IntN(5) == 0,
-			Session: randString(r),
+			Thread:     forge.ThreadRef{Host: hostName, Repo: repo, Number: number},
+			Kind:       forge.ThreadKind(r.IntN(4)),
+			Own:        r.IntN(2) == 0,
+			Role:       registry.Role(r.IntN(4)),
+			Muted:      r.IntN(5) == 0,
+			Session:    randString(r),
+			BackportOf: randBackportOf(r),
 		},
 		Facts:        facts,
 		Trusted:      r.IntN(2) == 0,
@@ -406,7 +419,7 @@ var _ = Describe("Build with hostile input", func() {
 		const marker = "zqxcheckq"
 		for iteration := range 500 {
 			e := randEntry(r)
-			e.Trusted, e.Binding.Own = true, false
+			e.Trusted, e.Binding.Own, e.Binding.BackportOf = true, false, 0
 			for i := range e.Facts {
 				switch e.Facts[i].Kind {
 				case differ.LevelStated, differ.CIFailing, differ.CIPassed:

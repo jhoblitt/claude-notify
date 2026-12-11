@@ -756,7 +756,11 @@ func bindingStatus(b registry.Binding) BindingStatus {
 	if b.Role == registry.Owner {
 		role = RoleOwner
 	}
-	return BindingStatus{Thread: threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit, Muted: b.Muted}
+	s := BindingStatus{Thread: threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit, Muted: b.Muted}
+	if b.IsBackport() {
+		s.BackportOf = b.BackportOf
+	}
+	return s
 }
 
 // threadName renders t with every part GitHub named reduced, as a digest

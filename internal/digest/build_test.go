@@ -156,6 +156,21 @@ var _ = Describe("Build", func() {
 			},
 				"example-org/widget, thread number unknown (pull request you opened)",
 				"No link: the thread number is unknown."),
+			Entry("a recorded backport of the account's pull request", func(e *digest.Entry) {
+				e.Binding.Own, e.Binding.BackportOf = false, 19026
+			},
+				"example-org/widget#9 (backport of your pull request #19026)",
+				"https://github.com/example-org/widget/pull/9"),
+			Entry("a recorded backport, muted", func(e *digest.Entry) {
+				e.Binding.Own, e.Binding.BackportOf, e.Binding.Muted = false, 19026, true
+			},
+				"example-org/widget#9 (backport of your pull request #19026; muted)",
+				"https://github.com/example-org/widget/pull/9"),
+			Entry("a record on an issue, which is no backport", func(e *digest.Entry) {
+				e.Binding.Kind, e.Binding.Own, e.Binding.BackportOf = forge.Issue, false, 19026
+			},
+				"example-org/widget#9 (issue you did not open)",
+				"https://github.com/example-org/widget/issues/9"),
 		)
 	})
 
@@ -440,6 +455,19 @@ var _ = Describe("Build", func() {
 			"- CI on head 1a2b3c4: PASSED. Fewer checks ran than on the previous head; 1 check did not run.\n" +
 			`- Label added: "bug".` + "\n"))
 		Expect(d.Text).NotTo(ContainSubstring("run-now"))
+	})
+
+	It("names check names on a recorded backport of the account's pull request in a trusted repository", func() {
+		b := ownPR("example-org/widget", 9)
+		b.Own, b.BackportOf = false, 8
+		e := digest.Entry{
+			Binding: b,
+			Trusted: true,
+			Facts:   []differ.Fact{{Kind: differ.CIFailing, Names: []string{"unit"}, HeadOID: headOID}},
+		}
+		d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
+
+		Expect(d.Text).To(ContainSubstring("\n- CI on head 1a2b3c4: FAILED. Failing so far: \"unit\".\n"))
 	})
 
 	It("decides how each fact's author is shown once", func() {
