@@ -212,6 +212,27 @@ at that cap it is given no more, and a pull request it is the most recent
 claimant of is not offered to another session. `infer: false` turns
 inference off.
 
+Inference also binds the backports the Mergify app opens of your pull
+requests. Each round it searches the github.com repositories where a
+session owns a pull request you opened, taken in order into searches each
+holding as many as GitHub's query length allows, at most five requests a
+round and none below `budget-floor`. An open pull request there is a
+backport of pull request N when GitHub types its author as the bot
+`mergify`, its branch is in the same repository, and that branch is named
+`mergify/bp/<base>/pr-<N>`, `<base>` being its own base branch and N not
+its own number; its title, text and labels play no part. When a session
+owns N, you opened N, and N is in the same repository by GitHub's id as
+well as its name, the backport is bound to that session as owner,
+inferred, unless another session owns it, the session watches it, or you
+unsubscribed it; if the session already owns it, its binding is marked as
+a backport and otherwise kept as it is. Backports do not count toward
+`max-inferred-per-session`, and one pull request is given at most ten. A
+bound backport stays where it is when its original is unbound or moved;
+later ones go to the original's owner. A search request that fails is made
+again the next round. Each request returns at most 100 pull requests, so a
+round reads at most 500; open Mergify pull requests beyond what a round
+reads may not be found.
+
 ### status
 
 `claude-notify status` shows the last sweep, the GitHub budget the daemon
@@ -335,6 +356,10 @@ A session is woken for:
 - on others' threads: close, merge or reopen by an actor who can wake it;
 - on others' threads in trusted repositories: a review decision change that
   comes with a review by an author who can wake it.
+
+A backport of your pull request that inference bound (see "Binding
+threads") counts as one of the session's own threads, though you did not
+open it.
 
 Everything else is held, and the session reads it at the start of its next
 turn; that includes label and draft changes, edits, comments and reviews by
