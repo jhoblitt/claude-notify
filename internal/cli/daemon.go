@@ -99,8 +99,10 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		Sessions:  dir,
 		Lister:    lister,
 		Lookup:    infer,
+		Reflog:    daemon.GitReflog{},
 		Clock:     daemon.SystemClock{},
 		Recovery:  rec,
+		Account:   viewer.Login,
 	}, cfg.Daemon)
 	if err != nil {
 		return err

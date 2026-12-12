@@ -82,7 +82,7 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 			lister.LiveReturns([]session.Live{{PID: 101, SessionID: sid, Status: session.StatusIdle}}, nil)
 			sender := &deliverfakes.FakeSender{}
 			lookup := &daemonfakes.FakeLookup{}
-			lookup.CreatedReturns(nil, nil)
+			lookup.LinkedReturns(nil, nil)
 			logger := slog.New(slog.DiscardHandler)
 			pol := policy.New(policy.Config{WakeAssociations: policy.DefaultWakeAssociations()}, "me", nil)
 			dl := deliver.New(deliver.Deps{

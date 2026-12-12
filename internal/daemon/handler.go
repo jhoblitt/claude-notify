@@ -17,6 +17,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -267,8 +268,8 @@ func threadBody(r control.Request) (ThreadBody, bool) {
 // explicitly. Bindings are matched by node id, since a rename leaves them
 // under the old name: another session owning the node refuses an owner
 // binding, and a binding the session already has keeps its stored name, and
-// as an owner binding its backport record, so it is updated rather than
-// doubled. A new binding takes GitHub's name.
+// as an owner binding its backport and committed records, so it is updated
+// rather than doubled. A new binding takes GitHub's name.
 func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role) control.Response {
 	if r.Session == "" {
 		return refuse(OutcomeNoSession)
@@ -283,30 +284,30 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 	}
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
-	thread, backportOf := det.Ref, 0
+	nb := registry.Binding{
+		Thread:   det.Ref,
+		NodeID:   det.NodeID,
+		RepoID:   det.RepoID,
+		Kind:     det.Kind,
+		Own:      det.ViewerIsAuthor,
+		Session:  r.Session,
+		Role:     role,
+		Explicit: true,
+	}
 	for _, b := range d.deps.Store.Bindings() {
 		switch {
 		case b.NodeID != det.NodeID:
 		case b.Session == r.Session:
-			thread = b.Thread
+			nb.Thread = b.Thread
 			if role == registry.Owner {
-				backportOf = b.BackportOf
+				nb.BackportOf, nb.BackportBasis = b.BackportOf, b.BackportBasis
+				nb.Committed = b.Committed && !nb.Own
 			}
 		case role == registry.Owner && b.Role == registry.Owner:
 			return refuseWith(OutcomeOwned, OwnedResult{Owner: b.Session})
 		}
 	}
-	return d.boundFor(r.Session, d.stored(ctx, d.deps.Store.Bind(registry.Binding{
-		Thread:     thread,
-		NodeID:     det.NodeID,
-		RepoID:     det.RepoID,
-		Kind:       det.Kind,
-		Own:        det.ViewerIsAuthor,
-		Session:    r.Session,
-		Role:       role,
-		Explicit:   true,
-		BackportOf: backportOf,
-	})))
+	return d.boundFor(r.Session, d.stored(ctx, d.deps.Store.Bind(nb)))
 }
 
 // boundFor adds to resp, when it is a success, whether id is a session the
@@ -765,6 +766,7 @@ func bindingStatus(b registry.Binding) BindingStatus {
 	if b.IsBackport() {
 		s.BackportOf = b.BackportOf
 	}
+	s.Committed = b.IsCommitted() && !b.Own
 	return s
 }
 
@@ -795,4 +797,5 @@ var (
 	_ Directory = (*session.Directory)(nil)
 	_ Listener  = (*control.Listener)(nil)
 	_ Lister    = deliver.LiveLister{}
+	_ Lookup    = (*lookup.Transcripts)(nil)
 )

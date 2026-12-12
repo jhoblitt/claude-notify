@@ -42,9 +42,12 @@ type storedBinding struct {
 	Role     string       `json:"role"`
 	Explicit bool         `json:"explicit"`
 	Muted    bool         `json:"muted"`
-	// BackportOf is omitted when zero: a file with no backport stays byte
-	// for byte the format v0.3.0 reads and writes.
-	BackportOf int `json:"backport_of,omitzero"`
+	// BackportOf, Committed and BackportBasis are omitted when unset: a
+	// file with none of them stays byte for byte the format v0.3.0 reads
+	// and writes.
+	BackportOf    int    `json:"backport_of,omitzero"`
+	Committed     bool   `json:"committed,omitzero"`
+	BackportBasis string `json:"backport_basis,omitzero"`
 }
 
 type storedState struct {
@@ -127,6 +130,24 @@ func roleFromWord(w string) Role {
 	return 0
 }
 
+// basisWords are the stored words of the bases; BasisOpened has none, so
+// it is not written.
+var basisWords = map[Basis]string{BasisCommitted: "committed", BasisAssigned: "assigned"}
+
+// basisFromWord returns the basis w names, BasisOpened for none, and
+// otherwise a basis no binding may hold, so the file is refused.
+func basisFromWord(w string) Basis {
+	if w == "" {
+		return BasisOpened
+	}
+	for b, word := range basisWords {
+		if word == w {
+			return b
+		}
+	}
+	return BasisAssigned + 1
+}
+
 func storeThread(t forge.ThreadRef) storedThread {
 	return storedThread{Host: t.Host, Repo: t.Repo, Number: t.Number}
 }
@@ -143,16 +164,18 @@ func encodeBindings(doc bindingsDoc) storedBindings {
 	}
 	for _, b := range doc.Bindings {
 		out.Bindings = append(out.Bindings, storedBinding{
-			Thread:     storeThread(b.Thread),
-			NodeID:     b.NodeID,
-			RepoID:     b.RepoID,
-			Kind:       int(b.Kind),
-			Own:        b.Own,
-			Session:    b.Session,
-			Role:       roleWords[b.Role],
-			Explicit:   b.Explicit,
-			Muted:      b.Muted,
-			BackportOf: b.BackportOf,
+			Thread:        storeThread(b.Thread),
+			NodeID:        b.NodeID,
+			RepoID:        b.RepoID,
+			Kind:          int(b.Kind),
+			Own:           b.Own,
+			Session:       b.Session,
+			Role:          roleWords[b.Role],
+			Explicit:      b.Explicit,
+			Muted:         b.Muted,
+			BackportOf:    b.BackportOf,
+			Committed:     b.Committed,
+			BackportBasis: basisWords[b.BackportBasis],
 		})
 	}
 	for _, t := range doc.OptOuts {
@@ -166,16 +189,18 @@ func (s storedBindings) doc() bindingsDoc {
 	for i := range s.Bindings {
 		b := &s.Bindings[i]
 		doc.Bindings = append(doc.Bindings, Binding{
-			Thread:     b.Thread.ref(),
-			NodeID:     b.NodeID,
-			RepoID:     b.RepoID,
-			Kind:       forge.ThreadKind(b.Kind),
-			Own:        b.Own,
-			Session:    b.Session,
-			Role:       roleFromWord(b.Role),
-			Explicit:   b.Explicit,
-			Muted:      b.Muted,
-			BackportOf: b.BackportOf,
+			Thread:        b.Thread.ref(),
+			NodeID:        b.NodeID,
+			RepoID:        b.RepoID,
+			Kind:          forge.ThreadKind(b.Kind),
+			Own:           b.Own,
+			Session:       b.Session,
+			Role:          roleFromWord(b.Role),
+			Explicit:      b.Explicit,
+			Muted:         b.Muted,
+			BackportOf:    b.BackportOf,
+			Committed:     b.Committed,
+			BackportBasis: basisFromWord(b.BackportBasis),
 		})
 	}
 	for _, t := range s.OptOuts {

@@ -226,8 +226,11 @@ type SessionStatus struct {
 	PreviewLeftOut bool            `json:"preview_left_out,omitzero"`
 }
 
-// BindingStatus is one binding. BackportOf is the number of the account's
-// pull request a recorded backport backports; zero for any other binding.
+// BindingStatus is one binding. BackportOf is the number of the pull
+// request a recorded backport backports; zero for any other binding.
+// Committed marks a pull request bound as one the account committed to; a
+// command that predates it shows such a binding as one the account did not
+// open.
 type BindingStatus struct {
 	Thread     string `json:"thread"`
 	Role       string `json:"role"`
@@ -235,6 +238,7 @@ type BindingStatus struct {
 	Explicit   bool   `json:"explicit"`
 	Muted      bool   `json:"muted"`
 	BackportOf int    `json:"backport_of,omitzero"`
+	Committed  bool   `json:"committed,omitzero"`
 }
 
 // DeliveryStatus is a session's queue and open digests.

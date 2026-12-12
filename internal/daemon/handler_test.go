@@ -393,6 +393,32 @@ var _ = Describe("Handle", func() {
 				HaveField("Role", registry.Watcher), HaveField("BackportOf", 0)))
 		})
 
+		It("keeps the committed record and a backport's basis when the session subscribes by hand, "+
+			"and drops them when it watches", func(ctx SpecContext) {
+			h.bind(s1, 1, registry.Owner)
+			h.bindings[0].Own, h.bindings[0].Explicit, h.bindings[0].Committed = false, false, true
+			h.bindings[0].BackportOf, h.bindings[0].BackportBasis = 19026, registry.BasisAssigned
+			resolved.ViewerIsAuthor = false
+			h.forge.ResolveReturns(resolved, nil)
+
+			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+			Expect(h.d.Handle(ctx, threadReq(control.OpWatch, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(HaveField("Committed", true), HaveField("Explicit", true),
+				HaveField("BackportOf", 19026), HaveField("BackportBasis", registry.BasisAssigned)))
+			Expect(h.store.BindArgsForCall(1)).To(SatisfyAll(HaveField("Role", registry.Watcher),
+				HaveField("Committed", false), HaveField("BackportBasis", registry.BasisOpened)))
+		})
+
+		It("drops the committed record when GitHub now says the account opened the pull request", func(ctx SpecContext) {
+			h.bind(s1, 1, registry.Owner)
+			h.bindings[0].Own, h.bindings[0].Committed = false, true
+
+			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(HaveField("Own", true), HaveField("Committed", false)))
+		})
+
 		It("refuses a body that names no thread", func(ctx SpecContext) {
 			req := request(control.OpBind, s1, daemon.ThreadBody{Repo: "no-slash", Number: 1})
 			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeBadBody}))
@@ -558,6 +584,24 @@ var _ = Describe("Handle", func() {
 				{Thread: "github.com/octo/repo#2", Role: daemon.RoleOwner, Own: true, Explicit: true},
 			})))
 		})
+
+		It("carries the committed mark of a pull request, and none on an issue or a binding the account opened",
+			func(ctx SpecContext) {
+				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 2, registry.Owner)
+				h.bind(s1, 3, registry.Owner)
+				h.bindings[0].Own, h.bindings[0].Committed, h.bindings[0].Explicit = false, true, false
+				h.bindings[1].Kind, h.bindings[1].Own, h.bindings[1].Committed = forge.Issue, false, true
+				h.bindings[2].Committed = true
+
+				got := statusOf(ctx, h.d)
+
+				Expect(got.Sessions).To(HaveExactElements(HaveField("Bindings", []daemon.BindingStatus{
+					{Thread: "github.com/octo/repo#1", Role: daemon.RoleOwner, Committed: true},
+					{Thread: "github.com/octo/repo#2", Role: daemon.RoleOwner, Explicit: true},
+					{Thread: "github.com/octo/repo#3", Role: daemon.RoleOwner, Own: true, Explicit: true},
+				})))
+			})
 
 		It("carries the incomplete-turn count and the time of the next attempt", func(ctx SpecContext) {
 			h.deliverer.StatusReturns([]deliver.SessionStatus{{

@@ -384,6 +384,33 @@ var _ = Describe("DecideAll", func() {
 		)
 	})
 
+	Describe("a pull request the account committed to", func() {
+		committed := func(repo string) registry.Binding {
+			b := ownerBinding(repo, false)
+			b.Committed = true
+			return b
+		}
+
+		DescribeTable("is decided as the account's own, and the same binding without the record as another's",
+			func(repo string, f differ.Fact, recorded, unrecorded policy.Disposition) {
+				Expect(decideOne(committed(repo), f)).To(Equal(recorded), "with the record")
+				Expect(decideOne(ownerBinding(repo, false), f)).To(Equal(unrecorded), "without it")
+			},
+			Entry("untrusted: CI failure", strangeRepo,
+				fact(differ.CIFailing, strangeRepo, nobody), policy.Wake, policy.Hold),
+			Entry("untrusted: merged by a stranger", strangeRepo,
+				withValue(fact(differ.StateChanged, strangeRepo, stranger), "MERGED"), policy.Wake, policy.Hold),
+			Entry("trusted: head force-pushed by another account", trustedRepo,
+				forcePush(trustedRepo, stranger), policy.Wake, policy.Hold),
+		)
+
+		It("is not the account's own on an issue", func() {
+			b := committed(strangeRepo)
+			b.Kind = forge.Issue
+			Expect(decideOne(b, fact(differ.CIFailing, strangeRepo, nobody))).To(Equal(policy.Hold))
+		})
+	})
+
 	Describe("a review-decision change in the same batch as the account's own action", func() {
 		var decision differ.Fact
 		var b registry.Binding
