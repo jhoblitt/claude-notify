@@ -20,9 +20,26 @@ const (
 	Watcher
 )
 
-// Binding ties one thread to one session. The three flags sit together so
-// the struct stays under the size gocritic's rangeValCopy reports for the
-// many loops that copy a binding.
+// Basis is how a recorded backport's original is the account's. The zero
+// value, BasisOpened, is what every backport recorded before the others
+// existed has.
+type Basis uint8
+
+// The bases.
+const (
+	// BasisOpened: the account opened the original.
+	BasisOpened Basis = iota
+	// BasisCommitted: the original is bound as a pull request the account
+	// committed to.
+	BasisCommitted
+	// BasisAssigned: GitHub shows the backport assigned to the account, and
+	// the original is neither of the above.
+	BasisAssigned
+)
+
+// Binding ties one thread to one session. The flags and the basis sit
+// together so the struct stays under the size gocritic's rangeValCopy
+// reports for the many loops that copy a binding.
 type Binding struct {
 	Thread         forge.ThreadRef
 	NodeID, RepoID string
@@ -32,10 +49,16 @@ type Binding struct {
 	Own            bool // the account opened the thread
 	Explicit       bool
 	Muted          bool
+	// Committed is set on an owner binding to a pull request the account
+	// did not open but committed to, in the session's own working
+	// directory, when the binding was made.
+	Committed bool
+	// BackportBasis is how the original of a recorded backport is the
+	// account's; BasisOpened for any other binding.
+	BackportBasis Basis
 	// BackportOf is the number of the pull request, in the same
 	// repository, that this pull request backports, recorded on an owner
-	// binding when the original is one the account opened; zero for any
-	// other binding.
+	// binding; zero for any other binding.
 	BackportOf int
 }
 
@@ -45,12 +68,18 @@ func (b Binding) IsBackport() bool {
 	return b.Kind == forge.PullRequest && b.BackportOf > 0 && b.BackportOf <= math.MaxInt32
 }
 
+// IsCommitted reports whether b is recorded as a pull request the account
+// committed to.
+func (b Binding) IsCommitted() bool {
+	return b.Kind == forge.PullRequest && b.Committed
+}
+
 // TreatedAsOwn reports whether every decision that asks whether the
-// account opened the thread treats it as the account's: it did, or the
-// thread is a recorded backport of a pull request it opened. Own alone
-// still says who opened it.
+// account opened the thread treats it as the account's: it did, the thread
+// is a pull request the account committed to, or it is a recorded
+// backport. Own alone still says who opened it.
 func (b Binding) TreatedAsOwn() bool {
-	return b.Own || b.IsBackport()
+	return b.Own || b.IsCommitted() || b.IsBackport()
 }
 
 func (b Binding) valid() bool {
@@ -58,7 +87,9 @@ func (b Binding) valid() bool {
 		(b.Role == Owner || b.Role == Watcher) &&
 		b.Thread.Host != "" && b.Thread.Repo != "" && b.Thread.Number > 0 &&
 		b.NodeID != "" && b.RepoID != "" &&
-		(b.BackportOf == 0 || b.IsBackport() && b.Role == Owner)
+		(b.BackportOf == 0 || b.IsBackport() && b.Role == Owner) &&
+		(b.BackportBasis == BasisOpened || b.IsBackport() && b.BackportBasis <= BasisAssigned) &&
+		(!b.Committed || b.IsCommitted() && b.Role == Owner && !b.Own)
 }
 
 // bindingsDoc is the bindings and opt-outs bindings.json holds.

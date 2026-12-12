@@ -89,6 +89,17 @@ var _ = Describe("Bindings", func() {
 			Entry("a backport record on a watcher binding", func(b *registry.Binding) {
 				b.Role, b.BackportOf = registry.Watcher, 7
 			}),
+			Entry("a backport basis with no backport record", func(b *registry.Binding) {
+				b.Own, b.BackportBasis = false, registry.BasisAssigned
+			}),
+			Entry("a backport basis past the known ones", func(b *registry.Binding) {
+				b.Own, b.BackportOf, b.BackportBasis = false, 7, registry.BasisAssigned+1
+			}),
+			Entry("committed on a pull request the account opened", func(b *registry.Binding) { b.Committed = true }),
+			Entry("committed on an issue", func(b *registry.Binding) { b.Kind, b.Own, b.Committed = forge.Issue, false, true }),
+			Entry("committed on a watcher binding", func(b *registry.Binding) {
+				b.Role, b.Own, b.Committed = registry.Watcher, false, true
+			}),
 		)
 	})
 

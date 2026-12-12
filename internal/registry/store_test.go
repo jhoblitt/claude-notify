@@ -127,6 +127,8 @@ func fill(v reflect.Value, n *int) {
 		v.SetBool(true)
 	case reflect.Int:
 		v.SetInt(int64(*n))
+	case reflect.Uint8:
+		v.SetUint(uint64(*n % 256))
 	case reflect.Slice:
 		sl := reflect.MakeSlice(v.Type(), 1, 1)
 		fill(sl.Index(0), n)
@@ -231,7 +233,7 @@ var _ = Describe("Store", func() {
 	It("round-trips every field of a binding, a delivered record and a fact", func() {
 		n := 0
 		b := filled[registry.Binding](&n)
-		b.Role, b.Kind = registry.Owner, forge.PullRequest
+		b.Role, b.Kind, b.Own, b.BackportBasis = registry.Owner, forge.PullRequest, false, registry.BasisAssigned
 		d := filled[differ.Delivered](&n)
 		f := filled[differ.Fact](&n)
 		s := open(dir)
