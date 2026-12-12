@@ -61,9 +61,10 @@ Write `demo/settings.json` with the three hooks from the README, each
 command an absolute path with the demonstration's config:
 `/absolute/path/to/claude-notify hook session-start --config /absolute/path/to/demo/config.yaml`,
 and the same for `user-prompt-submit` and `stop`. `--settings` adds to your
-own settings, so if they already install the claude-notify hooks, remove
-those for the demonstration or give the session a separate
-`CLAUDE_CONFIG_DIR`; otherwise it registers with your own daemon too. Then:
+own settings, so if they already install the claude-notify hooks, or you
+have the thread-notify plugin, remove those hooks or disable the plugin for
+the demonstration, or give the session a separate `CLAUDE_CONFIG_DIR`;
+otherwise it registers with your own daemon too. Then:
 
 ```sh
 tmux -L demo new-session -d -s demo \
