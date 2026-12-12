@@ -1,0 +1,14 @@
+{
+  "name": "claude-notify",
+  "description": "The thread-notify plugin: the three Claude Code hooks claude-notify needs, and a skill that tells a session what a claude-notify notice is and which commands exist",
+  "owner": {
+    "name": "Joshua Hoblitt",
+    "url": "https://github.com/jhoblitt"
+  },
+  "plugins": [
+    {
+      "name": "thread-notify",
+      "source": "./plugins/thread-notify"
+    }
+  ]
+}
