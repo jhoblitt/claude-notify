@@ -70,7 +70,21 @@ or else the one `gh auth token` prints. A read-only token is enough.
 
 ### The hooks
 
-Add the three hooks to a Claude Code settings file, such as
+The simplest way is the thread-notify plugin, from the plugin marketplace
+in this repository. In Claude Code, run:
+
+```text
+/plugin marketplace add jhoblitt/claude-notify
+/plugin install thread-notify@claude-notify
+```
+
+The plugin runs the three hooks, and adds a
+[skill](plugins/thread-notify/skills/claude-notify/SKILL.md) that tells a
+session what a digest is and which `claude-notify` commands exist. Its
+hooks do nothing when `claude-notify` is not on the `PATH` Claude Code runs
+hooks with.
+
+Or add the three hooks to a Claude Code settings file, such as
 `~/.claude/settings.json`:
 
 ```json
@@ -83,11 +97,17 @@ Add the three hooks to a Claude Code settings file, such as
 }
 ```
 
-`claude-notify` must be on the `PATH` Claude Code runs hooks with; if it is
-not, put its absolute path in each command. The hooks always exit 0 and
-finish within 2 seconds. If the daemon is down, a session is told
-"claude-notify is unreachable; GitHub thread state is unknown." at its
-start and at each prompt.
+Use one way, not both. With both, Claude Code runs each hook twice, at the
+same time: a doubled prompt or stop hook is harmless, but a session is
+given its start digest twice, and after a `/clear` the daemon logs a
+misleading warning about bindings it did move, so remove one of the two.
+
+`claude-notify` must be on the `PATH` Claude Code runs hooks with; in a
+settings file you can put its absolute path in each command instead. The
+hooks always exit 0 and finish within 2 seconds. If the daemon is down, or
+answers with a failure or with an answer the hook cannot read, a session
+is told "claude-notify is unreachable; GitHub thread state is unknown." at
+its start and at each prompt.
 
 ### Run the daemon
 
@@ -137,8 +157,9 @@ lingering with `loginctl enable-linger`.
 claude-notify doctor
 ```
 
-Each check prints `ok`, `warn` or `fail`; see
-[doctor](docs/reference.md#doctor) and
+Each check prints `ok`, `warn` or `fail`. The hooks check looks in the
+settings file for the hooks and for the thread-notify plugin, and warns
+when it finds both, or neither. See [doctor](docs/reference.md#doctor) and
 [The daemon](docs/reference.md#the-daemon) for details.
 
 ## Usage
@@ -251,8 +272,10 @@ tools, so their text reaches the session that way.
 ### Safety
 
 - **It never relays what anyone wrote.** A digest is fixed sentences; from
-  GitHub it carries only fixed values, such as a CI state, and names cut
-  down to `[A-Za-z0-9._/-]`.
+  GitHub it carries only fixed values, such as a CI state, and names in
+  which any character outside `[A-Za-z0-9._/-]` becomes `-`, each cut to a
+  length. See
+  [Who is named in a digest](docs/reference.md#who-is-named-in-a-digest).
 - **It only reads GitHub.** It never comments, pushes or changes a thread.
 - **Wakes are budgeted**, by default 4 per thread per hour, 12 per session
   per hour and 60 per session per day. See

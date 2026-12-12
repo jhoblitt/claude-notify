@@ -1,0 +1,161 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/jhoblitt/claude-notify/internal/cli"
+	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/digest"
+	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/registry"
+)
+
+// skillFile is the plugin's skill, which quotes text the session is given.
+const skillFile = "../../plugins/thread-notify/skills/claude-notify/SKILL.md"
+
+// flat collapses every run of white space to one space, so a quotation the
+// skill wraps across lines still matches.
+func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// rendered is the text the digest package renders for one thread's entry,
+// thread blocks only.
+func rendered(e digest.Entry) string {
+	e.Facts = []differ.Fact{{Kind: differ.BindingChanged, Thread: e.Binding.Thread}}
+	return digest.Build([]digest.Entry{e}, &digestfakes.FakeAuthors{}, "t", digest.Options{BodyOnly: true}).Text
+}
+
+// part is what a rendered thread header says after the thread's name: the
+// parenthesised words.
+func part(e digest.Entry) string {
+	header, _, _ := strings.Cut(rendered(e), "\n")
+	_, words, ok := strings.Cut(header, " (")
+	Expect(ok).To(BeTrue(), "header %q has no parenthesised part", header)
+	return "(" + words
+}
+
+// addition is what a binding's header adds to that of a plain owner binding
+// of a pull request the account opened, as the skill quotes it.
+func addition(b registry.Binding, ownerSession string) string {
+	plain := strings.TrimSuffix(part(digest.Entry{Binding: ownPR()}), ")")
+	got := part(digest.Entry{Binding: b, OwnerSession: ownerSession})
+	Expect(got).To(HavePrefix(plain), "the header of %+v starts as a plain one", b)
+	return strings.TrimSuffix(strings.TrimPrefix(got, plain), ")")
+}
+
+func ownPR() registry.Binding {
+	return registry.Binding{
+		Thread:  forge.ThreadRef{Host: "github.com", Repo: "o/r", Number: 7},
+		Kind:    forge.PullRequest,
+		Own:     true,
+		Session: "s",
+		Role:    registry.Owner,
+	}
+}
+
+// digestLines renders an empty digest under token at the skill's example
+// time and returns its lines.
+func digestLines(token string) []string {
+	asOf := time.Date(2026, 12, 9, 18, 41, 0, 0, time.UTC)
+	text := digest.Build(nil, &digestfakes.FakeAuthors{}, token, digest.Options{AsOf: asOf}).Text
+	return strings.Split(text, "\n")
+}
+
+// inferredMark is the mark `status` prints, in parentheses after the
+// thread, for an owner binding no command made, as a daemon reports it.
+func inferredMark() string {
+	raw, err := json.Marshal(daemon.StatusResult{Sessions: []daemon.SessionStatus{{
+		Session:  "s",
+		Bindings: []daemon.BindingStatus{{Thread: "github.com/o/r#7", Role: daemon.RoleOwner}},
+	}}})
+	Expect(err).NotTo(HaveOccurred())
+	startDaemon(func(control.Request) control.Response {
+		return control.Response{OK: true, Outcome: daemon.OutcomeOK, Body: raw}
+	})
+	var out bytes.Buffer
+	Expect(cli.Run(context.Background(), []string{"status"}, nil, &out, &bytes.Buffer{})).To(Succeed())
+	_, after, ok := strings.Cut(out.String(), "owner github.com/o/r#7 (")
+	Expect(ok).To(BeTrue(), "status printed no marks for the binding:\n%s", out.String())
+	mark, _, _ := strings.Cut(after, ")")
+	return mark
+}
+
+var _ = Describe("the plugin's skill", func() {
+	var skill string
+
+	BeforeEach(func() {
+		raw, err := os.ReadFile(skillFile)
+		Expect(err).NotTo(HaveOccurred())
+		skill = flat(string(raw))
+	})
+
+	DescribeTable("quotes the text a session is given as the code gives it",
+		func(quote func() string) {
+			q := flat(quote())
+			Expect(strings.Contains(skill, q)).To(BeTrue(), "%s does not quote %q as the code now gives it", skillFile, q)
+		},
+		Entry("the hook's unreachable line", func() string { return cli.UnreachableLine }),
+		Entry("a digest's opening line, in the example",
+			func() string { return digestLines("prr-3f9a-0042")[0] }),
+		Entry("a digest's not-a-request line", func() string { return digestLines("prr-3f9a-0042")[1] }),
+		Entry("a digest's opening receipt", func() string {
+			opening, _, _ := strings.Cut(digestLines("TOKEN")[0], "]")
+			return opening + "]"
+		}),
+		Entry("a digest's full-state line", func() string {
+			lines := digestLines("TOKEN")
+			return lines[len(lines)-2]
+		}),
+		Entry("a digest's closing receipt", func() string {
+			lines := digestLines("TOKEN")
+			return lines[len(lines)-1]
+		}),
+		Entry("the header of a pull request the account opened",
+			func() string { return part(digest.Entry{Binding: ownPR()}) }),
+		Entry("the header of a pull request it did not open", func() string {
+			b := ownPR()
+			b.Own = false
+			return part(digest.Entry{Binding: b})
+		}),
+		Entry("the header of a backport", func() string {
+			b := ownPR()
+			b.BackportOf = 41
+			return strings.Replace(part(digest.Entry{Binding: b}), "#41", "#N", 1)
+		}),
+		Entry("a watcher's addition when a session owns the thread", func() string {
+			b := ownPR()
+			b.Role = registry.Watcher
+			return addition(b, "ID")
+		}),
+		Entry("a watcher's addition when no session owns the thread", func() string {
+			b := ownPR()
+			b.Role = registry.Watcher
+			return addition(b, "")
+		}),
+		Entry("a muted thread's addition", func() string {
+			b := ownPR()
+			b.Muted = true
+			return addition(b, "")
+		}),
+		Entry("the line of a thread the session is no longer bound to", func() string {
+			return part(digest.Entry{Binding: registry.Binding{Thread: ownPR().Thread}, Unbound: true})
+		}),
+		Entry("the sender a socket digest names", func() string {
+			return "(the sender it names is `" + deliver.From + "`)"
+		}),
+		Entry("the mark status gives an inferred binding", func() string {
+			return "`status` marks such a binding `" + inferredMark() + "`"
+		}),
+	)
+})

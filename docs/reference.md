@@ -32,8 +32,29 @@ else the one `gh auth token` prints; with neither, log in with
 enough.
 
 The hook commands always exit 0 and finish within 2 seconds. When the daemon
-cannot be reached, `session-start` and `user-prompt-submit` give the session
-the line "claude-notify is unreachable; GitHub thread state is unknown."
+cannot be reached, or answers with a failure or with an answer the hook
+cannot read, `session-start` and `user-prompt-submit` give the session the
+line "claude-notify is unreachable; GitHub thread state is unknown."; `stop`
+never prints anything.
+
+The thread-notify plugin, in
+[`plugins/thread-notify`](../plugins/thread-notify) and listed by the
+marketplace in
+[`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json),
+declares the same three hook commands in
+[`hooks/hooks.json`](../plugins/thread-notify/hooks/hooks.json), each with a
+10-second timeout, run from the `PATH`. When `claude-notify` is not on that
+`PATH`, each of them exits 0 and prints nothing. Its skill,
+[`claude-notify`](../plugins/thread-notify/skills/claude-notify/SKILL.md),
+renders this reference's rules for a session that receives a digest: what
+a digest is and which commands exist.
+
+The plugin and the hooks in a settings file are alternatives. With both,
+Claude Code runs each hook twice, at the same time: a doubled prompt or
+stop hook is harmless, since the second finds nothing to offer, but a
+doubled session start gives the session its start digest twice under two
+tokens, and after a `/clear` the daemon logs a warning that the cleared
+session's bindings were not moved although they were.
 
 ## The daemon
 
@@ -170,7 +191,10 @@ claude-notify assign OWNER/REPO#N SESSION   # move ownership to SESSION
 
 These run in any shell that can reach the control socket, which a sandboxed
 session's shell cannot. In a session's own shell they act for that session;
-anywhere else, name the session with `--session`. `claude-notify status`
+anywhere else, name the session with `--session`. `subscribe` is refused
+when another session owns the thread; the error names that session and
+says a person can move the thread with `claude-notify assign`.
+`claude-notify status`
 lists the ids of the sessions with bindings or facts, and of up to 20
 sessions without bindings, most recently registered first, each with its
 session's name when the daemon's live listing gives one. `assign`, and
@@ -311,14 +335,30 @@ sets them.
 
 ## doctor
 
-`claude-notify doctor` checks the configuration, the token and whether it can
-write, the daemon's control socket, the budget, the three hooks in a Claude
-Code settings file (`--settings`, default `settings.json` in
-`$CLAUDE_CONFIG_DIR` or `~/.claude`), that `claude agents --json` parses,
-and that the daemon's own live listing sees the sessions doctor's does.
-Each check prints `ok`, `warn` or `fail`; doctor exits non-zero if any
-failed. It never edits the settings file and makes no request that changes
-anything.
+`claude-notify doctor` checks the configuration, the token and whether it
+can write, the daemon's control socket, the budget, the three hooks or the
+plugin that supplies them in a Claude Code settings file (`--settings`,
+default `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`), that
+`claude agents --json` parses, and that the daemon's own live listing sees
+the sessions doctor's does. Each check prints `ok`, `warn` or `fail`; doctor
+exits non-zero if any failed. It never edits the settings file and makes no
+request that changes anything.
+
+The hooks check reads that one settings file: its hooks, and whether its
+`enabledPlugins` has `"thread-notify@MARKETPLACE": true`, which is how a
+user-scope install of the thread-notify plugin is recorded. Any marketplace
+name counts, so a fork or a mirror of this one is recognised too. It says:
+
+| The settings file has | Result |
+|---|---|
+| all three hooks, and not the plugin | `ok` |
+| the plugin, and none of the hooks | `ok` |
+| the plugin and some or all of the hooks | `warn`: those hooks run twice; remove them or the plugin |
+| neither | `warn`: doctor reads only this file, so a plugin enabled elsewhere, or hooks in another settings file, are not seen |
+| some of the hooks but not all, and not the plugin | `fail` |
+| nothing: no file at the default path | `warn`, as for neither |
+| nothing: no file where `--settings` or `CLAUDE_NOTIFY_SETTINGS` points | `fail` |
+| a file it cannot read, or that is not a settings file | `fail` |
 
 ## Who can wake a session
 
@@ -416,6 +456,16 @@ with the standing word), "a contributor", "a first-time contributor",
 "another account", or "a bot"; authors described alike are counted together.
 Label names, and check names on your own threads, are shown only for trusted
 repositories.
+
+A digest's sentences are fixed, and it never relays text anyone wrote on
+GitHub. From GitHub it carries only numbers, values from closed
+vocabularies such as a CI state or a review decision, the first 7 hex
+digits of a commit, and names. In a name every character outside
+`[A-Za-z0-9._/-]` becomes `-`, and each kind is cut to a length: a login to
+39 bytes, a check name to 40, a label to 50, a session id to 64, a host to
+100 and a repository to 140. Logins, labels, check names and session ids
+also have runs of `-` collapsed to one and `-` trimmed from both ends. At
+most 5 check names and 10 labels are listed, and the rest counted.
 
 ## Not yet
 

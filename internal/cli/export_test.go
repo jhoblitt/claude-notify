@@ -56,6 +56,7 @@ func LoadConfig(ctx context.Context, args ...string) (Config, error) {
 var ParseRef = parseRef
 
 const (
+	PluginName      = pluginName
 	UnreachableLine = unreachableLine
 	EnvSessionID    = envSessionID
 	EnvSocket       = envSocket
