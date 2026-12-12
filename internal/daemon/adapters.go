@@ -89,18 +89,16 @@ type GitCommitFinder struct {
 }
 
 // HasCommit reports whether the repository at dir has commit oid. A
-// repository that does not have it, or a dir that is not a repository, is
-// false with no error; a git that could not run is an error.
+// repository that does not have it, a dir that is not a repository, and a
+// dir inside a bare repository are false with no error; a git that could
+// not run is an error.
 func (f GitCommitFinder) HasCommit(ctx context.Context, dir, oid string) (bool, error) {
 	if !filepath.IsAbs(dir) || oid == "" || strings.HasPrefix(oid, "-") {
 		return false, fmt.Errorf("looking for commit %q in %q: %w", oid, dir, ErrBadLookup)
 	}
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(f.Timeout, DefaultGitTimeout))
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "cat-file", "-e", oid+"^{commit}") //nolint:gosec // dir is absolute and oid cannot be an option, both checked above
-	cmd.Env = gitEnv()
-	cmd.WaitDelay = waitDelay
-	err := cmd.Run()
+	err := gitIn(ctx, dir, "cat-file", "-e", oid+"^{commit}").Run()
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -109,6 +107,19 @@ func (f GitCommitFinder) HasCommit(ctx context.Context, dir, oid string) (bool, 
 		return false, nil
 	}
 	return false, fmt.Errorf("looking for commit %s in %s: %w", oid, dir, err)
+}
+
+// gitIn returns git run in dir, which the caller has checked is absolute,
+// with args, in gitEnv, killed with ctx. A bare repository git would find by
+// looking up from dir is refused: a repository can carry one as ordinary
+// tracked files, with a reflog and objects its author wrote, and
+// safe.bareRepository given on the command line is a setting no
+// repository's own configuration can override.
+func gitIn(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "safe.bareRepository=explicit", "-C", dir}, args...)...) //nolint:gosec // dir is absolute, checked by every caller; the arguments are the caller's fixed ones and checked ids
+	cmd.Env = gitEnv()
+	cmd.WaitDelay = waitDelay
+	return cmd
 }
 
 // gitEnv is the daemon's environment without git's own variables, so a

@@ -380,8 +380,14 @@ close, merge or reopen of someone else's thread, a review decision change it
 caused, binding changes, muted threads, and every watcher's copy. A head
 change judged the session's own (a force-push by your account, or a push
 whose commit the session's repository already has), and your account's own
-label and draft changes, are dropped rather than held. Wakes are limited by
-the three budgets in [Budgets](#budgets).
+label and draft changes, are dropped rather than held. The session's
+repository is the git repository of its working directory, read with
+`safe.bareRepository=explicit`: when that directory is a bare repository,
+or inside one, nothing is read there, so a push from it is taken as a head
+change the session did not make rather than dropped as its own. This is
+what keeps a bare repository a checkout carries as files, whose commits its
+author chose, from being taken for the session's repository. Wakes are
+limited by the three budgets in [Budgets](#budgets).
 
 ### Budgets
 
