@@ -109,6 +109,14 @@ type Lookup interface {
 	Linked(ctx context.Context) (map[string][]lookup.Reference, error)
 }
 
+// Reflog tells whether one of the commits oids was made in the git working
+// directory dir, not merely fetched or checked out there: GitReflog.
+//
+//counterfeiter:generate . Reflog
+type Reflog interface {
+	MadeHere(ctx context.Context, dir string, oids []string) (bool, error)
+}
+
 // Clock tells the time.
 //
 //counterfeiter:generate . Clock

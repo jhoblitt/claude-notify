@@ -8,6 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -122,6 +125,119 @@ func gitIn(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+// maxReflogEntries bounds the HEAD reflog entries GitReflog reads, newest
+// first.
+const maxReflogEntries = 5000
+
+// GitReflog reads a working directory's HEAD reflog with
+// `git -C <dir> reflog show HEAD`, killed when the context ends or Timeout
+// passes (DefaultGitTimeout when zero). It reads only the local reflog and
+// never fetches.
+type GitReflog struct {
+	Timeout time.Duration
+}
+
+// MadeHere reports whether one of oids was made in the git working
+// directory dir: among the newest maxReflogEntries entries of its HEAD
+// reflog, one records it as the commit that a commit, an amend, a commit
+// concluding a merge, a merge or pull that made a merge commit, a
+// cherry-pick, a rebase step (of git rebase or of a pull that rebases) that
+// picked, reworded, edited, squashed or fixed up a commit, or an applied
+// patch created. An entry that only moved HEAD to a commit that already
+// existed, such as a checkout, a reset, a fast-forward, a clone, a
+// cherry-pick or rebase step that fast-forwarded, or the start or end of a
+// rebase, does not count, nor does a commit that is merely present. A dir
+// that is not a repository, or that is inside a bare repository, is false
+// with no error; a git that could not run, or output past MaxOutput, is an
+// error, and so is a relative dir or an id that is not a full hexadecimal
+// commit id.
+func (g GitReflog) MadeHere(ctx context.Context, dir string, oids []string) (bool, error) {
+	if !filepath.IsAbs(dir) || slices.ContainsFunc(oids, func(o string) bool { return !forge.CommitID(o) }) {
+		return false, fmt.Errorf("reading the reflog of %q: %w", dir, ErrBadLookup)
+	}
+	if len(oids) == 0 {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(g.Timeout, DefaultGitTimeout))
+	defer cancel()
+	cmd := gitIn(ctx, dir, "reflog", "show", "-z", "--no-show-signature", "--no-color",
+		"--max-count="+strconv.Itoa(maxReflogEntries), "--format=%H %gs", "HEAD", "--")
+	out := &capped{limit: MaxOutput}
+	cmd.Stdout = out
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case out.over:
+		return false, fmt.Errorf("reading the reflog of %s: %w", dir, ErrOutputTooLarge)
+	case err == nil:
+	case errors.As(err, &exit) && ctx.Err() == nil:
+		return false, nil
+	default:
+		return false, fmt.Errorf("reading the reflog of %s: %w", dir, err)
+	}
+	want := map[string]bool{}
+	for _, o := range oids {
+		want[strings.ToLower(o)] = true
+	}
+	for entry := range strings.SplitSeq(string(out.buf), "\x00") {
+		oid, subject, ok := strings.Cut(strings.TrimLeft(entry, "\n"), " ")
+		if ok && want[strings.ToLower(oid)] && createdBy(subject) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// createdBy reports whether subject, a HEAD reflog entry's message as git
+// writes it, says the entry's commit was created by that operation rather
+// than moved to.
+func createdBy(subject string) bool {
+	for _, p := range []string{"commit: ", "commit (initial): ", "commit (amend): ", "commit (merge): ", "am: "} {
+		if strings.HasPrefix(subject, p) {
+			return true
+		}
+	}
+	// A cherry-pick of a commit whose subject is "fast-forward" reads the
+	// same as one that fast-forwarded, so neither counts.
+	if rest, ok := strings.CutPrefix(subject, "cherry-pick: "); ok {
+		return rest != "fast-forward"
+	}
+	// A merge that made a commit is "<action>: Merge made by the '<strategy>'
+	// strategy." in full; a fast-forward ends ": Fast-forward" instead.
+	if m := mergeMade.FindStringSubmatch(subject); m != nil {
+		return isMerge(m[1])
+	}
+	// A rebase step is "<action> (<step>): <subject>", the action "rebase"
+	// or the pull command line for a pull that rebases; a step that
+	// fast-forwarded is "<action>: fast-forward" and has no step.
+	action, rest, ok := strings.Cut(subject, " (")
+	if !ok || action != "rebase" && action != "rebase -i" && !isPull(action) {
+		return false
+	}
+	for _, step := range []string{"pick", "reword", "edit", "squash", "fixup"} {
+		if strings.HasPrefix(rest, step+"): ") {
+			return true
+		}
+	}
+	return false
+}
+
+// mergeMade is the whole message of a reflog entry for a merge that made a
+// commit, its action captured.
+var mergeMade = regexp.MustCompile(`^(.+): Merge made by the '[a-z]+' strategy\.$`)
+
+// isMerge reports whether action is the reflog action of git merge, with
+// what was merged, or of git pull.
+func isMerge(action string) bool {
+	return strings.HasPrefix(action, "merge ") && len(action) > len("merge ") || isPull(action)
+}
+
+// isPull reports whether action is the reflog action of git pull: "pull",
+// or "pull" and the command line's arguments.
+func isPull(action string) bool {
+	return action == "pull" || strings.HasPrefix(action, "pull ")
+}
+
 // gitEnv is the daemon's environment without git's own variables, so a
 // GIT_DIR or GIT_WORK_TREE the daemon inherited cannot point the lookup
 // at another repository, plus two of its own: in a partial clone git would
@@ -149,4 +265,5 @@ var (
 	_ forge.CommandRunner   = ExecRunner{}
 	_ session.CommandRunner = ExecRunner{}
 	_ policy.CommitFinder   = GitCommitFinder{}
+	_ Reflog                = GitReflog{}
 )
