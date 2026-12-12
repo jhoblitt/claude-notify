@@ -149,10 +149,12 @@ request, from binding the thread to waking the session.
 ### Binding threads
 
 A pull request a session opens with `gh pr create` is bound to it, as
-owner, by itself. So is a backport of it that the Mergify app opens, which
-then counts as a thread your account opened. So is someone else's pull
-request the session links and committed to in its own directory, which
-counts as yours too. For anything else, bind it from a shell:
+owner, by itself. So is a backport of it that the Mergify app opens, or one
+Mergify assigns to you of a pull request a session owns, or links and you
+opened, merged or approved, which then counts as a thread your account
+opened. So is someone else's pull request the session links and committed
+to in its own directory, which counts as yours too. For anything else, bind
+it from a shell:
 
 ```sh
 claude-notify subscribe OWNER/REPO#N     # make this session the thread's owner

@@ -139,6 +139,8 @@ var _ = Describe("backport discovery", func() {
 
 	BeforeEach(func() {
 		h = newHarness()
+		h.account = "me"
+		h.rebuild()
 		found, failing, unread, optOuts = nil, map[string]bool{}, nil, nil
 		created = map[string][]forge.ThreadRef{}
 		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
@@ -346,12 +348,13 @@ var _ = Describe("backport discovery", func() {
 		h.observe("s0", 9)
 		h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
 		h.cycle(ctx)
+		searched := h.forge.BackportsCallCount()
 
 		original(s1, 1)
 		offer(backport(2, 1))
 		round(ctx)
 
-		Expect(h.forge.BackportsCallCount()).To(BeZero())
+		Expect(h.forge.BackportsCallCount()).To(Equal(searched), "none once the budget is known to be below the floor")
 		Expect(bound(2)).To(BeZero())
 	})
 

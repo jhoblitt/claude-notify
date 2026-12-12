@@ -61,6 +61,10 @@ type inference struct {
 	touchedCap int
 	// gitChecks counts the reflog checks of the round under way.
 	gitChecks int
+	// originals holds what was read of the originals of backports assigned
+	// to the account that no session owns, at most originalsCap.
+	originals    map[refKey]originalRead
+	originalsCap int
 }
 
 // touched is a linked pull request the committed rule has looked at: the
@@ -76,15 +80,17 @@ type touched struct {
 
 func newInference() inference {
 	return inference{
-		settled:     map[refKey]bool{},
-		retries:     map[refKey]retry{},
-		reads:       map[string]int{},
-		atCap:       map[string]bool{},
-		atReadBound: map[string]bool{},
-		warned:      map[string]bool{},
-		backports:   map[refKey]bool{},
-		touched:     map[refKey]touched{},
-		touchedCap:  maxTouched,
+		settled:      map[refKey]bool{},
+		retries:      map[refKey]retry{},
+		reads:        map[string]int{},
+		atCap:        map[string]bool{},
+		atReadBound:  map[string]bool{},
+		warned:       map[string]bool{},
+		backports:    map[refKey]bool{},
+		touched:      map[refKey]touched{},
+		touchedCap:   maxTouched,
+		originals:    map[refKey]originalRead{},
+		originalsCap: maxOriginals,
 	}
 }
 
@@ -178,7 +184,8 @@ func (d *Daemon) takeInferDue() bool {
 func (d *Daemon) infer(ctx context.Context) {
 	d.inf.round++
 	reads := 0
-	if links, ok := d.readLinked(ctx); ok {
+	links, ok := d.readLinked(ctx)
+	if ok {
 		reads = d.inferCreated(ctx, created(links))
 		if ctx.Err() != nil {
 			return
@@ -188,7 +195,7 @@ func (d *Daemon) infer(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	d.inferBackports(ctx, reads)
+	d.inferBackports(ctx, links, reads)
 }
 
 // created returns, by session, the references in links the session created.

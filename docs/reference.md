@@ -282,26 +282,89 @@ is not read again until the daemon restarts. The daemon remembers at most
 until it restarts, and it logs a warning once. The commit ids and the logins
 GitHub gives their committers are only compared, never shown or logged.
 
-Inference also binds the backports the Mergify app opens of your pull
-requests. Each round it searches the github.com repositories where a
-session owns a pull request you opened, taken in order into searches each
-holding as many as GitHub's query length allows, at most five requests a
-round and none below `budget-floor`. An open pull request there is a
+Inference also binds the backports the Mergify app opens. Each round, once
+and none below `budget-floor`, it searches every repository for the Mergify
+app's open pull requests assigned to your account, when a session has a
+binding or links a pull request, and then the github.com repositories where
+a session owns a pull request you opened or committed to, taken in order
+into searches each holding as many as GitHub's query length allows; the
+two share at most five requests a round. An open pull request found is a
 backport of pull request N when GitHub types its author as the bot
 `mergify`, its branch is in the same repository, and that branch is named
 `mergify/bp/<base>/pr-<N>`, `<base>` being its own base branch and N not
-its own number; its title, text and labels play no part. When a session
-owns N, you opened N, and N is in the same repository by GitHub's id as
-well as its name, the backport is bound to that session as owner,
-inferred, unless another session owns it, the session watches it, or you
-unsubscribed it; if the session already owns it, its binding is marked as
-a backport and otherwise kept as it is. Backports do not count toward
-`max-inferred-per-session`, and one pull request is given at most ten. A
-bound backport stays where it is when its original is unbound or moved;
-later ones go to the original's owner. A search request that fails is made
-again the next round. Each request returns at most 100 pull requests, so a
-round reads at most 500; open Mergify pull requests beyond what a round
-reads may not be found.
+its own number; its title, text and labels play no part. It is assigned to
+you when GitHub lists your account among its assignees, compared without
+case as GitHub compares logins; GitHub allows ten and all ten are read. A
+hit of the first search that GitHub does not list as assigned to you is
+left out, whatever the search matched. N is always taken in the backport's
+own repository, the same by GitHub's id as well as its name.
+
+A backport goes, as owner and inferred, to:
+
+1. the session that owns N, when you opened N or N is bound as one you
+   committed to, whether or not the backport is assigned to you; else, when
+   it is assigned to you,
+2. the session that owns a binding to pull request N of any kind; else
+3. the running, registered session whose transcript links N, the most
+   recently registered when there are several, when GitHub records that
+   your account opened N, merged it, or submitted an approving review on
+   it; else
+4. nobody: it is left unbound and looked at again on later rounds while it
+   stays open.
+
+For the third way, N is read from GitHub with your account's login, as one
+of the round's reads, and it must come back as pull request N itself, on
+github.com, in the backport's repository by GitHub's id. A link alone is
+not enough, because it can be stale or arise without the session doing
+anything, and the owner of a repository must not be able to have a backport
+bound to a session that only linked their pull request. Having opened N
+counts, since GitHub lets nobody approve their own pull request; such a
+backport is called `backport of your pull request #N`. So a backport is not
+bound this way when someone else opened N and it was merged by a merge
+queue or by someone else and you did not approve it, or when you only
+commented on it or reviewed it without approving. The read is remembered
+for the daemon's run when N is missing, is not open, or shows you opened,
+merged or approved it; an open N you have not acted on is read again on
+later rounds, so a later approval or merge is seen. A merged or closed N
+you did not act on is not read again until the daemon restarts, since
+nothing you do to it later makes you the one who merged it. At most 10,000
+such reads are remembered in a run; past that, no new one is made until the
+daemon restarts, and a warning says so once. A backport another session
+owns, the session watches, or you unsubscribed costs no read, and on this
+way such a refusal is not remembered: it is looked at again each round, as
+each can change.
+
+It is not bound when another session owns it, the session watches it, you
+unsubscribed it, or it is N's own node; if the session already owns it, its
+binding is marked as a backport and otherwise kept as it is. Backports do
+not count toward `max-inferred-per-session`, and one pull request is given
+at most ten. A bound backport stays where it is when its original is
+unbound or moved; later ones go to the original's owner. A digest calls it
+`backport of your pull request #N` when you opened N, `backport of pull
+request #N, which you committed to` when N is bound as one you committed
+to, and `backport of pull request #N, assigned to you` otherwise; `status`
+marks it `backport of #N`. The second way means that when a session
+subscribed to someone else's pull request, a backport of it that Mergify
+assigns to you is bound to that session and counts as one of its own
+threads; so does the third, when you merged or approved a pull request a
+session links. What such a backport reports is still only fixed words and
+reduced names, at most ten backports of one pull request are bound, and
+the wake budgets apply as to any thread. A search request that fails is
+made again the next round. Each request returns at most 100 pull requests,
+so a round reads at most 500; open Mergify pull requests beyond what a
+round reads may not be found.
+
+A round of inference makes at most 27 requests: 20 reads, shared by the
+pull requests sessions created and the originals of assigned backports, two
+reads of linked pull requests' commits, and five search requests. None is
+made below `budget-floor`.
+
+A v0.4.0 binary reading a state directory this version wrote ignores the
+records of a pull request you committed to and of how a backport's original
+is yours: it shows such a pull request as one you did not open and every
+recorded backport as `backport of your pull request #N`, and its next write
+of the bindings drops the records, so a downgrade followed by an upgrade
+loses them.
 
 ## status
 
@@ -435,11 +498,10 @@ A session is woken for:
 - on others' threads in trusted repositories: a review decision change that
   comes with a review by an author who can wake it.
 
-A backport of your pull request that inference bound, and a pull request
-inference bound as one you committed to (see
-[Owner inference](#owner-inference)), count as the session's own threads,
-though you did not open them; a digest calls the latter `pull request you
-committed to`.
+A backport that inference bound, and a pull request inference bound as one
+you committed to (see [Owner inference](#owner-inference)), count as the
+session's own threads, though you did not open them; a digest calls the
+latter `pull request you committed to`.
 
 Everything else is held, and the session reads it at the start of its next
 turn; that includes label and draft changes, edits, comments and reviews by
