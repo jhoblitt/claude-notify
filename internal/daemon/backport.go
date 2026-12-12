@@ -48,7 +48,7 @@ func (d *Daemon) inferBackports(ctx context.Context, reads int) {
 	groups := forge.BackportGroups(repos)
 	start := d.inf.searches % len(groups)
 	d.inf.searches++
-	res, err := d.deps.Forge.Backports(ctx, slices.Concat(groups[start:], groups[:start]), d.cfg.ResolveTimeout)
+	res, err := d.deps.Forge.Backports(ctx, slices.Concat(groups[start:], groups[:start]), "", d.cfg.ResolveTimeout)
 	if err != nil {
 		d.log.DebugContext(ctx, "searching for backports", slog.Any("error", err))
 		return

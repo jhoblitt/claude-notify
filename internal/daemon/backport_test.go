@@ -38,8 +38,10 @@ type searchingForge struct {
 	client *forge.Client
 }
 
-func (f searchingForge) Backports(ctx context.Context, groups [][]string, timeout time.Duration) (forge.BackportSearch, error) {
-	return f.client.Backports(ctx, groups, timeout)
+func (f searchingForge) Backports(ctx context.Context, groups [][]string, assignee string, timeout time.Duration) (
+	forge.BackportSearch, error,
+) {
+	return f.client.Backports(ctx, groups, assignee, timeout)
 }
 
 var _ = Describe("backport discovery", func() {
@@ -103,7 +105,7 @@ var _ = Describe("backport discovery", func() {
 	searches := func() [][][]string {
 		var out [][][]string
 		for i := range h.forge.BackportsCallCount() {
-			_, groups, _ := h.forge.BackportsArgsForCall(i)
+			_, groups, _, _ := h.forge.BackportsArgsForCall(i)
 			out = append(out, groups)
 		}
 		return out
@@ -167,7 +169,7 @@ var _ = Describe("backport discovery", func() {
 			h.bindings = append(h.bindings, b)
 			return nil
 		}
-		h.forge.BackportsStub = func(_ context.Context, groups [][]string, _ time.Duration) (forge.BackportSearch, error) {
+		h.forge.BackportsStub = func(_ context.Context, groups [][]string, _ string, _ time.Duration) (forge.BackportSearch, error) {
 			h.log("search")
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -531,7 +533,7 @@ var _ = Describe("backport discovery", func() {
 
 	It("does not warn of a failed request for groups the round's own end cut off", func(ctx SpecContext) {
 		original(s1, 1)
-		h.forge.BackportsStub = func(context.Context, [][]string, time.Duration) (forge.BackportSearch, error) {
+		h.forge.BackportsStub = func(context.Context, [][]string, string, time.Duration) (forge.BackportSearch, error) {
 			return forge.BackportSearch{Cut: []string{"octo/repo"}}, nil
 		}
 

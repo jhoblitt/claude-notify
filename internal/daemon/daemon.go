@@ -32,7 +32,10 @@ type Forge interface {
 	Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error)
 	Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error)
 	Resolve(ctx context.Context, ref forge.ThreadRef) (forge.Detection, error)
-	Backports(ctx context.Context, groups [][]string, requestTimeout time.Duration) (forge.BackportSearch, error)
+	Backports(ctx context.Context, groups [][]string, assignee string, requestTimeout time.Duration) (
+		forge.BackportSearch, error)
+	CommitsBy(ctx context.Context, refs []forge.ThreadRef, login string) ([]forge.Commits, error)
+	OriginalBy(ctx context.Context, ref forge.ThreadRef, login string) (forge.Original, error)
 }
 
 // Store holds the bindings and the observed records: *registry.Store. The
