@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -31,6 +32,70 @@ const allHooks = `{
 }`
 
 const listing = `[{"kind": "interactive", "pid": 12, "sessionId": "a", "status": "idle"}, {"kind": "interactive", "pid": 13, "sessionId": "b", "status": "busy"}]`
+
+// Settings files with the thread-notify plugin, the hooks, both or neither.
+const (
+	pluginOnly = `{"enabledPlugins": {"other@elsewhere": true, "thread-notify@claude-notify": true}}`
+	stopOnly   = `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "claude-notify hook stop"}]}]}}`
+	// pluginAndStop has the plugin and one hook of the three.
+	pluginAndStop = `{"enabledPlugins": {"thread-notify@claude-notify": true},
+	  "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "claude-notify hook stop"}]}]}}`
+	otherHooksPluginOff = `{"enabledPlugins": {"thread-notify@claude-notify": false},
+	  "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "other-tool stop"}]}]}}`
+)
+
+// pluginAndHooks is allHooks with the plugin enabled as well.
+var pluginAndHooks = strings.Replace(allHooks, `"model": "opus",`,
+	`"model": "opus", "enabledPlugins": {"thread-notify@claude-notify": true},`, 1)
+
+// pluginHookFile is the plugin's own hook declaration.
+const pluginHookFile = "../../plugins/thread-notify/hooks/hooks.json"
+
+// readsOneFile is how doctor ends a warning about what the file lacks.
+const readsOneFile = "doctor reads only this file, so hooks from a plugin enabled elsewhere " +
+	"or from another settings file are not seen"
+
+// writeSettingsFile writes body as the settings file at name.
+func writeSettingsFile(name, body string) {
+	Expect(os.MkdirAll(filepath.Dir(name), 0o700)).To(Succeed())
+	Expect(os.WriteFile(name, []byte(body), 0o600)).To(Succeed())
+}
+
+// writing returns a setup that writes body as the settings file.
+func writing(body string) func(string) {
+	return func(name string) { writeSettingsFile(name, body) }
+}
+
+// pluginHooks writes a settings file whose hooks are the plugin's own
+// hook commands, copied as a person might copy them.
+func pluginHooks(name string) {
+	raw, err := os.ReadFile(pluginHookFile)
+	Expect(err).NotTo(HaveOccurred())
+	var decl struct {
+		Hooks json.RawMessage `json:"hooks"`
+	}
+	Expect(json.Unmarshal(raw, &decl)).To(Succeed())
+	body, err := json.Marshal(map[string]json.RawMessage{"hooks": decl.Hooks})
+	Expect(err).NotTo(HaveOccurred())
+	writeSettingsFile(name, string(body))
+}
+
+// neither is the warning for a settings file with no hooks and no plugin.
+func neither(name string) string {
+	return "warn hooks: none of the three in " + name + " and the thread-notify plugin is not enabled in it; " + readsOneFile
+}
+
+var _ = Describe("doctor's plugin name", func() {
+	It("is the name the plugin's manifest gives it", func() {
+		raw, err := os.ReadFile("../../plugins/thread-notify/.claude-plugin/plugin.json")
+		Expect(err).NotTo(HaveOccurred())
+		var manifest struct {
+			Name string `json:"name"`
+		}
+		Expect(json.Unmarshal(raw, &manifest)).To(Succeed())
+		Expect(cli.PluginName).To(Equal(manifest.Name))
+	})
+})
 
 var _ = Describe("doctor", func() {
 	var stdout bytes.Buffer
@@ -121,6 +186,75 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 		Expect(stdout.String()).To(ContainSubstring("warn budget: not read yet"))
 		Expect(stdout.String()).To(ContainSubstring("ok   hooks: all three present in " + settings))
 	})
+
+	DescribeTable("reports the hooks and the thread-notify plugin as the settings file it reads has them",
+		func(ctx SpecContext, named bool, setup func(path string), wantErr bool, want func(path string) string) {
+			scopes := "read:org"
+			gh := newFakeGitHub(&scopes)
+			serveStatus(daemon.SweepStatus{Outcome: daemon.SweepOK})
+			args := []string{"doctor"}
+			settings := filepath.Join(home, ".claude", "settings.json")
+			if named {
+				settings = filepath.Join(home, "named", "settings.json")
+				args = append(args, "--settings", settings)
+			}
+			setup(settings)
+
+			err := cli.RunWith(ctx, cli.TestEdges{Run: fakeRunner(listing), GitHubAPI: gh.URL}, args, nil, &stdout, &bytes.Buffer{})
+
+			if wantErr {
+				Expect(err).To(MatchError(ContainSubstring("some checks failed")))
+			} else {
+				Expect(err).NotTo(HaveOccurred(), "the hooks check alone decides, and does not fail")
+			}
+			Expect(stdout.String()).To(ContainSubstring(want(settings) + "\n"))
+		},
+		Entry("all three hooks and no plugin: ok", false, writing(allHooks), false,
+			func(p string) string { return "ok   hooks: all three present in " + p }),
+		Entry("the plugin's own hook commands in the file count as the hooks", false, pluginHooks, false,
+			func(p string) string { return "ok   hooks: all three present in " + p }),
+		Entry("the plugin enabled and no hooks: ok, naming the file", false, writing(pluginOnly), false,
+			func(p string) string { return "ok   hooks: the thread-notify plugin is enabled in " + p }),
+		Entry("the plugin from another marketplace, as a fork publishes it: ok", false,
+			writing(`{"enabledPlugins": {"thread-notify@a-fork": true}}`), false,
+			func(p string) string { return "ok   hooks: the thread-notify plugin is enabled in " + p }),
+		Entry("an enabledPlugins entry that is not a boolean is not an enabled plugin", false,
+			writing(`{"enabledPlugins": {"thread-notify@claude-notify": "yes"}}`), false, neither),
+		Entry("an enabledPlugins that is not an object: fails", false,
+			writing(`{"enabledPlugins": ["thread-notify@claude-notify"]}`), true,
+			func(p string) string {
+				return "fail hooks: " + p + " is not a settings file: json: cannot unmarshal array into " +
+					"Go struct field settingsDoc.enabledPlugins of type map[string]interface {}"
+			}),
+		Entry("the plugin and all three hooks: every hook runs twice", false, writing(pluginAndHooks), false,
+			func(p string) string {
+				return "warn hooks: all three are in " + p + " and the thread-notify plugin is enabled there, " +
+					"so every hook runs twice; remove the hooks or the plugin"
+			}),
+		Entry("the plugin and some hooks: those run twice", false, writing(pluginAndStop), false,
+			func(p string) string {
+				return "warn hooks: Stop in " + p + " and the thread-notify plugin is enabled there, " +
+					"so those run twice; remove them or the plugin"
+			}),
+		Entry("neither: warns, claiming only what it read", false, writing(`{"model": "opus"}`), false, neither),
+		Entry("another program's hooks and the plugin disabled count as neither", false, writing(otherHooksPluginOff), false,
+			neither),
+		Entry("some hooks but not all, and no plugin: fails", false, writing(stopOnly), true,
+			func(p string) string { return "fail hooks: missing from " + p + ": SessionStart, UserPromptSubmit" }),
+		Entry("no file at the default path: warns", false, func(string) {}, false,
+			func(p string) string { return "warn hooks: no file " + p + "; " + readsOneFile }),
+		Entry("no file where --settings points: fails", true, func(string) {}, true,
+			func(p string) string {
+				return "fail hooks: cannot read " + p + ": open " + p + ": no such file or directory"
+			}),
+		Entry("a file that cannot be read: fails", false,
+			func(p string) { Expect(os.MkdirAll(p, 0o700)).To(Succeed()) }, true,
+			func(p string) string { return "fail hooks: cannot read " + p + ": read " + p + ": is a directory" }),
+		Entry("a file that is not a settings file: fails", false, writing(`{"hooks": [`), true,
+			func(p string) string {
+				return "fail hooks: " + p + " is not a settings file: unexpected end of JSON input"
+			}),
+	)
 
 	DescribeTable("fails the token checks when GitHub does not name the account, without repeating its text",
 		func(ctx SpecContext, prepare func(*fakeGitHub), want string) {

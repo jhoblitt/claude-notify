@@ -320,6 +320,22 @@ Each check prints `ok`, `warn` or `fail`; doctor exits non-zero if any
 failed. It never edits the settings file and makes no request that changes
 anything.
 
+The hooks check reads that one settings file: its hooks, and whether its
+`enabledPlugins` has `"thread-notify@MARKETPLACE": true`, which is how a
+user-scope install of the thread-notify plugin is recorded. Any marketplace
+name counts, so a fork or a mirror of this one is recognised too. It says:
+
+| The settings file has | Result |
+|---|---|
+| all three hooks, and not the plugin | `ok` |
+| the plugin, and none of the hooks | `ok` |
+| the plugin and some or all of the hooks | `warn`: those hooks run twice; remove them or the plugin |
+| neither | `warn`: doctor reads only this file, so a plugin enabled elsewhere, or hooks in another settings file, are not seen |
+| some of the hooks but not all, and not the plugin | `fail` |
+| nothing: no file at the default path | `warn`, as for neither |
+| nothing: no file where `--settings` or `CLAUDE_NOTIFY_SETTINGS` points | `fail` |
+| a file it cannot read, or that is not a settings file | `fail` |
+
 ## Who can wake a session
 
 Whether an author's comment or review on any thread, or their close, merge

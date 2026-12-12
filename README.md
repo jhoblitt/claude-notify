@@ -137,8 +137,9 @@ lingering with `loginctl enable-linger`.
 claude-notify doctor
 ```
 
-Each check prints `ok`, `warn` or `fail`; see
-[doctor](docs/reference.md#doctor) and
+Each check prints `ok`, `warn` or `fail`. The hooks check looks in the
+settings file for the hooks and for the thread-notify plugin, and warns
+when it finds both, or neither. See [doctor](docs/reference.md#doctor) and
 [The daemon](docs/reference.md#the-daemon) for details.
 
 ## Usage
