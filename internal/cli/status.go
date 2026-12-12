@@ -228,6 +228,7 @@ func printSession(w io.Writer, s *daemon.SessionStatus) {
 		}{
 			{backport, "backport of #" + strconv.Itoa(b.BackportOf)},
 			{b.Own && !backport, "own"},
+			{b.Committed && !b.Own && !backport, "committed to"},
 			{b.Explicit, "explicit"},
 			{b.Role == daemon.RoleOwner && !b.Explicit, "inferred"},
 			{b.Muted, "muted"},

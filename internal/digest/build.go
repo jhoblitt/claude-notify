@@ -62,8 +62,7 @@ type Entry struct {
 	Facts   []differ.Fact
 	// Trusted is whether the thread's repository is trusted. Label names
 	// are shown only when it is; check names only when it is and the
-	// thread is the account's own or a recorded backport of its pull
-	// request.
+	// binding treats the thread as the account's own.
 	Trusted bool
 	// OwnerSession is the session that owns the thread, named in a
 	// watcher's copy; empty when no session owns it.
@@ -204,6 +203,19 @@ func preamble(token string, o Options) string {
 	return b.String()
 }
 
+// backportPart says whose pull request a recorded backport backports. A
+// basis outside the known ones claims the least: an assignment.
+func backportPart(b registry.Binding) string {
+	n := strconv.Itoa(b.BackportOf)
+	switch b.BackportBasis {
+	case registry.BasisOpened:
+		return "backport of your pull request #" + n
+	case registry.BasisCommitted:
+		return "backport of pull request #" + n + ", which you committed to"
+	}
+	return "backport of pull request #" + n + ", assigned to you"
+}
+
 // header renders a thread's reference, the session's part in it, and its
 // link, built from the binding alone; for a thread the session is no longer
 // bound to, the reference and the words saying so.
@@ -226,9 +238,11 @@ func header(e *Entry) string {
 	part := kind + " you did not open"
 	switch {
 	case b.IsBackport():
-		part = "backport of your pull request #" + strconv.Itoa(b.BackportOf)
+		part = backportPart(b)
 	case b.Own:
 		part = kind + " you opened"
+	case b.IsCommitted():
+		part = kind + " you committed to"
 	}
 	if b.Role == registry.Watcher {
 		if e.OwnerSession == "" {

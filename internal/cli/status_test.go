@@ -106,6 +106,30 @@ orphaned: session gone holds 4 facts and no binding
 			"  owner github.com/rook/rook#19031 (inferred)\n"))
 	})
 
+	It("marks a pull request bound as one the account committed to, and nothing for a reply that predates it",
+		func(ctx SpecContext) {
+			serve(daemon.StatusResult{
+				Sweep: daemon.SweepStatus{Outcome: daemon.SweepNone},
+				Sessions: []daemon.SessionStatus{{
+					Session: "sess-1", Registered: true, PID: 1,
+					Bindings: []daemon.BindingStatus{
+						{Thread: "github.com/rook/rook#18903", Role: daemon.RoleOwner, Committed: true},
+						{Thread: "github.com/rook/rook#18904", Role: daemon.RoleOwner, Committed: true, Explicit: true, Muted: true},
+						{Thread: "github.com/rook/rook#18905", Role: daemon.RoleOwner},
+						{Thread: "github.com/rook/rook#19044", Role: daemon.RoleOwner, Committed: true, BackportOf: 18903},
+					},
+				}},
+			})
+
+			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(ContainSubstring("\n" +
+				"  owner github.com/rook/rook#18903 (committed to, inferred)\n" +
+				"  owner github.com/rook/rook#18904 (committed to, explicit, muted)\n" +
+				"  owner github.com/rook/rook#18905 (inferred)\n" +
+				"  owner github.com/rook/rook#19044 (backport of #18903, inferred)\n"))
+		})
+
 	It("says in words why a session gets no socket digest, and counts the sessions not listed", func(ctx SpecContext) {
 		at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 		serve(daemon.StatusResult{
