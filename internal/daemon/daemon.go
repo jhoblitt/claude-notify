@@ -16,6 +16,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -97,12 +98,12 @@ type Lister interface {
 }
 
 // Lookup reads, from the sessions' transcripts, the GitHub pull requests
-// each live session created, by session id and unvalidated, within ctx:
-// *lookup.Transcripts.
+// each live session links, those it created marked, by session id and
+// unvalidated, within ctx: *lookup.Transcripts.
 //
 //counterfeiter:generate . Lookup
 type Lookup interface {
-	Created(ctx context.Context) (map[string][]forge.ThreadRef, error)
+	Linked(ctx context.Context) (map[string][]lookup.Reference, error)
 }
 
 // Clock tells the time.

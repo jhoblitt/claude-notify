@@ -19,6 +19,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon/daemonfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/forgefakes"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
 )
@@ -138,7 +139,9 @@ var _ = Describe("backport discovery", func() {
 		h = newHarness()
 		found, failing, unread, optOuts = nil, map[string]bool{}, nil, nil
 		created = map[string][]forge.ThreadRef{}
-		h.lookup.CreatedStub = func(context.Context) (map[string][]forge.ThreadRef, error) { return created, nil }
+		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
+			return createdLinks(created), nil
+		}
 		h.store.OptedOutStub = func(t forge.ThreadRef) bool {
 			h.mu.Lock()
 			defer h.mu.Unlock()

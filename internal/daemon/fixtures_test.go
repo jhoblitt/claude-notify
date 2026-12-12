@@ -18,6 +18,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon/daemonfakes"
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -346,6 +347,18 @@ func kinds(decided []policy.Decision) []string {
 }
 
 func kd(k differ.FactKind, d policy.Disposition) string { return fmt.Sprintf("%d/%d", k, d) }
+
+// createdLinks returns created as the transcripts' links, each one the
+// session created.
+func createdLinks(created map[string][]forge.ThreadRef) map[string][]lookup.Reference {
+	out := map[string][]lookup.Reference{}
+	for id, refs := range created {
+		for _, r := range refs {
+			out[id] = append(out[id], lookup.Reference{Ref: r, Created: true})
+		}
+	}
+	return out
+}
 
 // count returns how many logged calls start with prefix.
 func count(calls []string, prefix string) int {

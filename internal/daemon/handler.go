@@ -17,6 +17,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -795,4 +796,5 @@ var (
 	_ Directory = (*session.Directory)(nil)
 	_ Listener  = (*control.Listener)(nil)
 	_ Lister    = deliver.LiveLister{}
+	_ Lookup    = (*lookup.Transcripts)(nil)
 )

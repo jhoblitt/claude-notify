@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -136,16 +137,33 @@ func (d *Daemon) takeInferDue() bool {
 	return true
 }
 
-// infer runs one round: it binds the pull requests the sessions created
-// (inferCreated), then the backports of the account's bound pull requests
-// (inferBackports). d.cycleMu must be held.
+// infer runs one round: it reads the transcripts, binds the pull requests
+// the sessions created (inferCreated), then the backports of the account's
+// bound pull requests (inferBackports). A round whose transcript read ran
+// out of time still looks for backports. d.cycleMu must be held.
 func (d *Daemon) infer(ctx context.Context) {
 	d.inf.round++
-	reads := d.inferCreated(ctx)
+	reads := 0
+	if links, ok := d.readLinked(ctx); ok {
+		reads = d.inferCreated(ctx, created(links))
+	}
 	if ctx.Err() != nil {
 		return
 	}
 	d.inferBackports(ctx, reads)
+}
+
+// created returns, by session, the references in links the session created.
+func created(links map[string][]lookup.Reference) map[string][]forge.ThreadRef {
+	out := map[string][]forge.ThreadRef{}
+	for id, refs := range links {
+		for _, r := range refs {
+			if r.Created {
+				out[id] = append(out[id], r.Ref)
+			}
+		}
+	}
+	return out
 }
 
 // inferCreated binds as owner each unowned open pull request the account
@@ -154,11 +172,7 @@ func (d *Daemon) infer(ctx context.Context) {
 // each per pass. Transcript text reaches a log line above debug only as a
 // validated reference; GitHub's error text not at all. d.cycleMu must be
 // held.
-func (d *Daemon) inferCreated(ctx context.Context) int {
-	created, ok := d.readCreated(ctx)
-	if !ok {
-		return 0
-	}
+func (d *Daemon) inferCreated(ctx context.Context, created map[string][]forge.ThreadRef) int {
 	queues := d.queues(ctx, created)
 	if len(queues) == 0 {
 		return 0
@@ -197,15 +211,15 @@ func (d *Daemon) inferCreated(ctx context.Context) int {
 	return reads
 }
 
-// readCreated reads the transcripts within Config.LookupTimeout and reports
+// readLinked reads the transcripts within Config.LookupTimeout and reports
 // whether the round goes on: a read that ran out of time skips it, while
 // one that read only some of them goes on with what it read.
-func (d *Daemon) readCreated(ctx context.Context) (map[string][]forge.ThreadRef, bool) {
+func (d *Daemon) readLinked(ctx context.Context) (map[string][]lookup.Reference, bool) {
 	lctx, cancel := context.WithTimeout(ctx, d.cfg.LookupTimeout)
 	defer cancel()
-	created, err := d.deps.Lookup.Created(lctx)
+	links, err := d.deps.Lookup.Linked(lctx)
 	if err == nil {
-		return created, true
+		return links, true
 	}
 	d.log.DebugContext(ctx, "reading session transcripts", slog.Any("error", err))
 	if lctx.Err() != nil {
@@ -216,7 +230,7 @@ func (d *Daemon) readCreated(ctx context.Context) (map[string][]forge.ThreadRef,
 	if d.warnOnce("transcripts") {
 		d.log.WarnContext(ctx, "some session transcripts could not be read; inferring owners from the rest")
 	}
-	return created, true
+	return links, true
 }
 
 // queues returns, by winning session, the valid references the registered
