@@ -1,0 +1,90 @@
+# Validates the Claude Code marketplace and the plugin it lists, as the
+# conventions-claude marketplace's validate.yml does; the workflow hygiene is
+# github-conventions' references/workflows.md.
+name: plugin
+
+on:
+  pull_request:
+    paths:
+      - .claude-plugin/**
+      - plugins/**
+      - .github/workflows/plugin.yml
+  push:
+    branches: [main]
+    paths:
+      - .claude-plugin/**
+      - plugins/**
+      - .github/workflows/plugin.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The version check compares the plugin with the base branch.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # Unpinned on purpose: the validator is worth running for Claude Code's
+      # current rules. The job holds no write permission and no secret.
+      - name: Install Claude Code CLI
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Validate marketplace and plugin
+        run: |
+          claude plugin validate --strict .
+          claude plugin validate --strict plugins/thread-notify
+
+      # An installed plugin is kept under its version, so a change that leaves
+      # the version as it was does not reach the people who installed it.
+      - name: A changed plugin changes its version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          base="origin/$BASE_REF"
+          dir=plugins/thread-notify
+          manifest="$dir/.claude-plugin/plugin.json"
+          status=0
+          git diff --quiet "$base...HEAD" -- "$dir" || status=$?
+          case "$status" in
+            0)
+              echo "$dir is unchanged."
+              exit 0
+              ;;
+            1) ;;
+            *)
+              echo "::error::cannot compare $dir with $base: git diff exited $status"
+              exit 1
+              ;;
+          esac
+          if [ ! -f "$manifest" ]; then
+            echo "::error::$dir changed and has no $manifest"
+            exit 1
+          fi
+          if ! git cat-file -e "$base:$manifest" 2>/dev/null; then
+            echo "$dir is new on this branch."
+            exit 0
+          fi
+          old=$(git show "$base:$manifest" | jq -r .version)
+          new=$(jq -r .version "$manifest")
+          if [ "$old" = "$new" ]; then
+            echo "::error file=$manifest::$dir changed but its version is still $old; change it"
+            exit 1
+          fi
+          echo "$dir changed and its version changed from $old to $new."
