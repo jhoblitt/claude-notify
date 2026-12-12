@@ -120,11 +120,15 @@ type harness struct {
 	deliverer *daemonfakes.FakeDeliverer
 	sessions  *daemonfakes.FakeDirectory
 	lookup    *daemonfakes.FakeLookup
+	reflog    *daemonfakes.FakeReflog
 	clock     *daemonfakes.FakeClock
 	real      *policy.Policy
 	logs      *syncBuffer
 	cfg       daemon.Config
 	d         *daemon.Daemon
+	// account is the daemon's Account; empty, as by default, turns off the
+	// rules that need it.
+	account string
 
 	mu         sync.Mutex
 	calls      []string
@@ -154,6 +158,7 @@ func newHarness() *harness {
 		deliverer:  &daemonfakes.FakeDeliverer{},
 		sessions:   &daemonfakes.FakeDirectory{},
 		lookup:     &daemonfakes.FakeLookup{},
+		reflog:     &daemonfakes.FakeReflog{},
 		clock:      &daemonfakes.FakeClock{},
 		real:       policy.New(realPolicyConfig(), "me", nil),
 		logs:       &syncBuffer{},
@@ -179,7 +184,7 @@ func newHarness() *harness {
 func (h *harness) deps() daemon.Deps {
 	return daemon.Deps{
 		Forge: h.forge, Store: h.store, Policy: h.policy, Deliverer: h.deliverer,
-		Sessions: h.sessions, Lookup: h.lookup, Clock: h.clock,
+		Sessions: h.sessions, Lookup: h.lookup, Reflog: h.reflog, Clock: h.clock, Account: h.account,
 		Logger: slog.New(slog.NewJSONHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
 }

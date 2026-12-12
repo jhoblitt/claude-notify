@@ -136,7 +136,8 @@ type Listener interface {
 // nil Logger is slog.Default(). Recovery is what registry.Open repaired.
 // Lister is the live listing status reads; with none, status reports it
 // unread. Lookup is what owner inference reads; with none, no owner is
-// inferred.
+// inferred. Account is the token's account login; with none, or no Reflog,
+// no pull request is bound as one the account committed to.
 type Deps struct {
 	Forge     Forge
 	Store     Store
@@ -145,9 +146,11 @@ type Deps struct {
 	Sessions  Directory
 	Lister    Lister
 	Lookup    Lookup
+	Reflog    Reflog
 	Clock     Clock
 	Logger    *slog.Logger
 	Recovery  registry.Recovery
+	Account   string
 }
 
 // Config is the daemon's cadence and limits.

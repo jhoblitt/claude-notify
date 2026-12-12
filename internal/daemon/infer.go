@@ -54,6 +54,24 @@ type inference struct {
 	// searches counts the backport searches made; it picks each search's
 	// first group.
 	searches int
+
+	// touched holds what the committed rule remembers of each linked pull
+	// request it has looked at, at most touchedCap.
+	touched    map[refKey]touched
+	touchedCap int
+	// gitChecks counts the reflog checks of the round under way.
+	gitChecks int
+}
+
+// touched is a linked pull request the committed rule has looked at: the
+// round it was last read in, and whether the rule has its answer.
+type touched struct {
+	read    int
+	settled bool
+	// resume is the last linking session a pass of reflog checks not yet
+	// finished checked, when resuming is set; the pass goes on after it.
+	resume   claimant
+	resuming bool
 }
 
 func newInference() inference {
@@ -65,6 +83,8 @@ func newInference() inference {
 		atReadBound: map[string]bool{},
 		warned:      map[string]bool{},
 		backports:   map[refKey]bool{},
+		touched:     map[refKey]touched{},
+		touchedCap:  maxTouched,
 	}
 }
 
@@ -87,28 +107,40 @@ func compareKeys(a, b refKey) int {
 	return cmp.Or(strings.Compare(a.host, b.host), strings.Compare(a.repo, b.repo), cmp.Compare(a.number, b.number))
 }
 
-// claimant is a registered session that created a pull request.
+// claimant is a registered session that created or links a pull request.
 type claimant struct {
 	session      string
 	registeredAt time.Time
 }
 
 // candidate is one pull request the transcripts name, with the registered
-// sessions that created it.
+// sessions that created it or, for the committed rule, link it.
 type candidate struct {
 	key       refKey
 	ref       forge.ThreadRef // as the first claimant's transcript spells it
 	claimants []claimant
 	retried   bool // an earlier read of it failed
+	// lastRead is the round the committed rule read it in before this one.
+	lastRead int
 }
 
-// winner is the claimant that registered most recently; the lowest id breaks
-// a tie.
+// moreRecent orders claimants by when they registered, the most recent
+// last; the lowest id breaks a tie as the more recent.
+func moreRecent(a, b claimant) int {
+	return cmp.Or(a.registeredAt.Compare(b.registeredAt), strings.Compare(b.session, a.session))
+}
+
+// winner is the claimant that registered most recently.
 func (c *candidate) winner() string {
-	w := slices.MaxFunc(c.claimants, func(a, b claimant) int {
-		return cmp.Or(a.registeredAt.Compare(b.registeredAt), strings.Compare(b.session, a.session))
-	})
-	return w.session
+	return slices.MaxFunc(c.claimants, moreRecent).session
+}
+
+// byRecency returns the claimants, the one that registered most recently
+// first.
+func (c *candidate) byRecency() []claimant {
+	out := slices.Clone(c.claimants)
+	slices.SortFunc(out, func(a, b claimant) int { return moreRecent(b, a) })
+	return out
 }
 
 // inferIfDue runs an inference round when a lookup is wired and a round is
@@ -138,14 +170,20 @@ func (d *Daemon) takeInferDue() bool {
 }
 
 // infer runs one round: it reads the transcripts, binds the pull requests
-// the sessions created (inferCreated), then the backports of the account's
-// bound pull requests (inferBackports). A round whose transcript read ran
-// out of time still looks for backports. d.cycleMu must be held.
+// the sessions created (inferCreated), then those the account committed to
+// in a linking session's directory (inferCommitted), then the backports of
+// the account's bound pull requests (inferBackports). A round whose
+// transcript read ran out of time still looks for backports. d.cycleMu must
+// be held.
 func (d *Daemon) infer(ctx context.Context) {
 	d.inf.round++
 	reads := 0
 	if links, ok := d.readLinked(ctx); ok {
 		reads = d.inferCreated(ctx, created(links))
+		if ctx.Err() != nil {
+			return
+		}
+		reads = d.inferCommitted(ctx, links, reads)
 	}
 	if ctx.Err() != nil {
 		return
@@ -456,9 +494,7 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string,
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	bs := d.deps.Store.Bindings()
-	if slices.ContainsFunc(bs, func(b registry.Binding) bool {
-		return b.NodeID == det.NodeID && (b.Role == registry.Owner || b.Session == session)
-	}) || d.deps.Store.OptedOut(det.Ref) || d.deps.Store.OptedOut(c.ref) {
+	if !d.claimable(bs, det, c.ref, session) {
 		d.settle(c.key)
 		return false
 	}
@@ -482,6 +518,16 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string,
 		d.log.InfoContext(ctx, "owner inferred", attrs...)
 	}
 	return stored
+}
+
+// claimable reports whether session may be bound as det's owner by
+// inference: no session owns it, session has no binding to it, and no
+// opt-out is recorded under GitHub's name or ref, the transcript's. bs is
+// the bindings under d.bindMu.
+func (d *Daemon) claimable(bs []registry.Binding, det forge.Detection, ref forge.ThreadRef, session string) bool {
+	return !slices.ContainsFunc(bs, func(b registry.Binding) bool {
+		return b.NodeID == det.NodeID && (b.Role == registry.Owner || b.Session == session)
+	}) && !d.deps.Store.OptedOut(det.Ref) && !d.deps.Store.OptedOut(ref)
 }
 
 // storeInferred stores b, a binding inference made, and logs every answer

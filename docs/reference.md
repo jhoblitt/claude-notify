@@ -57,8 +57,8 @@ session's next turn. `claude-notify status` shows what the daemon's listing
 holds, and `claude-notify doctor` fails when the daemon sees no session
 while doctor's own listing sees some.
 
-The daemon also finds the pull requests your sessions created from that
-configuration directory (`~/.claude` with no `CLAUDE_CONFIG_DIR`): it must
+The daemon also finds the pull requests your sessions created or link from
+that configuration directory (`~/.claude` with no `CLAUDE_CONFIG_DIR`): it must
 be able to read both its `projects` directory, where the transcripts are,
 and its `sessions` directory, and must see the sessions' processes, which it
 needs to tell a running session from one that has exited. The directories
@@ -200,9 +200,9 @@ an inferred binding like any other. After an `unsubscribe`, the pull request
 is not inferred again while the session's transcript or GitHub still names
 it as it was named then; after a rename of its repository it can be. Like
 any new binding, an inferred one starts at the pull request's current state.
-Closed and merged pull requests, issues, and pull requests a session only
-mentioned are not inferred, and `status` marks an inferred binding
-`inferred`.
+Closed and merged pull requests and issues are not inferred, a pull request
+a session only links is inferred only by the rule below, and `status` marks
+an inferred binding `inferred`.
 
 The daemon asks GitHub about each pull request once a run; a pull request
 that was closed when it first asked is not looked at again until the daemon
@@ -215,6 +215,72 @@ below `budget-floor`; one session's pull requests take at most four times
 at that cap it is given no more, and a pull request it is the most recent
 claimant of is not offered to another session. `infer: false` turns
 inference off.
+
+Inference also binds a pull request someone else opened that you committed
+to from a session. It is bound, as owner and inferred, to a running,
+registered session when all of these hold: the session's transcript links
+it, whether or not the session created it; it is open, and your account did
+not open it; GitHub lists, among its 30 most recent commits, one whose
+committer is your account; and that commit was made in the session's own
+working directory. Made there means that the directory's HEAD reflog, among
+its newest 5000 entries, has an entry for the commit whose message git wrote
+as one of these:
+
+- `commit: `, `commit (initial): `, `commit (amend): ` or `commit (merge): `
+  and a subject: a commit, an amend, or a commit concluding a merge;
+- `am: ` and a subject: an applied patch;
+- `cherry-pick: ` and a subject, except `cherry-pick: fast-forward`;
+- `<action> (pick): `, `(reword)`, `(edit)`, `(squash)` or `(fixup)` and a
+  subject, where the action is `rebase`, `rebase -i`, `pull`, or `pull`
+  followed by its arguments: a rebase step, including those of a `git pull`
+  that rebases;
+- exactly `<action>: Merge made by the '<strategy>' strategy.`, where the
+  action is `merge` followed by what was merged, `pull`, or `pull` followed
+  by its arguments: a merge or pull that made a merge commit.
+
+Any other entry does not count: a checkout, a reset, a clone, a merge or
+pull that fast-forwarded, a cherry-pick of a commit whose own subject is
+`fast-forward`, a revert, the start or end of a rebase, and a cherry-pick or
+rebase step that fast-forwarded; nor does a commit that is only present or
+fetched, nor a check git cannot make. Git is run so that it does not read a
+bare repository a checkout carries as files. This matters because git lets
+anyone write any committer into a commit and GitHub credits a commit to an
+account by its email address, so a contributor can make commits GitHub
+shows as yours, and a session that checks out someone's pull request to
+review it has every one of its commits.
+
+What this proves is that a commit made in the session's working directory
+is listed on the pull request with your account as committer; it does not
+prove that you pushed it there. A commit made for one pull request that is
+later merged or stacked into a contributor's branch binds that pull request
+too. The working directory is the one the session last reported through its
+hooks, and each git worktree has its own HEAD reflog, so a commit made in
+another worktree, in a directory the session has since moved away from, or
+by a subagent working in its own worktree does not count. A binding made
+this way is not looked at again: it stays if the commit is later
+force-pushed away.
+
+When several sessions qualify, the one that registered most recently gets
+it. Such a binding counts toward `max-inferred-per-session`, is refused by
+an owner, a binding the session already has, and an `unsubscribe` as above,
+counts as a thread you opened wherever that is asked (see
+[What wakes and what is held](#what-wakes-and-what-is-held)), and `status`
+marks it `committed to`. Each round reads the linked pull requests no
+session owns, up to 20 in one request, at most two requests a round and
+none below `budget-floor`, those read longest ago first, and makes at most
+10 reflog checks, each within 5 seconds, and at most three for one pull
+request. The sessions linking a pull request are checked most recently
+registered first; a pull request whose sessions were not all checked keeps
+its place among those read longest ago and resumes after the last session
+checked, so one linked by N sessions has them all checked after N / 3
+rounds, rounded up, that give it checks; a round whose 10 checks go to pull
+requests ahead of it gives it none. One that stays open, someone else's and
+unbound is read again on later rounds, as a session links a pull request
+before it pushes to it; one found closed, merged, yours, an issue or missing
+is not read again until the daemon restarts. The daemon remembers at most
+10,000 linked pull requests a run; past that, new ones are not looked at
+until it restarts, and it logs a warning once. The commit ids and the logins
+GitHub gives their committers are only compared, never shown or logged.
 
 Inference also binds the backports the Mergify app opens of your pull
 requests. Each round it searches the github.com repositories where a
@@ -369,9 +435,11 @@ A session is woken for:
 - on others' threads in trusted repositories: a review decision change that
   comes with a review by an author who can wake it.
 
-A backport of your pull request that inference bound (see
-[Owner inference](#owner-inference)) counts as one of the session's own threads, though you did not
-open it.
+A backport of your pull request that inference bound, and a pull request
+inference bound as one you committed to (see
+[Owner inference](#owner-inference)), count as the session's own threads,
+though you did not open them; a digest calls the latter `pull request you
+committed to`.
 
 Everything else is held, and the session reads it at the start of its next
 turn; that includes label and draft changes, edits, comments and reviews by
