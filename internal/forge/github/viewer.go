@@ -45,3 +45,19 @@ func (c *Client) Viewer(ctx context.Context) (Viewer, error) {
 	}
 	return v, nil
 }
+
+// Account reads the token's account as Viewer does, and lists the scopes
+// that grant more than reading: those neither read:* nor user:email.
+func (c *Client) Account(ctx context.Context) (forge.Account, error) {
+	v, err := c.Viewer(ctx)
+	if err != nil {
+		return forge.Account{}, err
+	}
+	a := forge.Account{Login: v.Login, Scopes: v.Scopes, ScopesKnown: v.ScopesKnown}
+	for _, s := range v.Scopes {
+		if !strings.HasPrefix(s, "read:") && s != "user:email" {
+			a.WriteScopes = append(a.WriteScopes, s)
+		}
+	}
+	return a, nil
+}

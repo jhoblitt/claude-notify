@@ -48,6 +48,7 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/digest`: facts into the text a session reads; `Reduce`.
 - `internal/forge`: the neutral types every provider returns.
 - `internal/forge/github`: the read-only GitHub client and the token.
+- `internal/forge/toy`: a provider only specs use, with its own words and data a spec puts in.
 - `internal/lookup`: which pull requests each live session links, and which of them it created, from its transcripts.
 - `internal/policy`: wake, hold or drop for each fact; wake budgets; who is named.
 - `internal/registry`: `bindings.json` and `state.json` in the state directory.

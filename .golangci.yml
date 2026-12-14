@@ -87,6 +87,13 @@ linters:
       disabled-checks:
         - ifElseChain   # covered by revive's early-return shape
         - hugeParam     # fires on any struct over 80 bytes passed by value
+      settings:
+        # registry.Binding is 136 bytes once a thread carries its space, and
+        # its range loops copy it on purpose. The limit sits one byte above
+        # it, so a range loop may copy a binding or anything smaller, and
+        # nothing larger.
+        rangeValCopy:
+          sizeThreshold: 137
     revive:
       severity: warning
       rules:

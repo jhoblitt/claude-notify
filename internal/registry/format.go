@@ -27,8 +27,12 @@ type storedBindings struct {
 }
 
 type storedThread struct {
-	Host   string `json:"host"`
-	Repo   string `json:"repo"`
+	Host string `json:"host"`
+	Repo string `json:"repo"`
+	// Space is omitted when empty, as every GitHub thread's is, so a file
+	// of GitHub threads stays byte for byte the format earlier releases
+	// read and write.
+	Space  string `json:"space,omitzero"`
 	Number int    `json:"number"`
 }
 
@@ -149,11 +153,11 @@ func basisFromWord(w string) Basis {
 }
 
 func storeThread(t forge.ThreadRef) storedThread {
-	return storedThread{Host: t.Host, Repo: t.Repo, Number: t.Number}
+	return storedThread{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number}
 }
 
 func (t storedThread) ref() forge.ThreadRef {
-	return forge.ThreadRef{Host: t.Host, Repo: t.Repo, Number: t.Number}
+	return forge.ThreadRef{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number}
 }
 
 func encodeBindings(doc bindingsDoc) storedBindings {

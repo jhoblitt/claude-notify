@@ -1,8 +1,10 @@
 // Package forge holds the neutral types every provider returns: threads,
 // their items, events and checks, and the errors that classify a failed
-// read. Some of GitHub's own rules still live here until no neutral package
-// uses them: Associations, the ValidLogin, ValidOwner, ValidRepoName and
-// ValidRef checks, the backport grouping and its bound (BackportGroups,
+// read; and the seam a provider plugs into: its Declaration, the Provider
+// and Client interfaces, and the Registry of providers. Some of GitHub's
+// own rules still live here until no neutral package uses them:
+// Associations, the ValidLogin, ValidOwner, ValidRepoName and ValidRef
+// checks, the backport grouping and its bound (BackportGroups,
 // BackportSearchQuery, AssignedSearchQuery, MaxSearchQuery,
 // MaxBackportRequests and BackportPageSize), and CommitBatchSize and
 // CommitWindow.
@@ -14,7 +16,8 @@ import (
 )
 
 // Unknown is the value an item's, a review's or a check's enum field takes
-// when GitHub sent a value outside the field's vocabulary.
+// when the provider sent a value outside the set its declaration gives that
+// field.
 const Unknown = "UNKNOWN"
 
 // MaxWindow is the largest window a content read takes: GitHub returns at
@@ -23,8 +26,11 @@ const MaxWindow = 100
 
 // ThreadRef names one pull request or issue on one GitHub host.
 type ThreadRef struct {
-	Host   string
-	Repo   string // the subject's path on its host
+	Host string
+	Repo string // the subject's path on its host
+	// Space is the number space Number belongs to on its path, one the
+	// host's declaration names; GitHub has one, the empty space.
+	Space  string
 	Number int
 }
 
@@ -43,19 +49,21 @@ const (
 )
 
 // Detection is the cheap per-thread state the sweep compares between
-// cycles. State, ReviewDecision and Rollup hold only GitHub's enum values.
+// cycles. State, ReviewDecision and Rollup each hold a value the provider
+// declares or Unknown; ReviewDecision and Rollup are empty when there is
+// none.
 type Detection struct {
 	Ref            ThreadRef
 	NodeID, RepoID string
 	Kind           ThreadKind
-	State          string // OPEN, CLOSED, MERGED
+	State          string // GitHub's: OPEN, CLOSED, MERGED
 	Draft          bool
 	UpdatedAt      time.Time
 	HeadOID        string
-	ReviewDecision string // "", APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED
-	Rollup         string // "", SUCCESS, FAILURE, PENDING, ERROR, EXPECTED
+	ReviewDecision string // GitHub's: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED
+	Rollup         string // GitHub's: SUCCESS, FAILURE, PENDING, ERROR, EXPECTED
 	ViewerIsAuthor bool
-	Labels         []string // names as GitHub returns them, at most 20
+	Labels         []string // names as the provider returns them
 	// LabelsTruncated is set when the thread has more labels than Labels
 	// holds, so a label missing from Labels may still be on the thread.
 	LabelsTruncated bool
@@ -138,11 +146,10 @@ type Content struct {
 	Overflow bool             // some kind has more items than Items holds
 }
 
-// Check is one CI check or commit status on a head commit. Status and
-// Conclusion hold GitHub's check-run vocabulary, with two additions: a
-// commit status is mapped onto that vocabulary, and its ERROR state becomes
-// the Conclusion ERROR, which no check run has; and a value outside the
-// vocabulary becomes Unknown.
+// Check is one CI check or commit status on a head commit. Status holds one
+// of the provider's declared statuses, and Conclusion one of its declared
+// conclusions or is empty while the check has none; a value outside the
+// declaration becomes Unknown.
 type Check struct{ Name, Status, Conclusion string }
 
 // HeadChecks is the checks of the commit that was a pull request's head
@@ -156,7 +163,7 @@ type HeadChecks struct {
 	Err        error // set when this pull request alone failed
 }
 
-// Budget is the GraphQL rate-limit state GitHub last reported.
+// Budget is the rate-limit state the provider last reported.
 type Budget struct {
 	Remaining int
 	ResetAt   time.Time

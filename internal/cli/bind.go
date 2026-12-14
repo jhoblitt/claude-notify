@@ -6,12 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
-	"net/url"
 	"os"
-	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -21,10 +17,8 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
-
-// defaultHost is the only host a reference names.
-const defaultHost = "github.com"
 
 // callTimeout bounds a person's command on the control socket; a bind
 // waits on the daemon's GitHub read.
@@ -54,48 +48,15 @@ var (
 	errRefused = errors.New("daemon refused the request")
 )
 
-// maxRef caps a reference's length before it is parsed.
-const maxRef = 512
-
-var numberPattern = regexp.MustCompile(`^[1-9]\d{0,9}$`)
-
-// parseRef reads a thread reference: a GitHub pull request or issue URL,
-// with or without anything after the number, or OWNER/REPO#N. A URL is
-// judged on its path as written, so an escaped character is refused
-// rather than decoded into a different reference.
+// parseRef reads a thread reference on github.com, as GitHub's provider
+// recognizes one.
 func parseRef(s string) (forge.ThreadRef, error) {
-	if len(s) > maxRef {
+	hosts := []forge.Host{{Name: github.DefaultHost, Provider: "github", Web: "https://github.com"}}
+	ref, ok := github.New().Recognize(s, hosts)
+	if !ok {
 		return forge.ThreadRef{}, errBadRef
 	}
-	var owner, repo, number string
-	if strings.HasPrefix(s, "https://") {
-		u, err := url.Parse(s)
-		if err != nil || !strings.EqualFold(u.Host, defaultHost) || u.User != nil {
-			return forge.ThreadRef{}, errBadRef
-		}
-		parts := strings.Split(strings.TrimPrefix(u.EscapedPath(), "/"), "/")
-		if len(parts) < 4 || (parts[2] != "pull" && parts[2] != "issues") {
-			return forge.ThreadRef{}, errBadRef
-		}
-		owner, repo, number = parts[0], parts[1], parts[3]
-	} else {
-		name, n, ok := strings.Cut(s, "#")
-		if !ok {
-			return forge.ThreadRef{}, errBadRef
-		}
-		if owner, repo, ok = strings.Cut(name, "/"); !ok {
-			return forge.ThreadRef{}, errBadRef
-		}
-		number = n
-	}
-	if !forge.ValidOwner(owner) || !forge.ValidRepoName(repo) || !numberPattern.MatchString(number) {
-		return forge.ThreadRef{}, errBadRef
-	}
-	n, err := strconv.Atoi(number)
-	if err != nil || n > math.MaxInt32 {
-		return forge.ThreadRef{}, errBadRef
-	}
-	return forge.ThreadRef{Host: defaultHost, Repo: owner + "/" + repo, Number: n}, nil
+	return ref, nil
 }
 
 // threadOp is one of the commands that change a session's own binding.
