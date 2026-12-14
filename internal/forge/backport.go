@@ -30,15 +30,21 @@ const (
 	BackportPageSize = 100
 )
 
-// errBackportGroup reports a group Backports will not search.
-var errBackportGroup = errors.New("a backport search group is empty, too long, or names a repository that is not owner/name")
+var (
+	// errBackportGroup reports a group Backports will not search.
+	errBackportGroup = errors.New("a backport search group is empty, too long, or names a repository that is not owner/name")
+	// errAssignee reports an assignee Backports will not search for.
+	errAssignee = errors.New("the backport assignee is not an account's login")
+)
 
+// backportQuery reads ten assignees, the most GitHub allows a pull request.
 const backportQuery = `query($q: String!, $after: String) {
   search(query: $q, type: ISSUE, first: 100, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes { __typename ... on PullRequest {
       id number url state headRefName baseRefName isCrossRepository viewerDidAuthor
       author { __typename login }
+      assignees(first: 10) { nodes { login } }
       repository { id nameWithOwner }
     } }
   }
@@ -50,6 +56,9 @@ type Backport struct {
 	Ref            ThreadRef
 	NodeID, RepoID string
 	ViewerIsAuthor bool
+	// Assigned is set when GitHub lists the account a Backports call
+	// searched for among its assignees.
+	Assigned bool
 	// Of is the number of the pull request it backports.
 	Of int
 }
@@ -68,6 +77,10 @@ type BackportSearch struct {
 	// Unread holds the repositories of every group that had results left
 	// when the request bound was reached.
 	Unread []string
+	// AssignedFailed, AssignedCut and AssignedUnread say of the search for
+	// the backports assigned to the account what Failed, Cut and Unread say
+	// of a group's.
+	AssignedFailed, AssignedCut, AssignedUnread bool
 }
 
 // BackportGroups splits repos, each "owner/name", in order, into groups
@@ -88,34 +101,55 @@ func backportSearchQuery(group []string) string {
 	return "repo:" + strings.Join(group, " repo:") + " " + backportQualifiers
 }
 
-// Backports searches each group of repositories, in the order given, for
-// the Mergify app's open pull requests and returns those recognized as
-// backports. The query string travels as a variable. It makes at most
-// MaxBackportRequests requests of BackportPageSize hits, reading the first
-// page of every group before any group's next page, each within
-// requestTimeout. A group whose request fails or runs out of time is
-// listed in Failed and the others go on; once ctx is done, every group not
-// yet read in full is listed in Cut, and what was read is still returned.
-// Backports fails only for a group BackportGroups would not make.
-func (c *Client) Backports(ctx context.Context, groups [][]string, requestTimeout time.Duration) (BackportSearch, error) {
-	queries := make([]string, len(groups))
-	for i, g := range groups {
-		queries[i] = backportSearchQuery(g)
-		if len(g) == 0 || len(queries[i]) > maxSearchQuery || slices.ContainsFunc(g, func(r string) bool { return !validRepo(r) }) {
+func assignedSearchQuery(login string) string {
+	return backportQualifiers + " assignee:" + login
+}
+
+// Backports searches for the Mergify app's open pull requests assigned to
+// assignee in any repository, when assignee is not empty, and for those in
+// each group of repositories, in the order given, and returns those
+// recognized as backports, each marked when GitHub lists assignee among its
+// assignees; a hit of the assignee's search that GitHub does not list so is
+// left out. The query strings travel as variables. It makes at most
+// MaxBackportRequests requests of BackportPageSize hits, reading the
+// assignee's first page and then the first page of every group before any
+// next page, each within requestTimeout. A search whose request fails or
+// runs out of time is reported as failed and the others go on; once ctx is
+// done, every search not yet read in full is reported as cut, and what was
+// read is still returned. Backports fails only for a group BackportGroups
+// would not make or an assignee that is not an account's login.
+func (c *Client) Backports(ctx context.Context, groups [][]string, assignee string, requestTimeout time.Duration) (
+	BackportSearch, error,
+) {
+	type search struct {
+		query string
+		group []string // nil for the assignee's search
+	}
+	var searches []search
+	if assignee != "" {
+		if !ValidOwner(assignee) {
+			return BackportSearch{}, fmt.Errorf("searching for backports: %w", errAssignee)
+		}
+		searches = append(searches, search{query: assignedSearchQuery(assignee)})
+	}
+	for _, g := range groups {
+		q := backportSearchQuery(g)
+		if len(g) == 0 || len(q) > maxSearchQuery || slices.ContainsFunc(g, func(r string) bool { return !validRepo(r) }) {
 			return BackportSearch{}, fmt.Errorf("searching for backports: %w", errBackportGroup)
 		}
+		searches = append(searches, search{query: q, group: g})
 	}
 	type page struct {
-		group int
-		after string
+		search int
+		after  string
 	}
-	queue := make([]page, len(groups))
-	for i := range groups {
-		queue[i] = page{group: i}
+	queue := make([]page, len(searches))
+	for i := range searches {
+		queue[i] = page{search: i}
 	}
-	failed := make([]bool, len(groups))
-	cut := make([]bool, len(groups))
-	unread := make([]bool, len(groups))
+	failed := make([]bool, len(searches))
+	cut := make([]bool, len(searches))
+	unread := make([]bool, len(searches))
 	seen := map[string]bool{}
 	var out BackportSearch
 	requests := 0
@@ -123,43 +157,47 @@ func (c *Client) Backports(ctx context.Context, groups [][]string, requestTimeou
 		p := queue[0]
 		queue = queue[1:]
 		switch {
-		case failed[p.group], cut[p.group]:
+		case failed[p.search], cut[p.search]:
 			continue
 		case ctx.Err() != nil:
-			cut[p.group] = true
+			cut[p.search] = true
 			continue
 		case requests == MaxBackportRequests:
-			unread[p.group] = true
+			unread[p.search] = true
 			continue
 		}
 		requests++
-		nodes, next, err := c.searchPageWithin(ctx, requestTimeout, queries[p.group], p.after)
+		nodes, next, err := c.searchPageWithin(ctx, requestTimeout, searches[p.search].query, p.after)
 		if err != nil {
 			if ctx.Err() != nil {
-				cut[p.group] = true
+				cut[p.search] = true
 			} else {
-				failed[p.group] = true
+				failed[p.search] = true
 			}
 			continue
 		}
 		for _, raw := range nodes {
-			if b, ok := recognize(raw, groups[p.group]); ok && !seen[b.NodeID] {
+			if b, ok := recognize(raw, searches[p.search].group, assignee); ok && !seen[b.NodeID] {
 				seen[b.NodeID] = true
 				out.Backports = append(out.Backports, b)
 			}
 		}
 		if next != "" {
-			queue = append(queue, page{group: p.group, after: next})
+			queue = append(queue, page{search: p.search, after: next})
 		}
 	}
-	for i, g := range groups {
+	for i, s := range searches {
+		if s.group == nil {
+			out.AssignedFailed, out.AssignedCut, out.AssignedUnread = failed[i], cut[i], unread[i]
+			continue
+		}
 		switch {
 		case failed[i]:
-			out.Failed = append(out.Failed, g...)
+			out.Failed = append(out.Failed, s.group...)
 		case cut[i]:
-			out.Cut = append(out.Cut, g...)
+			out.Cut = append(out.Cut, s.group...)
 		case unread[i]:
-			out.Unread = append(out.Unread, g...)
+			out.Unread = append(out.Unread, s.group...)
 		}
 	}
 	return out, nil
@@ -228,27 +266,45 @@ type backportNode struct {
 		Typename string `json:"__typename"`
 		Login    string `json:"login"`
 	} `json:"author"`
+	Assignees struct {
+		Nodes []loginNode `json:"nodes"`
+	} `json:"assignees"`
 	Repository struct {
 		ID            string `json:"id"`
 		NameWithOwner string `json:"nameWithOwner"`
 	} `json:"repository"`
 }
 
-// recognize reports whether raw, a hit of the search of group, is a
-// backport, from typed fields only: an open pull request the Mergify app's
-// bot opened from a branch of the same repository, one of group, named
-// mergify/bp/<its base>/pr-<N>, N not its own number.
-func recognize(raw json.RawMessage, group []string) (Backport, bool) {
+// loginNode is an account GitHub names by its login.
+type loginNode struct {
+	Login string `json:"login"`
+}
+
+// is reports whether n is login's account: GitHub matches logins without
+// case. An empty login is nobody's.
+func (n *loginNode) is(login string) bool {
+	return n != nil && login != "" && strings.EqualFold(n.Login, login)
+}
+
+// recognize reports whether raw, a hit of the search of group, or of the
+// search for assignee's when group is nil, is a backport, from typed fields
+// only: an open pull request the Mergify app's bot opened from a branch of
+// the same repository named mergify/bp/<its base>/pr-<N>, N not its own
+// number, in one of group's repositories, or, for the assignee's search,
+// with assignee among the assignees GitHub lists.
+func recognize(raw json.RawMessage, group []string, assignee string) (Backport, bool) {
 	var n backportNode
 	if err := json.Unmarshal(raw, &n); err != nil {
 		return Backport{}, false
 	}
+	assigned := slices.ContainsFunc(n.Assignees.Nodes, func(a loginNode) bool { return a.is(assignee) })
 	switch {
 	case n.Typename != "PullRequest", n.State != "OPEN", n.ID == "", n.Repository.ID == "",
 		n.IsCrossRepository == nil || *n.IsCrossRepository,
 		n.Author == nil || n.Author.Typename != "Bot" || n.Author.Login != mergifyLogin,
 		!ValidRef(n.Repository.NameWithOwner, n.Number),
-		!slices.ContainsFunc(group, func(r string) bool { return strings.EqualFold(r, n.Repository.NameWithOwner) }):
+		group == nil && !assigned,
+		group != nil && !slices.ContainsFunc(group, func(r string) bool { return strings.EqualFold(r, n.Repository.NameWithOwner) }):
 		return Backport{}, false
 	}
 	u, err := url.Parse(n.URL)
@@ -264,6 +320,7 @@ func recognize(raw json.RawMessage, group []string) (Backport, bool) {
 		NodeID:         n.ID,
 		RepoID:         n.Repository.ID,
 		ViewerIsAuthor: n.ViewerDidAuthor,
+		Assigned:       assigned,
 		Of:             of,
 	}, true
 }

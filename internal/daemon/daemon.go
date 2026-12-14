@@ -16,6 +16,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -31,7 +32,10 @@ type Forge interface {
 	Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error)
 	Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error)
 	Resolve(ctx context.Context, ref forge.ThreadRef) (forge.Detection, error)
-	Backports(ctx context.Context, groups [][]string, requestTimeout time.Duration) (forge.BackportSearch, error)
+	Backports(ctx context.Context, groups [][]string, assignee string, requestTimeout time.Duration) (
+		forge.BackportSearch, error)
+	CommitsBy(ctx context.Context, refs []forge.ThreadRef, login string) ([]forge.Commits, error)
+	OriginalBy(ctx context.Context, ref forge.ThreadRef, login string) (forge.Original, error)
 }
 
 // Store holds the bindings and the observed records: *registry.Store. The
@@ -97,12 +101,20 @@ type Lister interface {
 }
 
 // Lookup reads, from the sessions' transcripts, the GitHub pull requests
-// each live session created, by session id and unvalidated, within ctx:
-// *lookup.Transcripts.
+// each live session links, those it created marked, by session id and
+// unvalidated, within ctx: *lookup.Transcripts.
 //
 //counterfeiter:generate . Lookup
 type Lookup interface {
-	Created(ctx context.Context) (map[string][]forge.ThreadRef, error)
+	Linked(ctx context.Context) (map[string][]lookup.Reference, error)
+}
+
+// Reflog tells whether one of the commits oids was made in the git working
+// directory dir, not merely fetched or checked out there: GitReflog.
+//
+//counterfeiter:generate . Reflog
+type Reflog interface {
+	MadeHere(ctx context.Context, dir string, oids []string) (bool, error)
 }
 
 // Clock tells the time.
@@ -124,7 +136,8 @@ type Listener interface {
 // nil Logger is slog.Default(). Recovery is what registry.Open repaired.
 // Lister is the live listing status reads; with none, status reports it
 // unread. Lookup is what owner inference reads; with none, no owner is
-// inferred.
+// inferred. Account is the token's account login; with none, or no Reflog,
+// no pull request is bound as one the account committed to.
 type Deps struct {
 	Forge     Forge
 	Store     Store
@@ -133,9 +146,11 @@ type Deps struct {
 	Sessions  Directory
 	Lister    Lister
 	Lookup    Lookup
+	Reflog    Reflog
 	Clock     Clock
 	Logger    *slog.Logger
 	Recovery  registry.Recovery
+	Account   string
 }
 
 // Config is the daemon's cadence and limits.

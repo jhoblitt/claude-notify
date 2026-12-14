@@ -6,37 +6,37 @@ import (
 	"sync"
 
 	"github.com/jhoblitt/claude-notify/internal/daemon"
-	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 )
 
 type FakeLookup struct {
-	CreatedStub        func(context.Context) (map[string][]forge.ThreadRef, error)
-	createdMutex       sync.RWMutex
-	createdArgsForCall []struct {
+	LinkedStub        func(context.Context) (map[string][]lookup.Reference, error)
+	linkedMutex       sync.RWMutex
+	linkedArgsForCall []struct {
 		arg1 context.Context
 	}
-	createdReturns struct {
-		result1 map[string][]forge.ThreadRef
+	linkedReturns struct {
+		result1 map[string][]lookup.Reference
 		result2 error
 	}
-	createdReturnsOnCall map[int]struct {
-		result1 map[string][]forge.ThreadRef
+	linkedReturnsOnCall map[int]struct {
+		result1 map[string][]lookup.Reference
 		result2 error
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *FakeLookup) Created(arg1 context.Context) (map[string][]forge.ThreadRef, error) {
-	fake.createdMutex.Lock()
-	ret, specificReturn := fake.createdReturnsOnCall[len(fake.createdArgsForCall)]
-	fake.createdArgsForCall = append(fake.createdArgsForCall, struct {
+func (fake *FakeLookup) Linked(arg1 context.Context) (map[string][]lookup.Reference, error) {
+	fake.linkedMutex.Lock()
+	ret, specificReturn := fake.linkedReturnsOnCall[len(fake.linkedArgsForCall)]
+	fake.linkedArgsForCall = append(fake.linkedArgsForCall, struct {
 		arg1 context.Context
 	}{arg1})
-	stub := fake.CreatedStub
-	fakeReturns := fake.createdReturns
-	fake.recordInvocation("Created", []interface{}{arg1})
-	fake.createdMutex.Unlock()
+	stub := fake.LinkedStub
+	fakeReturns := fake.linkedReturns
+	fake.recordInvocation("Linked", []interface{}{arg1})
+	fake.linkedMutex.Unlock()
 	if stub != nil {
 		return stub(arg1)
 	}
@@ -46,47 +46,47 @@ func (fake *FakeLookup) Created(arg1 context.Context) (map[string][]forge.Thread
 	return fakeReturns.result1, fakeReturns.result2
 }
 
-func (fake *FakeLookup) CreatedCallCount() int {
-	fake.createdMutex.RLock()
-	defer fake.createdMutex.RUnlock()
-	return len(fake.createdArgsForCall)
+func (fake *FakeLookup) LinkedCallCount() int {
+	fake.linkedMutex.RLock()
+	defer fake.linkedMutex.RUnlock()
+	return len(fake.linkedArgsForCall)
 }
 
-func (fake *FakeLookup) CreatedCalls(stub func(context.Context) (map[string][]forge.ThreadRef, error)) {
-	fake.createdMutex.Lock()
-	defer fake.createdMutex.Unlock()
-	fake.CreatedStub = stub
+func (fake *FakeLookup) LinkedCalls(stub func(context.Context) (map[string][]lookup.Reference, error)) {
+	fake.linkedMutex.Lock()
+	defer fake.linkedMutex.Unlock()
+	fake.LinkedStub = stub
 }
 
-func (fake *FakeLookup) CreatedArgsForCall(i int) context.Context {
-	fake.createdMutex.RLock()
-	defer fake.createdMutex.RUnlock()
-	argsForCall := fake.createdArgsForCall[i]
+func (fake *FakeLookup) LinkedArgsForCall(i int) context.Context {
+	fake.linkedMutex.RLock()
+	defer fake.linkedMutex.RUnlock()
+	argsForCall := fake.linkedArgsForCall[i]
 	return argsForCall.arg1
 }
 
-func (fake *FakeLookup) CreatedReturns(result1 map[string][]forge.ThreadRef, result2 error) {
-	fake.createdMutex.Lock()
-	defer fake.createdMutex.Unlock()
-	fake.CreatedStub = nil
-	fake.createdReturns = struct {
-		result1 map[string][]forge.ThreadRef
+func (fake *FakeLookup) LinkedReturns(result1 map[string][]lookup.Reference, result2 error) {
+	fake.linkedMutex.Lock()
+	defer fake.linkedMutex.Unlock()
+	fake.LinkedStub = nil
+	fake.linkedReturns = struct {
+		result1 map[string][]lookup.Reference
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *FakeLookup) CreatedReturnsOnCall(i int, result1 map[string][]forge.ThreadRef, result2 error) {
-	fake.createdMutex.Lock()
-	defer fake.createdMutex.Unlock()
-	fake.CreatedStub = nil
-	if fake.createdReturnsOnCall == nil {
-		fake.createdReturnsOnCall = make(map[int]struct {
-			result1 map[string][]forge.ThreadRef
+func (fake *FakeLookup) LinkedReturnsOnCall(i int, result1 map[string][]lookup.Reference, result2 error) {
+	fake.linkedMutex.Lock()
+	defer fake.linkedMutex.Unlock()
+	fake.LinkedStub = nil
+	if fake.linkedReturnsOnCall == nil {
+		fake.linkedReturnsOnCall = make(map[int]struct {
+			result1 map[string][]lookup.Reference
 			result2 error
 		})
 	}
-	fake.createdReturnsOnCall[i] = struct {
-		result1 map[string][]forge.ThreadRef
+	fake.linkedReturnsOnCall[i] = struct {
+		result1 map[string][]lookup.Reference
 		result2 error
 	}{result1, result2}
 }

@@ -171,6 +171,36 @@ var _ = Describe("Build", func() {
 			},
 				"example-org/widget#9 (issue you did not open)",
 				"https://github.com/example-org/widget/issues/9"),
+			Entry("a pull request the account committed to", func(e *digest.Entry) {
+				e.Binding.Own, e.Binding.Committed = false, true
+			},
+				"example-org/widget#9 (pull request you committed to)",
+				"https://github.com/example-org/widget/pull/9"),
+			Entry("committed recorded on an issue, which is none", func(e *digest.Entry) {
+				e.Binding.Kind, e.Binding.Own, e.Binding.Committed = forge.Issue, false, true
+			},
+				"example-org/widget#9 (issue you did not open)",
+				"https://github.com/example-org/widget/issues/9"),
+			Entry("a backport of a pull request the account committed to", func(e *digest.Entry) {
+				e.Binding.Own, e.Binding.BackportOf, e.Binding.BackportBasis = false, 18903, registry.BasisCommitted
+			},
+				"example-org/widget#9 (backport of pull request #18903, which you committed to)",
+				"https://github.com/example-org/widget/pull/9"),
+			Entry("a backport assigned to the account", func(e *digest.Entry) {
+				e.Binding.Own, e.Binding.BackportOf, e.Binding.BackportBasis = false, 18903, registry.BasisAssigned
+			},
+				"example-org/widget#9 (backport of pull request #18903, assigned to you)",
+				"https://github.com/example-org/widget/pull/9"),
+			Entry("a backport with a basis past the known ones, which claims an assignment", func(e *digest.Entry) {
+				e.Binding.Own, e.Binding.BackportOf, e.Binding.BackportBasis = false, 18903, registry.BasisAssigned+5
+			},
+				"example-org/widget#9 (backport of pull request #18903, assigned to you)",
+				"https://github.com/example-org/widget/pull/9"),
+			Entry("a backport the account committed to, which is named as the backport", func(e *digest.Entry) {
+				e.Binding.Own, e.Binding.Committed, e.Binding.BackportOf = false, true, 18903
+			},
+				"example-org/widget#9 (backport of your pull request #18903)",
+				"https://github.com/example-org/widget/pull/9"),
 		)
 	})
 
@@ -455,6 +485,19 @@ var _ = Describe("Build", func() {
 			"- CI on head 1a2b3c4: PASSED. Fewer checks ran than on the previous head; 1 check did not run.\n" +
 			`- Label added: "bug".` + "\n"))
 		Expect(d.Text).NotTo(ContainSubstring("run-now"))
+	})
+
+	It("names check names on a pull request the account committed to in a trusted repository", func() {
+		b := ownPR("example-org/widget", 9)
+		b.Own, b.Committed = false, true
+		e := digest.Entry{
+			Binding: b,
+			Trusted: true,
+			Facts:   []differ.Fact{{Kind: differ.CIFailing, Names: []string{"unit"}, HeadOID: headOID}},
+		}
+		d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
+
+		Expect(d.Text).To(ContainSubstring("\n- CI on head 1a2b3c4: FAILED. Failing so far: \"unit\".\n"))
 	})
 
 	It("names check names on a recorded backport of the account's pull request in a trusted repository", func() {

@@ -18,6 +18,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon/daemonfakes"
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -119,11 +120,15 @@ type harness struct {
 	deliverer *daemonfakes.FakeDeliverer
 	sessions  *daemonfakes.FakeDirectory
 	lookup    *daemonfakes.FakeLookup
+	reflog    *daemonfakes.FakeReflog
 	clock     *daemonfakes.FakeClock
 	real      *policy.Policy
 	logs      *syncBuffer
 	cfg       daemon.Config
 	d         *daemon.Daemon
+	// account is the daemon's Account; empty, as by default, turns off the
+	// rules that need it.
+	account string
 
 	mu         sync.Mutex
 	calls      []string
@@ -153,6 +158,7 @@ func newHarness() *harness {
 		deliverer:  &daemonfakes.FakeDeliverer{},
 		sessions:   &daemonfakes.FakeDirectory{},
 		lookup:     &daemonfakes.FakeLookup{},
+		reflog:     &daemonfakes.FakeReflog{},
 		clock:      &daemonfakes.FakeClock{},
 		real:       policy.New(realPolicyConfig(), "me", nil),
 		logs:       &syncBuffer{},
@@ -178,7 +184,7 @@ func newHarness() *harness {
 func (h *harness) deps() daemon.Deps {
 	return daemon.Deps{
 		Forge: h.forge, Store: h.store, Policy: h.policy, Deliverer: h.deliverer,
-		Sessions: h.sessions, Lookup: h.lookup, Clock: h.clock,
+		Sessions: h.sessions, Lookup: h.lookup, Reflog: h.reflog, Clock: h.clock, Account: h.account,
 		Logger: slog.New(slog.NewJSONHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
 }
@@ -346,6 +352,18 @@ func kinds(decided []policy.Decision) []string {
 }
 
 func kd(k differ.FactKind, d policy.Disposition) string { return fmt.Sprintf("%d/%d", k, d) }
+
+// createdLinks returns created as the transcripts' links, each one the
+// session created.
+func createdLinks(created map[string][]forge.ThreadRef) map[string][]lookup.Reference {
+	out := map[string][]lookup.Reference{}
+	for id, refs := range created {
+		for _, r := range refs {
+			out[id] = append(out[id], lookup.Reference{Ref: r, Created: true})
+		}
+	}
+	return out
+}
 
 // count returns how many logged calls start with prefix.
 func count(calls []string, prefix string) int {

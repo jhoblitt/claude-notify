@@ -51,7 +51,7 @@ var _ = Describe("Client.Backports", func() {
 			mutate(hit)
 			server := newFakeGitHub(func(graphQLRequest) map[string]any { return searchPage([]any{hit}, "") })
 
-			got, err := newClient(server).Backports(ctx, [][]string{{"rook/rook"}}, time.Minute)
+			got, err := newClient(server).Backports(ctx, [][]string{{"rook/rook"}}, "", time.Minute)
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.Backports).To(Equal(want))
@@ -135,7 +135,7 @@ var _ = Describe("Client.Backports", func() {
 	It("keeps a recognized hit's repository as GitHub spells it, matching the group without case", func(ctx SpecContext) {
 		server := newFakeGitHub(func(graphQLRequest) map[string]any { return searchPage([]any{backportHit()}, "") })
 
-		got, err := newClient(server).Backports(ctx, [][]string{{"Rook/Rook"}}, time.Minute)
+		got, err := newClient(server).Backports(ctx, [][]string{{"Rook/Rook"}}, "", time.Minute)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.Backports).To(HaveLen(1))
@@ -147,7 +147,7 @@ var _ = Describe("Client.Backports", func() {
 		bad["number"] = "19028"
 		server := newFakeGitHub(func(graphQLRequest) map[string]any { return searchPage([]any{bad, backportHit()}, "") })
 
-		got, err := newClient(server).Backports(ctx, [][]string{{"rook/rook"}}, time.Minute)
+		got, err := newClient(server).Backports(ctx, [][]string{{"rook/rook"}}, "", time.Minute)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.Backports).To(HaveLen(1))
@@ -156,7 +156,7 @@ var _ = Describe("Client.Backports", func() {
 	It("sends the repositories in a variable, not in the document", func(ctx SpecContext) {
 		server := newFakeGitHub(func(graphQLRequest) map[string]any { return searchPage(nil, "") })
 
-		_, err := newClient(server).Backports(ctx, [][]string{{"rook/rook", "octo/repo"}}, time.Minute)
+		_, err := newClient(server).Backports(ctx, [][]string{{"rook/rook", "octo/repo"}}, "", time.Minute)
 
 		Expect(err).NotTo(HaveOccurred())
 		reqs := server.received()
@@ -198,7 +198,7 @@ var _ = Describe("Client.Backports", func() {
 			return searchPage(nil, "")
 		})
 
-		got, err := newClient(server).Backports(ctx, [][]string{{"octo/repo"}, {"rook/rook"}}, time.Minute)
+		got, err := newClient(server).Backports(ctx, [][]string{{"octo/repo"}, {"rook/rook"}}, "", time.Minute)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(server.received()).To(HaveLen(2))
@@ -217,7 +217,7 @@ var _ = Describe("Client.Backports", func() {
 			return searchPage([]any{backportHit()}, "cursor-1")
 		})
 
-		got, err := newClient(server).Backports(ctx, [][]string{{"rook/rook"}}, time.Minute)
+		got, err := newClient(server).Backports(ctx, [][]string{{"rook/rook"}}, "", time.Minute)
 
 		Expect(err).NotTo(HaveOccurred())
 		reqs := server.received()
@@ -238,7 +238,7 @@ var _ = Describe("Client.Backports", func() {
 				return searchPage([]any{backportHit()}, "")
 			})
 
-			got, err := newClient(server).Backports(ctx, [][]string{{"octo/endless"}, {"rook/rook"}}, time.Minute)
+			got, err := newClient(server).Backports(ctx, [][]string{{"octo/endless"}, {"rook/rook"}}, "", time.Minute)
 
 			Expect(err).NotTo(HaveOccurred())
 			reqs := server.received()
@@ -267,7 +267,7 @@ var _ = Describe("Client.Backports", func() {
 			token.TokenReturns("tok", nil)
 			client := forge.NewClient(server.Client(), server.URL, token)
 
-			got, err := client.Backports(ctx, [][]string{{"octo/gone", "octo/repo"}, {"rook/rook"}}, time.Minute)
+			got, err := client.Backports(ctx, [][]string{{"octo/gone", "octo/repo"}, {"rook/rook"}}, "", time.Minute)
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.Failed).To(Equal([]string{"octo/gone", "octo/repo"}))
@@ -294,7 +294,7 @@ var _ = Describe("Client.Backports", func() {
 		func(ctx SpecContext, groups [][]string) {
 			server := newFakeGitHub(func(graphQLRequest) map[string]any { return searchPage(nil, "") })
 
-			_, err := newClient(server).Backports(ctx, groups, time.Minute)
+			_, err := newClient(server).Backports(ctx, groups, "", time.Minute)
 
 			Expect(err).To(HaveOccurred())
 			Expect(server.received()).To(BeEmpty())
@@ -331,7 +331,7 @@ var _ = Describe("Client.Backports", func() {
 		client := forge.NewClient(server.Client(), server.URL, token)
 		start := time.Now()
 
-		got, err := client.Backports(ctx, [][]string{{"octo/slow"}, {"rook/rook"}}, 50*time.Millisecond)
+		got, err := client.Backports(ctx, [][]string{{"octo/slow"}, {"rook/rook"}}, "", 50*time.Millisecond)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(time.Since(start)).To(BeNumerically("<", 2*time.Second))
@@ -345,7 +345,7 @@ var _ = Describe("Client.Backports", func() {
 		done, cancel := context.WithCancel(ctx)
 		cancel()
 
-		got, err := newClient(server).Backports(done, [][]string{{"rook/rook"}, {"octo/repo"}}, time.Minute)
+		got, err := newClient(server).Backports(done, [][]string{{"rook/rook"}, {"octo/repo"}}, "", time.Minute)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.Cut).To(Equal([]string{"rook/rook", "octo/repo"}))
@@ -376,7 +376,7 @@ var _ = Describe("Client.Backports", func() {
 		token.TokenReturns("tok", nil)
 		client := forge.NewClient(server.Client(), server.URL, token)
 
-		got, err := client.Backports(round, [][]string{{"rook/rook"}, {"octo/slow"}, {"octo/later"}}, time.Minute)
+		got, err := client.Backports(round, [][]string{{"rook/rook"}, {"octo/slow"}, {"octo/later"}}, "", time.Minute)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.Cut).To(Equal([]string{"octo/slow", "octo/later"}))

@@ -109,6 +109,47 @@ var _ = Describe("GitCommitFinder", func() {
 		Expect(daemon.GitCommitFinder{}.HasCommit(ctx, clone, oid)).To(BeTrue(), "a commit the clone has")
 	})
 
+	It("finds a commit from a linked worktree", func(ctx SpecContext) {
+		wt := filepath.Join(GinkgoT().TempDir(), "wt")
+		git(ctx, "worktree", "add", "-q", "--detach", wt)
+
+		Expect(daemon.GitCommitFinder{}.HasCommit(ctx, wt, oid)).To(BeTrue())
+	})
+
+	It("finds a commit from a worktree of a bare clone, and nothing in the bare clone itself", func(ctx SpecContext) {
+		bare := filepath.Join(GinkgoT().TempDir(), "repo.git")
+		git(ctx, "clone", "-q", "--bare", dir, bare)
+		wt := filepath.Join(GinkgoT().TempDir(), "wt")
+		addWorktree := exec.CommandContext(ctx, "git", "-C", bare, "worktree", "add", "-q", "--detach", wt)
+		addWorktree.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+		Expect(addWorktree.Run()).To(Succeed())
+
+		Expect(daemon.GitCommitFinder{}.HasCommit(ctx, wt, oid)).To(BeTrue())
+		Expect(daemon.GitCommitFinder{}.HasCommit(ctx, bare, oid)).To(BeFalse(),
+			"a session whose directory is the bare repository itself is not read")
+	})
+
+	It("finds nothing in a bare repository a cloned repository carries as tracked files", func(ctx SpecContext) {
+		bare := filepath.Join(dir, "fixtures", "repo.git")
+		git(ctx, "init", "-q", "--bare", bare)
+		inner := exec.CommandContext(ctx, "git", "-C", bare, "-c", "user.name=t", "-c", "user.email=t@example.com",
+			"commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", "planted")
+		inner.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+		out, err := inner.Output()
+		Expect(err).NotTo(HaveOccurred())
+		planted := strings.TrimSpace(string(out))
+		Expect(os.WriteFile(filepath.Join(bare, "refs", "heads", "main"), []byte(planted+"\n"), 0o600)).To(Succeed(),
+			"a tracked ref, without which git does not take the directory for a repository")
+		git(ctx, "add", "-A")
+		git(ctx, "commit", "-q", "-m", "with a fixture")
+		clone := filepath.Join(GinkgoT().TempDir(), "clone")
+		git(ctx, "clone", "-q", dir, clone)
+
+		Expect(daemon.GitCommitFinder{}.HasCommit(ctx, filepath.Join(clone, "fixtures", "repo.git"), planted)).
+			To(BeFalse())
+		Expect(daemon.GitCommitFinder{}.HasCommit(ctx, clone, oid)).To(BeTrue(), "the clone itself is still read")
+	})
+
 	It("refuses a relative directory and an id git could read as an option", func(ctx SpecContext) {
 		_, err := daemon.GitCommitFinder{}.HasCommit(ctx, filepath.Base(dir), oid)
 		Expect(err).To(MatchError(daemon.ErrBadLookup))

@@ -19,6 +19,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon/daemonfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/forgefakes"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
 )
@@ -37,8 +38,10 @@ type searchingForge struct {
 	client *forge.Client
 }
 
-func (f searchingForge) Backports(ctx context.Context, groups [][]string, timeout time.Duration) (forge.BackportSearch, error) {
-	return f.client.Backports(ctx, groups, timeout)
+func (f searchingForge) Backports(ctx context.Context, groups [][]string, assignee string, timeout time.Duration) (
+	forge.BackportSearch, error,
+) {
+	return f.client.Backports(ctx, groups, assignee, timeout)
 }
 
 var _ = Describe("backport discovery", func() {
@@ -102,7 +105,7 @@ var _ = Describe("backport discovery", func() {
 	searches := func() [][][]string {
 		var out [][][]string
 		for i := range h.forge.BackportsCallCount() {
-			_, groups, _ := h.forge.BackportsArgsForCall(i)
+			_, groups, _, _ := h.forge.BackportsArgsForCall(i)
 			out = append(out, groups)
 		}
 		return out
@@ -136,9 +139,13 @@ var _ = Describe("backport discovery", func() {
 
 	BeforeEach(func() {
 		h = newHarness()
+		h.account = "me"
+		h.rebuild()
 		found, failing, unread, optOuts = nil, map[string]bool{}, nil, nil
 		created = map[string][]forge.ThreadRef{}
-		h.lookup.CreatedStub = func(context.Context) (map[string][]forge.ThreadRef, error) { return created, nil }
+		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
+			return createdLinks(created), nil
+		}
 		h.store.OptedOutStub = func(t forge.ThreadRef) bool {
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -164,7 +171,7 @@ var _ = Describe("backport discovery", func() {
 			h.bindings = append(h.bindings, b)
 			return nil
 		}
-		h.forge.BackportsStub = func(_ context.Context, groups [][]string, _ time.Duration) (forge.BackportSearch, error) {
+		h.forge.BackportsStub = func(_ context.Context, groups [][]string, _ string, _ time.Duration) (forge.BackportSearch, error) {
 			h.log("search")
 			h.mu.Lock()
 			defer h.mu.Unlock()
@@ -341,12 +348,13 @@ var _ = Describe("backport discovery", func() {
 		h.observe("s0", 9)
 		h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
 		h.cycle(ctx)
+		searched := h.forge.BackportsCallCount()
 
 		original(s1, 1)
 		offer(backport(2, 1))
 		round(ctx)
 
-		Expect(h.forge.BackportsCallCount()).To(BeZero())
+		Expect(h.forge.BackportsCallCount()).To(Equal(searched), "none once the budget is known to be below the floor")
 		Expect(bound(2)).To(BeZero())
 	})
 
@@ -528,7 +536,7 @@ var _ = Describe("backport discovery", func() {
 
 	It("does not warn of a failed request for groups the round's own end cut off", func(ctx SpecContext) {
 		original(s1, 1)
-		h.forge.BackportsStub = func(context.Context, [][]string, time.Duration) (forge.BackportSearch, error) {
+		h.forge.BackportsStub = func(context.Context, [][]string, string, time.Duration) (forge.BackportSearch, error) {
 			return forge.BackportSearch{Cut: []string{"octo/repo"}}, nil
 		}
 

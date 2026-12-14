@@ -184,8 +184,8 @@ func (p *Policy) expire(now time.Time) {
 // actor, so it is judged by the facts beside it: it holds when they show
 // a head change judged the session's own or a review by the account, and
 // on a foreign thread it wakes only beside a review by a wake-eligible
-// author. A recorded backport of the account's pull request is decided as
-// the account's own thread.
+// author. A recorded backport and a pull request the account committed to
+// are decided as the account's own threads.
 func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []Decision {
 	repo := b.Thread.Repo
 	trusted := p.Trusted(repo)

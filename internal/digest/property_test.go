@@ -79,7 +79,9 @@ var linePatterns = func() []*regexp.Regexp {
 		pN + ` ` + pShort + `\.`,
 		`The report on this thread was shortened to fit\.`,
 	}
-	part := `\(((pull request|issue|thread) you (opened|did not open)|backport of your pull request #[1-9][0-9]*)` +
+	part := `\(((pull request|issue|thread) you (opened|did not open)|pull request you committed to|` +
+		`backport of your pull request #[1-9][0-9]*|` +
+		`backport of pull request #[1-9][0-9]*, (which you committed to|assigned to you))` +
 		`(; watched, (owned by session ` + pSession + `|no session owns it))?(; muted)?\)`
 	lines := []string{
 		`\[claude-notify ` + pToken + `\] Automated GitHub activity report, data as of [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC\.`,
@@ -240,13 +242,15 @@ func randEntry(r *rand.Rand) digest.Entry {
 	}
 	return digest.Entry{
 		Binding: registry.Binding{
-			Thread:     forge.ThreadRef{Host: hostName, Repo: repo, Number: number},
-			Kind:       forge.ThreadKind(r.IntN(4)),
-			Own:        r.IntN(2) == 0,
-			Role:       registry.Role(r.IntN(4)),
-			Muted:      r.IntN(5) == 0,
-			Session:    randString(r),
-			BackportOf: randBackportOf(r),
+			Thread:        forge.ThreadRef{Host: hostName, Repo: repo, Number: number},
+			Kind:          forge.ThreadKind(r.IntN(4)),
+			Own:           r.IntN(2) == 0,
+			Role:          registry.Role(r.IntN(4)),
+			Muted:         r.IntN(5) == 0,
+			Session:       randString(r),
+			Committed:     r.IntN(3) == 0,
+			BackportBasis: registry.Basis(r.IntN(4)),
+			BackportOf:    randBackportOf(r),
 		},
 		Facts:        facts,
 		Trusted:      r.IntN(2) == 0,
@@ -419,7 +423,7 @@ var _ = Describe("Build with hostile input", func() {
 		const marker = "zqxcheckq"
 		for iteration := range 500 {
 			e := randEntry(r)
-			e.Trusted, e.Binding.Own, e.Binding.BackportOf = true, false, 0
+			e.Trusted, e.Binding.Own, e.Binding.Committed, e.Binding.BackportOf = true, false, false, 0
 			for i := range e.Facts {
 				switch e.Facts[i].Kind {
 				case differ.LevelStated, differ.CIFailing, differ.CIPassed:

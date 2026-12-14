@@ -57,8 +57,8 @@ session's next turn. `claude-notify status` shows what the daemon's listing
 holds, and `claude-notify doctor` fails when the daemon sees no session
 while doctor's own listing sees some.
 
-The daemon also finds the pull requests your sessions created from that
-configuration directory (`~/.claude` with no `CLAUDE_CONFIG_DIR`): it must
+The daemon also finds the pull requests your sessions created or link from
+that configuration directory (`~/.claude` with no `CLAUDE_CONFIG_DIR`): it must
 be able to read both its `projects` directory, where the transcripts are,
 and its `sessions` directory, and must see the sessions' processes, which it
 needs to tell a running session from one that has exited. The directories
@@ -200,9 +200,9 @@ an inferred binding like any other. After an `unsubscribe`, the pull request
 is not inferred again while the session's transcript or GitHub still names
 it as it was named then; after a rename of its repository it can be. Like
 any new binding, an inferred one starts at the pull request's current state.
-Closed and merged pull requests, issues, and pull requests a session only
-mentioned are not inferred, and `status` marks an inferred binding
-`inferred`.
+Closed and merged pull requests and issues are not inferred, a pull request
+a session only links is inferred only by the rule below, and `status` marks
+an inferred binding `inferred`.
 
 The daemon asks GitHub about each pull request once a run; a pull request
 that was closed when it first asked is not looked at again until the daemon
@@ -216,26 +216,155 @@ at that cap it is given no more, and a pull request it is the most recent
 claimant of is not offered to another session. `infer: false` turns
 inference off.
 
-Inference also binds the backports the Mergify app opens of your pull
-requests. Each round it searches the github.com repositories where a
-session owns a pull request you opened, taken in order into searches each
-holding as many as GitHub's query length allows, at most five requests a
-round and none below `budget-floor`. An open pull request there is a
+Inference also binds a pull request someone else opened that you committed
+to from a session. It is bound, as owner and inferred, to a running,
+registered session when all of these hold: the session's transcript links
+it, whether or not the session created it; it is open, and your account did
+not open it; GitHub lists, among its 30 most recent commits, one whose
+committer is your account; and that commit was made in the session's own
+working directory. Made there means that the directory's HEAD reflog, among
+its newest 5000 entries, has an entry for the commit whose message git wrote
+as one of these:
+
+- `commit: `, `commit (initial): `, `commit (amend): ` or `commit (merge): `
+  and a subject: a commit, an amend, or a commit concluding a merge;
+- `am: ` and a subject: an applied patch;
+- `cherry-pick: ` and a subject, except `cherry-pick: fast-forward`;
+- `<action> (pick): `, `(reword)`, `(edit)`, `(squash)` or `(fixup)` and a
+  subject, where the action is `rebase`, `rebase -i`, `pull`, or `pull`
+  followed by its arguments: a rebase step, including those of a `git pull`
+  that rebases;
+- exactly `<action>: Merge made by the '<strategy>' strategy.`, where the
+  action is `merge` followed by what was merged, `pull`, or `pull` followed
+  by its arguments: a merge or pull that made a merge commit.
+
+Any other entry does not count: a checkout, a reset, a clone, a merge or
+pull that fast-forwarded, a cherry-pick of a commit whose own subject is
+`fast-forward`, a revert, the start or end of a rebase, and a cherry-pick or
+rebase step that fast-forwarded; nor does a commit that is only present or
+fetched, nor a check git cannot make. Git is run so that it does not read a
+bare repository a checkout carries as files. This matters because git lets
+anyone write any committer into a commit and GitHub credits a commit to an
+account by its email address, so a contributor can make commits GitHub
+shows as yours, and a session that checks out someone's pull request to
+review it has every one of its commits.
+
+What this proves is that a commit made in the session's working directory
+is listed on the pull request with your account as committer; it does not
+prove that you pushed it there. A commit made for one pull request that is
+later merged or stacked into a contributor's branch binds that pull request
+too. The working directory is the one the session last reported through its
+hooks, and each git worktree has its own HEAD reflog, so a commit made in
+another worktree, in a directory the session has since moved away from, or
+by a subagent working in its own worktree does not count. A binding made
+this way is not looked at again: it stays if the commit is later
+force-pushed away.
+
+When several sessions qualify, the one that registered most recently gets
+it. Such a binding counts toward `max-inferred-per-session`, is refused by
+an owner, a binding the session already has, and an `unsubscribe` as above,
+counts as a thread you opened wherever that is asked (see
+[What wakes and what is held](#what-wakes-and-what-is-held)), and `status`
+marks it `committed to`. Each round reads the linked pull requests no
+session owns, up to 20 in one request, at most two requests a round and
+none below `budget-floor`, those read longest ago first, and makes at most
+10 reflog checks, each within 5 seconds, and at most three for one pull
+request. The sessions linking a pull request are checked most recently
+registered first; a pull request whose sessions were not all checked keeps
+its place among those read longest ago and resumes after the last session
+checked, so one linked by N sessions has them all checked after N / 3
+rounds, rounded up, that give it checks; a round whose 10 checks go to pull
+requests ahead of it gives it none. One that stays open, someone else's and
+unbound is read again on later rounds, as a session links a pull request
+before it pushes to it; one found closed, merged, yours, an issue or missing
+is not read again until the daemon restarts. The daemon remembers at most
+10,000 linked pull requests a run; past that, new ones are not looked at
+until it restarts, and it logs a warning once. The commit ids and the logins
+GitHub gives their committers are only compared, never shown or logged.
+
+Inference also binds the backports the Mergify app opens. Each round, once
+and none below `budget-floor`, it searches every repository for the Mergify
+app's open pull requests assigned to your account, when a session has a
+binding or links a pull request, and then the github.com repositories where
+a session owns a pull request you opened or committed to, taken in order
+into searches each holding as many as GitHub's query length allows; the
+two share at most five requests a round. An open pull request found is a
 backport of pull request N when GitHub types its author as the bot
 `mergify`, its branch is in the same repository, and that branch is named
 `mergify/bp/<base>/pr-<N>`, `<base>` being its own base branch and N not
-its own number; its title, text and labels play no part. When a session
-owns N, you opened N, and N is in the same repository by GitHub's id as
-well as its name, the backport is bound to that session as owner,
-inferred, unless another session owns it, the session watches it, or you
-unsubscribed it; if the session already owns it, its binding is marked as
-a backport and otherwise kept as it is. Backports do not count toward
-`max-inferred-per-session`, and one pull request is given at most ten. A
-bound backport stays where it is when its original is unbound or moved;
-later ones go to the original's owner. A search request that fails is made
-again the next round. Each request returns at most 100 pull requests, so a
-round reads at most 500; open Mergify pull requests beyond what a round
-reads may not be found.
+its own number; its title, text and labels play no part. It is assigned to
+you when GitHub lists your account among its assignees, compared without
+case as GitHub compares logins; GitHub allows ten and all ten are read. A
+hit of the first search that GitHub does not list as assigned to you is
+left out, whatever the search matched. N is always taken in the backport's
+own repository, the same by GitHub's id as well as its name.
+
+A backport goes, as owner and inferred, to:
+
+1. the session that owns N, when you opened N or N is bound as one you
+   committed to, whether or not the backport is assigned to you; else, when
+   it is assigned to you,
+2. the session that owns a binding to pull request N of any kind; else
+3. the running, registered session whose transcript links N, the most
+   recently registered when there are several, when GitHub records that
+   your account opened N, merged it, or submitted an approving review on
+   it; else
+4. nobody: it is left unbound and looked at again on later rounds while it
+   stays open.
+
+For the third way, N is read from GitHub with your account's login, as one
+of the round's reads, and it must come back as pull request N itself, on
+github.com, in the backport's repository by GitHub's id. A link alone is
+not enough, because it can be stale or arise without the session doing
+anything, and the owner of a repository must not be able to have a backport
+bound to a session that only linked their pull request. Having opened N
+counts, since GitHub lets nobody approve their own pull request; such a
+backport is called `backport of your pull request #N`. So a backport is not
+bound this way when someone else opened N and it was merged by a merge
+queue or by someone else and you did not approve it, or when you only
+commented on it or reviewed it without approving. The read is remembered
+for the daemon's run when N is missing, is not open, or shows you opened,
+merged or approved it; an open N you have not acted on is read again on
+later rounds, so a later approval or merge is seen. A merged or closed N
+you did not act on is not read again until the daemon restarts, since
+nothing you do to it later makes you the one who merged it. At most 10,000
+such reads are remembered in a run; past that, no new one is made until the
+daemon restarts, and a warning says so once. A backport another session
+owns, the session watches, or you unsubscribed costs no read, and on this
+way such a refusal is not remembered: it is looked at again each round, as
+each can change.
+
+It is not bound when another session owns it, the session watches it, you
+unsubscribed it, or it is N's own node; if the session already owns it, its
+binding is marked as a backport and otherwise kept as it is. Backports do
+not count toward `max-inferred-per-session`, and one pull request is given
+at most ten. A bound backport stays where it is when its original is
+unbound or moved; later ones go to the original's owner. A digest calls it
+`backport of your pull request #N` when you opened N, `backport of pull
+request #N, which you committed to` when N is bound as one you committed
+to, and `backport of pull request #N, assigned to you` otherwise; `status`
+marks it `backport of #N`. The second way means that when a session
+subscribed to someone else's pull request, a backport of it that Mergify
+assigns to you is bound to that session and counts as one of its own
+threads; so does the third, when you merged or approved a pull request a
+session links. What such a backport reports is still only fixed words and
+reduced names, at most ten backports of one pull request are bound, and
+the wake budgets apply as to any thread. A search request that fails is
+made again the next round. Each request returns at most 100 pull requests,
+so a round reads at most 500; open Mergify pull requests beyond what a
+round reads may not be found.
+
+A round of inference makes at most 27 requests: 20 reads, shared by the
+pull requests sessions created and the originals of assigned backports, two
+reads of linked pull requests' commits, and five search requests. None is
+made below `budget-floor`.
+
+A v0.4.0 binary reading a state directory this version wrote ignores the
+records of a pull request you committed to and of how a backport's original
+is yours: it shows such a pull request as one you did not open and every
+recorded backport as `backport of your pull request #N`, and its next write
+of the bindings drops the records, so a downgrade followed by an upgrade
+loses them.
 
 ## status
 
@@ -369,9 +498,10 @@ A session is woken for:
 - on others' threads in trusted repositories: a review decision change that
   comes with a review by an author who can wake it.
 
-A backport of your pull request that inference bound (see
-[Owner inference](#owner-inference)) counts as one of the session's own threads, though you did not
-open it.
+A backport that inference bound, and a pull request inference bound as one
+you committed to (see [Owner inference](#owner-inference)), count as the
+session's own threads, though you did not open them; a digest calls the
+latter `pull request you committed to`.
 
 Everything else is held, and the session reads it at the start of its next
 turn; that includes label and draft changes, edits, comments and reviews by
@@ -380,8 +510,14 @@ close, merge or reopen of someone else's thread, a review decision change it
 caused, binding changes, muted threads, and every watcher's copy. A head
 change judged the session's own (a force-push by your account, or a push
 whose commit the session's repository already has), and your account's own
-label and draft changes, are dropped rather than held. Wakes are limited by
-the three budgets in [Budgets](#budgets).
+label and draft changes, are dropped rather than held. The session's
+repository is the git repository of its working directory, read with
+`safe.bareRepository=explicit`: when that directory is a bare repository,
+or inside one, nothing is read there, so a push from it is taken as a head
+change the session did not make rather than dropped as its own. This is
+what keeps a bare repository a checkout carries as files, whose commits its
+author chose, from being taken for the session's repository. Wakes are
+limited by the three budgets in [Budgets](#budgets).
 
 ### Budgets
 

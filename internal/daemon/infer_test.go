@@ -16,6 +16,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
 )
@@ -106,8 +107,8 @@ var _ = Describe("owner inference", func() {
 		readable = map[string]forge.Detection{}
 		readErr = map[string]error{}
 		optOuts = nil
-		h.lookup.CreatedStub = func(context.Context) (map[string][]forge.ThreadRef, error) {
-			return created, nil
+		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
+			return createdLinks(created), nil
 		}
 		h.store.OptedOutStub = func(t forge.ThreadRef) bool {
 			h.mu.Lock()
@@ -170,6 +171,18 @@ var _ = Describe("owner inference", func() {
 		h.cycle(ctx)
 
 		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+	})
+
+	It("does not read a pull request a session only links as one it created", func(ctx SpecContext) {
+		openPR(1)
+		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
+			return map[string][]lookup.Reference{s1: {{Ref: ref(1)}}}, nil
+		}
+
+		h.cycle(ctx)
+
+		Expect(reads()).To(BeEmpty())
+		Expect(bindings()).To(BeEmpty())
 	})
 
 	DescribeTable("leaves a pull request unbound, and does not ask about it again",
@@ -404,40 +417,40 @@ var _ = Describe("owner inference", func() {
 	Context("when inference is due", func() {
 		BeforeEach(func(ctx SpecContext) {
 			h.cycle(ctx)
-			Expect(h.lookup.CreatedCallCount()).To(Equal(1), "the first sweep infers")
+			Expect(h.lookup.LinkedCallCount()).To(Equal(1), "the first sweep infers")
 		})
 
 		It("waits InferEvery between rounds", func(ctx SpecContext) {
 			h.advance(h.cfg.InferEvery - time.Second)
 			h.cycle(ctx)
-			Expect(h.lookup.CreatedCallCount()).To(Equal(1))
+			Expect(h.lookup.LinkedCallCount()).To(Equal(1))
 
 			h.advance(time.Second)
 			h.cycle(ctx)
-			Expect(h.lookup.CreatedCallCount()).To(Equal(2))
+			Expect(h.lookup.LinkedCallCount()).To(Equal(2))
 		})
 
 		It("runs a round at the next sweep after a session's first registration", func(ctx SpecContext) {
 			h.d.Handle(ctx, request(control.OpHook, s2, daemon.HookBody{Event: deliver.EventStop}))
-			Expect(h.lookup.CreatedCallCount()).To(Equal(1), "not inside the hook request")
+			Expect(h.lookup.LinkedCallCount()).To(Equal(1), "not inside the hook request")
 
 			h.cycle(ctx)
 
-			Expect(h.lookup.CreatedCallCount()).To(Equal(2))
+			Expect(h.lookup.LinkedCallCount()).To(Equal(2))
 		})
 
 		It("does not run one for a registered session's later hooks, and does for its start", func(ctx SpecContext) {
 			h.d.Handle(ctx, request(control.OpHook, s2, daemon.HookBody{Event: deliver.EventStop}))
 			h.cycle(ctx)
-			Expect(h.lookup.CreatedCallCount()).To(Equal(2))
+			Expect(h.lookup.LinkedCallCount()).To(Equal(2))
 
 			h.d.Handle(ctx, request(control.OpHook, s2, daemon.HookBody{Event: deliver.EventPrompt}))
 			h.cycle(ctx)
-			Expect(h.lookup.CreatedCallCount()).To(Equal(2), "a later hook makes no round due")
+			Expect(h.lookup.LinkedCallCount()).To(Equal(2), "a later hook makes no round due")
 
 			h.d.Handle(ctx, request(control.OpHook, s2, daemon.HookBody{Event: deliver.EventSessionStart}))
 			h.cycle(ctx)
-			Expect(h.lookup.CreatedCallCount()).To(Equal(3), "a session start does")
+			Expect(h.lookup.LinkedCallCount()).To(Equal(3), "a session start does")
 		})
 	})
 
@@ -561,7 +574,7 @@ var _ = Describe("owner inference", func() {
 		h.rebuild()
 		openPR(1)
 		claim(s1, 1)
-		h.lookup.CreatedStub = func(lctx context.Context) (map[string][]forge.ThreadRef, error) {
+		h.lookup.LinkedStub = func(lctx context.Context) (map[string][]lookup.Reference, error) {
 			<-lctx.Done()
 			return nil, lctx.Err()
 		}
@@ -593,7 +606,7 @@ var _ = Describe("owner inference", func() {
 
 		Expect(d.Cycle(ctx)).To(Succeed())
 
-		Expect(h.lookup.CreatedCallCount()).To(BeZero())
+		Expect(h.lookup.LinkedCallCount()).To(BeZero())
 		Expect(reads()).To(BeEmpty())
 	})
 
@@ -601,8 +614,8 @@ var _ = Describe("owner inference", func() {
 		func(ctx SpecContext) {
 			openPR(1)
 			claim(s1, 1)
-			h.lookup.CreatedStub = func(context.Context) (map[string][]forge.ThreadRef, error) {
-				return created, errors.New("unreadable: " + secretText)
+			h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
+				return createdLinks(created), errors.New("unreadable: " + secretText)
 			}
 
 			h.cycle(ctx)
