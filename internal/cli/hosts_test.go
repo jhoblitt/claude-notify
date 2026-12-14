@@ -1,10 +1,14 @@
 package cli_test
 
 import (
+	"bytes"
+	"context"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/cli"
+	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
@@ -16,5 +20,55 @@ var _ = Describe("the host table", func() {
 		for _, h := range hosts {
 			Expect(h.Web).NotTo(BeEmpty(), "host %q", h.Name)
 		}
+	})
+
+	Describe("the configured GitHub API root", func() {
+		var (
+			table hostTable
+			edges cli.TestEdges
+		)
+
+		// opened returns the configuration each toy provider's clients were
+		// opened with, toy.test's then bare.test's.
+		opened := func() []forge.HostConfig {
+			return append(table.p.Opened(), table.b.Opened()...)
+		}
+
+		BeforeEach(func() {
+			gh := newFakeGitHub(nil)
+			table = newHostTable()
+			table.p.Reader("toy.test").SetAccount("toy-me", nil)
+			table.b.Reader("bare.test").SetAccount("bare-me", nil)
+			edges = cli.TestEdges{Run: fakeRunner(""), GitHubAPI: gh.URL, Providers: table.providers}
+		})
+
+		It("goes to github.com alone when the daemon starts", func(ctx SpecContext) {
+			runCtx, stop := context.WithCancel(ctx)
+			done := make(chan error, 1)
+			go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, &syncBuffer{}) }()
+			DeferCleanup(func() {
+				stop()
+				Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+			})
+			Eventually(func() error {
+				_, err := control.Call(ctx, control.SocketPath(runtimeDir()), control.Request{Op: control.OpStatus})
+				return err
+			}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+
+			Expect(opened()).To(HaveExactElements(
+				SatisfyAll(HaveField("Name", "toy.test"), HaveField("Web", "https://toy.test"), HaveField("API", "")),
+				SatisfyAll(HaveField("Name", "bare.test"), HaveField("Web", "https://bare.test"), HaveField("API", "")),
+			))
+		})
+
+		It("goes to github.com alone when doctor checks each host's token", func(ctx SpecContext) {
+			Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, &bytes.Buffer{}, &bytes.Buffer{})).Error().
+				To(MatchError(ContainSubstring("some checks failed")), "no daemon answers")
+
+			Expect(opened()).To(HaveExactElements(
+				SatisfyAll(HaveField("Name", "toy.test"), HaveField("Web", "https://toy.test"), HaveField("API", "")),
+				SatisfyAll(HaveField("Name", "bare.test"), HaveField("Web", "https://bare.test"), HaveField("API", "")),
+			))
+		})
 	})
 })

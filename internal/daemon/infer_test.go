@@ -213,6 +213,7 @@ var _ = Describe("owner inference", func() {
 			asked := onToy(ref(1), "change")
 			d := detection(1)
 			d.Ref, d.State = onToy(ref(1), "issue"), "active"
+			d.Kind, d.HeadOID, d.Rollup = forge.Issue, "", ""
 			readable[key(asked)] = d
 			created[s1] = []forge.ThreadRef{asked}
 

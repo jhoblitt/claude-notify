@@ -5,6 +5,7 @@ package toy
 
 import (
 	"context"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -36,6 +37,7 @@ type Provider struct {
 	clientErr  error
 	tokenErr   error
 	recognized [][]forge.Host
+	opened     []forge.HostConfig
 }
 
 var (
@@ -207,14 +209,24 @@ func (p *Provider) FailToken(err error) {
 }
 
 // Client returns the reader for h.Name, or the error FailClient was given.
+// It records h.
 func (p *Provider) Client(h forge.HostConfig) (forge.Client, error) {
 	p.mu.Lock()
+	p.opened = append(p.opened, h)
 	err := p.clientErr
 	p.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
 	return p.Reader(h.Name), nil
+}
+
+// Opened returns the configuration each Client call was given, in call
+// order.
+func (p *Provider) Opened() []forge.HostConfig {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.opened)
 }
 
 // FailClient makes Client fail with err.
@@ -260,6 +272,17 @@ type Reader struct {
 	leftOut    forge.DerivedSearch
 	originals  map[forge.ThreadRef]forge.Original
 	commits    map[forge.ThreadRef]forge.Commits
+	// answers are what the Answer methods stated, each set or nil.
+	answers answers
+}
+
+// answers are the exact answers a spec stated, which stand in for what the
+// reader would work out from what was put.
+type answers struct {
+	detect  []forge.Detection
+	checks  map[string]forge.HeadChecks
+	derived *forge.DerivedSearch
+	commits []forge.Commits
 }
 
 func (r *Reader) record(call string) {
@@ -329,6 +352,39 @@ func (r *Reader) BlockAccount() (release func()) {
 	r.mu.Unlock()
 	var once sync.Once
 	return func() { once.Do(func() { close(gate) }) }
+}
+
+// AnswerDetect makes Detect answer ds, exactly as given, whatever ids it is
+// asked for.
+func (r *Reader) AnswerDetect(ds []forge.Detection) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.answers.detect = slices.Clone(ds)
+}
+
+// AnswerChecks makes Checks answer m, exactly as given, whatever nodes it
+// is asked for.
+func (r *Reader) AnswerChecks(m map[string]forge.HeadChecks) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.answers.checks = maps.Clone(m)
+}
+
+// AnswerDerived makes Derived answer s, exactly as given, whatever paths
+// and account it is asked with.
+func (r *Reader) AnswerDerived(s forge.DerivedSearch) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s.Found = slices.Clone(s.Found)
+	r.answers.derived = &s
+}
+
+// AnswerCommits makes CommitsBy answer cs, exactly as given, whatever refs
+// it is asked for.
+func (r *Reader) AnswerCommits(cs []forge.Commits) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.answers.commits = slices.Clone(cs)
 }
 
 // SetBudget sets the budget Detect reports; it starts at 5000 remaining.
@@ -430,14 +486,17 @@ func sameRef(a, b forge.ThreadRef) bool {
 	return strings.EqualFold(a.Host, b.Host) && strings.EqualFold(a.Repo, b.Repo) && a.Space == b.Space && a.Number == b.Number
 }
 
-// Detect returns the detection put for each id, in order, one not put
-// carrying forge.ErrNotFound, with the budget set.
+// Detect returns what AnswerDetect stated, else the detection put for each
+// id, in order, one not put carrying forge.ErrNotFound, with the budget set.
 func (r *Reader) Detect(_ context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.record("Detect:" + strings.Join(ids, ","))
 	if r.detectErr != nil {
 		return nil, forge.Budget{}, r.detectErr
+	}
+	if r.answers.detect != nil {
+		return slices.Clone(r.answers.detect), r.budget, nil
 	}
 	out := make([]forge.Detection, 0, len(ids))
 	for _, id := range ids {
@@ -462,8 +521,8 @@ func (r *Reader) Content(_ context.Context, d forge.Detection, _ int) (forge.Con
 	return c, nil
 }
 
-// Checks returns the head checks put for each node asked, keyed by node
-// id; a node with none put is left out.
+// Checks returns what AnswerChecks stated, else the head checks put for
+// each node asked, keyed by node id; a node with none put is left out.
 func (r *Reader) Checks(_ context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -476,18 +535,24 @@ func (r *Reader) Checks(_ context.Context, ds []forge.Detection) (map[string]for
 		}
 	}
 	r.record("Checks:" + strings.Join(ids, ","))
+	if r.answers.checks != nil {
+		return maps.Clone(r.answers.checks), nil
+	}
 	return out, nil
 }
 
-// Derived returns, in put order, the derived subjects put on a path in
-// groups and, with an account, every one put with Assigned set. With no
-// account it clears Assigned on what it returns, as a search with no
-// assignee knows nothing of assignment.
+// Derived returns what AnswerDerived stated, else, in put order, the
+// derived subjects put on a path in groups and, with an account, every one
+// put with Assigned set. With no account it clears Assigned on what it
+// returns, as a search with no assignee knows nothing of assignment.
 func (r *Reader) Derived(_ context.Context, groups [][]string, account string, _ time.Duration) (forge.DerivedSearch, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	paths := slices.Concat(groups...)
 	r.record("Derived:" + strings.Join(paths, ",") + "@" + account)
+	if r.answers.derived != nil {
+		return *r.answers.derived, nil
+	}
 	res := forge.DerivedSearch{
 		Failed: slices.Clone(r.leftOut.Failed), Cut: slices.Clone(r.leftOut.Cut), Unread: slices.Clone(r.leftOut.Unread),
 		AssignedFailed: r.leftOut.AssignedFailed, AssignedCut: r.leftOut.AssignedCut, AssignedUnread: r.leftOut.AssignedUnread,
@@ -519,8 +584,8 @@ func (r *Reader) OriginalBy(_ context.Context, ref forge.ThreadRef, account stri
 	return o, nil
 }
 
-// CommitsBy answers each ref, in order, with what was put for it, or with
-// an entry whose Err is forge.ErrNotFound.
+// CommitsBy answers what AnswerCommits stated, else each ref, in order,
+// with what was put for it, or with an entry whose Err is forge.ErrNotFound.
 func (r *Reader) CommitsBy(_ context.Context, refs []forge.ThreadRef, account string) ([]forge.Commits, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -535,6 +600,9 @@ func (r *Reader) CommitsBy(_ context.Context, refs []forge.ThreadRef, account st
 		out[i] = c
 	}
 	r.record("CommitsBy:" + strings.Join(names, ",") + "@" + account)
+	if r.answers.commits != nil {
+		return slices.Clone(r.answers.commits), nil
+	}
 	return out, nil
 }
 

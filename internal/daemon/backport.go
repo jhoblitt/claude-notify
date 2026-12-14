@@ -90,8 +90,10 @@ func (d *Daemon) inferBackports(ctx context.Context, links map[string][]lookup.R
 // Config.ResolveTimeout within the round's deadline, and the hits of every
 // request that succeeded are used. The first group searched moves on by one
 // each round, so that every group's first page is read in turn under the
-// request bound; later pages beyond it are not. A hit on another host than
-// h is left out. The search's branch names and logins never leave the
+// request bound; later pages beyond it are not. Only the groups made wholly
+// of repositories the daemon gave are searched, so a search never asks
+// about a path the daemon did not choose. A hit on another host than h is
+// left out. The search's branch names and logins never leave the
 // provider; a log line above debug names a backport only by its reduced
 // thread name and the number it backports.
 func (d *Daemon) inferBackportsOn(ctx context.Context, h *hostState, links map[string][]lookup.Reference,
@@ -111,7 +113,9 @@ func (d *Daemon) inferBackportsOn(ctx context.Context, h *hostState, links map[s
 			slog.Int("remaining", remaining), slog.Int("floor", d.cfg.BudgetFloor), slog.String("host", h.Name))
 		return
 	}
-	groups := h.Provider.DerivedGroups(repos)
+	groups := slices.DeleteFunc(h.Provider.DerivedGroups(repos), func(g []string) bool {
+		return len(g) == 0 || slices.ContainsFunc(g, func(p string) bool { return !slices.Contains(repos, p) })
+	})
 	if len(groups) > 0 {
 		start := d.inf.searches[h.key] % len(groups)
 		d.inf.searches[h.key]++

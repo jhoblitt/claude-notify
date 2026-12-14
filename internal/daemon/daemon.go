@@ -141,7 +141,9 @@ type Host struct {
 	Name string
 	// Provider's declaration is read once, in New.
 	Provider forge.Provider
-	Reader   Forge
+	// Reader is read only through the boundary, which New puts it behind
+	// unless it already is.
+	Reader Forge
 	// Account is the login read at start, which the reads that name the
 	// account send; with none, this host makes none of them.
 	Account string
@@ -340,7 +342,11 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	hosts, err := newHosts(deps.Hosts)
+	log := deps.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	hosts, err := newHosts(deps.Hosts, log)
 	if err != nil {
 		return nil, err
 	}
@@ -352,10 +358,6 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 	}
 	if deps.Clock == nil {
 		deps.Clock = SystemClock{}
-	}
-	log := deps.Logger
-	if log == nil {
-		log = slog.Default()
 	}
 	return &Daemon{
 		deps:       deps,

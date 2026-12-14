@@ -3,12 +3,14 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/boundary"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -28,8 +30,9 @@ type hostState struct {
 	budget  forge.Budget
 }
 
-// newHosts checks hs and reads each provider's declaration.
-func newHosts(hs []Host) ([]*hostState, error) {
+// newHosts checks hs, reads each provider's declaration, and puts each
+// host's reader behind the boundary, which logs to log.
+func newHosts(hs []Host, log *slog.Logger) ([]*hostState, error) {
 	if len(hs) == 0 {
 		return nil, fmt.Errorf("no host: %w", ErrInvalidDeps)
 	}
@@ -50,6 +53,7 @@ func newHosts(hs []Host) ([]*hostState, error) {
 		if err := decl.Validate(); err != nil {
 			return nil, fmt.Errorf("host %q: %w: %w", h.Name, ErrInvalidDeps, err)
 		}
+		h.Reader = boundary.Wrap(h.Name, decl, h.Reader, log)
 		out = append(out, &hostState{Host: h, key: key, decl: decl, outcome: SweepNone})
 	}
 	if legacy > 1 {

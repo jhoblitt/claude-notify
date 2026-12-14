@@ -97,6 +97,19 @@ var _ = Describe("Provider", func() {
 		Expect(p.Reader("toy2.test")).NotTo(BeIdenticalTo(p.Reader("toy.test")))
 	})
 
+	It("records the configuration each Client call was given", func() {
+		first := forge.HostConfig{Name: "toy.test", API: "https://api.toy.test", Web: "https://toy.test"}
+		second := forge.HostConfig{Name: "toy2.test"}
+
+		_, err := p.Client(first)
+		Expect(err).NotTo(HaveOccurred())
+		p.FailClient(errors.New("boom"))
+		_, err = p.Client(second)
+		Expect(err).To(HaveOccurred())
+
+		Expect(p.Opened()).To(Equal([]forge.HostConfig{first, second}))
+	})
+
 	It("fails Client once told to", func() {
 		boom := errors.New("boom")
 		p.FailClient(boom)
@@ -177,6 +190,49 @@ var _ = Describe("Reader", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got).To(Equal(map[string]forge.HeadChecks{"A": checks}))
 		Expect(r.Calls()).To(Equal([]string{"Checks:A,B"}))
+	})
+
+	Describe("stated answers", func() {
+		It("Detect answers exactly what was stated, whatever it is asked", func(ctx SpecContext) {
+			r.Put(detA, forge.Content{})
+			stray := forge.Detection{NodeID: "unasked"}
+			r.AnswerDetect([]forge.Detection{stray, detA})
+
+			ds, budget, err := r.Detect(ctx, []string{"A"})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ds).To(Equal([]forge.Detection{stray, detA}))
+			Expect(budget).To(Equal(forge.Budget{Remaining: 5000}))
+			Expect(r.Calls()).To(Equal([]string{"Detect:A"}))
+		})
+
+		It("Checks answers exactly what was stated, whatever it is asked", func(ctx SpecContext) {
+			r.PutChecks("A", forge.HeadChecks{HeadOID: "abc"})
+			stated := map[string]forge.HeadChecks{"unasked": {HeadOID: "zzz"}}
+			r.AnswerChecks(stated)
+
+			Expect(r.Checks(ctx, []forge.Detection{detA})).To(Equal(stated))
+			Expect(r.Calls()).To(Equal([]string{"Checks:A"}))
+		})
+
+		It("Derived answers exactly what was stated, whatever paths and account it is asked with", func(ctx SpecContext) {
+			stated := forge.DerivedSearch{
+				Found:  []forge.Derived{{Ref: forge.ThreadRef{Host: "x.test", Repo: "not/asked", Number: 1}, Assigned: true, Of: 1}},
+				Failed: []string{"not/asked"},
+			}
+			r.AnswerDerived(stated)
+
+			Expect(r.Derived(ctx, [][]string{{"a/a"}}, "", time.Second)).To(Equal(stated))
+			Expect(r.Calls()).To(Equal([]string{"Derived:a/a@"}))
+		})
+
+		It("CommitsBy answers exactly what was stated, whatever refs it is asked", func(ctx SpecContext) {
+			stated := []forge.Commits{{Ref: refB, OIDs: []string{"not-an-id"}}, {Ref: refB}}
+			r.AnswerCommits(stated)
+
+			Expect(r.CommitsBy(ctx, []forge.ThreadRef{refA}, "sailor")).To(Equal(stated))
+			Expect(r.Calls()).To(Equal([]string{"CommitsBy:toy.test/a/a!1@sailor"}))
+		})
 	})
 
 	Describe("Resolve", func() {

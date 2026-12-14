@@ -557,6 +557,7 @@ var _ = Describe("Handle", func() {
 		})
 
 		It("moves nothing when the thread has no owner", func(ctx SpecContext) {
+			h.forge.ResolveReturns(detection(2), nil)
 			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 2, Target: s2})
 			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeNoOwner}))
 			Expect(h.store.RebindCallCount()).To(BeZero())

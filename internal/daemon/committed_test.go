@@ -230,8 +230,23 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		Entry("when the account opened it", func(det *forge.Detection) { det.ViewerIsAuthor = true }),
 		Entry("when it is an issue", func(det *forge.Detection) { det.Kind = forge.Issue }),
 		Entry("when it is on another host", func(det *forge.Detection) { det.Ref.Host = "ghe.example.com" }),
-		Entry("when it is in another space", func(det *forge.Detection) { det.Ref.Space = "issue" }),
 	)
+
+	It("leaves it unbound, and does not read it again, when it is in another space", func(ctx SpecContext) {
+		h.addToy(h.forge, h.account)
+		asked := onToy(ref(1), "change")
+		det := detection(1)
+		det.Ref, det.State, det.ViewerIsAuthor = onToy(ref(1), "issue"), "active", false
+		det.Kind, det.HeadOID, det.Rollup = forge.Issue, "", ""
+		github[1] = forge.Commits{Ref: asked, Detection: det, OIDs: []string{pushed}}
+		links[s1] = []lookup.Reference{{Ref: asked}}
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(BeEmpty())
+		Expect(readRounds()).To(Equal([][]int{{1}}))
+	})
 
 	It("keeps two linked references differing only in space apart, and settles one whose commit read comes back "+
 		"in another space", func(ctx SpecContext) {

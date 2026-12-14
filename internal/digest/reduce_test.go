@@ -28,6 +28,10 @@ var _ = Describe("Reduce", func() {
 		Entry("an empty name", "", 10, "unnamed"),
 		Entry("a name with nothing allowed in it", "\n\t\u202e", 10, "unnamed"),
 	)
+
+	It("replaces newlines and control bytes", func() {
+		Expect(digest.Reduce("a\nb\x1bc\x00d", 64)).To(Equal("a-b-c-d"))
+	})
 })
 
 var _ = Describe("ReduceOrEmpty", func() {

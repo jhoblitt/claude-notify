@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/http"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +19,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/boundary"
 )
 
 // Check results doctor reports.
@@ -110,7 +111,8 @@ type staticToken string
 func (t staticToken) Token(context.Context) (string, error) { return string(t), nil }
 
 // checkToken finds h's token once and reads the account with it, which
-// also gives the token's scopes; both within checkTimeout. The first host's
+// also gives the token's scopes; both within checkTimeout, and both through
+// the boundary. The first host's
 // checks are named token and token scopes, any other's after its host.
 func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host, first bool) (token, scopes check) {
 	token.name, scopes.name = "token", "token scopes"
@@ -129,13 +131,13 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 	}
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	tok, err := p.TokenSource(forge.HostConfig{Name: h.Name, Run: e.run}).Token(ctx)
+	tok, err := boundary.Token(ctx, p, forge.HostConfig{Name: h.Name, Run: e.run})
 	if err != nil {
 		return fail(err.Error(), "no token to check")
 	}
-	client, err := p.Client(forge.HostConfig{
-		Name: h.Name, API: e.githubAPI, Web: h.Web, HTTP: &http.Client{Timeout: checkTimeout}, Token: staticToken(tok),
-	})
+	cfg := hostConfig(e, h, checkTimeout)
+	cfg.Token = staticToken(tok)
+	client, err := boundary.Open(p, cfg, slog.Default())
 	if err != nil {
 		return fail("found, but "+err.Error(), "no account read")
 	}

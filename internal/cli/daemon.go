@@ -15,6 +15,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/boundary"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
@@ -132,8 +133,8 @@ func inferLookup(cfg config) daemon.Lookup {
 	return lookup.New(lookup.Roots())
 }
 
-// daemonHosts makes a client for each host in table and reads its account;
-// the first that cannot be read fails it.
+// daemonHosts opens a client for each host in table through the boundary
+// and reads its account; the first that cannot be read fails it.
 func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forge.Host) ([]daemon.Host, error) {
 	out := make([]daemon.Host, 0, len(table))
 	for _, h := range table {
@@ -141,9 +142,7 @@ func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forg
 		if err != nil {
 			return nil, err
 		}
-		client, err := p.Client(forge.HostConfig{
-			Name: h.Name, API: e.githubAPI, Web: h.Web, HTTP: &http.Client{Timeout: httpTimeout}, Run: e.run,
-		})
+		client, err := boundary.Open(p, hostConfig(e, h, httpTimeout), slog.Default())
 		if err != nil {
 			return nil, err
 		}
@@ -172,6 +171,17 @@ func policyHosts(reg *forge.Registry, table []forge.Host, cfg policy.Config) []p
 		}
 	}
 	return out
+}
+
+// hostConfig is what h's provider is given to reach h, each request bounded
+// by timeout: the configured GitHub API root goes to the legacy host alone,
+// so no other host's provider is told to talk to GitHub's API.
+func hostConfig(e edges, h forge.Host, timeout time.Duration) forge.HostConfig {
+	c := forge.HostConfig{Name: h.Name, Web: h.Web, HTTP: &http.Client{Timeout: timeout}, Run: e.run}
+	if isLegacy(h.Name) {
+		c.API = e.githubAPI
+	}
+	return c
 }
 
 // readAccount reads the token's account within accountTimeout, getting the

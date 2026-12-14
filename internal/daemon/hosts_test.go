@@ -35,6 +35,15 @@ func (p plainToy) Declaration() forge.Declaration {
 	return d
 }
 
+// strayingToy is the toy provider whose grouping adds, to the paths it is
+// given, a group of a path it was not given, an empty group, and a group
+// mixing both.
+type strayingToy struct{ *toy.Provider }
+
+func (p strayingToy) DerivedGroups(paths []string) [][]string {
+	return append(p.Provider.DerivedGroups(paths), []string{"not/given"}, nil, append(slices.Clone(paths), "not/given"))
+}
+
 // toyRef is the toy proposal n on octo/repo.
 func toyRef(n int) forge.ThreadRef { return onToy(ref(n), "change") }
 
@@ -418,6 +427,20 @@ var _ = Describe("a daemon reading two hosts", func() {
 				_, groups, account, _ := h.forge.DerivedArgsForCall(0)
 				Expect([]any{groups, account}).To(Equal([]any{[][]string{{"octo/repo"}}, "me"}))
 				Expect(tr.Calls()).To(ContainElement("Derived:fleet/east/harbor@toy-me"))
+			})
+
+			It("passes the search only the groups made of paths the daemon gave", func(ctx SpecContext) {
+				strayed := &daemonfakes.FakeForge{}
+				strayed.DetectReturns(nil, forge.Budget{Remaining: 5000}, nil)
+				h.extra = []daemon.Host{{Name: toyHost, Provider: strayingToy{toy.New()}, Reader: strayed, Account: "toy-me"}}
+				h.rebuild()
+				h.bindings = append(h.bindings, toyOwner(s1, 1))
+
+				h.cycle(ctx)
+
+				Expect(strayed.DerivedCallCount()).To(Equal(1))
+				_, groups, account, _ := strayed.DerivedArgsForCall(0)
+				Expect([]any{groups, account}).To(Equal([]any{[][]string{{"octo/repo"}}, "toy-me"}))
 			})
 
 			It("never searches a host whose declaration has no derived subjects, nor reads its originals",

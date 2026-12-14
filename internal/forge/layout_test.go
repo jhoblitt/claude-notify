@@ -27,6 +27,7 @@ var _ = DescribeTable("the neutral packages import no provider",
 		}
 	},
 	Entry(nil, "internal/forge"),
+	Entry(nil, "internal/forge/boundary"),
 	Entry(nil, "internal/differ"),
 	Entry(nil, "internal/policy"),
 	Entry(nil, "internal/digest"),

@@ -367,16 +367,17 @@ var _ = Describe("binding a backport assigned to the account", func() {
 
 	DescribeTable("attributes it only to an original in its own space",
 		func(ctx SpecContext, setup func(space string), originalSpace string, binds bool) {
+			h.addToy(h.forge, h.account)
 			setup(originalSpace)
 			bp := assigned(2, 1)
-			bp.Ref.Space = "change"
+			bp.Ref = onToy(bp.Ref, "change")
 			offer(bp)
 
 			round(ctx)
 			round(ctx)
 
 			want := recordedAs(s1, 2, 1, registry.BasisAssigned)
-			want.Thread.Space = "change"
+			want.Thread = onToy(want.Thread, "change")
 			if binds {
 				Expect(bindings()).To(ContainElement(want))
 			} else {
@@ -384,30 +385,32 @@ var _ = Describe("binding a backport assigned to the account", func() {
 			}
 		},
 		Entry("not one bound to the session but opened by another account, in another space with its path and number",
-			func(space string) { own(s1, 1, func(b *registry.Binding) { b.Own, b.Thread.Space = false, space }) },
+			func(space string) {
+				own(s1, 1, func(b *registry.Binding) { b.Own, b.Thread = false, onToy(b.Thread, space) })
+			},
 			"issue", false),
 		Entry("one a session's binding names in its space",
-			func(space string) { own(s1, 1, func(b *registry.Binding) { b.Own, b.Thread.Space = false, space }) },
+			func(space string) {
+				own(s1, 1, func(b *registry.Binding) { b.Own, b.Thread = false, onToy(b.Thread, space) })
+			},
 			"change", true),
 		Entry("not one a transcript links in another space with its path and number",
 			func(space string) {
-				r := ref(1)
-				r.Space = space
+				r := onToy(ref(1), space)
 				links[s1] = []lookup.Reference{{Ref: r}}
 				merged(1)
 				o := originals[1]
-				o.Detection.Ref.Space = "change"
+				o.Detection.Ref, o.Detection.State = onToy(ref(1), "change"), "done"
 				originals[1] = o
 			},
 			"issue", false),
 		Entry("one a transcript links in its space",
 			func(space string) {
-				r := ref(1)
-				r.Space = space
+				r := onToy(ref(1), space)
 				links[s1] = []lookup.Reference{{Ref: r}}
 				merged(1)
 				o := originals[1]
-				o.Detection.Ref.Space = "change"
+				o.Detection.Ref, o.Detection.State = onToy(ref(1), "change"), "done"
 				originals[1] = o
 			},
 			"change", true),
