@@ -5,6 +5,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 const (
@@ -26,7 +27,9 @@ var (
 // an hour ago, and the label "bug", unchanged since it was last delivered.
 // mutate applies the change under test.
 func input(mutate func(*differ.Input)) differ.Input {
+	decl := github.Declaration()
 	in := differ.Input{
+		Decl:     &decl,
 		HavePrev: true,
 		Prev: differ.Delivered{
 			State:          "OPEN",

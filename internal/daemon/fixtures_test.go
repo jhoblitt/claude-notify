@@ -83,8 +83,9 @@ func baselined(n int) differ.Delivered {
 // checks on head1, made at at, leaves.
 func baselinedWith(n int, checks []forge.Check, at time.Time) differ.Delivered {
 	empty := content()
+	decl := github.Declaration()
 	_, rec := differ.Diff(differ.Input{
-		Cur: detection(n), Content: &empty, Checks: checks, ChecksHeadOID: head1, Now: at,
+		Decl: &decl, Cur: detection(n), Content: &empty, Checks: checks, ChecksHeadOID: head1, Now: at,
 	}, time.Minute, 2*time.Minute)
 	return rec
 }

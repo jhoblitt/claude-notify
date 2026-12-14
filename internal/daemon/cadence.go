@@ -40,14 +40,15 @@ func (m *threadMemory) see(det forge.Detection, now time.Time) {
 	m.seen, m.seenHead, m.seenRollup = true, det.HeadOID, det.Rollup
 }
 
-// readChecks notes a CI read of det's head made at now.
-func (m *threadMemory) readChecks(det forge.Detection, checks []forge.Check, now time.Time) {
+// readChecks notes a CI read of det's head made at now, its checks judged
+// running by decl; with no CI declared, none is running.
+func (m *threadMemory) readChecks(decl *forge.Declaration, det forge.Detection, checks []forge.Check, now time.Time) {
 	if det.HeadOID != m.ciHead {
 		m.runningSince = time.Time{}
 	}
 	m.ciRead, m.ciHead, m.ciRollup, m.ciAt = true, det.HeadOID, det.Rollup, now
 	switch {
-	case !slices.ContainsFunc(checks, differ.Running):
+	case decl.CI == nil || !slices.ContainsFunc(checks, decl.CI.Running):
 		m.runningSince = time.Time{}
 	case m.runningSince.IsZero():
 		m.runningSince = now

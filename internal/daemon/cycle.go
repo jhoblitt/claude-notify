@@ -32,10 +32,12 @@ var (
 
 // thread is one bound thread in one sweep, with what was read of it.
 type thread struct {
-	key    nodeKey
-	nodeID string
+	key nodeKey
 	// host is the thread's host; nil when the table has none of its name.
-	host     *hostState
+	host *hostState
+	// decl is host's declaration, or forge.Unconfigured() when host is nil;
+	// never nil.
+	decl     *forge.Declaration
 	bindings []registry.Binding // as listed when the sweep began
 	det      forge.Detection
 	readable bool
@@ -195,7 +197,7 @@ func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now 
 	}
 	ids := make([]string, len(s.threads))
 	for i, t := range s.threads {
-		ids[i] = t.nodeID
+		ids[i] = t.key.node
 	}
 	dets, budget, err := h.Reader.Detect(ctx, ids)
 	if err != nil {
@@ -220,9 +222,9 @@ func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now 
 		}
 	}
 	for _, t := range s.threads {
-		det, ok := byID[t.nodeID]
+		det, ok := byID[t.key.node]
 		if !ok {
-			det = forge.Detection{NodeID: t.nodeID, Err: errNotDetected}
+			det = forge.Detection{NodeID: t.key.node, Err: errNotDetected}
 		}
 		d.detected(ctx, t, det, now)
 	}
@@ -239,7 +241,7 @@ func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now 
 // such host once.
 func (d *Daemon) unknownHosts(ctx context.Context, threads []*thread) {
 	for _, t := range threads {
-		t.det = forge.Detection{NodeID: t.nodeID, Err: errNoRead}
+		t.det = forge.Detection{NodeID: t.key.node, Err: errNoRead}
 		t.batchFailed = true
 		if d.warnOnce("unknown host " + t.key.host) {
 			d.log.WarnContext(ctx, "bound threads on a host that is not configured are not read",
@@ -254,12 +256,16 @@ func (d *Daemon) unknownHosts(ctx context.Context, threads []*thread) {
 func (d *Daemon) threads(bs []registry.Binding) []*thread {
 	var out []*thread
 	byNode := map[nodeKey]*thread{}
+	unconfigured := forge.Unconfigured()
 	for i := range bs {
 		b := &bs[i]
 		k := boundNode(b)
 		t := byNode[k]
 		if t == nil {
-			t = &thread{key: k, nodeID: b.NodeID, host: d.host(b.Thread.Host)}
+			t = &thread{key: k, host: d.host(b.Thread.Host), decl: &unconfigured}
+			if t.host != nil {
+				t.decl = &t.host.decl
+			}
 			byNode[k] = t
 			out = append(out, t)
 		}
@@ -299,7 +305,7 @@ func (d *Daemon) detected(ctx context.Context, t *thread, det forge.Detection, n
 	m.see(det, now)
 	d.memory[t.key] = m
 	t.contentDue = m.contentDue(det, t.baseline)
-	t.ciDue = m.ciDue(&t.host.decl, det, recs, now, d.cfg)
+	t.ciDue = m.ciDue(t.decl, det, recs, now, d.cfg)
 }
 
 // matchesBindings: det is still in the bound repository and, for a thread
@@ -350,7 +356,7 @@ func (d *Daemon) readChecks(ctx context.Context, h *hostState, threads []*thread
 		if !t.readable || !t.ciDue {
 			continue
 		}
-		hc, ok := res[t.nodeID]
+		hc, ok := res[t.key.node]
 		switch {
 		case !ok:
 			d.log.WarnContext(ctx, "ci read returned nothing for thread",
@@ -380,7 +386,7 @@ func (d *Daemon) readChecks(ctx context.Context, h *hostState, threads []*thread
 func (d *Daemon) countMisses(threads []*thread) {
 	for _, t := range threads {
 		missed := t.batchFailed || t.readable && (t.contentDue && t.content == nil ||
-			t.baseline && (t.content == nil || hasHead(&t.host.decl, t.det) && t.checks == nil))
+			t.baseline && (t.content == nil || hasHead(t.decl, t.det) && t.checks == nil))
 		if !missed && !t.readable {
 			continue
 		}
@@ -437,7 +443,7 @@ func (d *Daemon) processBound(ctx context.Context, t *thread, b registry.Binding
 // unreadable leaves the sweep incomplete: it was not read.
 func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now time.Time) {
 	prev, ok := d.deps.Store.Delivered(b.Session, b.Thread)
-	in := differ.Input{Prev: prev, HavePrev: ok, Cur: t.det, Now: now}
+	in := differ.Input{Decl: t.decl, Prev: prev, HavePrev: ok, Cur: t.det, Now: now}
 	switch {
 	case t.batchFailed:
 		t.incomplete = true
@@ -447,7 +453,7 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 	case t.readable:
 		base := needsBaseline(prev, ok)
 		noContent := t.contentDue && t.content == nil || base && t.content == nil
-		noChecks := base && hasHead(&t.host.decl, t.det) && t.checks == nil
+		noChecks := base && hasHead(t.decl, t.det) && t.checks == nil
 		switch {
 		case (noContent || noChecks) && !t.overdue:
 			t.incomplete = true
@@ -510,7 +516,7 @@ func (d *Daemon) remember(t *thread, now time.Time) {
 		m.contentRead, m.updatedAt = true, t.det.UpdatedAt
 	}
 	if t.checks != nil {
-		m.readChecks(t.det, t.checks.Checks, now)
+		m.readChecks(t.decl, t.det, t.checks.Checks, now)
 	}
 	d.memory[t.key] = m
 }

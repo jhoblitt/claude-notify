@@ -10,6 +10,9 @@ import (
 
 // Input is one thread's previous delivered state and its current state.
 type Input struct {
+	// Decl is the declaration of the thread's host, whose CI, states and
+	// verdicts the diff follows; nil means forge.Unconfigured().
+	Decl     *forge.Declaration
 	Prev     Delivered
 	HavePrev bool // false: baseline, produce a level statement only
 	Cur      forge.Detection
@@ -40,7 +43,7 @@ func Diff(in Input, grace, fewerChecksWait time.Duration) (facts []Fact, next De
 		return baseline(in)
 	}
 
-	d := differ{in: in, next: in.Prev.Clone()}
+	d := differ{in: in, decl: declOf(in), next: in.Prev.Clone()}
 	d.next.Unreadable = false
 	d.state()
 	d.draft()
@@ -60,8 +63,18 @@ func Diff(in Input, grace, fewerChecksWait time.Duration) (facts []Fact, next De
 
 type differ struct {
 	in    Input
+	decl  *forge.Declaration // never nil
 	next  Delivered
 	facts []Fact
+}
+
+// declOf returns in.Decl, or forge.Unconfigured() when it is nil.
+func declOf(in Input) *forge.Declaration {
+	if in.Decl != nil {
+		return in.Decl
+	}
+	u := forge.Unconfigured()
+	return &u
 }
 
 func (d *differ) add(f Fact) {
@@ -83,7 +96,7 @@ func unreadable(in Input) ([]Fact, Delivered) {
 // discarded.
 func baseline(in Input) ([]Fact, Delivered) {
 	in.Prev = Delivered{}
-	d := differ{in: in, next: Delivered{
+	d := differ{in: in, decl: declOf(in), next: Delivered{
 		State:          in.Cur.State,
 		ReviewDecision: in.Cur.ReviewDecision,
 		HeadOID:        in.Cur.HeadOID,
@@ -107,7 +120,7 @@ func baseline(in Input) ([]Fact, Delivered) {
 		level.CI = CIStateUnknown
 	}
 	if cs, ok := d.freshChecks(); ok {
-		l := cs.level()
+		l := cs.level(d.decl.CI)
 		rollup := d.failingRollup()
 		settled, green := d.judged(l)
 		n := &d.next
@@ -147,19 +160,20 @@ func (d *differ) lastEvent(kind forge.EventKind, name string) forge.Actor {
 	return forge.Actor{}
 }
 
-var stateEvents = map[string]forge.EventKind{
-	"CLOSED": forge.Closed,
-	"MERGED": forge.Merged,
-	"OPEN":   forge.Reopened,
-}
-
+// state reports a change of state, naming the actor of the latest event
+// the declaration ties to the new state; a state it does not declare, or
+// ties to no event, has no actor.
 func (d *differ) state() {
 	cur := d.in.Cur.State
 	d.next.State = cur
 	if cur == d.in.Prev.State {
 		return
 	}
-	d.add(Fact{Kind: StateChanged, Actor: d.lastEvent(stateEvents[cur], ""), Value: cur})
+	var actor forge.Actor
+	if s, ok := d.decl.StateOf(cur); ok && s.Event != 0 {
+		actor = d.lastEvent(s.Event, "")
+	}
+	d.add(Fact{Kind: StateChanged, Actor: actor, Value: cur})
 }
 
 func (d *differ) draft() {
@@ -192,7 +206,7 @@ func (d *differ) reviewStates() {
 	var order []string
 	for i := range items {
 		it := &items[i]
-		if it.Kind != forge.Review || pendingReview(it) {
+		if it.Kind != forge.Review || d.unsubmitted(it) {
 			continue
 		}
 		if _, ok := latest[it.Actor.Login]; !ok {
@@ -213,10 +227,18 @@ func (d *differ) reviewStates() {
 	}
 }
 
-// pendingReview: a review not yet submitted is visible only to its author
-// and is not activity anyone else has seen.
-func pendingReview(it *forge.Item) bool {
-	return it.Kind == forge.Review && it.ReviewState == "PENDING"
+// unsubmitted reports a review whose verdict the declaration marks
+// Unsubmitted: visible only to its author, it is not activity anyone else
+// has seen.
+func (d *differ) unsubmitted(it *forge.Item) bool {
+	return it.Kind == forge.Review && d.decl.VerdictOf(it.ReviewState).Unsubmitted
+}
+
+// lateSubmitted reports whether the declaration says items of kind k can
+// be submitted after they were created.
+func (d *differ) lateSubmitted(k forge.ItemKind) bool {
+	w, ok := d.decl.ItemOf(k)
+	return ok && w.LateSubmitted
 }
 
 // tally groups item counts by author and kind in order of first
@@ -253,13 +275,13 @@ func (t *tally) report(d *differ, kind FactKind) {
 
 // items reports new and edited items, deletions, and growth the window did
 // not hold. An unseen item created after the newest item seen before is
-// new. An unseen comment or review created no later is an older item
-// entering the window, for example after a deletion or, for inline
-// comments, which are read newest-updated first, after an edit. Inline
-// comments drafted in a pending review and submitted later are the
-// exception: they count as new up to the growth in the inline total that
-// nothing else explains, newest first. A pending review is ignored until
-// submitted, in the totals as well.
+// new. An unseen item created no later is an older item entering the
+// window, for example after a deletion or, for inline comments, which are
+// read newest-updated first, after an edit. Items of a kind the declaration
+// says can be submitted late, drafted in an unsubmitted review and
+// submitted later, are the exception: they count as new up to the growth in
+// their kind's total that nothing else explains, newest first. An
+// unsubmitted review is ignored until submitted, in the totals as well.
 func (d *differ) items() {
 	c := d.in.Content
 	if d.next.SeenItems == nil {
@@ -267,12 +289,12 @@ func (d *differ) items() {
 	}
 	var added, edited tally
 	addedByKind := map[forge.ItemKind]int{}
-	var olderInline []*forge.Item
-	pending := 0
+	olderLate := map[forge.ItemKind][]*forge.Item{}
+	unsubmitted := 0
 	for i := range c.Items {
 		it := &c.Items[i]
-		if pendingReview(it) {
-			pending++
+		if d.unsubmitted(it) {
+			unsubmitted++
 			continue
 		}
 		prevEdit, known := d.in.Prev.SeenItems[it.ID]
@@ -284,8 +306,8 @@ func (d *differ) items() {
 		case it.CreatedAt.After(d.in.Prev.NewestItemAt):
 			added.count(it)
 			addedByKind[it.Kind]++
-		case it.Kind == forge.InlineComment:
-			olderInline = append(olderInline, it)
+		case d.lateSubmitted(it.Kind):
+			olderLate[it.Kind] = append(olderLate[it.Kind], it)
 		}
 		d.next.SeenItems[it.ID] = it.EditedAt
 		if it.CreatedAt.After(d.next.NewestItemAt) {
@@ -294,17 +316,18 @@ func (d *differ) items() {
 	}
 	totals := maps.Clone(c.Totals)
 	if n, ok := totals[forge.Review]; ok {
-		totals[forge.Review] = max(0, n-pending)
+		totals[forge.Review] = max(0, n-unsubmitted)
 	}
-	unexplained := totals[forge.InlineComment] - d.in.Prev.Totals[forge.InlineComment] -
-		addedByKind[forge.InlineComment]
-	for _, it := range slices.Backward(olderInline) {
-		if unexplained <= 0 {
-			break
+	for _, kind := range slices.Sorted(maps.Keys(olderLate)) {
+		unexplained := totals[kind] - d.in.Prev.Totals[kind] - addedByKind[kind]
+		for _, it := range slices.Backward(olderLate[kind]) {
+			if unexplained <= 0 {
+				break
+			}
+			added.count(it)
+			addedByKind[kind]++
+			unexplained--
 		}
-		added.count(it)
-		addedByKind[it.Kind]++
-		unexplained--
 	}
 	d.next.Totals = totals
 	added.report(d, ItemsAdded)
