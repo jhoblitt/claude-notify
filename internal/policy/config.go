@@ -15,15 +15,15 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
-// Config is what the developer lists.
+// Config is the lists the top-level keys give github.com, and the wake
+// budgets.
 type Config struct {
 	TrustedRepos []string // "owner" or "owner/name"
 	WakeLogins   []string // wake-eligible in every repository
 	BotLogins    []string // automation accounts GitHub does not type as bots
-	// WakeAssociations lists, in upper case, the author associations that
-	// make an author wake-eligible in every repository, with AnyAccount and
-	// AnyBot; ParseWakeAssociations checks a list. Push access counts as
-	// COLLABORATOR. Empty, only the WakeLogins wake.
+	// WakeAssociations lists the author associations that make an author
+	// wake-eligible in every repository, with AnyAccount and AnyBot, as
+	// ParseWakeList returns them. Empty, only the WakeLogins wake.
 	WakeAssociations []string
 	Budgets          Budgets
 }
@@ -88,63 +88,167 @@ func (b Budgets) withDefaults() Budgets {
 	return b
 }
 
-// Policy applies Config for one GitHub account. It is safe for concurrent
-// use.
-type Policy struct {
-	cfg    Config
+// Host is one host's rules: its declaration and the lists that configure
+// it.
+type Host struct {
+	Name   string // compared without regard to case
+	Web    string // the host's web base, never empty
+	Legacy bool   // the host the top-level configuration keys configure
+	Decl   forge.Declaration
+	// TrustedPaths are trusted with every path below them.
+	TrustedPaths, WakeLogins, BotLogins []string
+	// WakeList holds standings Decl declares, AnyAccount and AnyBot, as
+	// ParseWakeList returns them.
+	WakeList []string
+}
+
+// HostFromConfig returns the legacy host name, whose lists are cfg's.
+func HostFromConfig(name, web string, decl forge.Declaration, cfg Config) Host {
+	return Host{
+		Name: name, Web: web, Legacy: true, Decl: decl,
+		TrustedPaths: cfg.TrustedRepos, WakeLogins: cfg.WakeLogins, BotLogins: cfg.BotLogins,
+		WakeList: cfg.WakeAssociations,
+	}
+}
+
+// DefaultHost returns the host name with decl's default wake list and no
+// other list.
+func DefaultHost(name, web string, decl forge.Declaration) Host {
+	return Host{Name: name, Web: web, Decl: decl, WakeList: slices.Clone(decl.DefaultWake)}
+}
+
+// hostRules is one host of a Policy. All but viewer is fixed in New;
+// Policy.mu guards viewer.
+type hostRules struct {
+	Host
 	viewer string
-	finder CommitFinder
+}
+
+// Policy applies each host's rules for the account on that host. It is
+// safe for concurrent use.
+type Policy struct {
+	hosts   []*hostRules
+	budgets Budgets
+	finder  CommitFinder
+	// unconfigured is the declaration of a host not in hosts.
+	unconfigured forge.Declaration
 
 	mu sync.Mutex
 	// pushes holds when each author was last reported able to push to a
-	// repository, keyed in lower case.
-	pushes   map[repoLogin]time.Time
+	// path on a host that declares forge.Access, keyed in lower case.
+	pushes   map[pushKey]time.Time
 	sessions map[string][]wake
 	threads  map[forge.ThreadRef][]time.Time
 	exempt   map[forge.ThreadRef]time.Time
 }
 
-type repoLogin struct{ repo, login string }
+type pushKey struct{ host, path, login string }
 
-// New returns a Policy for the account viewerLogin. finder is consulted
-// only for ordinary pushes.
-func New(cfg Config, viewerLogin string, finder CommitFinder) *Policy {
-	cfg.TrustedRepos = slices.Clone(cfg.TrustedRepos)
-	cfg.WakeLogins = slices.Clone(cfg.WakeLogins)
-	cfg.BotLogins = slices.Clone(cfg.BotLogins)
-	cfg.WakeAssociations = slices.Clone(cfg.WakeAssociations)
-	cfg.Budgets = cfg.Budgets.withDefaults()
+// New returns a Policy over hosts, with no account on any of them until
+// SetViewer. finder is consulted only for ordinary pushes.
+func New(hosts []Host, budgets Budgets, finder CommitFinder) *Policy {
+	rules := make([]*hostRules, len(hosts))
+	for i := range hosts {
+		h := hosts[i]
+		h.TrustedPaths = slices.Clone(h.TrustedPaths)
+		h.WakeLogins = slices.Clone(h.WakeLogins)
+		h.BotLogins = slices.Clone(h.BotLogins)
+		h.WakeList = slices.Clone(h.WakeList)
+		rules[i] = &hostRules{Host: h}
+	}
 	return &Policy{
-		cfg:      cfg,
-		viewer:   viewerLogin,
-		finder:   finder,
-		pushes:   map[repoLogin]time.Time{},
-		sessions: map[string][]wake{},
-		threads:  map[forge.ThreadRef][]time.Time{},
-		exempt:   map[forge.ThreadRef]time.Time{},
+		hosts:        rules,
+		budgets:      budgets.withDefaults(),
+		finder:       finder,
+		unconfigured: forge.Unconfigured(),
+		pushes:       map[pushKey]time.Time{},
+		sessions:     map[string][]wake{},
+		threads:      map[forge.ThreadRef][]time.Time{},
+		exempt:       map[forge.ThreadRef]time.Time{},
 	}
 }
 
-// Trusted reports whether repo ("owner/name") is trusted: listed by owner
-// or by name, or owned by the account. Names compare case-insensitively,
-// as GitHub's do.
-func (p *Policy) Trusted(repo string) bool {
-	owner, _, _ := strings.Cut(repo, "/")
-	if owner == "" {
+// host returns the host named name, without regard to case; nil when the
+// policy has none.
+func (p *Policy) host(name string) *hostRules {
+	for _, h := range p.hosts {
+		if strings.EqualFold(h.Name, name) {
+			return h
+		}
+	}
+	return nil
+}
+
+// declOf returns h's declaration, or the unconfigured one for nil.
+func (p *Policy) declOf(h *hostRules) *forge.Declaration {
+	if h == nil {
+		return &p.unconfigured
+	}
+	return &h.Decl
+}
+
+// SetViewer records login as the account on host; a host not in the
+// policy is ignored.
+func (p *Policy) SetViewer(host, login string) {
+	h := p.host(host)
+	if h == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	h.viewer = login
+}
+
+// viewerOf returns the account on h, empty when unknown.
+func (p *Policy) viewerOf(h *hostRules) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return h.viewer
+}
+
+// Trusted reports whether path is trusted on host: its first segment is
+// the account's own namespace there, or it is one of the host's trusted
+// paths or below one. Names compare case-insensitively.
+func (p *Policy) Trusted(host, path string) bool {
+	h := p.host(host)
+	if h == nil {
 		return false
 	}
-	if p.viewer != "" && strings.EqualFold(owner, p.viewer) {
+	first, _, _ := strings.Cut(path, "/")
+	if first == "" {
+		return false
+	}
+	if v := p.viewerOf(h); v != "" && strings.EqualFold(first, v) {
 		return true
 	}
-	return slices.ContainsFunc(p.cfg.TrustedRepos, func(t string) bool {
-		return strings.EqualFold(t, owner) || strings.EqualFold(t, repo)
-	})
+	return slices.ContainsFunc(h.TrustedPaths, func(t string) bool { return within(path, t) })
 }
 
-// WakeAssociations returns the configured wake-associations list, never
-// nil.
+// within reports whether path is entry or below it, comparing whole
+// segments without regard to case.
+func within(path, entry string) bool {
+	ps, es := strings.Split(path, "/"), strings.Split(entry, "/")
+	if len(es) > len(ps) {
+		return false
+	}
+	for i, e := range es {
+		if !strings.EqualFold(e, ps[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// WakeAssociations returns the legacy host's wake list, never nil, and
+// empty with no legacy host.
 func (p *Policy) WakeAssociations() []string {
-	return append([]string{}, p.cfg.WakeAssociations...)
+	out := []string{}
+	for _, h := range p.hosts {
+		if h.Legacy {
+			return append(out, h.WakeList...)
+		}
+	}
+	return out
 }
 
 // listed reports whether login is in logins.

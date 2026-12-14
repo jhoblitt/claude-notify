@@ -84,7 +84,7 @@ var _ = Describe("CheckWake and CommitWake", func() {
 	})
 
 	It("fills a zero budget with its default", func() {
-		p = policy.New(policy.Config{Budgets: policy.Budgets{ThreadPerHour: 2}}, viewer, nil)
+		p = githubPolicy(policy.Config{Budgets: policy.Budgets{ThreadPerHour: 2}}, viewer, nil)
 		Expect(spend("s", threadN(1), ci(trustedRepo), t0, 3)).To(Equal(2))
 		for i := 2; i <= 6; i++ {
 			Expect(spend("s", threadN(i), ci(trustedRepo), t0, 2)).To(Equal(2), "thread %d", i)
@@ -155,14 +155,14 @@ var _ = Describe("CheckWake and CommitWake", func() {
 		})
 
 		It("counts toward the session's daily budget", func() {
-			p = policy.New(policy.Config{Budgets: policy.Budgets{SessionPerDay: 2}}, viewer, nil)
+			p = githubPolicy(policy.Config{Budgets: policy.Budgets{SessionPerDay: 2}}, viewer, nil)
 			Expect(wakeOne("s", threadN(1), closed(trustedRepo), t0)).To(BeTrue())
 			Expect(wakeOne("s", threadN(2), closed(trustedRepo), t0)).To(BeTrue())
 			Expect(wakeOne("s", threadN(3), ci(trustedRepo), t0)).To(BeFalse())
 		})
 
 		It("is refused when the session's daily budget is spent", func() {
-			p = policy.New(policy.Config{Budgets: policy.Budgets{SessionPerDay: 1}}, viewer, nil)
+			p = githubPolicy(policy.Config{Budgets: policy.Budgets{SessionPerDay: 1}}, viewer, nil)
 			Expect(wakeOne("s", threadN(1), ci(trustedRepo), t0)).To(BeTrue())
 			Expect(wakeOne("s", threadN(2), closed(trustedRepo), t0.Add(time.Hour))).To(BeFalse())
 		})
@@ -202,7 +202,7 @@ var _ = Describe("CheckWake and CommitWake", func() {
 	})
 
 	It("counts one digest waking three threads as one session wake and three thread wakes", func() {
-		p = policy.New(policy.Config{Budgets: policy.Budgets{SessionPerHour: 2, ThreadPerHour: 1}}, viewer, nil)
+		p = githubPolicy(policy.Config{Budgets: policy.Budgets{SessionPerHour: 2, ThreadPerHour: 1}}, viewer, nil)
 		p.CommitWake("s", []policy.ThreadWake{
 			{Thread: threadN(1), Fact: ci(trustedRepo)},
 			{Thread: threadN(2), Fact: ci(trustedRepo)},
@@ -218,14 +218,14 @@ var _ = Describe("CheckWake and CommitWake", func() {
 	})
 
 	It("commits nothing for a digest with no thread", func() {
-		p = policy.New(policy.Config{Budgets: policy.Budgets{SessionPerDay: 1}}, viewer, nil)
+		p = githubPolicy(policy.Config{Budgets: policy.Budgets{SessionPerDay: 1}}, viewer, nil)
 		p.CommitWake("s", nil, t0)
 		Expect(p.CheckWake("s", threadN(1), ci(trustedRepo), t0)).To(BeTrue())
 	})
 
 	Describe("a digest's session wake", func() {
 		BeforeEach(func() {
-			p = policy.New(policy.Config{Budgets: policy.Budgets{SessionPerHour: 1}}, viewer, nil)
+			p = githubPolicy(policy.Config{Budgets: policy.Budgets{SessionPerHour: 1}}, viewer, nil)
 		})
 
 		It("is exempt from the session's hourly budget when every thread's fact was exempt", func() {

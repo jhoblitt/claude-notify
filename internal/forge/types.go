@@ -1,8 +1,7 @@
 // Package forge holds the neutral types every provider returns: threads,
 // their items, events and checks, and the errors that classify a failed
 // read; and the seam a provider plugs into: its Declaration, the Provider
-// and Client interfaces, and the Registry of providers. One of GitHub's own
-// rules still lives here until no neutral package uses it: Associations.
+// and Client interfaces, and the Registry of providers.
 package forge
 
 import (
@@ -96,13 +95,6 @@ type Detection struct {
 	// holds, so a label missing from Labels may still be on the thread.
 	LabelsTruncated bool
 	Err             error // set when this thread alone failed
-}
-
-// Associations is GitHub's closed vocabulary of author associations: an
-// item's Actor.Standing is one of them, or Unknown outside it. It is
-// shared; never modify it.
-var Associations = []string{
-	"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE",
 }
 
 // Actor is the author of an item or event.

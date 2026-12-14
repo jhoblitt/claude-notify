@@ -24,16 +24,15 @@ import (
 //
 //counterfeiter:generate . Authors
 type Authors interface {
-	// IsViewer reports whether a is the account itself.
-	IsViewer(a forge.Actor) bool
-	// Named reports whether a's login may be shown on a thread in repo
-	// ("owner/name"). It is asked once per fact; its answer alone decides.
-	Named(a forge.Actor, repo string) bool
-	// ListedBot reports whether login is on the developer's bot list.
-	ListedBot(login string) bool
-	// WakeLogin reports whether login is on the developer's wake-logins
-	// list.
-	WakeLogin(login string) bool
+	// IsViewer reports whether a is the account itself on host.
+	IsViewer(a forge.Actor, host string) bool
+	// Named reports whether a's login may be shown on a thread on path of
+	// host. It is asked once per fact; its answer alone decides.
+	Named(a forge.Actor, host, path string) bool
+	// ListedBot reports whether login is on host's bot list.
+	ListedBot(host, login string) bool
+	// WakeLogin reports whether login is on host's wake-logins list.
+	WakeLogin(host, login string) bool
 }
 
 // The length caps applied to each kind of name.

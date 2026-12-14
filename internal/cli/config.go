@@ -102,7 +102,7 @@ func (c *config) keys() ([]durationKey, []intKey) {
 func defaultConfig() config {
 	return config{
 		Daemon:   daemon.Defaults(),
-		Policy:   policy.Config{Budgets: policy.DefaultBudgets(), WakeAssociations: policy.DefaultWakeAssociations()},
+		Policy:   policy.Config{Budgets: policy.DefaultBudgets(), WakeAssociations: github.Declaration().DefaultWake},
 		Delivery: deliver.DefaultOptions(),
 		Infer:    true,
 	}
@@ -159,7 +159,7 @@ func loadConfig(v *viper.Viper) (config, error) {
 	} else {
 		errs = append(errs, fmt.Errorf("%w: infer %q is not true or false", errInvalidConfig, v.GetString("infer")))
 	}
-	if assocs, err := policy.ParseWakeAssociations(v.GetStringSlice("wake-associations")); err == nil {
+	if assocs, err := policy.ParseWakeList(github.Declaration(), v.GetStringSlice("wake-associations")); err == nil {
 		c.Policy.WakeAssociations = assocs
 	} else {
 		errs = append(errs, fmt.Errorf("%w: wake-associations: %w", errInvalidConfig, err))

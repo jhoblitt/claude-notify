@@ -3,6 +3,7 @@ package policy_test
 import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/policy/policyfakes"
 	"github.com/jhoblitt/claude-notify/internal/registry"
@@ -33,7 +34,7 @@ func testConfig() policy.Config {
 		TrustedRepos:     []string{"trusted-org", "solo/listed"},
 		WakeLogins:       []string{"friend"},
 		BotLogins:        []string{"ci-helper"},
-		WakeAssociations: policy.DefaultWakeAssociations(),
+		WakeAssociations: github.Declaration().DefaultWake,
 	}
 }
 
@@ -55,6 +56,15 @@ func fact(kind differ.FactKind, repo string, actor forge.Actor) differ.Fact {
 	return differ.Fact{Kind: kind, Thread: thread(repo), Actor: actor}
 }
 
+// githubPolicy is a policy whose one host is github.com, configured by cfg
+// as the top-level keys configure it, for the account login.
+func githubPolicy(cfg policy.Config, login string, finder policy.CommitFinder) *policy.Policy {
+	p := policy.New([]policy.Host{policy.HostFromConfig("github.com", "https://github.com", github.Declaration(), cfg)},
+		cfg.Budgets, finder)
+	p.SetViewer("github.com", login)
+	return p
+}
+
 func newPolicy(finder *policyfakes.FakeCommitFinder) *policy.Policy {
-	return policy.New(testConfig(), viewer, finder)
+	return githubPolicy(testConfig(), viewer, finder)
 }

@@ -402,7 +402,7 @@ func (d *Daemon) countMisses(threads []*thread) {
 }
 
 // rememberPushes records the push access every review in the sweep's content
-// reads reported, under the repository as bound, which is the name the
+// reads reported, under the host and path as bound, which are the names the
 // policy judges the thread's facts by.
 func (d *Daemon) rememberPushes(threads []*thread, now time.Time) {
 	for _, t := range threads {
@@ -412,7 +412,8 @@ func (d *Daemon) rememberPushes(threads []*thread, now time.Time) {
 		for i := range t.content.Items {
 			it := &t.content.Items[i]
 			if it.Kind == forge.Review && it.Actor.CanPushKnown {
-				d.deps.Policy.RememberPush(t.bindings[0].Thread.Repo, it.Actor.Login, it.Actor.CanPush, now)
+				bound := t.bindings[0].Thread
+				d.deps.Policy.RememberPush(bound.Host, bound.Repo, it.Actor.Login, it.Actor.CanPush, now)
 			}
 		}
 	}

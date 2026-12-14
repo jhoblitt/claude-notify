@@ -14,6 +14,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -175,7 +176,7 @@ func randActor(r *rand.Rand) forge.Actor {
 // randAssociation returns any of GitHub's associations, none, GitHub's
 // unknown value, or a hostile string.
 func randAssociation(r *rand.Rand) string {
-	return randVocab(r, append(slices.Clone(forge.Associations), "", forge.Unknown)...)
+	return randVocab(r, append(slices.Clone(github.Associations), "", forge.Unknown)...)
 }
 
 // randLongName returns a name of allowed characters, often longer than
@@ -264,10 +265,10 @@ func randEntry(r *rand.Rand) digest.Entry {
 // across a build.
 func randAuthors() *digestfakes.FakeAuthors {
 	a := &digestfakes.FakeAuthors{}
-	a.IsViewerStub = func(actor forge.Actor) bool { return actor.IsViewer }
-	a.ListedBotStub = func(login string) bool { return len(login)%2 == 0 }
-	a.WakeLoginStub = func(login string) bool { return len(login)%3 == 0 }
-	a.NamedStub = func(actor forge.Actor, _ string) bool { return len(actor.Login)%5 < 3 }
+	a.IsViewerStub = func(actor forge.Actor, _ string) bool { return actor.IsViewer }
+	a.ListedBotStub = func(_, login string) bool { return len(login)%2 == 0 }
+	a.WakeLoginStub = func(_, login string) bool { return len(login)%3 == 0 }
+	a.NamedStub = func(actor forge.Actor, _, _ string) bool { return len(actor.Login)%5 < 3 }
 	return a
 }
 
@@ -300,12 +301,12 @@ const (
 // list is on, by its prefix.
 func markedAuthors(listWake, listBots bool) *digestfakes.FakeAuthors {
 	a := &digestfakes.FakeAuthors{}
-	a.IsViewerStub = func(actor forge.Actor) bool { return actor.IsViewer }
-	a.NamedStub = func(actor forge.Actor, _ string) bool { return strings.HasPrefix(actor.Login, namedMarker) }
-	a.WakeLoginStub = func(login string) bool {
+	a.IsViewerStub = func(actor forge.Actor, _ string) bool { return actor.IsViewer }
+	a.NamedStub = func(actor forge.Actor, _, _ string) bool { return strings.HasPrefix(actor.Login, namedMarker) }
+	a.WakeLoginStub = func(_, login string) bool {
 		return listWake && strings.HasPrefix(strings.TrimPrefix(login, namedMarker), wakeLoginPfx)
 	}
-	a.ListedBotStub = func(login string) bool {
+	a.ListedBotStub = func(_, login string) bool {
 		return listBots && strings.HasPrefix(strings.TrimPrefix(login, namedMarker), listedBotPfx)
 	}
 	return a

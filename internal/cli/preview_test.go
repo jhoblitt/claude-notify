@@ -55,7 +55,7 @@ var _ = Describe("status --pending over the real deliverer, daemon and registry"
 			trust := &deliverfakes.FakeTrust{}
 			trust.TrustedReturns(trusted)
 			authors := &digestfakes.FakeAuthors{}
-			authors.NamedStub = func(a forge.Actor, _ string) bool { return strings.HasPrefix(a.Login, namedMarker) }
+			authors.NamedStub = func(a forge.Actor, _, _ string) bool { return strings.HasPrefix(a.Login, namedMarker) }
 			sender := &deliverfakes.FakeSender{}
 			discard := slog.New(slog.DiscardHandler)
 			dl := deliver.New(deliver.Deps{

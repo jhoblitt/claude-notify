@@ -528,7 +528,7 @@ var _ = Describe("Build", func() {
 		Expect(authors.IsViewerCallCount()).To(Equal(3))
 		Expect(authors.NamedCallCount()).To(Equal(3), "Named is asked once per fact")
 		for i, login := range []string{"a", "b", "c"} {
-			a, repo := authors.NamedArgsForCall(i)
+			a, _, repo := authors.NamedArgsForCall(i)
 			Expect([]string{a.Login, repo}).To(Equal([]string{login, "example-org/widget"}))
 		}
 	})

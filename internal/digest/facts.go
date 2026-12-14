@@ -81,22 +81,22 @@ func (a author) phrase() string {
 
 var standings = map[string]string{"OWNER": "owner", "MEMBER": "member", "COLLABORATOR": "collaborator"}
 
-// classify decides how a is shown on a thread in repo. Whether the login
-// is shown is authors.Named's answer, asked once; the lists only choose
-// how a shown login reads. Everyone else is described in fixed words
-// chosen by the item's association, never by whether a can wake.
-func classify(authors Authors, a forge.Actor, repo string) author {
+// classify decides how a is shown on thread t. Whether the login is shown
+// is authors.Named's answer, asked once; the lists only choose how a shown
+// login reads. Everyone else is described in fixed words chosen by the
+// item's association, never by whether a can wake.
+func classify(authors Authors, a forge.Actor, t forge.ThreadRef) author {
 	if a.Login == "" && !a.IsViewer {
 		return author{}
 	}
 	key := strings.ToLower(a.Login)
 	standing := standings[a.Standing]
-	listedBot := authors.ListedBot(a.Login)
+	listedBot := authors.ListedBot(t.Host, a.Login)
 	switch {
-	case authors.IsViewer(a):
+	case authors.IsViewer(a, t.Host):
 		return author{kind: selfAuthor}
-	case authors.Named(a, repo):
-		wakeLogin := authors.WakeLogin(a.Login)
+	case authors.Named(a, t.Host, t.Repo):
+		wakeLogin := authors.WakeLogin(t.Host, a.Login)
 		bot := !wakeLogin && (a.IsBot || listedBot)
 		login, ok := reduce(a.Login, maxLogin)
 		switch {
@@ -151,7 +151,7 @@ func newRenderer(e *Entry, authors Authors) *renderer {
 	reviewed := map[string]bool{}
 	for i := range e.Facts {
 		f := &e.Facts[i]
-		r.authors[i] = classify(authors, f.Actor, e.Binding.Thread.Repo)
+		r.authors[i] = classify(authors, f.Actor, e.Binding.Thread)
 		if f.Kind == differ.ReviewStateChanged && f.Actor.Login != "" {
 			reviewed[strings.ToLower(f.Actor.Login)] = true
 		}

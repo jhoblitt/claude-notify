@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/policy/policyfakes"
 	"github.com/jhoblitt/claude-notify/internal/registry"
@@ -18,7 +19,7 @@ import (
 
 // wakeLists are the wake-associations lists the specs try, by name.
 var wakeLists = map[string][]string{
-	"default":                policy.DefaultWakeAssociations(),
+	"default":                github.Declaration().DefaultWake,
 	"empty":                  {},
 	"OWNER":                  {"OWNER"},
 	"MEMBER":                 {"MEMBER"},
@@ -160,7 +161,7 @@ var _ = Describe("wake-associations", func() {
 	policyWith := func(list []string) *policy.Policy {
 		cfg := testConfig()
 		cfg.WakeAssociations = list
-		return policy.New(cfg, viewer, &policyfakes.FakeCommitFinder{})
+		return githubPolicy(cfg, viewer, &policyfakes.FakeCommitFinder{})
 	}
 
 	comment := func(repo string, a forge.Actor) differ.Fact {
@@ -187,7 +188,7 @@ var _ = Describe("wake-associations", func() {
 					for _, own := range []bool{true, false} {
 						p := policyWith(wakeLists[name])
 						if w.remember {
-							p.RememberPush(repo, w.actor.Login, true, t0)
+							p.RememberPush("github.com", repo, w.actor.Login, true, t0)
 						}
 						for _, c := range []struct {
 							what string
@@ -215,8 +216,8 @@ var _ = Describe("wake-associations", func() {
 
 	It("lets nothing but a listed login wake with an empty list", func() {
 		p := policyWith(nil)
-		Expect(p.Class(member, strangeRepo)).To(Equal(policy.Other))
-		Expect(p.Class(listed, strangeRepo)).To(Equal(policy.WakeEligible))
+		Expect(p.Class(member, "github.com", strangeRepo)).To(Equal(policy.Other))
+		Expect(p.Class(listed, "github.com", strangeRepo)).To(Equal(policy.WakeEligible))
 	})
 
 	Describe("the rules that stay as they were", func() {
@@ -290,26 +291,26 @@ var _ = Describe("wake-associations", func() {
 
 	Describe("ParseWakeAssociations", func() {
 		It("folds case and keeps the order", func() {
-			Expect(policy.ParseWakeAssociations([]string{"owner", "Member", "any", "Bot", "first_timer"})).
+			Expect(policy.ParseWakeList(github.Declaration(), []string{"owner", "Member", "any", "Bot", "first_timer"})).
 				To(Equal([]string{"OWNER", "MEMBER", "ANY", "BOT", "FIRST_TIMER"}))
 		})
 
 		It("accepts every association, ANY and BOT", func() {
-			all := append(slices.Clone(forge.Associations), "ANY", "BOT")
-			Expect(policy.ParseWakeAssociations(all)).To(Equal(all))
+			all := append(slices.Clone(github.Associations), "ANY", "BOT")
+			Expect(policy.ParseWakeList(github.Declaration(), all)).To(Equal(all))
 		})
 
 		It("drops a repeated entry, keeping the first order", func() {
-			Expect(policy.ParseWakeAssociations([]string{"member", "ANY", "MEMBER", "any", "Owner"})).
+			Expect(policy.ParseWakeList(github.Declaration(), []string{"member", "ANY", "MEMBER", "any", "Owner"})).
 				To(Equal([]string{"MEMBER", "ANY", "OWNER"}))
 		})
 
 		It("accepts an empty list", func() {
-			Expect(policy.ParseWakeAssociations(nil)).To(BeEmpty())
+			Expect(policy.ParseWakeList(github.Declaration(), nil)).To(BeEmpty())
 		})
 
 		It("rejects every unknown entry by name", func() {
-			_, err := policy.ParseWakeAssociations([]string{"OWNER", "maintainer", "UNKNOWN", ""})
+			_, err := policy.ParseWakeList(github.Declaration(), []string{"OWNER", "maintainer", "UNKNOWN", ""})
 			Expect(err).To(MatchError(policy.ErrInvalidAssociation))
 			for _, e := range []string{`"maintainer"`, `"UNKNOWN"`, `""`} {
 				Expect(err.Error()).To(ContainSubstring(e))
@@ -321,7 +322,7 @@ var _ = Describe("wake-associations", func() {
 	DescribeTable("whether a digest may name an author, whatever the list",
 		func(a forge.Actor, remember, forget, inTrusted, inUntrusted bool) {
 			for name, list := range map[string][]string{
-				"default": policy.DefaultWakeAssociations(), "empty": {}, "ANY, BOT": {"ANY", "BOT"},
+				"default": github.Declaration().DefaultWake, "empty": {}, "ANY, BOT": {"ANY", "BOT"},
 			} {
 				for _, c := range []struct {
 					repo string
@@ -329,12 +330,12 @@ var _ = Describe("wake-associations", func() {
 				}{{trustedRepo, inTrusted}, {strangeRepo, inUntrusted}} {
 					p := policyWith(list)
 					if remember {
-						p.RememberPush(c.repo, a.Login, true, t0)
+						p.RememberPush("github.com", c.repo, a.Login, true, t0)
 					}
 					if forget {
-						p.RememberPush(c.repo, a.Login, false, t0.Add(time.Minute))
+						p.RememberPush("github.com", c.repo, a.Login, false, t0.Add(time.Minute))
 					}
-					Expect(p.Named(a, c.repo)).To(Equal(c.want), "list %s, %s", name, c.repo)
+					Expect(p.Named(a, "github.com", c.repo)).To(Equal(c.want), "list %s, %s", name, c.repo)
 				}
 			}
 		},
@@ -367,8 +368,8 @@ var _ = Describe("wake-associations", func() {
 
 	It("tells the account apart", func() {
 		p := policyWith(nil)
-		Expect(p.IsViewer(self)).To(BeTrue())
-		Expect(p.IsViewer(forge.Actor{Login: "ME"})).To(BeTrue())
-		Expect(p.IsViewer(member)).To(BeFalse())
+		Expect(p.IsViewer(self, "github.com")).To(BeTrue())
+		Expect(p.IsViewer(forge.Actor{Login: "ME"}, "github.com")).To(BeTrue())
+		Expect(p.IsViewer(member, "github.com")).To(BeFalse())
 	})
 })

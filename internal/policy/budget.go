@@ -33,7 +33,7 @@ type ThreadWake struct {
 func (p *Policy) CheckWake(session string, t forge.ThreadRef, f differ.Fact, now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	bs := p.cfg.Budgets
+	bs := p.budgets
 	daily, hourly := 0, 0
 	for _, w := range p.sessions[session] {
 		if now.Sub(w.at) < day {
@@ -90,7 +90,7 @@ func (p *Policy) exemptOpen(t forge.ThreadRef, f differ.Fact, now time.Time) boo
 		return false
 	}
 	last, used := p.exempt[t]
-	return !used || now.Sub(last) >= p.cfg.Budgets.ExemptWindow
+	return !used || now.Sub(last) >= p.budgets.ExemptWindow
 }
 
 // expireBudgets drops what no budget window covers any longer. p.mu must
@@ -111,7 +111,7 @@ func (p *Policy) expireBudgets(now time.Time) {
 		}
 	}
 	for t, at := range p.exempt {
-		if now.Sub(at) >= p.cfg.Budgets.ExemptWindow {
+		if now.Sub(at) >= p.budgets.ExemptWindow {
 			delete(p.exempt, t)
 		}
 	}

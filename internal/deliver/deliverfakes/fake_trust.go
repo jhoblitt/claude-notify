@@ -8,10 +8,11 @@ import (
 )
 
 type FakeTrust struct {
-	TrustedStub        func(string) bool
+	TrustedStub        func(string, string) bool
 	trustedMutex       sync.RWMutex
 	trustedArgsForCall []struct {
 		arg1 string
+		arg2 string
 	}
 	trustedReturns struct {
 		result1 bool
@@ -23,18 +24,19 @@ type FakeTrust struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *FakeTrust) Trusted(arg1 string) bool {
+func (fake *FakeTrust) Trusted(arg1 string, arg2 string) bool {
 	fake.trustedMutex.Lock()
 	ret, specificReturn := fake.trustedReturnsOnCall[len(fake.trustedArgsForCall)]
 	fake.trustedArgsForCall = append(fake.trustedArgsForCall, struct {
 		arg1 string
-	}{arg1})
+		arg2 string
+	}{arg1, arg2})
 	stub := fake.TrustedStub
 	fakeReturns := fake.trustedReturns
-	fake.recordInvocation("Trusted", []interface{}{arg1})
+	fake.recordInvocation("Trusted", []interface{}{arg1, arg2})
 	fake.trustedMutex.Unlock()
 	if stub != nil {
-		return stub(arg1)
+		return stub(arg1, arg2)
 	}
 	if specificReturn {
 		return ret.result1
@@ -48,17 +50,17 @@ func (fake *FakeTrust) TrustedCallCount() int {
 	return len(fake.trustedArgsForCall)
 }
 
-func (fake *FakeTrust) TrustedCalls(stub func(string) bool) {
+func (fake *FakeTrust) TrustedCalls(stub func(string, string) bool) {
 	fake.trustedMutex.Lock()
 	defer fake.trustedMutex.Unlock()
 	fake.TrustedStub = stub
 }
 
-func (fake *FakeTrust) TrustedArgsForCall(i int) string {
+func (fake *FakeTrust) TrustedArgsForCall(i int) (string, string) {
 	fake.trustedMutex.RLock()
 	defer fake.trustedMutex.RUnlock()
 	argsForCall := fake.trustedArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.arg1, argsForCall.arg2
 }
 
 func (fake *FakeTrust) TrustedReturns(result1 bool) {

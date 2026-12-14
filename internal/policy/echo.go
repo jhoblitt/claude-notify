@@ -29,13 +29,13 @@ func echo(f differ.Fact, class AuthorClass, ownHead bool) bool {
 }
 
 // ownHead reports whether a head change is the account's own: a force-push
-// recorded as the account's, or an ordinary push whose new head the
+// recorded as the account's on h, or an ordinary push whose new head the
 // session's repository at dir already has. A check that cannot be made, or
 // fails, makes it not the account's own.
-func (p *Policy) ownHead(ctx context.Context, f differ.Fact, dir string) bool {
+func (p *Policy) ownHead(ctx context.Context, f differ.Fact, h *hostRules, dir string) bool {
 	switch f.Value {
 	case differ.ValueForcePushed:
-		return p.isViewer(f.Actor)
+		return p.isViewer(f.Actor, h)
 	case differ.ValuePushed:
 		if dir == "" || p.finder == nil || !commitID(f.HeadOID) {
 			return false

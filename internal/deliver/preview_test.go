@@ -175,7 +175,7 @@ var _ = Describe("StatusPreviewing", func() {
 				namedMarker   = "zqxnamedq"
 				unnamedMarker = "zqxunnamedq"
 			)
-			h.authors.NamedStub = func(a forge.Actor, _ string) bool { return strings.HasPrefix(a.Login, namedMarker) }
+			h.authors.NamedStub = func(a forge.Actor, _, _ string) bool { return strings.HasPrefix(a.Login, namedMarker) }
 			h.trust.TrustedReturns(trusted)
 			h.offer(s1,
 				wake(differ.Fact{

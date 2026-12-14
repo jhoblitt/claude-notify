@@ -152,8 +152,8 @@ var _ = Describe("Cycle", func() {
 			calls := h.called()
 			Expect(indexOf(calls, "remember:carol")).To(BeNumerically(">=", 0), "calls %v", calls)
 			Expect(indexOf(calls, "remember:carol")).To(BeNumerically("<", indexOf(calls, "decide:s1")), "calls %v", calls)
-			repo, login, canPush, at := h.policy.RememberPushArgsForCall(0)
-			Expect([]any{repo, login, canPush, at}).To(Equal([]any{"octo/repo", "carol", true, t0}))
+			host, repo, login, canPush, at := h.policy.RememberPushArgsForCall(0)
+			Expect([]any{host, repo, login, canPush, at}).To(Equal([]any{"github.com", "octo/repo", "carol", true, t0}))
 			Expect(h.offered(s1)[0]).To(ContainElement(SatisfyAll(
 				HaveField("Fact.Kind", differ.ItemsAdded),
 				HaveField("Fact.Actor.Login", "carol"),

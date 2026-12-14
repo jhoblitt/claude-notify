@@ -149,10 +149,19 @@ type harness struct {
 	now        time.Time
 }
 
+// githubPolicy is a policy whose one host is github.com, configured by cfg
+// as the top-level keys configure it, for the account login.
+func githubPolicy(cfg policy.Config, login string, finder policy.CommitFinder) *policy.Policy {
+	p := policy.New([]policy.Host{policy.HostFromConfig("github.com", "https://github.com", github.Declaration(), cfg)},
+		cfg.Budgets, finder)
+	p.SetViewer("github.com", login)
+	return p
+}
+
 // realPolicyConfig trusts the owner octo and wakes for its default
 // associations.
 func realPolicyConfig() policy.Config {
-	return policy.Config{TrustedRepos: []string{"octo"}, WakeAssociations: policy.DefaultWakeAssociations()}
+	return policy.Config{TrustedRepos: []string{"octo"}, WakeAssociations: github.Declaration().DefaultWake}
 }
 
 func newHarness() *harness {
@@ -165,7 +174,7 @@ func newHarness() *harness {
 		lookup:     &daemonfakes.FakeLookup{},
 		reflog:     &daemonfakes.FakeReflog{},
 		clock:      &daemonfakes.FakeClock{},
-		real:       policy.New(realPolicyConfig(), "me", nil),
+		real:       githubPolicy(realPolicyConfig(), "me", nil),
 		logs:       &syncBuffer{},
 		records:    map[recordKey]differ.Delivered{},
 		dets:       map[string]forge.Detection{},
@@ -309,9 +318,9 @@ func (h *harness) wire() {
 		h.log("expire")
 		h.real.Expire(now)
 	}
-	h.policy.RememberPushStub = func(repo, login string, canPush bool, now time.Time) {
+	h.policy.RememberPushStub = func(host, repo, login string, canPush bool, now time.Time) {
 		h.log("remember:%s", login)
-		h.real.RememberPush(repo, login, canPush, now)
+		h.real.RememberPush(host, repo, login, canPush, now)
 	}
 	h.policy.DecideAllStub = func(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []policy.Decision {
 		h.log("decide:%s", b.Session)

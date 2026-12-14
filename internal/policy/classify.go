@@ -11,10 +11,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
-// PushMemory is how long an author reported able to push to a repository
-// stays wake-eligible there without a fresh report.
-const PushMemory = 90 * 24 * time.Hour
-
 // AuthorClass is who an actor is to the account. The zero value is
 // unknown.
 type AuthorClass int
@@ -47,83 +43,106 @@ type Decision struct {
 	Disposition Disposition
 }
 
-// Class classifies a as an author in repo ("owner/name"), the same in
-// every repository: the account; a listed login, wake-eligible; a bot,
-// wake-eligible only with a login and when WakeAssociations has AnyBot;
-// anyone else with a login wake-eligible when WakeAssociations has
-// AnyAccount or a's association, or has COLLABORATOR and a can push to
-// repo.
-func (p *Policy) Class(a forge.Actor, repo string) AuthorClass {
+// Class classifies a as an author on a path of host, the same on every
+// path but for push access: the account; a wake-login, wake-eligible; a
+// bot, wake-eligible only with a login and when the host's wake list has
+// AnyBot; anyone else with a login wake-eligible when the list has
+// AnyAccount or a's declared standing, or, on a host that declares
+// forge.Access, has its WakesAs and a can push to path. On a host the
+// policy does not have, everyone is Other.
+func (p *Policy) Class(a forge.Actor, host, path string) AuthorClass {
+	h := p.host(host)
+	if h == nil {
+		return Other
+	}
 	switch {
-	case p.isViewer(a):
+	case p.isViewer(a, h):
 		return Self
-	case listed(p.cfg.WakeLogins, a.Login):
+	case listed(h.WakeLogins, a.Login):
 		return WakeEligible
-	case a.IsBot || listed(p.cfg.BotLogins, a.Login):
-		if a.Login != "" && p.allows(AnyBot) {
+	case a.IsBot || listed(h.BotLogins, a.Login):
+		if a.Login != "" && h.allows(AnyBot) {
 			return WakeEligible
 		}
 		return Bot
-	case a.Login != "" && (p.allows(AnyAccount) ||
-		(slices.Contains(forge.Associations, a.Standing) && p.allows(a.Standing)) ||
-		(p.allows("COLLABORATOR") && p.canPush(a, repo))):
+	case a.Login != "" && (h.allows(AnyAccount) || h.allowsStanding(a.Standing) ||
+		(h.Decl.Access != nil && h.allows(h.Decl.Access.WakesAs) && p.canPush(a, h, path))):
 		return WakeEligible
 	}
 	return Other
 }
 
-// Named reports whether a digest may show a's login on a thread in repo,
-// answered in one step from the configuration, a's own fields and the push
-// memory: a wake-login; a listed bot; or, in a trusted repository, an
-// author who is not a bot and who is the item's owner, member or
-// collaborator or can push to repo, as a reports or as remembered.
-// Whether a can wake a session plays no part.
-func (p *Policy) Named(a forge.Actor, repo string) bool {
+// Named reports whether a digest may show a's login on a thread on a path
+// of host, answered in one step from the host's lists and declaration, a's
+// own fields and the push memory: a wake-login; a listed bot; or, on a
+// trusted path, an author who is not a bot and whose standing the
+// declaration marks Named, or who can push to path on a host that declares
+// forge.Access, as a reports or as remembered. Whether a can wake a session
+// plays no part. On a host the policy does not have, nobody is named.
+func (p *Policy) Named(a forge.Actor, host, path string) bool {
+	h := p.host(host)
 	switch {
-	case a.Login == "":
+	case h == nil || a.Login == "":
 		return false
-	case listed(p.cfg.WakeLogins, a.Login):
+	case listed(h.WakeLogins, a.Login):
 		return true
-	case a.IsBot || listed(p.cfg.BotLogins, a.Login):
-		return listed(p.cfg.BotLogins, a.Login)
-	case !p.Trusted(repo):
+	case a.IsBot || listed(h.BotLogins, a.Login):
+		return listed(h.BotLogins, a.Login)
+	case !p.Trusted(host, path):
 		return false
 	}
-	switch a.Standing {
-	case "OWNER", "MEMBER", "COLLABORATOR":
+	if s, ok := h.Decl.StandingOf(a.Standing); ok && s.Named {
 		return true
 	}
-	return p.canPush(a, repo)
+	return h.Decl.Access != nil && p.canPush(a, h, path)
 }
 
-func (p *Policy) allows(entry string) bool {
-	return slices.Contains(p.cfg.WakeAssociations, entry)
+func (h *hostRules) allows(entry string) bool {
+	return slices.Contains(h.WakeList, entry)
 }
 
-// IsViewer reports whether a is the account itself.
-func (p *Policy) IsViewer(a forge.Actor) bool {
-	return p.isViewer(a)
+// allowsStanding reports whether standing is one the host declares and its
+// wake list holds.
+func (h *hostRules) allowsStanding(standing string) bool {
+	_, ok := h.Decl.StandingOf(standing)
+	return ok && h.allows(standing)
 }
 
-// WakeLogin reports whether login is on the developer's wake-logins list.
-// It reads the configuration only.
-func (p *Policy) WakeLogin(login string) bool {
-	return listed(p.cfg.WakeLogins, login)
+// IsViewer reports whether a is the account itself on host; on a host the
+// policy does not have, only a's own flag says so.
+func (p *Policy) IsViewer(a forge.Actor, host string) bool {
+	return p.isViewer(a, p.host(host))
 }
 
-// ListedBot reports whether login is on the developer's bot list. A bot
-// GitHub types as one but the developer did not list is not.
-func (p *Policy) ListedBot(login string) bool {
-	return listed(p.cfg.BotLogins, login)
+// WakeLogin reports whether login is on host's wake-logins list. It reads
+// the configuration only.
+func (p *Policy) WakeLogin(host, login string) bool {
+	h := p.host(host)
+	return h != nil && listed(h.WakeLogins, login)
 }
 
-func (p *Policy) isViewer(a forge.Actor) bool {
-	return a.IsViewer || (p.viewer != "" && strings.EqualFold(a.Login, p.viewer))
+// ListedBot reports whether login is on host's bot list. A bot the
+// provider types as one but the developer did not list is not.
+func (p *Policy) ListedBot(host, login string) bool {
+	h := p.host(host)
+	return h != nil && listed(h.BotLogins, login)
 }
 
-// canPush reports whether a was reported able to push to repo, by a or
-// as remembered. A push answer a carries wins over a remembered one.
-func (p *Policy) canPush(a forge.Actor, repo string) bool {
+// isViewer reports whether a is the account on h, which may be nil.
+func (p *Policy) isViewer(a forge.Actor, h *hostRules) bool {
+	if a.IsViewer {
+		return true
+	}
+	if h == nil {
+		return false
+	}
+	v := p.viewerOf(h)
+	return v != "" && strings.EqualFold(a.Login, v)
+}
+
+// canPush reports whether a was reported able to push to path on h, by a
+// or as remembered. A push answer a carries wins over a remembered one.
+func (p *Policy) canPush(a forge.Actor, h *hostRules, path string) bool {
 	if a.CanPushKnown {
 		return a.CanPush
 	}
@@ -132,26 +151,28 @@ func (p *Policy) canPush(a forge.Actor, repo string) bool {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	_, ok := p.pushes[pushKey(repo, a.Login)]
+	_, ok := p.pushes[keyPush(h.Name, path, a.Login)]
 	return ok
 }
 
-func pushKey(repo, login string) repoLogin {
-	return repoLogin{strings.ToLower(repo), strings.ToLower(login)}
+func keyPush(host, path, login string) pushKey {
+	return pushKey{strings.ToLower(host), strings.ToLower(path), strings.ToLower(login)}
 }
 
-// RememberPush records whether GitHub reported login able to push to repo,
-// as of now. A report of no access forgets an earlier one. Call it for each
-// review whose author's push access is known, before DecideAll on the same
-// cycle's facts.
-func (p *Policy) RememberPush(repo, login string, canPush bool, now time.Time) {
-	if login == "" {
+// RememberPush records whether the provider reported login able to push to
+// path on host, as of now. A report of no access forgets an earlier one.
+// Only a host that declares forge.Access remembers. Call it for each review
+// whose author's push access is known, before DecideAll on the same cycle's
+// facts.
+func (p *Policy) RememberPush(host, path, login string, canPush bool, now time.Time) {
+	h := p.host(host)
+	if login == "" || h == nil || h.Decl.Access == nil {
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.expire(now)
-	k := pushKey(repo, login)
+	k := keyPush(h.Name, path, login)
 	if canPush {
 		p.pushes[k] = now
 	} else {
@@ -159,10 +180,10 @@ func (p *Policy) RememberPush(repo, login string, canPush bool, now time.Time) {
 	}
 }
 
-// Expire forgets, as of now, push access last confirmed PushMemory or more
-// ago, and wakes outside every budget window. Class reads no clock, so
-// remembered push access lapses only here and in RememberPush; call Expire
-// once per cycle.
+// Expire forgets, as of now, push access last confirmed its host's
+// forge.Access.Remember or more ago, and wakes outside every budget window.
+// Class reads no clock, so remembered push access lapses only here and in
+// RememberPush; call Expire once per cycle.
 func (p *Policy) Expire(now time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -171,7 +192,8 @@ func (p *Policy) Expire(now time.Time) {
 
 func (p *Policy) expire(now time.Time) {
 	for k, at := range p.pushes {
-		if now.Sub(at) >= PushMemory {
+		// Only a host with Access fills the memory, and hosts are fixed.
+		if now.Sub(at) >= p.host(k.host).Decl.Access.Remember {
 			delete(p.pushes, k)
 		}
 	}
@@ -184,22 +206,25 @@ func (p *Policy) expire(now time.Time) {
 // actor, so it is judged by the facts beside it: it holds when they show
 // a head change judged the session's own or a review by the account, and
 // on a foreign thread it wakes only beside a review by a wake-eligible
-// author. A recorded backport and a pull request the account committed to
-// are decided as the account's own threads.
+// author. A recorded derived subject and a subject the account committed
+// to are decided as the account's own threads. The rules are those of the
+// binding's host.
 func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []Decision {
-	repo := b.Thread.Repo
-	trusted := p.Trusted(repo)
+	host, path := b.Thread.Host, b.Thread.Repo
+	h := p.host(host)
+	decl := p.declOf(h)
+	trusted := p.Trusted(host, path)
 	ownHeads := make([]bool, len(facts))
 	var c cause
 	for i := range facts {
 		f := &facts[i]
 		switch {
 		case f.Kind == differ.HeadChanged:
-			ownHeads[i] = p.ownHead(ctx, *f, dir)
+			ownHeads[i] = p.ownHead(ctx, *f, h, dir)
 			c.account = c.account || ownHeads[i]
-		case isReview(f) && p.isViewer(f.Actor):
+		case isReview(decl, f) && p.isViewer(f.Actor, h):
 			c.account = true
-		case isReview(f) && p.Class(f.Actor, repo) == WakeEligible:
+		case isReview(decl, f) && p.Class(f.Actor, host, path) == WakeEligible:
 			c.eligibleReview = true
 		}
 	}
@@ -207,12 +232,12 @@ func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.
 	out := make([]Decision, len(facts))
 	for i := range facts {
 		f := &facts[i]
-		class := p.Class(f.Actor, repo)
+		class := p.Class(f.Actor, host, path)
 		var d Disposition
 		switch {
 		case echo(*f, class, ownHeads[i]):
 			d = Suppress
-		case b.Role != registry.Owner || b.Muted || dismissal(f):
+		case b.Role != registry.Owner || b.Muted || dismissal(decl, f):
 			d = Hold
 		case !own && !trusted && class != WakeEligible:
 			d = Hold
@@ -232,20 +257,19 @@ type cause struct {
 }
 
 // isReview reports whether f is a review its actor submitted. A dismissal
-// is not: GitHub credits it to the dismissed review's author, who did
+// is not: the provider credits it to the dismissed review's author, who did
 // nothing.
-func isReview(f *differ.Fact) bool {
-	return (f.Kind == differ.ReviewStateChanged && !dismissal(f)) ||
+func isReview(decl *forge.Declaration, f *differ.Fact) bool {
+	return (f.Kind == differ.ReviewStateChanged && !dismissal(decl, f)) ||
 		(f.Kind == differ.ItemsAdded && f.ItemKind == forge.Review)
 }
 
-// dismissal reports whether f is a review dismissed, which a push can do
-// as a side effect of branch protection; it never wakes.
-func dismissal(f *differ.Fact) bool {
-	return f.Kind == differ.ReviewStateChanged && f.Value == reviewDismissed
+// dismissal reports whether f is a review moved to a verdict decl marks
+// Imposed, such as GitHub's dismissal, which a push can do as a side effect
+// of branch protection; it never wakes.
+func dismissal(decl *forge.Declaration, f *differ.Fact) bool {
+	return f.Kind == differ.ReviewStateChanged && decl.VerdictOf(f.Value).Imposed
 }
-
-const reviewDismissed = "DISMISSED"
 
 // table is the spec's wake and hold table for an owner binding on an own
 // thread, or on a foreign thread that is trusted or whose fact a

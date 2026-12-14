@@ -23,7 +23,7 @@ var _ = Describe("Trusted", func() {
 
 	DescribeTable("a repository's trust",
 		func(repo string, want bool) {
-			Expect(p.Trusted(repo)).To(Equal(want), "repo %q", repo)
+			Expect(p.Trusted("github.com", repo)).To(Equal(want), "repo %q", repo)
 		},
 		Entry("listed owner", "trusted-org/widget", true),
 		Entry("listed owner in another case", "Trusted-Org/anything", true),
@@ -37,8 +37,8 @@ var _ = Describe("Trusted", func() {
 	)
 
 	It("trusts no repository on an empty owner when the viewer login is empty", func() {
-		p = policy.New(policy.Config{}, "", &policyfakes.FakeCommitFinder{})
-		Expect(p.Trusted("/widget")).To(BeFalse())
+		p = githubPolicy(policy.Config{}, "", &policyfakes.FakeCommitFinder{})
+		Expect(p.Trusted("github.com", "/widget")).To(BeFalse())
 	})
 })
 
@@ -51,7 +51,7 @@ var _ = Describe("Class", func() {
 
 	DescribeTable("an author's class",
 		func(a forge.Actor, repo string, want policy.AuthorClass) {
-			Expect(p.Class(a, repo)).To(Equal(want), "actor %+v in %q", a, repo)
+			Expect(p.Class(a, "github.com", repo)).To(Equal(want), "actor %+v in %q", a, repo)
 		},
 		Entry("the viewer flag", forge.Actor{Login: "alias", IsViewer: true}, strangeRepo, policy.Self),
 		Entry("the viewer login without the flag", forge.Actor{Login: "ME"}, strangeRepo, policy.Self),
@@ -85,7 +85,7 @@ var _ = Describe("Class", func() {
 
 	DescribeTable("whether a login is a listed bot",
 		func(login string, want bool) {
-			Expect(p.ListedBot(login)).To(Equal(want), "login %q", login)
+			Expect(p.ListedBot("github.com", login)).To(Equal(want), "login %q", login)
 		},
 		Entry("a listed bot", "ci-helper", true),
 		Entry("a listed bot in another case", "CI-Helper", true),
@@ -104,58 +104,58 @@ var _ = Describe("Class", func() {
 		})
 
 		It("makes a NONE author wake-eligible in the trusted repository it was reported for", func() {
-			p.RememberPush(trustedRepo, "secret-maint", true, t0)
-			Expect(p.Class(plain, trustedRepo)).To(Equal(policy.WakeEligible))
-			Expect(p.Class(plain, "trusted-org/other")).To(Equal(policy.Other))
+			p.RememberPush("github.com", trustedRepo, "secret-maint", true, t0)
+			Expect(p.Class(plain, "github.com", trustedRepo)).To(Equal(policy.WakeEligible))
+			Expect(p.Class(plain, "github.com", "trusted-org/other")).To(Equal(policy.Other))
 		})
 
 		It("matches the login and repository in any case", func() {
-			p.RememberPush("Trusted-Org/Widget", "Secret-Maint", true, t0)
-			Expect(p.Class(plain, trustedRepo)).To(Equal(policy.WakeEligible))
+			p.RememberPush("github.com", "Trusted-Org/Widget", "Secret-Maint", true, t0)
+			Expect(p.Class(plain, "github.com", trustedRepo)).To(Equal(policy.WakeEligible))
 		})
 
 		It("counts in a repository that is not trusted too", func() {
-			p.RememberPush(strangeRepo, "secret-maint", true, t0)
-			Expect(p.Class(plain, strangeRepo)).To(Equal(policy.WakeEligible))
+			p.RememberPush("github.com", strangeRepo, "secret-maint", true, t0)
+			Expect(p.Class(plain, "github.com", strangeRepo)).To(Equal(policy.WakeEligible))
 		})
 
 		It("lasts until 90 days after it was last confirmed", func() {
-			p.RememberPush(trustedRepo, "secret-maint", true, t0)
+			p.RememberPush("github.com", trustedRepo, "secret-maint", true, t0)
 			p.Expire(t0.Add(89 * 24 * time.Hour))
-			Expect(p.Class(plain, trustedRepo)).To(Equal(policy.WakeEligible))
+			Expect(p.Class(plain, "github.com", trustedRepo)).To(Equal(policy.WakeEligible))
 			p.Expire(t0.Add(90 * 24 * time.Hour))
-			Expect(p.Class(plain, trustedRepo)).To(Equal(policy.Other))
+			Expect(p.Class(plain, "github.com", trustedRepo)).To(Equal(policy.Other))
 		})
 
 		It("restarts the 90 days on a later confirmation", func() {
-			p.RememberPush(trustedRepo, "secret-maint", true, t0)
-			p.RememberPush(trustedRepo, "secret-maint", true, t0.Add(60*24*time.Hour))
+			p.RememberPush("github.com", trustedRepo, "secret-maint", true, t0)
+			p.RememberPush("github.com", trustedRepo, "secret-maint", true, t0.Add(60*24*time.Hour))
 			p.Expire(t0.Add(100 * 24 * time.Hour))
-			Expect(p.Class(plain, trustedRepo)).To(Equal(policy.WakeEligible))
+			Expect(p.Class(plain, "github.com", trustedRepo)).To(Equal(policy.WakeEligible))
 		})
 
 		It("is expired by a later RememberPush for anyone", func() {
-			p.RememberPush(trustedRepo, "secret-maint", true, t0)
-			p.RememberPush(trustedRepo, "someone-else", true, t0.Add(91*24*time.Hour))
-			Expect(p.Class(plain, trustedRepo)).To(Equal(policy.Other))
+			p.RememberPush("github.com", trustedRepo, "secret-maint", true, t0)
+			p.RememberPush("github.com", trustedRepo, "someone-else", true, t0.Add(91*24*time.Hour))
+			Expect(p.Class(plain, "github.com", trustedRepo)).To(Equal(policy.Other))
 		})
 
 		It("is corrected by a later review reporting no push access", func() {
-			p.RememberPush(trustedRepo, "secret-maint", true, t0)
-			p.RememberPush(trustedRepo, "secret-maint", false, t0.Add(time.Hour))
-			Expect(p.Class(plain, trustedRepo)).To(Equal(policy.Other))
+			p.RememberPush("github.com", trustedRepo, "secret-maint", true, t0)
+			p.RememberPush("github.com", trustedRepo, "secret-maint", false, t0.Add(time.Hour))
+			Expect(p.Class(plain, "github.com", trustedRepo)).To(Equal(policy.Other))
 		})
 
 		It("yields to a push answer the actor itself carries", func() {
-			p.RememberPush(trustedRepo, "secret-maint", true, t0)
+			p.RememberPush("github.com", trustedRepo, "secret-maint", true, t0)
 			revoked := plain
 			revoked.CanPushKnown = true
-			Expect(p.Class(revoked, trustedRepo)).To(Equal(policy.Other))
+			Expect(p.Class(revoked, "github.com", trustedRepo)).To(Equal(policy.Other))
 		})
 
 		It("ignores an empty login", func() {
-			p.RememberPush(trustedRepo, "", true, t0)
-			Expect(p.Class(nobody, trustedRepo)).To(Equal(policy.Other))
+			p.RememberPush("github.com", trustedRepo, "", true, t0)
+			Expect(p.Class(nobody, "github.com", trustedRepo)).To(Equal(policy.Other))
 		})
 	})
 })

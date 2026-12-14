@@ -29,10 +29,10 @@ type roster struct {
 // a login in r.named.
 func (r roster) authors() *digestfakes.FakeAuthors {
 	a := &digestfakes.FakeAuthors{}
-	a.IsViewerStub = func(actor forge.Actor) bool { return actor.IsViewer }
-	a.WakeLoginStub = func(login string) bool { return slices.Contains(r.wakeLogins, login) }
-	a.ListedBotStub = func(login string) bool { return slices.Contains(r.listedBots, login) }
-	a.NamedStub = func(actor forge.Actor, _ string) bool {
+	a.IsViewerStub = func(actor forge.Actor, _ string) bool { return actor.IsViewer }
+	a.WakeLoginStub = func(_, login string) bool { return slices.Contains(r.wakeLogins, login) }
+	a.ListedBotStub = func(_, login string) bool { return slices.Contains(r.listedBots, login) }
+	a.NamedStub = func(actor forge.Actor, _, _ string) bool {
 		return slices.Contains(r.wakeLogins, actor.Login) || slices.Contains(r.listedBots, actor.Login) ||
 			slices.Contains(r.named, actor.Login)
 	}

@@ -65,7 +65,8 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		}
 	}()
 
-	hosts, err := daemonHosts(ctx, e)
+	reg, table := e.hosts()
+	hosts, err := daemonHosts(ctx, e, reg, table)
 	if ctx.Err() != nil {
 		// Interrupted while starting: a stop, not a failure.
 		return nil
@@ -80,7 +81,10 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
 	lister := deliver.LiveLister{Run: e.run}
-	pol := policy.New(cfg.Policy, login, daemon.GitCommitFinder{})
+	pol := policy.New(policyHosts(reg, table, cfg.Policy), cfg.Policy.Budgets, daemon.GitCommitFinder{})
+	for _, h := range hosts {
+		pol.SetViewer(h.Name, h.Account)
+	}
 	dir := session.NewDirectory()
 	infer := inferLookup(cfg)
 	dl := deliver.New(deliver.Deps{
@@ -128,10 +132,9 @@ func inferLookup(cfg config) daemon.Lookup {
 	return lookup.New(lookup.Roots())
 }
 
-// daemonHosts makes a client for each host the daemon reads and reads its
-// account; the first that cannot be read fails it.
-func daemonHosts(ctx context.Context, e edges) ([]daemon.Host, error) {
-	reg, table := e.hosts()
+// daemonHosts makes a client for each host in table and reads its account;
+// the first that cannot be read fails it.
+func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forge.Host) ([]daemon.Host, error) {
 	out := make([]daemon.Host, 0, len(table))
 	for _, h := range table {
 		p, err := hostProvider(reg, h)
@@ -153,6 +156,22 @@ func daemonHosts(ctx context.Context, e edges) ([]daemon.Host, error) {
 		})
 	}
 	return out, nil
+}
+
+// policyHosts returns the policy's rules for each host in table, in order:
+// the legacy host's from the top-level keys, any other host's from its
+// declaration's defaults.
+func policyHosts(reg *forge.Registry, table []forge.Host, cfg policy.Config) []policy.Host {
+	out := make([]policy.Host, len(table))
+	for i, h := range table {
+		decl := declarationOf(reg, table, h.Name)
+		if isLegacy(h.Name) {
+			out[i] = policy.HostFromConfig(h.Name, h.Web, decl, cfg)
+		} else {
+			out[i] = policy.DefaultHost(h.Name, h.Web, decl)
+		}
+	}
+	return out
 }
 
 // readAccount reads the token's account within accountTimeout, getting the

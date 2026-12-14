@@ -10,6 +10,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
@@ -19,6 +20,15 @@ const (
 	untrustedRepo = "stranger/gadget"
 )
 
+// githubPolicy is a policy whose one host is github.com, configured by cfg
+// as the top-level keys configure it, for the account login.
+func githubPolicy(cfg policy.Config, login string, finder policy.CommitFinder) *policy.Policy {
+	p := policy.New([]policy.Host{policy.HostFromConfig("github.com", "https://github.com", github.Declaration(), cfg)},
+		cfg.Budgets, finder)
+	p.SetViewer("github.com", login)
+	return p
+}
+
 // factLines builds one own pull request in trustedRepo, or untrustedRepo,
 // with the real policy as the authors: "friend" on the wake-logins,
 // "ci-helper" on the bot list, any account allowed to wake, push access
@@ -26,16 +36,16 @@ const (
 // forgotten for "forgotten". It returns the fact lines.
 func factLines(trusted bool, facts ...differ.Fact) []string {
 	GinkgoHelper()
-	pol := policy.New(policy.Config{
+	pol := githubPolicy(policy.Config{
 		TrustedRepos:     []string{"trusted-org"},
 		WakeLogins:       []string{"friend"},
 		BotLogins:        []string{"ci-helper"},
 		WakeAssociations: []string{policy.AnyAccount, policy.AnyBot},
 	}, "me", nil)
 	for _, repo := range []string{trustedRepo, untrustedRepo} {
-		pol.RememberPush(repo, "remembered", true, asOf)
-		pol.RememberPush(repo, "forgotten", true, asOf)
-		pol.RememberPush(repo, "forgotten", false, asOf.Add(time.Minute))
+		pol.RememberPush("github.com", repo, "remembered", true, asOf)
+		pol.RememberPush("github.com", repo, "forgotten", true, asOf)
+		pol.RememberPush("github.com", repo, "forgotten", false, asOf.Add(time.Minute))
 	}
 	repo := untrustedRepo
 	if trusted {

@@ -61,10 +61,12 @@ type Store interface {
 //counterfeiter:generate . Policy
 type Policy interface {
 	Expire(now time.Time)
-	RememberPush(repo, login string, canPush bool, now time.Time)
+	RememberPush(host, path, login string, canPush bool, now time.Time)
+	// SetViewer records login as the account on host.
+	SetViewer(host, login string)
 	DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []policy.Decision
-	// WakeAssociations returns the wake-associations list; status shows
-	// it.
+	// WakeAssociations returns the legacy host's wake-associations list;
+	// status shows it.
 	WakeAssociations() []string
 }
 

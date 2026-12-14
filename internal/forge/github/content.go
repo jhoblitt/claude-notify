@@ -62,6 +62,13 @@ const contentQuery = `query($id: ID!, $n: Int!) {
   }
 }`
 
+// Associations is GitHub's closed vocabulary of author associations: an
+// item's Actor.Standing is one of them, or forge.Unknown outside it. It is
+// shared; never modify it.
+var Associations = []string{
+	"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE",
+}
+
 // The closed vocabularies of the content read; a value outside one becomes
 // forge.Unknown.
 var (
@@ -260,7 +267,7 @@ func (cn commentNode) item(kind forge.ItemKind, viewer string) (forge.Item, erro
 		return forge.Item{}, fmt.Errorf("%w: item without an id", forge.ErrMalformed)
 	}
 	it := forge.Item{ID: cn.ID, Kind: kind, Actor: cn.Author.actor(viewer), CreatedAt: cn.CreatedAt}
-	it.Actor.Standing = known(cn.AuthorAssociation, forge.Associations)
+	it.Actor.Standing = known(cn.AuthorAssociation, Associations)
 	if cn.LastEditedAt != nil {
 		it.EditedAt = *cn.LastEditedAt
 	}
@@ -352,7 +359,7 @@ func (c *Client) inlineComments(ctx context.Context, pull string, window int, vi
 				IsBot:    rc.User.Type == "Bot",
 			}
 		}
-		it.Actor.Standing = known(rc.AuthorAssociation, forge.Associations)
+		it.Actor.Standing = known(rc.AuthorAssociation, Associations)
 		if !rc.UpdatedAt.Equal(rc.CreatedAt) {
 			it.EditedAt = rc.UpdatedAt
 		}

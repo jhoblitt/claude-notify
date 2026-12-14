@@ -85,7 +85,7 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 			lookup := &daemonfakes.FakeLookup{}
 			lookup.LinkedReturns(nil, nil)
 			logger := slog.New(slog.DiscardHandler)
-			pol := policy.New(policy.Config{WakeAssociations: policy.DefaultWakeAssociations()}, "me", nil)
+			pol := githubPolicy(policy.Config{WakeAssociations: github.Declaration().DefaultWake}, "me", nil)
 			dl := deliver.New(deliver.Deps{
 				Sender: sender, Lister: lister, Sessions: sessions, Budget: pol, Trust: pol, Store: store,
 				Authors: pol, Logger: logger,

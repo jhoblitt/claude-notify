@@ -58,11 +58,11 @@ type Budget interface {
 	CommitWake(session string, wakes []policy.ThreadWake, now time.Time)
 }
 
-// Trust says whether a repository is trusted: *policy.Policy.
+// Trust says whether a path on a host is trusted: *policy.Policy.
 //
 //counterfeiter:generate . Trust
 type Trust interface {
-	Trusted(repo string) bool
+	Trusted(host, path string) bool
 }
 
 // Store is the part of *registry.Store the deliverer uses. Delivered is
@@ -811,7 +811,7 @@ func (d *Deliverer) entry(g *group, bindings []registry.Binding) digest.Entry {
 	if !g.bound {
 		return digest.Entry{Binding: g.binding, Facts: g.facts, Unbound: true}
 	}
-	e := digest.Entry{Binding: g.binding, Facts: g.facts, Trusted: d.deps.Trust.Trusted(g.key.Repo)}
+	e := digest.Entry{Binding: g.binding, Facts: g.facts, Trusted: d.deps.Trust.Trusted(g.key.Host, g.key.Repo)}
 	if e.Binding.Role != registry.Owner {
 		for i := range bindings {
 			if bindings[i].Role == registry.Owner && sameThread(bindings[i].Thread, g.key) {
