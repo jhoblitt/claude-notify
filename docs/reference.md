@@ -34,8 +34,9 @@ enough.
 The hook commands always exit 0 and finish within 2 seconds. When the daemon
 cannot be reached, or answers with a failure or with an answer the hook
 cannot read, `session-start` and `user-prompt-submit` give the session the
-line "claude-notify is unreachable; GitHub thread state is unknown."; `stop`
-never prints anything.
+line "claude-notify is unreachable; the state of bound threads is unknown.";
+`stop` never prints anything. Releases v0.1.0 to v0.6.0 word that line
+"claude-notify is unreachable; GitHub thread state is unknown." instead.
 
 The thread-notify plugin, in
 [`plugins/thread-notify`](../plugins/thread-notify) and listed by the

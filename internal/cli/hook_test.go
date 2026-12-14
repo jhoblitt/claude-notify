@@ -153,6 +153,10 @@ var _ = Describe("hook", func() {
 		Expect(h.HandleCallCount()).To(Equal(1))
 	})
 
+	It("the unreachable line names no forge", func() {
+		Expect(cli.UnreachableLine).To(Equal("claude-notify is unreachable; the state of bound threads is unknown."))
+	})
+
 	It("prints the unreachable line when the daemon refuses, and keeps the token out of its debug output",
 		func(ctx SpecContext) {
 			startDaemon(func(control.Request) control.Response {

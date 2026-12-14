@@ -105,9 +105,9 @@ misleading warning about bindings it did move, so remove one of the two.
 `claude-notify` must be on the `PATH` Claude Code runs hooks with; in a
 settings file you can put its absolute path in each command instead. The
 hooks always exit 0 and finish within 2 seconds. If the daemon is down, or
-answers with a failure or with an answer the hook cannot read, a session
-is told "claude-notify is unreachable; GitHub thread state is unknown." at
-its start and at each prompt.
+answers with a failure or with an answer the hook cannot read, a session is
+told "claude-notify is unreachable; the state of bound threads is unknown."
+at its start and at each prompt.
 
 ### Run the daemon
 
