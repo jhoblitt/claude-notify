@@ -1,0 +1,14 @@
+{
+  "description": "Tells the claude-notify daemon when each session starts, takes a prompt and ends a turn, and gives the session the reports the daemon holds for it. Each hook does nothing, silently, when claude-notify is not on PATH.",
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "command -v claude-notify >/dev/null || exit 0; claude-notify hook session-start || exit 0", "timeout": 10}]}
+    ],
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "command -v claude-notify >/dev/null || exit 0; claude-notify hook user-prompt-submit || exit 0", "timeout": 10}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "command -v claude-notify >/dev/null || exit 0; claude-notify hook stop || exit 0", "timeout": 10}]}
+    ]
+  }
+}

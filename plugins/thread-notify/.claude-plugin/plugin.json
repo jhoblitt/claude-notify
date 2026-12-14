@@ -1,0 +1,20 @@
+{
+  "name": "thread-notify",
+  "displayName": "thread-notify",
+  "version": "0.1.0",
+  "description": "Runs claude-notify's SessionStart, UserPromptSubmit and Stop hooks, so the claude-notify daemon knows which sessions exist and can deliver its GitHub activity reports, and adds a skill that tells a session what such a report is and which claude-notify commands exist. The claude-notify binary is installed separately; without it on PATH the hooks do nothing",
+  "author": {
+    "name": "Joshua Hoblitt",
+    "url": "https://github.com/jhoblitt"
+  },
+  "homepage": "https://github.com/jhoblitt/claude-notify",
+  "repository": "https://github.com/jhoblitt/claude-notify",
+  "license": "GPL-3.0",
+  "keywords": [
+    "github",
+    "notifications",
+    "pull-requests",
+    "issues",
+    "hooks"
+  ]
+}

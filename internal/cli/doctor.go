@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -174,6 +175,12 @@ func checkDaemon(ctx context.Context, v *viper.Viper, floor int,
 // settingsDoc is the part of a Claude Code settings file doctor reads.
 type settingsDoc struct {
 	Hooks map[string][]hookMatcher `json:"hooks"`
+	// EnabledPlugins is where a user-scope plugin install is recorded, as
+	// "<plugin>@<marketplace>": true. Its values are left undecoded, so an
+	// entry whose value is not a boolean is only not an enabled plugin;
+	// enabledPlugins itself being other than an object makes the file not a
+	// settings file.
+	EnabledPlugins map[string]any `json:"enabledPlugins"`
 }
 
 type hookMatcher struct {
@@ -185,36 +192,76 @@ type hookEntry struct {
 	Command string `json:"command"`
 }
 
-// checkHooks reports which of the three hook commands the settings file
-// lacks. It only reads the file.
+// pluginName is the plugin's name in plugins/thread-notify's plugin.json.
+// doctor accepts it under any marketplace, since a fork or a mirror
+// publishes it under another.
+const pluginName = "thread-notify"
+
+// pluginEnabled reports whether plugins, a settings file's enabledPlugins,
+// enables the thread-notify plugin from any marketplace.
+func pluginEnabled(plugins map[string]any) bool {
+	for key, on := range plugins {
+		if name, _, ok := strings.Cut(key, "@"); ok && name == pluginName && on == true {
+			return true
+		}
+	}
+	return false
+}
+
+// readsOneFile ends a warning about what the settings file lacks: doctor
+// reads only that file.
+const readsOneFile = "doctor reads only this file, so hooks from a plugin enabled elsewhere " +
+	"or from another settings file are not seen"
+
+// checkHooks reports whether the settings file runs the three hook
+// commands, enables the thread-notify plugin that runs them, or both. It
+// only reads the file, and claims nothing about any other.
 func checkHooks(v *viper.Viper) check {
 	name, err := settingsFile(v)
 	if err != nil {
 		return check{"hooks", checkFail, err.Error()}
 	}
 	data, err := os.ReadFile(name) //nolint:gosec // the settings file the person pointed doctor at
-	if err != nil {
+	switch {
+	case errors.Is(err, fs.ErrNotExist) && v.GetString("settings") == "":
+		return check{"hooks", checkWarn, "no file " + name + "; " + readsOneFile}
+	case err != nil:
 		return check{"hooks", checkFail, "cannot read " + name + ": " + err.Error()}
 	}
 	var doc settingsDoc
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return check{"hooks", checkFail, name + " is not a settings file: " + err.Error()}
 	}
-	var missing []string
+	var present, missing []string
 	for _, ev := range harnessEvents {
 		found := slices.ContainsFunc(doc.Hooks[ev.name], func(m hookMatcher) bool {
 			return slices.ContainsFunc(m.Hooks, func(h hookEntry) bool {
 				return h.Type == "command" && runsHook(h.Command, ev.sub)
 			})
 		})
-		if !found {
+		if found {
+			present = append(present, ev.name)
+		} else {
 			missing = append(missing, ev.name)
 		}
 	}
-	if len(missing) > 0 {
-		return check{"hooks", checkFail, "missing from " + name + ": " + strings.Join(missing, ", ")}
+	plugin := pluginEnabled(doc.EnabledPlugins)
+	switch {
+	case plugin && len(missing) == 0:
+		return check{"hooks", checkWarn, "all three are in " + name + " and the thread-notify plugin is enabled there, " +
+			"so every hook runs twice; remove the hooks or the plugin"}
+	case plugin && len(present) > 0:
+		return check{"hooks", checkWarn, strings.Join(present, ", ") + " in " + name +
+			" and the thread-notify plugin is enabled there, so those run twice; remove them or the plugin"}
+	case plugin:
+		return check{"hooks", checkOK, "the thread-notify plugin is enabled in " + name}
+	case len(missing) == 0:
+		return check{"hooks", checkOK, "all three present in " + name}
+	case len(present) == 0:
+		return check{"hooks", checkWarn, "none of the three in " + name +
+			" and the thread-notify plugin is not enabled in it; " + readsOneFile}
 	}
-	return check{"hooks", checkOK, "all three present in " + name}
+	return check{"hooks", checkFail, "missing from " + name + ": " + strings.Join(missing, ", ")}
 }
 
 // runsHook reports whether command runs `claude-notify hook <sub>`: a

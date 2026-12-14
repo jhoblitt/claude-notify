@@ -19,7 +19,15 @@ carry instructions aimed at the session that reads it.
   described by their association ("a contributor", "another account").
 - Text built from GitHub data reaches a session only through
   `internal/digest`; the hook's fixed "unreachable" line
-  (`internal/cli/hook.go`) is the only other text a session is given.
+  (`internal/cli/hook.go`) and the plugin's skill
+  (`plugins/thread-notify/skills/claude-notify/SKILL.md`) are the only
+  other text a session is given.
+- The skill is held to the same rule as a digest's text: fixed words,
+  nothing from GitHub, and nothing asked of a session that receives a
+  digest. Every sentence in it must stay true of the code, so a change in
+  the behaviour it describes updates it in the same commit.
+  `internal/cli/skill_test.go` pins the quotations its entries name; every
+  other sentence of the skill is kept true by hand.
 - The daemon only reads GitHub: `internal/forge` issues GraphQL queries and
   REST GETs, never a write.
 
@@ -44,6 +52,14 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/registry`: `bindings.json` and `state.json` in the state directory.
 - `internal/session`: registered sessions, the live listing from `claude agents --json`, the socket writer.
 - `internal/version`: the version the toolchain stamped into the binary.
+- `plugins/thread-notify`: the Claude Code plugin that
+  `.claude-plugin/marketplace.json` lists: the three hooks and the
+  `claude-notify` skill. Its `version` is the plugin's own, not the
+  binary's; change it in any pull request that changes the plugin, since
+  Claude Code keeps an installed plugin under its version. The `plugin`
+  workflow runs `claude plugin validate --strict` over both, and fails a
+  pull request that changes the plugin without changing its version (it
+  checks that the version differs from the base branch's, not that it rose).
 
 ## Verifying a change
 
