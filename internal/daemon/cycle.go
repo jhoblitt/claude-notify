@@ -43,7 +43,7 @@ type thread struct {
 	readable bool
 	// batchFailed: the detection read of the thread's batch failed as a
 	// whole, which says nothing about the thread itself, or the thread's
-	// host cannot be read.
+	// host is not in the table or unavailable.
 	batchFailed bool
 	// skipped: the detection read of the thread's host failed as a whole,
 	// so the sweep leaves the thread alone.
@@ -79,6 +79,9 @@ func worse(a, b string) string {
 // hostSweep is what one sweep did on one host.
 type hostSweep struct {
 	threads []*thread
+	// unavailable is set when the host was unavailable as the sweep began,
+	// so none of its threads was read.
+	unavailable bool
 	// detected is set when the host's detection read succeeded, and budget
 	// is then the budget it reported.
 	detected bool
@@ -92,6 +95,8 @@ func (s *hostSweep) outcome() string {
 	switch {
 	case len(s.threads) == 0:
 		return SweepOK
+	case s.unavailable:
+		return SweepPartial
 	case !s.detected:
 		return SweepDetectFailed
 	case !s.reads:
@@ -134,10 +139,7 @@ func (d *Daemon) sweepAll(ctx context.Context) error {
 	d.retryMoves(ctx)
 
 	threads := d.threads(d.deps.Store.Bindings())
-	sweeps := make(map[*hostState]*hostSweep, len(d.hosts))
-	for _, h := range d.hosts {
-		sweeps[h] = &hostSweep{}
-	}
+	sweeps := d.hostSweeps()
 	var unknown []*thread
 	for _, t := range threads {
 		if t.host == nil {
@@ -148,6 +150,11 @@ func (d *Daemon) sweepAll(ctx context.Context) error {
 	}
 	var errs []error
 	for _, h := range d.hosts {
+		if sweeps[h].unavailable {
+			notRead(sweeps[h].threads)
+			d.countMisses(sweeps[h].threads)
+			continue
+		}
 		if err := d.sweepHost(ctx, h, sweeps[h], now); err != nil {
 			errs = append(errs, err)
 		}
@@ -185,6 +192,18 @@ func (d *Daemon) sweepAll(ctx context.Context) error {
 		return fmt.Errorf("detecting bound threads: %w", errors.Join(errs...))
 	}
 	return nil
+}
+
+// hostSweeps returns an empty sweep of each host, each marked unavailable
+// as the host stands now, copied out under d.mu.
+func (d *Daemon) hostSweeps() map[*hostState]*hostSweep {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := make(map[*hostState]*hostSweep, len(d.hosts))
+	for _, h := range d.hosts {
+		out[h] = &hostSweep{unavailable: h.unavailable}
+	}
+	return out
 }
 
 // sweepHost makes the detection read of s's threads through h's reader,
@@ -240,15 +259,23 @@ func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now 
 // table, so that each is told unreadable once it is overdue, and logs each
 // such host once.
 func (d *Daemon) unknownHosts(ctx context.Context, threads []*thread) {
+	notRead(threads)
 	for _, t := range threads {
-		t.det = forge.Detection{NodeID: t.key.node, Err: errNoRead}
-		t.batchFailed = true
 		if d.warnOnce("unknown host " + t.key.host) {
 			d.log.WarnContext(ctx, "bound threads on a host that is not configured are not read",
 				slog.String("host", digest.Reduce(t.key.host, maxNameLen)))
 		}
 	}
 	d.countMisses(threads)
+}
+
+// notRead marks each of threads as not read this sweep, as when its
+// detection batch failed, so it is diffed as unreadable once overdue.
+func notRead(threads []*thread) {
+	for _, t := range threads {
+		t.det = forge.Detection{NodeID: t.key.node, Err: errNoRead}
+		t.batchFailed = true
+	}
 }
 
 // threads groups bs by host and node id, in the order each node first
@@ -382,7 +409,7 @@ func (d *Daemon) readChecks(ctx context.Context, h *hostState, threads []*thread
 // usable read: its detection batch failed, a due content read failed, or a
 // binding's baseline lacks the content or CI read it needs. A usable read
 // clears the count. It runs only for a host whose sweep makes its reads,
-// and every sweep for a thread on a host not in the table.
+// and every sweep for a thread on a host not in the table or unavailable.
 func (d *Daemon) countMisses(threads []*thread) {
 	for _, t := range threads {
 		missed := t.batchFailed || t.readable && (t.contentDue && t.content == nil ||
@@ -473,7 +500,7 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 	facts, next := differ.Diff(in, d.cfg.Grace, d.cfg.FewerChecksWait)
 	if len(facts) > 0 {
 		// The deliverer and the budgets key facts by the binding's thread,
-		// whatever GitHub now calls it.
+		// whatever the provider now calls it.
 		for i := range facts {
 			facts[i].Thread = b.Thread
 		}
@@ -524,18 +551,23 @@ func (d *Daemon) remember(t *thread, now time.Time) {
 
 // recordSweep keeps the last sweep and each host's outcome for status. A
 // host whose detection read did not succeed keeps the last budget it
-// reported. The sweep's budget is the legacy host's.
+// reported, and one that was unavailable keeps its outcome too, which is
+// none until a sweep reads it. The sweep's budget is the legacy host's
+// while it is available.
 func (d *Daemon) recordSweep(at time.Time, outcome string, sweeps map[*hostState]*hostSweep) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for h, s := range sweeps {
+		if s.unavailable {
+			continue
+		}
 		h.outcome = s.outcome()
 		if s.detected {
 			h.budget = s.budget
 		}
 	}
 	st := SweepStatus{At: at, Outcome: outcome}
-	if l := d.legacy(); l != nil {
+	if l := d.legacy(); l != nil && !l.unavailable {
 		st.BudgetRemaining, st.BudgetResetAt = l.budget.Remaining, l.budget.ResetAt
 	}
 	d.sweep = st

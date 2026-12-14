@@ -57,24 +57,27 @@ type originalRead struct {
 }
 
 // backportRound is what one host's backport discovery shares in a round:
-// the host, the transcripts' links, and the reads the round has made.
+// the host and its account, the transcripts' links, and the reads the round
+// has made.
 type backportRound struct {
 	host             *hostState
+	account          string
 	links            map[string][]lookup.Reference
 	round            *inferRound
 	readsSpentLogged bool
 }
 
 // inferBackports runs backport discovery on each host whose declaration
-// has derived subjects, in host order, each through its own reader. links
-// are the transcripts' links, nil when they could not be read; rd holds the
-// reads the round has made. d.cycleMu must be held.
+// has derived subjects and which was available when the round began, in
+// host order, each through its own reader. links are the transcripts'
+// links, nil when they could not be read; rd holds the reads the round has
+// made. d.cycleMu must be held.
 func (d *Daemon) inferBackports(ctx context.Context, links map[string][]lookup.Reference, rd *inferRound) {
 	for _, h := range d.hosts {
 		if ctx.Err() != nil {
 			return
 		}
-		if h.decl.Derived != nil {
+		if h.decl.Derived != nil && !rd.down[h] {
 			d.inferBackportsOn(ctx, h, links, rd)
 		}
 	}
@@ -103,7 +106,7 @@ func (d *Daemon) inferBackportsOn(ctx context.Context, h *hostState, links map[s
 	repos := searchable(h, bs)
 	assignee := ""
 	if len(bs) > 0 || len(links) > 0 {
-		assignee = h.Account
+		assignee = rd.accounts[h]
 	}
 	if len(repos) == 0 && assignee == "" {
 		return
@@ -128,7 +131,7 @@ func (d *Daemon) inferBackportsOn(ctx context.Context, h *hostState, links map[s
 	}
 	d.noteSearch(ctx, h, res)
 	slices.SortFunc(res.Found, func(a, b forge.Derived) int { return compareKeys(keyOf(a.Ref), keyOf(b.Ref)) })
-	brd := &backportRound{host: h, links: links, round: rd}
+	brd := &backportRound{host: h, account: rd.accounts[h], links: links, round: rd}
 	for _, bp := range res.Found {
 		if ctx.Err() != nil {
 			return
@@ -386,7 +389,7 @@ func (d *Daemon) linkedOriginal(ctx context.Context, bp forge.Derived, rd *backp
 	orig *original, stop bool,
 ) {
 	bs := d.deps.Store.Bindings()
-	if rd.host.Account == "" || ownedOriginal(rd.host, bs, bp) != nil || boundOriginal(rd.host, bs, bp) != nil {
+	if rd.account == "" || ownedOriginal(rd.host, bs, bp) != nil || boundOriginal(rd.host, bs, bp) != nil {
 		return nil, false
 	}
 	ref := forge.ThreadRef{Host: bp.Ref.Host, Repo: bp.Ref.Repo, Space: bp.Ref.Space, Number: bp.Of}
@@ -465,7 +468,7 @@ func (d *Daemon) readOriginal(ctx context.Context, ref forge.ThreadRef, rd *back
 	rd.round.read(h)
 	rctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
 	defer cancel()
-	o, err := h.Reader.OriginalBy(rctx, ref, h.Account)
+	o, err := h.Reader.OriginalBy(rctx, ref, rd.account)
 	thread := slog.String("thread", d.threadName(ref))
 	det := o.Detection
 	var read originalRead

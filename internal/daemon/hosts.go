@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
@@ -17,22 +18,34 @@ import (
 // ErrInvalidDeps reports Deps the daemon cannot run with.
 var ErrInvalidDeps = errors.New("invalid daemon dependencies")
 
-// hostState is one host with its declaration, and what the last sweep
-// found of it.
+// hostState is one host with its declaration, whether its account has been
+// read, and what the last sweep found of it.
 type hostState struct {
-	Host
+	Name     string
+	Provider forge.Provider
+	// Reader is the host's reader behind the boundary; nothing in the
+	// daemon reads the one the host was given.
+	Reader Forge
+	Legacy bool
 	// key is Name in lower case.
 	key  string
 	decl forge.Declaration
 
-	// outcome and budget are the last sweep's; d.mu guards them.
-	outcome string
-	budget  forge.Budget
+	// d.mu guards account, unavailable, since, outcome and budget. account
+	// is what the reads that name an account send; unavailable is set, and
+	// since holds since when, while the account has not been read; outcome
+	// and budget are the last sweep's.
+	account     string
+	unavailable bool
+	since       time.Time
+	outcome     string
+	budget      forge.Budget
 }
 
 // newHosts checks hs, reads each provider's declaration, and puts each
-// host's reader behind the boundary, which logs to log.
-func newHosts(hs []Host, log *slog.Logger) ([]*hostState, error) {
+// host's reader behind the boundary, which logs to log. A host passed
+// Unavailable is unavailable since now, with no account.
+func newHosts(hs []Host, log *slog.Logger, now time.Time) ([]*hostState, error) {
 	if len(hs) == 0 {
 		return nil, fmt.Errorf("no host: %w", ErrInvalidDeps)
 	}
@@ -53,8 +66,14 @@ func newHosts(hs []Host, log *slog.Logger) ([]*hostState, error) {
 		if err := decl.Validate(); err != nil {
 			return nil, fmt.Errorf("host %q: %w: %w", h.Name, ErrInvalidDeps, err)
 		}
-		h.Reader = boundary.Wrap(h.Name, decl, h.Reader, log)
-		out = append(out, &hostState{Host: h, key: key, decl: decl, outcome: SweepNone})
+		s := &hostState{
+			Name: h.Name, Provider: h.Provider, Reader: boundary.Wrap(h.Name, decl, h.Reader, log), Legacy: h.Legacy,
+			key: key, decl: decl, account: h.Account, outcome: SweepNone,
+		}
+		if h.Unavailable {
+			s.account, s.unavailable, s.since = "", true, now
+		}
+		out = append(out, s)
 	}
 	if legacy > 1 {
 		return nil, fmt.Errorf("%d legacy hosts: %w", legacy, ErrInvalidDeps)

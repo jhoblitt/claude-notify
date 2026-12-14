@@ -342,7 +342,10 @@ func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
 
 // resolve reads the thread body names through its host's reader within
 // ResolveTimeout; a host route refuses is not read, a failure, a timeout
-// included, is an outcome, and the provider's text goes only to the log.
+// included, is an outcome, and the provider's text goes only to the log. A
+// thread the reader answers on another host than the one read is
+// wrong_host, whether or not body named the host. A host that is
+// unavailable is read all the same.
 func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detection, outcome string) {
 	h, outcome := d.route(body)
 	if outcome != "" {
@@ -358,7 +361,7 @@ func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detect
 		}
 		return forge.Detection{}, OutcomeUnresolved
 	}
-	if body.Host != "" && !strings.EqualFold(body.Host, det.Ref.Host) {
+	if !strings.EqualFold(h.Name, det.Ref.Host) {
 		return forge.Detection{}, OutcomeWrongHost
 	}
 	return det, ""
@@ -558,9 +561,11 @@ func (d *Daemon) status(ctx context.Context, req StatusBody) (st StatusResult, o
 	d.mu.Lock()
 	out := StatusResult{Sweep: d.sweep, Recovery: d.started, Hosts: d.hostStatuses()}
 	ids := maps.Clone(d.registered)
+	l := d.legacy()
+	legacyRead := l != nil && !l.unavailable
 	d.mu.Unlock()
 	out.WakeAssociations = []string{}
-	if d.legacy() != nil {
+	if legacyRead {
 		out.WakeAssociations = append(out.WakeAssociations, d.deps.Policy.WakeAssociations()...)
 	}
 	for _, b := range bindings {
@@ -806,16 +811,21 @@ func (d *Daemon) bindingStatus(b registry.Binding) BindingStatus {
 func (d *Daemon) hostStatuses() []HostStatus {
 	out := make([]HostStatus, len(d.hosts))
 	for i, h := range d.hosts {
+		outcome := h.outcome
+		if h.unavailable {
+			outcome = HostUnavailable
+		}
 		out[i] = HostStatus{
 			Host:            h.Name,
 			Provider:        h.decl.Name,
-			Available:       true,
-			Outcome:         h.outcome,
+			Available:       !h.unavailable,
+			Since:           h.since,
+			Outcome:         outcome,
 			BudgetRemaining: h.budget.Remaining,
 			BudgetResetAt:   h.budget.ResetAt,
 		}
-		if h.Account != "" {
-			out[i].Account = digest.Reduce(h.Account, h.decl.MaxLogin)
+		if h.account != "" {
+			out[i].Account = digest.Reduce(h.account, h.decl.MaxLogin)
 		}
 	}
 	return out

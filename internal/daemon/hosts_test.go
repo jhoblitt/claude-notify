@@ -289,6 +289,19 @@ var _ = Describe("a daemon reading two hosts", func() {
 				daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Space: "change", Number: 1}, daemon.OutcomeBadBody),
 		)
 
+		It("binds nothing when a body naming no host resolves, on the first host, to a thread on another host",
+			func(ctx SpecContext) {
+				elsewhere := detection(1)
+				elsewhere.Ref.Host = toyHost
+				h.forge.ResolveReturns(elsewhere, nil)
+
+				resp := h.d.Handle(ctx, request(control.OpBind, s1, daemon.ThreadBody{Repo: "octo/repo", Number: 1}))
+
+				Expect(resp).To(Equal(control.Response{Outcome: daemon.OutcomeWrongHost}))
+				Expect(h.forge.ResolveCallCount()).To(Equal(1))
+				Expect(h.store.BindCallCount()).To(BeZero())
+			})
+
 		It("resolves a body through its own host", func(ctx SpecContext) {
 			tr.Put(toyDetection(1), content())
 

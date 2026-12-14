@@ -187,7 +187,7 @@ func (d *Daemon) takeInferDue() bool {
 func (d *Daemon) infer(ctx context.Context) {
 	d.inf.round++
 	d.inf.gitChecks = 0
-	rd := &inferRound{byHost: map[*hostState]int{}}
+	rd := d.newRound()
 	links, ok := d.readLinked(ctx)
 	if ok {
 		d.inferCreated(ctx, created(links), rd)
@@ -204,10 +204,28 @@ func (d *Daemon) infer(ctx context.Context) {
 
 // inferRound counts the reads one round makes: in all, which created-subject
 // and original reads are bounded by, and on each host, which that host's
-// budget floor is judged against.
+// budget floor is judged against. It holds each host's account and
+// availability as they stood when the round began, so a host that becomes
+// available during a round is read from the next one.
 type inferRound struct {
-	reads  int
-	byHost map[*hostState]int
+	reads    int
+	byHost   map[*hostState]int
+	accounts map[*hostState]string
+	down     map[*hostState]bool
+}
+
+// newRound starts a round's count of reads, with each host's account and
+// availability copied out under d.mu.
+func (d *Daemon) newRound() *inferRound {
+	rd := &inferRound{
+		byHost: map[*hostState]int{}, accounts: map[*hostState]string{}, down: map[*hostState]bool{},
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, h := range d.hosts {
+		rd.accounts[h], rd.down[h] = h.account, h.unavailable
+	}
+	return rd
 }
 
 // read counts one read on h.
@@ -248,7 +266,7 @@ func created(links map[string][]lookup.Reference) map[string][]forge.ThreadRef {
 // line above debug only as a validated reference; the provider's error text
 // not at all. d.cycleMu must be held.
 func (d *Daemon) inferCreated(ctx context.Context, created map[string][]forge.ThreadRef, rd *inferRound) {
-	queues := d.queues(ctx, created)
+	queues := d.queues(ctx, created, rd.down)
 	if len(queues) == 0 {
 		return
 	}
@@ -312,9 +330,11 @@ func (d *Daemon) readLinked(ctx context.Context) (map[string][]lookup.Reference,
 // queues returns, by winning session, the references the registered
 // sessions created that are due a read and that their host's provider finds
 // valid: those never read first, then those being retried, each in
-// reference order. It logs how many invalid references, those on a host not
-// in the table among them, the transcripts name.
-func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRef) map[string][]*candidate {
+// reference order. A reference on a host in down is left for a later round,
+// neither read nor counted. It logs how many invalid references, those on a
+// host not in the table among them, the transcripts name.
+func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRef, down map[*hostState]bool,
+) map[string][]*candidate {
 	byKey := map[refKey]*candidate{}
 	invalid, newInvalid := 0, 0
 	for _, id := range slices.Sorted(maps.Keys(created)) {
@@ -329,6 +349,9 @@ func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRe
 				if d.warnOnce(fmt.Sprintf("invalid %s %s", id, r)) {
 					newInvalid++
 				}
+				continue
+			}
+			if down[h] {
 				continue
 			}
 			k := keyOf(r)

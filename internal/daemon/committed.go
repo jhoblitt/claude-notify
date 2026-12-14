@@ -38,21 +38,21 @@ const (
 // open but committed to, in the working directory of a registered session
 // whose transcript links it, to that session, the one that registered most
 // recently when several qualify, counting its reads in rd. Each host whose
-// declaration has commit reports and which has an account is read on its
-// own, in host order, through its reader and with its account. It reads the
-// host's linked pull requests no session owns in batches of the host's
-// declared size, at most maxCommitRequests a round and none below the
-// host's budget floor, those read longest ago first, so a pull request
-// still open and unbound is read again on a later round: a session links a
-// pull request before it pushes to it. Commit ids and logins reach no log
-// line; a pull request is named only by its reduced thread name. d.cycleMu
-// must be held.
+// declaration has commit reports, which was available when the round began
+// and which has an account is read on its own, in host order, through its
+// reader and with its account. It reads the host's linked pull requests no
+// session owns in batches of the host's declared size, at most
+// maxCommitRequests a round and none below the host's budget floor, those
+// read longest ago first, so a pull request still open and unbound is read
+// again on a later round: a session links a pull request before it pushes
+// to it. Commit ids and logins reach no log line; a pull request is named
+// only by its reduced thread name. d.cycleMu must be held.
 func (d *Daemon) inferCommitted(ctx context.Context, links map[string][]lookup.Reference, rd *inferRound) {
 	if d.deps.Reflog == nil {
 		return
 	}
 	for _, h := range d.hosts {
-		if h.decl.Commits == nil || h.Account == "" {
+		if h.decl.Commits == nil || rd.down[h] || rd.accounts[h] == "" {
 			continue
 		}
 		if !d.inferCommittedOn(ctx, h, links, rd) {
@@ -79,7 +79,7 @@ func (d *Daemon) inferCommittedOn(ctx context.Context, h *hostState, links map[s
 			return true
 		}
 		rd.read(h)
-		d.readCommits(ctx, h, batch)
+		d.readCommits(ctx, h, rd.accounts[h], batch)
 	}
 	return ctx.Err() == nil
 }
@@ -140,7 +140,7 @@ func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[s
 // readCommits reads one batch's commits through h's reader, with h's
 // account, within Config.ResolveTimeout, and judges each pull request in
 // it. A request that fails leaves the batch to a later round.
-func (d *Daemon) readCommits(ctx context.Context, h *hostState, batch []*candidate) {
+func (d *Daemon) readCommits(ctx context.Context, h *hostState, account string, batch []*candidate) {
 	refs := make([]forge.ThreadRef, len(batch))
 	for i, c := range batch {
 		refs[i] = c.ref
@@ -150,7 +150,7 @@ func (d *Daemon) readCommits(ctx context.Context, h *hostState, batch []*candida
 	}
 	rctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
 	defer cancel()
-	res, err := h.Reader.CommitsBy(rctx, refs, h.Account)
+	res, err := h.Reader.CommitsBy(rctx, refs, account)
 	if err == nil && len(res) != len(batch) {
 		err = forge.ErrMalformed
 	}

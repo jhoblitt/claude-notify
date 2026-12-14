@@ -51,8 +51,8 @@ func newDaemonCmd(v *viper.Viper, e edges) *cobra.Command {
 }
 
 // runDaemon takes the control socket before anything else, so a second
-// daemon is refused before it writes; then reads the account, opens the
-// registry, wires the parts and runs until ctx ends.
+// daemon is refused before it writes; then reads each host's account, opens
+// the registry, wires the parts and runs until ctx ends.
 func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err error) {
 	l, err := control.Listen(ctx, socket)
 	if err != nil {
@@ -67,7 +67,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	}()
 
 	reg, table := e.hosts()
-	hosts, err := daemonHosts(ctx, e, reg, table)
+	hosts, unread, err := daemonHosts(ctx, e, reg, table)
 	if ctx.Err() != nil {
 		// Interrupted while starting: a stop, not a failure.
 		return nil
@@ -75,7 +75,18 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	if err != nil {
 		return err
 	}
-	login := hosts[0].Account
+	for _, u := range unread {
+		slog.ErrorContext(ctx, "host unavailable; its threads are not read until its account can be read",
+			slog.String("host", u.host), slog.Any("error", u.err))
+	}
+	// The legacy host's login, empty when it was not read; Reduce would
+	// name an empty login.
+	login := ""
+	for _, h := range hosts {
+		if h.Legacy && h.Account != "" {
+			login = reduced(h.Account)
+		}
+	}
 	store, rec, err := registry.Open(cfg.StateDir)
 	if err != nil {
 		return fmt.Errorf("opening the registry in %s: %w", cfg.StateDir, err)
@@ -84,7 +95,9 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	lister := deliver.LiveLister{Run: e.run}
 	pol := policy.New(policyHosts(reg, table, cfg.Policy), cfg.Policy.Budgets, daemon.GitCommitFinder{})
 	for _, h := range hosts {
-		pol.SetViewer(h.Name, h.Account)
+		if !h.Unavailable {
+			pol.SetViewer(h.Name, h.Account)
+		}
 	}
 	dir := session.NewDirectory()
 	infer := inferLookup(cfg)
@@ -113,7 +126,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		return err
 	}
 	slog.InfoContext(ctx, "daemon started", slog.String("socket", socket),
-		slog.String("state_dir", cfg.StateDir), slog.String("account", reduced(login)),
+		slog.String("state_dir", cfg.StateDir), slog.String("account", login),
 		slog.Bool("infer", infer != nil), slog.Any("wake_associations", pol.WakeAssociations()))
 	serving = true
 	if err := d.Run(ctx, l); err != nil {
@@ -133,28 +146,48 @@ func inferLookup(cfg config) daemon.Lookup {
 	return lookup.New(lookup.Roots())
 }
 
+// unread is a host whose account could not be read at start, and why.
+type unread struct {
+	host string
+	err  error
+}
+
 // daemonHosts opens a client for each host in table through the boundary
-// and reads its account; the first that cannot be read fails it.
-func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forge.Host) ([]daemon.Host, error) {
+// and reads its account, in order. A host whose account cannot be read is
+// passed unavailable, and listed in unread. With none read, it fails with
+// the first host's error unchanged, so a daemon of one host exits as it
+// always has; a provider or client that cannot be had fails it at once.
+func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forge.Host) (
+	[]daemon.Host, []unread, error,
+) {
 	out := make([]daemon.Host, 0, len(table))
+	var failed []unread
 	for _, h := range table {
 		p, err := hostProvider(reg, h)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		client, err := boundary.Open(p, hostConfig(e, h, httpTimeout), slog.Default())
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		dh := daemon.Host{Name: h.Name, Provider: p, Reader: client, Legacy: isLegacy(h.Name)}
 		account, err := readAccount(ctx, client)
-		if err != nil {
-			return nil, err
+		switch {
+		case err == nil:
+			dh.Account = account.Login
+		case ctx.Err() != nil:
+			return nil, nil, err
+		default:
+			dh.Unavailable = true
+			failed = append(failed, unread{h.Name, err})
 		}
-		out = append(out, daemon.Host{
-			Name: h.Name, Provider: p, Reader: client, Account: account.Login, Legacy: isLegacy(h.Name),
-		})
+		out = append(out, dh)
 	}
-	return out, nil
+	if len(failed) > 0 && len(failed) == len(out) {
+		return nil, nil, failed[0].err
+	}
+	return out, failed, nil
 }
 
 // policyHosts returns the policy's rules for each host in table, in order:

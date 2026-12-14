@@ -147,6 +147,11 @@ type Host struct {
 	// Account is the login read at start, which the reads that name the
 	// account send; with none, this host makes none of them.
 	Account string
+	// Unavailable marks a host whose account could not be read at start:
+	// its Account is ignored, its threads are not read, and its account is
+	// read again apart from the sweep until it can be. An empty Account
+	// alone does not make a host unavailable.
+	Unavailable bool
 	// Legacy marks the host the top-level configuration keys configure; it
 	// supplies the status fields that predate hosts.
 	Legacy bool
@@ -180,9 +185,11 @@ type Config struct {
 	// SweepTimeout bounds one sweep, every read and command in it included;
 	// zero takes twice Interval.
 	SweepTimeout time.Duration
-	// ResolveTimeout bounds the GitHub read a control request makes to
-	// resolve a thread's name; it stays below the control connection's own
-	// deadline, so the request is answered.
+	// ResolveTimeout bounds each read of a host that is not part of the
+	// sweep: the one a control request makes, from whichever host it is
+	// routed to, to resolve a thread's name, and each of inference's reads
+	// and searches. It stays below the control connection's own deadline, so
+	// a request is answered.
 	ResolveTimeout time.Duration
 	// TickInterval is the time between the deliverer's ticks.
 	TickInterval time.Duration
@@ -193,8 +200,9 @@ type Config struct {
 	FewerChecksWait time.Duration
 	// ContentWindow is how many of each kind of item a content read takes.
 	ContentWindow int
-	// BudgetFloor is the GraphQL budget left for the sessions' own use:
-	// below it a sweep makes no content or CI reads.
+	// BudgetFloor is the budget left on each host for the sessions' own use,
+	// judged per host: a sweep makes no content or CI reads on a host whose
+	// budget is below it.
 	BudgetFloor int
 	// FastCIWindow is how long a pull request's checks are read every sweep
 	// after its head or rollup was seen to change.
@@ -212,18 +220,21 @@ type Config struct {
 	// InferEvery is the longest time between owner inference rounds; a
 	// session's registration makes one due at the next sweep sooner.
 	InferEvery time.Duration
-	// MaxInferReads bounds the GitHub reads one inference round makes.
+	// MaxInferReads bounds the reads one inference round makes, on every
+	// host together.
 	MaxInferReads int
 	// MaxInferredPerSession caps the owner bindings inference makes for one
 	// session; at the cap it makes no more for it.
 	MaxInferredPerSession int
-	// MaxReadsPerSession bounds the GitHub reads inference makes, in one
-	// daemon run, for the pull requests one session created; zero takes
-	// four times MaxInferredPerSession.
+	// MaxReadsPerSession bounds the reads inference makes, on every host
+	// together, in one daemon run, for the pull requests one session
+	// created; zero takes four times MaxInferredPerSession.
 	MaxReadsPerSession int
 	// LookupTimeout bounds one read of the sessions' transcripts; a round
 	// whose read runs out of time is skipped.
 	LookupTimeout time.Duration
+	// AccountTimeout bounds each read of an unavailable host's account.
+	AccountTimeout time.Duration
 }
 
 // Defaults returns the design's starting values.
@@ -245,6 +256,7 @@ func Defaults() Config {
 		MaxInferReads:         20,
 		MaxInferredPerSession: 20,
 		LookupTimeout:         10 * time.Second,
+		AccountTimeout:        30 * time.Second,
 	}
 }
 
@@ -273,6 +285,7 @@ func (c Config) Validate() error {
 	positive("slow CI period", c.SlowCI)
 	positive("infer period", c.InferEvery)
 	positive("lookup timeout", c.LookupTimeout)
+	positive("account timeout", c.AccountTimeout)
 	if c.FewerChecksWait < c.Grace {
 		errs = append(errs, fmt.Errorf("fewer-checks wait %v is shorter than grace %v: %w",
 			c.FewerChecksWait, c.Grace, ErrInvalidConfig))
@@ -308,6 +321,8 @@ type Daemon struct {
 
 	// hosts are Deps.Hosts with their declarations, in order.
 	hosts []*hostState
+	// after is time.After; specs replace it to drive the retry loops.
+	after func(time.Duration) <-chan time.Time
 
 	// cycleMu runs one Cycle at a time and guards memory and inf.
 	cycleMu sync.Mutex
@@ -346,7 +361,10 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	hosts, err := newHosts(deps.Hosts, log)
+	if deps.Clock == nil {
+		deps.Clock = SystemClock{}
+	}
+	hosts, err := newHosts(deps.Hosts, log, deps.Clock.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -356,14 +374,12 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 	if cfg.MaxReadsPerSession == 0 {
 		cfg.MaxReadsPerSession = 4 * cfg.MaxInferredPerSession
 	}
-	if deps.Clock == nil {
-		deps.Clock = SystemClock{}
-	}
 	return &Daemon{
 		deps:       deps,
 		cfg:        cfg,
 		log:        log,
 		hosts:      hosts,
+		after:      time.After,
 		memory:     map[nodeKey]threadMemory{},
 		inf:        newInference(),
 		registered: map[string]bool{},
@@ -374,7 +390,8 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 // Run serves the control socket l, which the caller took with
 // control.Listen before opening the store, so a second daemon fails there
 // having written nothing. It then logs what the registry repaired and runs
-// the sweep and the deliverer's ticks until ctx ends.
+// the sweep, the deliverer's ticks and the retries of each unavailable
+// host's account until ctx ends.
 func (d *Daemon) Run(ctx context.Context, l Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -386,6 +403,7 @@ func (d *Daemon) Run(ctx context.Context, l Listener) error {
 	var wg sync.WaitGroup
 	wg.Go(func() { d.every(ctx, d.cfg.Interval, d.sweepOnce) })
 	wg.Go(func() { d.every(ctx, d.cfg.TickInterval, d.deps.Deliverer.Tick) })
+	wg.Go(func() { d.retryUnavailable(ctx) })
 	err := <-served
 	cancel()
 	wg.Wait()

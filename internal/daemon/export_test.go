@@ -1,5 +1,10 @@
 package daemon
 
+import (
+	"context"
+	"time"
+)
+
 // SameRecord exposes sameRecord to the specs.
 var SameRecord = sameRecord
 
@@ -10,3 +15,10 @@ func (d *Daemon) LimitTouched(n int) { d.inf.touchedCap = n }
 // LimitOriginals lowers how many reads of backports' originals are
 // remembered, so the specs can reach the cap.
 func (d *Daemon) LimitOriginals(n int) { d.inf.originalsCap = n }
+
+// SetAfter replaces the timer the retry loops wait on.
+func (d *Daemon) SetAfter(after func(time.Duration) <-chan time.Time) { d.after = after }
+
+// RetryUnavailable runs the retry loops Run runs, until ctx ends or every
+// host they retry is available.
+func (d *Daemon) RetryUnavailable(ctx context.Context) { d.retryUnavailable(ctx) }
