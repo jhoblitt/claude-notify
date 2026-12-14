@@ -2,11 +2,13 @@ package cli_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +20,8 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 )
 
 const allHooks = `{
@@ -402,5 +406,60 @@ ok   control socket: the daemon answered
 			"warn token scopes (toy.test): not available: Toy reported no scopes (a fine-grained token?)\n"))
 		Expect(stdout.String()).To(ContainSubstring(
 			"warn token scopes (bare.test): not available: Bare reported no scopes (a fine-grained token?)\n"))
+	})
+})
+
+var _ = Describe("doctor over a daemon reading GitHub and the toy", func() {
+	It("doctor adds its check line for a host that is unavailable", func(ctx SpecContext) {
+		scopes := "read:org"
+		gh := newFakeGitHub(&scopes)
+		p := toy.New()
+		p.Reader("toy.test").SetAccount("", errors.New("toy refused the token"))
+		edges := cli.TestEdges{Run: fakeRunner(listing), GitHubAPI: gh.URL, Providers: func() (*forge.Registry, []forge.Host) {
+			reg, err := forge.NewRegistry(github.New(), p)
+			Expect(err).NotTo(HaveOccurred())
+			return reg, []forge.Host{
+				{Name: "github.com", Provider: "github", Web: "https://github.com"},
+				{Name: "toy.test", Provider: "toy", Web: "https://toy.test"},
+			}
+		}}
+		runCtx, stop := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, &syncBuffer{}) }()
+		DeferCleanup(func() {
+			stop()
+			Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+		})
+		var st daemon.StatusResult
+		Eventually(func() error {
+			resp, err := control.Call(ctx, control.SocketPath(runtimeDir()), control.Request{Op: control.OpStatus})
+			if err != nil {
+				return err
+			}
+			return json.Unmarshal(resp.Body, &st)
+		}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+		i := slices.IndexFunc(st.Hosts, func(h daemon.HostStatus) bool { return h.Host == "toy.test" })
+		Expect(i).NotTo(BeNumerically("<", 0))
+		Expect(st.Hosts[i].Available).To(BeFalse())
+		settings := filepath.Join(home, ".claude", "settings.json")
+		writeSettingsFile(settings, allHooks)
+		stdout := &syncBuffer{}
+
+		err := cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &syncBuffer{})
+
+		Expect(err).To(MatchError(ContainSubstring("some checks failed")), "doctor's own read of the toy's account fails")
+		Expect(stdout.String()).To(Equal(`ok   config: loaded
+ok   token: reads as octo-cat
+ok   token scopes: read-only
+fail token (toy.test): found, but toy refused the token
+fail token scopes (toy.test): no account read
+ok   control socket: the daemon answered
+warn budget: not read yet: no sweep has read a bound thread
+warn host toy.test: the daemon has not read its account since ` + st.Hosts[i].Since.Format(time.RFC3339) +
+			`; its threads are not read
+ok   hooks: all three present in ` + settings + `
+ok   live listing: parsed, 2 live sessions
+ok   daemon's live listing: the daemon sees 2 interactive sessions
+`))
 	})
 })

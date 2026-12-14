@@ -19,7 +19,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/daemon/daemonfakes"
-	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/deliver/deliverfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
@@ -164,32 +163,18 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 			WakeList: decl.DefaultWake,
 		}}, policy.Budgets{}, nil)
 		pol.SetViewer(host, login)
-		live := session.Registration{ID: sid, PID: 101, Socket: "/run/cc-socks/101.sock", Cwd: "/work"}
-		sessions := &deliverfakes.FakeSessions{}
-		sessions.GetReturns(live, true)
-		lister := &deliverfakes.FakeLister{}
-		lister.LiveReturns([]session.Live{{PID: 101, SessionID: sid, Status: session.StatusIdle}}, nil)
-		logger := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-		dl := deliver.New(deliver.Deps{
-			Sender: sender, Lister: lister, Sessions: sessions, Budget: pol, Trust: pol, Store: store,
-			Authors: pol, Logger: logger,
-		}, deliver.Options{})
-		directory := &daemonfakes.FakeDirectory{}
-		directory.GetReturns(live, true)
 		cfg := daemon.Defaults()
 		cfg.UnreadableAfter, cfg.InferEvery = 1, time.Nanosecond
-		deps := daemon.Deps{
-			Hosts: []daemon.Host{{Name: host, Provider: p, Reader: tr, Account: login}},
-			Store: store, Policy: pol, Deliverer: dl, Sessions: directory, Lister: &daemonfakes.FakeLister{},
-			Reflog: reflog, Logger: logger,
+		r := rig{
+			Hosts:  []daemon.Host{{Name: host, Provider: p, Reader: tr, Account: login}},
+			Policy: pol, Store: store, Sender: sender, Reflog: reflog, Config: cfg,
+			Sessions: []session.Registration{{ID: sid, PID: 101, Socket: "/run/cc-socks/101.sock", Cwd: "/work"}},
+			Logger:   slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		}
 		if inferOn {
-			deps.Lookup = links
+			r.Lookup = links
 		}
-		var err error
-		d, err = daemon.New(deps, cfg)
-		Expect(err).NotTo(HaveOccurred())
-		startDaemon(func(r control.Request) control.Response { return d.Handle(ctx, r) })
+		d = r.serve(ctx)
 	}
 
 	// outputs checks every output the daemon and the commands give: each

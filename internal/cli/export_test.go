@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
 // TestEdges replaces the outside world a command reaches. Providers, when
@@ -63,6 +64,12 @@ func LoadConfig(ctx context.Context, args ...string) (Config, error) {
 func ParseRef(s string) (forge.ThreadRef, error) {
 	reg, hosts := providers()
 	return parseRef(reg, hosts, s)
+}
+
+// PolicyHosts is the policy's rules for each host in table, as the daemon
+// command builds them with the default configuration.
+func PolicyHosts(reg *forge.Registry, table []forge.Host) []policy.Host {
+	return policyHosts(reg, table, defaultConfig().Policy)
 }
 
 var (
