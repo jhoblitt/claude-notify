@@ -14,6 +14,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/control/controlfakes"
+	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/forge/toy"
@@ -102,6 +103,15 @@ func (t hostTable) providers() (*forge.Registry, []forge.Host) {
 		{Name: "toy.test", Provider: "toy", Web: "https://toy.test"},
 		{Name: "bare.test", Provider: "bare", Web: "https://bare.test"},
 	}
+}
+
+// gitHubAuthors is a fake digest.Authors that words every host as
+// github.com.
+func gitHubAuthors() *digestfakes.FakeAuthors {
+	a := &digestfakes.FakeAuthors{}
+	a.WordingReturns(github.Declaration(), "https://github.com", true)
+	a.ProvidersReturns([]forge.Declaration{github.Declaration()})
+	return a
 }
 
 // syncBuffer is a buffer safe to read while a command writes to it.

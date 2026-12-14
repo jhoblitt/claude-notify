@@ -65,7 +65,10 @@ func ParseRef(s string) (forge.ThreadRef, error) {
 	return parseRef(reg, hosts, s)
 }
 
-var RefName = refName
+var (
+	RefName   = refName
+	Providers = providers
+)
 
 const (
 	PluginName      = pluginName

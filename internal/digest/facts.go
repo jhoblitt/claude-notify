@@ -23,38 +23,33 @@ const (
 type authorKind int
 
 const (
-	noAuthor          authorKind = iota // the fact names no author
-	selfAuthor                          // "you"
-	namedAuthor                         // by login
-	eligibleUnnamed                     // a wake-login whose login reduces to nothing
-	maintainerAuthor                    // an unnamed owner, member, collaborator or pusher: counted
-	contributorAuthor                   // an unnamed contributor: counted
-	firstTimerAuthor                    // an unnamed first-time contributor: counted
-	botAuthor                           // a bot the developer did not list: counted
-	otherAuthor                         // anyone else: counted
+	noAuthor        authorKind = iota // the fact names no author
+	selfAuthor                        // "you"
+	namedAuthor                       // by login
+	eligibleUnnamed                   // a wake-login whose login reduces to nothing
+	botAuthor                         // a bot the developer did not list: counted
+	describedAuthor                   // anyone else, described by standing: counted
 )
 
 // counted reports whether authors of kind k are counted together on one
 // line rather than named.
 func (k authorKind) counted() bool {
-	_, ok := described[k]
-	return ok
+	return k == botAuthor || k == describedAuthor
 }
 
-// described is the fixed words for each counted kind of author: one
-// account, and the plural that follows a count of several.
-var described = map[authorKind]nouns{
-	maintainerAuthor:  {"a maintainer of the repository", "maintainers of the repository"},
-	contributorAuthor: {"a contributor", "contributors"},
-	firstTimerAuthor:  {"a first-time contributor", "first-time contributors"},
-	botAuthor:         {"a bot", "bots"},
-	otherAuthor:       {"another account", "other accounts"},
-}
+// The core's words for counted authors whom no declared standing describes.
+var (
+	bots          = nouns{"a bot", "bots"}
+	otherAccounts = nouns{"another account", "other accounts"}
+)
 
 type author struct {
 	kind authorKind
 	name string // namedAuthor only
-	// standing is a maintainerAuthor's association word, if any.
+	// described is a counted author's words: one account, and the plural
+	// that follows a count of several. Counted authors group by them.
+	described nouns
+	// standing is a described author's standing word, if any.
 	standing string
 	// key tells counted authors apart; it is never printed.
 	key string
@@ -68,29 +63,25 @@ func (a author) phrase() string {
 		return a.name
 	case eligibleUnnamed:
 		return "an eligible account"
-	}
-	words, ok := described[a.kind]
-	if !ok {
+	case noAuthor:
 		return ""
 	}
 	if a.standing != "" {
-		return words.one + " (" + a.standing + ")"
+		return a.described.one + " (" + a.standing + ")"
 	}
-	return words.one
+	return a.described.one
 }
 
-var standings = map[string]string{"OWNER": "owner", "MEMBER": "member", "COLLABORATOR": "collaborator"}
-
-// classify decides how a is shown on thread t. Whether the login is shown
-// is authors.Named's answer, asked once; the lists only choose how a shown
-// login reads. Everyone else is described in fixed words chosen by the
-// item's association, never by whether a can wake.
-func classify(authors Authors, a forge.Actor, t forge.ThreadRef) author {
+// classify decides how a is shown on thread t, whose host's declaration is
+// d. Whether the login is shown is authors.Named's answer, asked once; the
+// lists only choose how a shown login reads. Everyone else is described in
+// d's words for the item's standing, never by whether a can wake.
+func classify(authors Authors, d *forge.Declaration, a forge.Actor, t forge.ThreadRef) author {
 	if a.Login == "" && !a.IsViewer {
 		return author{}
 	}
 	key := strings.ToLower(a.Login)
-	standing := standings[a.Standing]
+	standing, declared := d.StandingOf(a.Standing)
 	listedBot := authors.ListedBot(t.Host, a.Login)
 	switch {
 	case authors.IsViewer(a, t.Host):
@@ -98,29 +89,33 @@ func classify(authors Authors, a forge.Actor, t forge.ThreadRef) author {
 	case authors.Named(a, t.Host, t.Repo):
 		wakeLogin := authors.WakeLogin(t.Host, a.Login)
 		bot := !wakeLogin && (a.IsBot || listedBot)
-		login, ok := reduce(a.Login, maxLogin)
+		login, ok := reduce(a.Login, d.MaxLogin)
 		switch {
 		case ok && bot:
 			return author{kind: namedAuthor, name: "@" + login + " (bot)"}
 		case ok:
-			return author{kind: namedAuthor, name: withStanding("@"+login, standing)}
+			return author{kind: namedAuthor, name: withStanding("@"+login, standing.Word)}
 		case bot:
-			return author{kind: botAuthor, key: key}
+			return author{kind: botAuthor, described: bots, key: key}
 		case wakeLogin:
 			return author{kind: eligibleUnnamed}
 		}
 	case a.IsBot || listedBot:
-		return author{kind: botAuthor, key: key}
+		return author{kind: botAuthor, described: bots, key: key}
 	}
+	described := author{kind: describedAuthor, described: otherAccounts, key: key}
 	switch {
-	case standing != "" || (a.CanPushKnown && a.CanPush):
-		return author{kind: maintainerAuthor, standing: standing, key: key}
-	case a.Standing == "CONTRIBUTOR":
-		return author{kind: contributorAuthor, key: key}
-	case a.Standing == "FIRST_TIME_CONTRIBUTOR", a.Standing == "FIRST_TIMER":
-		return author{kind: firstTimerAuthor, key: key}
+	case declared && standing.Word != "":
+		described.standing = standing.Word
+		if standing.Description != (forge.Nouns{}) {
+			described.described = nouns{standing.Description.One, standing.Description.Many}
+		}
+	case a.CanPushKnown && a.CanPush && d.Access != nil:
+		described.described = nouns{d.Access.Description.One, d.Access.Description.Many}
+	case declared && standing.Description != (forge.Nouns{}):
+		described.described = nouns{standing.Description.One, standing.Description.Many}
 	}
-	return author{kind: otherAuthor, key: key}
+	return described
 }
 
 func withStanding(name, standing string) string {
@@ -133,7 +128,9 @@ func withStanding(name, standing string) string {
 // renderer renders one thread's facts. Each fact's author is classified
 // once, when the renderer is made.
 type renderer struct {
-	entry      *Entry
+	entry *Entry
+	// words are the thread's host's words.
+	words      *wording
 	authors    []author // one per fact
 	checkNames bool
 	// told marks the facts another line already tells: a new review by an
@@ -141,9 +138,10 @@ type renderer struct {
 	told []bool
 }
 
-func newRenderer(e *Entry, authors Authors) *renderer {
+func newRenderer(e *Entry, authors Authors, words *wording) *renderer {
 	r := &renderer{
 		entry:      e,
+		words:      words,
 		authors:    make([]author, len(e.Facts)),
 		checkNames: e.Trusted && e.Binding.TreatedAsOwn(),
 		told:       make([]bool, len(e.Facts)),
@@ -151,7 +149,7 @@ func newRenderer(e *Entry, authors Authors) *renderer {
 	reviewed := map[string]bool{}
 	for i := range e.Facts {
 		f := &e.Facts[i]
-		r.authors[i] = classify(authors, f.Actor, e.Binding.Thread)
+		r.authors[i] = classify(authors, &words.decl, f.Actor, e.Binding.Thread)
 		if f.Kind == differ.ReviewStateChanged && f.Actor.Login != "" {
 			reviewed[strings.ToLower(f.Actor.Login)] = true
 		}
@@ -169,7 +167,7 @@ func newRenderer(e *Entry, authors Authors) *renderer {
 func (r *renderer) thread() string {
 	var b strings.Builder
 	b.WriteString("\n")
-	b.WriteString(header(r.entry))
+	b.WriteString(r.header())
 	if r.entry.Unbound {
 		return b.String()
 	}
@@ -224,7 +222,7 @@ func (r *renderer) shortened() string {
 	}
 	var b strings.Builder
 	b.WriteString("\n")
-	b.WriteString(header(r.entry))
+	b.WriteString(r.header())
 	for _, l := range levels {
 		b.WriteString("- " + l + "\n")
 	}
@@ -266,11 +264,11 @@ func (r *renderer) fact(i int) (string, bool) {
 	case differ.LevelStated:
 		return r.level(f), true
 	case differ.StateChanged:
-		verb, ok := map[string]string{"OPEN": "Reopened", "CLOSED": "Closed", "MERGED": "Merged"}[f.Value]
+		st, ok := r.words.decl.StateOf(f.Value)
 		if !ok {
-			return "State is now UNKNOWN.", true
+			return "State is now " + forge.Unknown + ".", true
 		}
-		return verb + r.by(i) + ".", true
+		return st.Change + r.by(i) + ".", true
 	case differ.DraftChanged:
 		verb, ok := map[string]string{
 			differ.ValueDraft: "Marked as draft",
@@ -281,13 +279,13 @@ func (r *renderer) fact(i int) (string, bool) {
 		}
 		return verb + r.by(i) + ".", true
 	case differ.ReviewDecisionChanged:
-		return "Review decision is now " + decision(f.Value) + ".", true
+		return "Review decision is now " + r.decision(f.Value) + ".", true
 	case differ.ReviewStateChanged:
 		return r.review(i), true
 	case differ.ItemsAdded, differ.ItemsEdited:
 		return r.items(i)
 	case differ.ItemsDeleted:
-		return noun(f.ItemKind).count(nonNegative(f.Count)) + " deleted.", true
+		return r.noun(f.ItemKind).count(nonNegative(f.Count)) + " deleted.", true
 	case differ.LabelsAdded, differ.LabelsRemoved:
 		return r.labels(i), true
 	case differ.HeadChanged:
@@ -322,13 +320,18 @@ func (r *renderer) fact(i int) (string, bool) {
 
 func (r *renderer) level(f *differ.Fact) string {
 	var b strings.Builder
-	b.WriteString("Current level: " + vocab(f.Value, "OPEN", "CLOSED", "MERGED"))
+	d := &r.words.decl
+	level := forge.Unknown
+	if st, ok := d.StateOf(f.Value); ok {
+		level = st.Level
+	}
+	b.WriteString("Current level: " + level)
 	if f.Draft {
 		b.WriteString(", draft")
 	}
 	b.WriteString(".")
-	if r.entry.Binding.Kind != forge.Issue {
-		b.WriteString(" Review decision: " + decision(f.ReviewDecision) + ".")
+	if d.KindOf(r.entry.Binding.Kind).Reviews && d.Decisions != nil {
+		b.WriteString(" Review decision: " + r.decision(f.ReviewDecision) + ".")
 	}
 	if f.HeadOID != "" {
 		b.WriteString(" " + ciOnHead(f.HeadOID))
@@ -350,11 +353,14 @@ func (r *renderer) level(f *differ.Fact) string {
 
 func (r *renderer) review(i int) string {
 	f := &r.entry.Facts[i]
-	s := "Review"
+	verdict := r.words.decl.VerdictOf(f.Value)
+	s := verdict.Lead
 	if who := r.authors[i].phrase(); who != "" {
 		s += " by " + who
 	}
-	s += ": " + vocab(f.Value, "APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED", "PENDING")
+	if verdict.Word != "" {
+		s += ": " + verdict.Word
+	}
 	if n := nonNegative(f.Count); n > 0 {
 		s += ", with " + count(n, "inline comment", "inline comments")
 	}
@@ -374,10 +380,10 @@ func (r *renderer) items(i int) (string, bool) {
 		}
 		n = total
 		if accounts > 1 {
-			who = strconv.Itoa(accounts) + " " + described[a.kind].many
+			who = strconv.Itoa(accounts) + " " + a.described.many
 		}
 	}
-	ns := noun(f.ItemKind)
+	ns := r.noun(f.ItemKind)
 	what := ns.many
 	if n == 1 {
 		what = ns.one
@@ -394,15 +400,17 @@ func (r *renderer) items(i int) (string, bool) {
 }
 
 // counted reports whether the i-th fact is the first of its group (the
-// item facts with its kind, item kind and kind of author), the group's
-// item total, and its number of distinct authors.
+// item facts with its kind, item kind, kind of author and the words that
+// describe the author), the group's item total, and its number of distinct
+// authors.
 func (r *renderer) counted(i int) (first bool, total int64, accounts int) {
 	f := &r.entry.Facts[i]
 	var keys []string
 	first = true
 	for j := range r.entry.Facts {
 		g := &r.entry.Facts[j]
-		if r.told[j] || g.Kind != f.Kind || g.ItemKind != f.ItemKind || r.authors[j].kind != r.authors[i].kind {
+		if r.told[j] || g.Kind != f.Kind || g.ItemKind != f.ItemKind || r.authors[j].kind != r.authors[i].kind ||
+			r.authors[j].described != r.authors[i].described {
 			continue
 		}
 		if j < i {
@@ -432,8 +440,8 @@ func (r *renderer) labels(i int) string {
 	return what + verb + r.by(i) + ": " + nameList(f.Names, maxLabel, maxLabels) + "."
 }
 
-// failing renders a failing CI state. No names means GitHub's rollup fails
-// while no check read does.
+// failing renders a failing CI state. No names means the provider's rollup
+// fails while no check read does.
 func (r *renderer) failing(names []string, inProgress int) string {
 	s := "FAILED."
 	switch {
@@ -514,19 +522,19 @@ func nameList(names []string, limit, shown int) string {
 	return s
 }
 
-func decision(v string) string {
-	if v == "" {
-		return "none"
-	}
-	return vocab(v, "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED")
-}
-
-// vocab returns v when it is one of words, and UNKNOWN otherwise.
-func vocab(v string, words ...string) string {
-	if slices.Contains(words, v) {
+// decision returns the word for review decision v: the declaration's word
+// for none, v itself when declared, and UNKNOWN otherwise.
+func (r *renderer) decision(v string) string {
+	ds := r.words.decl.Decisions
+	switch {
+	case ds == nil:
+		return forge.Unknown
+	case v == "":
+		return ds.None
+	case slices.Contains(ds.Values, v):
 		return v
 	}
-	return "UNKNOWN"
+	return forge.Unknown
 }
 
 type nouns struct{ one, many string }
@@ -535,14 +543,11 @@ func (ns nouns) count(n int64) string {
 	return count(n, ns.one, ns.many)
 }
 
-func noun(k forge.ItemKind) nouns {
-	switch k {
-	case forge.Comment:
-		return nouns{"comment", "comments"}
-	case forge.Review:
-		return nouns{"review", "reviews"}
-	case forge.InlineComment:
-		return nouns{"inline review comment", "inline review comments"}
+// noun returns the declaration's nouns for items of kind k, or the core's
+// for a kind it does not declare.
+func (r *renderer) noun(k forge.ItemKind) nouns {
+	if it, ok := r.words.decl.ItemOf(k); ok {
+		return nouns{it.Noun.One, it.Noun.Many}
 	}
 	return nouns{"item", "items"}
 }

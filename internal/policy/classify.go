@@ -155,8 +155,10 @@ func (p *Policy) canPush(a forge.Actor, h *hostRules, path string) bool {
 	return ok
 }
 
+// keyPush keys the memory on host's name as the policy holds it, and on
+// path and login in lower case.
 func keyPush(host, path, login string) pushKey {
-	return pushKey{strings.ToLower(host), strings.ToLower(path), strings.ToLower(login)}
+	return pushKey{host, strings.ToLower(path), strings.ToLower(login)}
 }
 
 // RememberPush records whether the provider reported login able to push to
@@ -192,12 +194,23 @@ func (p *Policy) Expire(now time.Time) {
 
 func (p *Policy) expire(now time.Time) {
 	for k, at := range p.pushes {
-		// Only a host with Access fills the memory, and hosts are fixed.
-		if now.Sub(at) >= p.host(k.host).Decl.Access.Remember {
+		h := p.hostNamed(k.host)
+		if h == nil || h.Decl.Access == nil || now.Sub(at) >= h.Decl.Access.Remember {
 			delete(p.pushes, k)
 		}
 	}
 	p.expireBudgets(now)
+}
+
+// hostNamed returns the host whose name is exactly name; nil when the
+// policy has none.
+func (p *Policy) hostNamed(name string) *hostRules {
+	for _, h := range p.hosts {
+		if h.Name == name {
+			return h
+		}
+	}
+	return nil
 }
 
 // DecideAll decides each of facts, which are b's, in input order. dir is

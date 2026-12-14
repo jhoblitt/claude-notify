@@ -289,7 +289,7 @@ var _ = Describe("wake-associations", func() {
 		})
 	})
 
-	Describe("ParseWakeAssociations", func() {
+	Describe("ParseWakeList", func() {
 		It("folds case and keeps the order", func() {
 			Expect(policy.ParseWakeList(github.Declaration(), []string{"owner", "Member", "any", "Bot", "first_timer"})).
 				To(Equal([]string{"OWNER", "MEMBER", "ANY", "BOT", "FIRST_TIMER"}))
@@ -307,6 +307,10 @@ var _ = Describe("wake-associations", func() {
 
 		It("accepts an empty list", func() {
 			Expect(policy.ParseWakeList(github.Declaration(), nil)).To(BeEmpty())
+		})
+
+		It("matches an entry by its upper case, as v0.6.0 did, which a dotless i passes and case folding does not", func() {
+			Expect(policy.ParseWakeList(github.Declaration(), []string{"contr\u0131butor"})).To(Equal([]string{"CONTRIBUTOR"}))
 		})
 
 		It("rejects every unknown entry by name", func() {

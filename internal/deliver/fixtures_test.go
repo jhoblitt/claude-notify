@@ -20,6 +20,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -134,7 +135,7 @@ func newHarness() *harness {
 		budget:   &deliverfakes.FakeBudget{},
 		trust:    &deliverfakes.FakeTrust{},
 		clock:    &deliverfakes.FakeClock{},
-		authors:  &digestfakes.FakeAuthors{},
+		authors:  gitHubAuthors(),
 		opts:     deliver.DefaultOptions(),
 		now:      t0,
 		live: []session.Live{
@@ -174,6 +175,15 @@ func newHarness() *harness {
 	h.authors.WakeLoginStub = func(_, login string) bool { return login != bob.Login }
 	h.authors.NamedStub = func(a forge.Actor, _, _ string) bool { return a.Login != bob.Login }
 	return h
+}
+
+// gitHubAuthors is a fake digest.Authors that words every host as
+// github.com.
+func gitHubAuthors() *digestfakes.FakeAuthors {
+	a := &digestfakes.FakeAuthors{}
+	a.WordingReturns(github.Declaration(), "https://github.com", true)
+	a.ProvidersReturns([]forge.Declaration{github.Declaration()})
+	return a
 }
 
 func (h *harness) openStore() *registry.Store {

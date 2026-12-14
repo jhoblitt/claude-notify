@@ -209,6 +209,34 @@ var _ = Describe("a policy over several hosts", func() {
 		Expect(decide(foreign)).To(Equal(policy.Hold), "neither")
 	})
 
+	It("words a host from its declaration and web base, and a host not in the table as unconfigured", func() {
+		decl, web, ok := p.Wording("GitHub.com")
+		Expect([]any{decl.Name, web, ok}).To(Equal([]any{"github", "https://github.com", true}))
+		decl, web, ok = p.Wording(toyName)
+		Expect([]any{decl.Name, web, ok}).To(Equal([]any{"toy", "https://toy.test", true}))
+		decl, web, ok = p.Wording(nowhere)
+		Expect([]any{decl, web, ok}).To(Equal([]any{forge.Unconfigured(), "", false}))
+	})
+
+	It("lists each provider's declaration once, in the order of its first host", func() {
+		var names []string
+		for _, d := range p.Providers() {
+			names = append(names, d.Name)
+		}
+		Expect(names).To(Equal([]string{"github", "toy"}))
+	})
+
+	It("remembers push access on a host whose name lower-cases to one it does not case-fold to, and expires it", func() {
+		const dotted = "\u0130.test" // lower-cases to i.test, which does not case-fold to it
+		p = policy.New([]policy.Host{policy.DefaultHost(dotted, "https://x.test", github.Declaration())}, policy.Budgets{}, nil)
+		plain := forge.Actor{Login: "secret-maint", Standing: "NONE"}
+		p.RememberPush(dotted, strangeRepo, plain.Login, true, t0)
+		Expect(p.Class(plain, dotted, strangeRepo)).To(Equal(policy.WakeEligible))
+
+		Expect(func() { p.Expire(t0.Add(90 * 24 * time.Hour)) }).NotTo(Panic())
+		Expect(p.Class(plain, dotted, strangeRepo)).To(Equal(policy.Other))
+	})
+
 	It("takes a dismissal from the host's declaration", func() {
 		reviewOn := func(host string, a forge.Actor) differ.Fact {
 			t := forge.ThreadRef{Host: host, Repo: strangeRepo, Number: 7}

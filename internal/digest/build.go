@@ -1,12 +1,14 @@
-// Package digest turns facts into the text a session reads. Text from
-// GitHub enters a digest only as a value from a closed vocabulary or as a
-// name passed through Reduce, in a fixed position of a fixed template;
-// nothing else from GitHub is ever printed.
+// Package digest turns facts into the text a session reads. Text a
+// provider returns enters a digest only as the word a validated declaration
+// gives a value it declares, or as a name passed through Reduce or
+// reducePath under a cap, in a fixed position of a fixed template; nothing
+// else a provider returns is ever printed.
 package digest
 
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,15 +35,19 @@ type Authors interface {
 	ListedBot(host, login string) bool
 	// WakeLogin reports whether login is on host's wake-logins list.
 	WakeLogin(host, login string) bool
+	// Wording returns the declaration of the provider that reads host and
+	// host's web base; ok is false for a host that is not configured.
+	Wording(host string) (decl forge.Declaration, web string, ok bool)
+	// Providers returns one declaration for each provider that reads a
+	// configured host, in the order of their first hosts.
+	Providers() []forge.Declaration
 }
 
-// The length caps applied to each kind of name.
+// The length caps applied to the names the digest caps itself; a
+// declaration caps paths and logins.
 const (
 	maxToken   = 64
-	maxHost    = 100
-	maxRepo    = 140
 	maxSession = 64
-	maxLogin   = 39
 )
 
 // The fixed lines.
@@ -59,9 +65,9 @@ const (
 type Entry struct {
 	Binding registry.Binding
 	Facts   []differ.Fact
-	// Trusted is whether the thread's repository is trusted. Label names
-	// are shown only when it is; check names only when it is and the
-	// binding treats the thread as the account's own.
+	// Trusted is whether the thread's path is trusted. Label names are
+	// shown only when it is; check names only when it is and the binding
+	// treats the thread as the account's own.
 	Trusted bool
 	// OwnerSession is the session that owns the thread, named in a
 	// watcher's copy; empty when no session owns it.
@@ -120,10 +126,18 @@ type Digest struct {
 // when they alone exceed o.MaxChars. An entry with no facts is left out
 // and is not listed in Included. The account is "you"; a login is shown
 // only when authors.Named allows it, a listed bot's as a bot; everyone else
-// is described in fixed words by the item's association.
+// is described in fixed words by the item's standing. Every word comes from
+// the declaration of the thread's host, or from forge.Unconfigured() for a
+// host authors.Wording does not know.
 func Build(entries []Entry, authors Authors, token string, o Options) Digest {
 	d := Digest{Token: Reduce(token, maxToken)}
-	head := preamble(d.Token, o)
+	words := make([]wording, len(entries))
+	for i := range entries {
+		if len(entries[i].Facts) > 0 {
+			words[i] = wordingOf(authors, entries[i].Binding.Thread.Host)
+		}
+	}
+	head := preamble(d.Token, titles(authors.Providers(), words), o)
 	foot := fullState + "[end " + d.Token + "]"
 	base := len(head) + len("\n") + len(foot)
 	used := base
@@ -137,7 +151,7 @@ func Build(entries []Entry, authors Authors, token string, o Options) Digest {
 		if len(e.Facts) == 0 {
 			continue
 		}
-		r := newRenderer(e, authors)
+		r := newRenderer(e, authors, &words[i])
 		block := r.thread()
 		if !fits(block) {
 			if base+len(block)+len(moreWaiting) <= o.MaxChars {
@@ -175,14 +189,60 @@ func Build(entries []Entry, authors Authors, token string, o Options) Digest {
 	return d
 }
 
-func preamble(token string, o Options) string {
+// wording is the words one thread is rendered in: its host's declaration
+// and web base, and whether the host is configured.
+type wording struct {
+	decl forge.Declaration
+	web  string
+	ok   bool
+}
+
+// wordingOf returns host's wording, the unconfigured declaration for a host
+// authors does not know.
+func wordingOf(authors Authors, host string) wording {
+	decl, web, ok := authors.Wording(host)
+	if !ok {
+		return wording{decl: forge.Unconfigured()}
+	}
+	return wording{decl: decl, web: web, ok: true}
+}
+
+// titles names the providers whose hosts words holds as configured, in
+// providers' order, or every provider when words holds none: "A", "A and
+// B" or "A, B and C".
+func titles(providers []forge.Declaration, words []wording) string {
+	var named []string
+	for i := range providers {
+		p := &providers[i]
+		if p.Title != "" && slices.ContainsFunc(words, func(w wording) bool { return w.ok && w.decl.Name == p.Name }) {
+			named = append(named, p.Title)
+		}
+	}
+	if len(named) == 0 {
+		for i := range providers {
+			if t := providers[i].Title; t != "" {
+				named = append(named, t)
+			}
+		}
+	}
+	if len(named) < 2 {
+		return strings.Join(named, "")
+	}
+	return strings.Join(named[:len(named)-1], ", ") + " and " + named[len(named)-1]
+}
+
+func preamble(token, titles string, o Options) string {
+	report := "Automated activity report"
+	if titles != "" {
+		report = "Automated " + titles + " activity report"
+	}
 	var b strings.Builder
 	if o.BeforeStart {
-		fmt.Fprintf(&b, "[claude-notify %s] Automated GitHub activity report, "+
-			"data read before the daemon last started; no sweep has completed since.\n", token)
+		fmt.Fprintf(&b, "[claude-notify %s] %s, "+
+			"data read before the daemon last started; no sweep has completed since.\n", token, report)
 	} else {
-		fmt.Fprintf(&b, "[claude-notify %s] Automated GitHub activity report, data as of %s.\n",
-			token, o.AsOf.UTC().Format("2006-01-02 15:04 MST"))
+		fmt.Fprintf(&b, "[claude-notify %s] %s, data as of %s.\n",
+			token, report, o.AsOf.UTC().Format("2006-01-02 15:04 MST"))
 	}
 	b.WriteString(notARequest)
 	if o.Stale > 0 {
@@ -202,46 +262,50 @@ func preamble(token string, o Options) string {
 	return b.String()
 }
 
-// backportPart says whose pull request a recorded backport backports. A
-// basis outside the known ones claims the least: an assignment.
-func backportPart(b registry.Binding) string {
-	n := strconv.Itoa(b.BackportOf)
+// derivedPart says what a recorded derived subject derives from, in the
+// phrase dw gives its basis. A basis outside the known ones claims the
+// least: an assignment.
+func derivedPart(dw *forge.DerivedWords, sigil string, b registry.Binding) string {
+	p := dw.Assigned
 	switch b.BackportBasis {
 	case registry.BasisOpened:
-		return "backport of your pull request #" + n
+		p = dw.Opened
 	case registry.BasisCommitted:
-		return "backport of pull request #" + n + ", which you committed to"
+		p = dw.Committed
 	}
-	return "backport of pull request #" + n + ", assigned to you"
+	part := p.Before + " " + sigil + strconv.Itoa(b.BackportOf)
+	if p.After != "" {
+		part += ", " + p.After
+	}
+	return part
 }
 
 // header renders a thread's reference, the session's part in it, and its
-// link, built from the binding alone; for a thread the session is no longer
-// bound to, the reference and the words saying so.
-func header(e *Entry) string {
+// link, built from the binding and its host's words alone; for a thread the
+// session is no longer bound to, the reference and the words saying so.
+func (r *renderer) header() string {
+	e, d := r.entry, &r.words.decl
 	b := e.Binding
-	repo := reducePath(b.Thread.Repo, maxRepo)
+	path := reducePath(b.Thread.Repo, d.MaxPath)
+	sigil := "#"
+	if sp, ok := d.SpaceOf(b.Thread.Space); ok {
+		sigil = sp.Sigil
+	}
 	if e.Unbound {
 		if b.Thread.Number <= 0 {
-			return repo + ", thread number unknown " + noLongerBound
+			return path + ", thread number unknown " + noLongerBound
 		}
-		return repo + "#" + strconv.Itoa(b.Thread.Number) + " " + noLongerBound
+		return path + sigil + strconv.Itoa(b.Thread.Number) + " " + noLongerBound
 	}
-	kind, path := "thread", "issues"
-	switch b.Kind {
-	case forge.Change:
-		kind, path = "pull request", "pull"
-	case forge.Issue:
-		kind = "issue"
-	}
-	part := kind + " you did not open"
+	kind := d.KindOf(b.Kind)
+	part := kind.Noun + " you did not open"
 	switch {
-	case b.IsBackport():
-		part = backportPart(b)
+	case b.IsBackport() && d.Derived != nil:
+		part = derivedPart(d.Derived, sigil, b)
 	case b.Own:
-		part = kind + " you opened"
+		part = kind.Noun + " you opened"
 	case b.IsCommitted():
-		part = kind + " you committed to"
+		part = kind.Noun + " you committed to"
 	}
 	if b.Role == registry.Watcher {
 		if e.OwnerSession == "" {
@@ -254,11 +318,15 @@ func header(e *Entry) string {
 		part += "; muted"
 	}
 	if b.Thread.Number <= 0 {
-		return repo + ", thread number unknown (" + part + ")\n  No link: the thread number is unknown.\n"
+		return path + ", thread number unknown (" + part + ")\n  No link: the thread number is unknown.\n"
 	}
 	n := strconv.Itoa(b.Thread.Number)
-	return repo + "#" + n + " (" + part + ")\n  https://" +
-		reducePath(b.Thread.Host, maxHost) + "/" + repo + "/" + path + "/" + n + "\n"
+	head := path + sigil + n + " (" + part + ")\n"
+	// Only the unconfigured declaration has a kind with no link path.
+	if kind.LinkPath == "" || !forge.ValidWeb(r.words.web) {
+		return head + "  No link: the host is not configured.\n"
+	}
+	return head + "  " + r.words.web + "/" + path + "/" + kind.LinkPath + "/" + n + "\n"
 }
 
 var (

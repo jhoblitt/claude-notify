@@ -17,7 +17,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/deliver/deliverfakes"
 	"github.com/jhoblitt/claude-notify/internal/differ"
-	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
@@ -54,7 +53,7 @@ var _ = Describe("status --pending over the real deliverer, daemon and registry"
 			budget.CheckWakeReturns(true)
 			trust := &deliverfakes.FakeTrust{}
 			trust.TrustedReturns(trusted)
-			authors := &digestfakes.FakeAuthors{}
+			authors := gitHubAuthors()
 			authors.NamedStub = func(a forge.Actor, _, _ string) bool { return strings.HasPrefix(a.Login, namedMarker) }
 			sender := &deliverfakes.FakeSender{}
 			discard := slog.New(slog.DiscardHandler)

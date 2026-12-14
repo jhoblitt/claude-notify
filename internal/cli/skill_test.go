@@ -17,7 +17,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
-	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
@@ -33,7 +32,7 @@ func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
 // thread blocks only.
 func rendered(e digest.Entry) string {
 	e.Facts = []differ.Fact{{Kind: differ.BindingChanged, Thread: e.Binding.Thread}}
-	return digest.Build([]digest.Entry{e}, &digestfakes.FakeAuthors{}, "t", digest.Options{BodyOnly: true}).Text
+	return digest.Build([]digest.Entry{e}, gitHubAuthors(), "t", digest.Options{BodyOnly: true}).Text
 }
 
 // part is what a rendered thread header says after the thread's name: the
@@ -78,7 +77,7 @@ func backportPart(basis registry.Basis) string {
 // time and returns its lines.
 func digestLines(token string) []string {
 	asOf := time.Date(2026, 12, 9, 18, 41, 0, 0, time.UTC)
-	text := digest.Build(nil, &digestfakes.FakeAuthors{}, token, digest.Options{AsOf: asOf}).Text
+	text := digest.Build(nil, gitHubAuthors(), token, digest.Options{AsOf: asOf}).Text
 	return strings.Split(text, "\n")
 }
 

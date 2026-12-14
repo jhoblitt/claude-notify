@@ -135,7 +135,8 @@ type Policy struct {
 
 	mu sync.Mutex
 	// pushes holds when each author was last reported able to push to a
-	// path on a host that declares forge.Access, keyed in lower case.
+	// path on a host that declares forge.Access, keyed by the host's name
+	// as hosts holds it and the path and login in lower case.
 	pushes   map[pushKey]time.Time
 	sessions map[string][]wake
 	threads  map[forge.ThreadRef][]time.Time
@@ -246,6 +247,29 @@ func (p *Policy) WakeAssociations() []string {
 	for _, h := range p.hosts {
 		if h.Legacy {
 			return append(out, h.WakeList...)
+		}
+	}
+	return out
+}
+
+// Wording returns the declaration and web base of the host named host,
+// without regard to case; ok is false, with forge.Unconfigured(), for a host
+// the policy does not have.
+func (p *Policy) Wording(host string) (decl forge.Declaration, web string, ok bool) {
+	h := p.host(host)
+	if h == nil {
+		return forge.Unconfigured(), "", false
+	}
+	return h.Decl, h.Web, true
+}
+
+// Providers returns the declaration of each provider that reads one of the
+// policy's hosts, once, in the order of the provider's first host.
+func (p *Policy) Providers() []forge.Declaration {
+	var out []forge.Declaration
+	for _, h := range p.hosts {
+		if !slices.ContainsFunc(out, func(d forge.Declaration) bool { return d.Name == h.Decl.Name }) {
+			out = append(out, h.Decl)
 		}
 	}
 	return out
