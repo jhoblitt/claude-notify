@@ -1,4 +1,4 @@
-package forge
+package github
 
 import (
 	"context"
@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 // checksBatchSize is the most pull requests one CI query carries.
@@ -22,7 +24,7 @@ const checksFields = `{ ... on PullRequest { commits(last: 1) { nodes { commit {
   } } } } } }`
 
 // The closed vocabularies of GitHub's check-run and commit-status enums; a
-// value outside one becomes Unknown.
+// value outside one becomes forge.Unknown.
 var (
 	checkStatuses    = []string{"REQUESTED", "QUEUED", "IN_PROGRESS", "COMPLETED", "WAITING", "PENDING"}
 	checkConclusions = []string{
@@ -32,7 +34,7 @@ var (
 	// statusChecks maps a commit status's state onto the check-run
 	// vocabulary: a pending status is a running check, and an expected one,
 	// which has not reported at all, is a queued check.
-	statusChecks = map[string]Check{
+	statusChecks = map[string]forge.Check{
 		"SUCCESS":  {Status: "COMPLETED", Conclusion: "SUCCESS"},
 		"FAILURE":  {Status: "COMPLETED", Conclusion: "FAILURE"},
 		"ERROR":    {Status: "COMPLETED", Conclusion: "ERROR"},
@@ -47,20 +49,20 @@ var (
 // id; issues are not read. A pull request GitHub reports an error for, or
 // whose response is malformed, carries the error in Err, and so does every
 // pull request of a batch whose request failed as a whole, its error
-// matching ErrBatchFailed. A head with more checks than were read, or with
+// matching forge.ErrBatchFailed. A head with more checks than were read, or with
 // a check of a type the client does not know, is Incomplete. Each head's
 // checks are ordered by name, and checks sharing a name by the time they
 // last started or finished, a check with no such time last. Checks fails
 // only when the context is done or every batch failed, and then returns no
 // result.
-func (c *Client) Checks(ctx context.Context, ds []Detection) (map[string]HeadChecks, error) {
+func (c *Client) Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error) {
 	var ids []string
 	for i := range ds {
-		if ds[i].Kind == PullRequest {
+		if ds[i].Kind == forge.Change {
 			ids = append(ids, ds[i].NodeID)
 		}
 	}
-	out := make(map[string]HeadChecks, len(ids))
+	out := make(map[string]forge.HeadChecks, len(ids))
 	var (
 		firstErr error
 		anyOK    bool
@@ -78,7 +80,7 @@ func (c *Client) Checks(ctx context.Context, ds []Detection) (map[string]HeadChe
 				firstErr = err
 			}
 			for _, id := range batch {
-				out[id] = HeadChecks{Err: fmt.Errorf("%w: %w", ErrBatchFailed, err)}
+				out[id] = forge.HeadChecks{Err: fmt.Errorf("%w: %w", forge.ErrBatchFailed, err)}
 			}
 			continue
 		}
@@ -90,7 +92,7 @@ func (c *Client) Checks(ctx context.Context, ds []Detection) (map[string]HeadChe
 	return out, nil
 }
 
-func (c *Client) checksBatch(ctx context.Context, ids []string, out map[string]HeadChecks) error {
+func (c *Client) checksBatch(ctx context.Context, ids []string, out map[string]forge.HeadChecks) error {
 	var doc strings.Builder
 	vars := make(map[string]any, len(ids))
 	aliases := make(map[string]bool, len(ids))
@@ -125,21 +127,21 @@ func (c *Client) checksBatch(ctx context.Context, ids []string, out map[string]H
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
-		return fmt.Errorf("reading checks of %d pull requests: %w: no data", len(ids), ErrMalformed)
+		return fmt.Errorf("reading checks of %d pull requests: %w: no data", len(ids), forge.ErrMalformed)
 	}
 	for i, id := range ids {
 		alias := "t" + strconv.Itoa(i)
 		if err := threadErrs[alias]; err != nil {
-			out[id] = HeadChecks{Err: err}
+			out[id] = forge.HeadChecks{Err: err}
 			continue
 		}
 		if isNull(fields[alias]) {
-			out[id] = HeadChecks{Err: fmt.Errorf("reading checks of %s: %w", id, ErrNotFound)}
+			out[id] = forge.HeadChecks{Err: fmt.Errorf("reading checks of %s: %w", id, forge.ErrNotFound)}
 			continue
 		}
 		hc, err := decodeHeadChecks(fields[alias])
 		if err != nil {
-			hc = HeadChecks{Err: fmt.Errorf("reading checks of %s: %w", id, err)}
+			hc = forge.HeadChecks{Err: fmt.Errorf("reading checks of %s: %w", id, err)}
 		}
 		out[id] = hc
 	}
@@ -159,10 +161,10 @@ type checkNode struct {
 }
 
 // decodeHeadChecks reads one pull request's head and its checks. A status,
-// conclusion or state outside its closed vocabulary becomes Unknown on that
+// conclusion or state outside its closed vocabulary becomes forge.Unknown on that
 // check alone; a check of an unknown type is left out and makes the set
 // incomplete.
-func decodeHeadChecks(raw json.RawMessage) (HeadChecks, error) {
+func decodeHeadChecks(raw json.RawMessage) (forge.HeadChecks, error) {
 	var n struct {
 		Commits *struct {
 			Nodes []struct {
@@ -179,18 +181,18 @@ func decodeHeadChecks(raw json.RawMessage) (HeadChecks, error) {
 		} `json:"commits"`
 	}
 	if err := json.Unmarshal(raw, &n); err != nil {
-		return HeadChecks{}, fmt.Errorf("%w: undecodable checks", ErrMalformed)
+		return forge.HeadChecks{}, fmt.Errorf("%w: undecodable checks", forge.ErrMalformed)
 	}
 	if n.Commits == nil || len(n.Commits.Nodes) == 0 {
-		return HeadChecks{}, fmt.Errorf("%w: no head commit", ErrMalformed)
+		return forge.HeadChecks{}, fmt.Errorf("%w: no head commit", forge.ErrMalformed)
 	}
 	head := n.Commits.Nodes[len(n.Commits.Nodes)-1].Commit
-	out := HeadChecks{HeadOID: head.OID, Checks: []Check{}}
+	out := forge.HeadChecks{HeadOID: head.OID, Checks: []forge.Check{}}
 	if head.StatusCheckRollup == nil {
 		return out, nil
 	}
 	type timed struct {
-		check Check
+		check forge.Check
 		at    *time.Time
 	}
 	contexts := head.StatusCheckRollup.Contexts
@@ -207,11 +209,11 @@ func decodeHeadChecks(raw json.RawMessage) (HeadChecks, error) {
 			if at == nil {
 				at = cn.StartedAt
 			}
-			checks = append(checks, timed{Check{Name: cn.Name, Status: known(cn.Status, checkStatuses), Conclusion: conclusion}, at})
+			checks = append(checks, timed{forge.Check{Name: cn.Name, Status: known(cn.Status, checkStatuses), Conclusion: conclusion}, at})
 		case "StatusContext":
 			c, ok := statusChecks[cn.State]
 			if !ok {
-				c = Check{Status: "COMPLETED", Conclusion: Unknown}
+				c = forge.Check{Status: "COMPLETED", Conclusion: forge.Unknown}
 			}
 			c.Name = cn.Context
 			checks = append(checks, timed{c, cn.CreatedAt})

@@ -1,4 +1,6 @@
-package forge
+// Package github reads pull requests and issues from GitHub. Its client
+// issues only GraphQL queries and REST GETs; it never writes.
+package github
 
 import (
 	"bytes"
@@ -12,37 +14,29 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 // maxResponseBytes bounds how much of a response body is read.
 const maxResponseBytes = 16 << 20
 
-var (
-	// ErrRefused reports a request the client will not send because it
-	// could write: a GraphQL mutation, or a REST method other than GET.
-	ErrRefused = errors.New("refused: the github client only reads")
-	// ErrNotFound reports a thread or repository GitHub does not show.
-	ErrNotFound = errors.New("not found")
-	// ErrMalformed reports a response the client cannot interpret.
-	ErrMalformed = errors.New("malformed response")
-	// ErrBatchFailed marks the error of a thread whose batch request failed
-	// as a whole, a transport or server failure that says nothing about
-	// the thread itself.
-	ErrBatchFailed = errors.New("batch request failed")
-)
+// ErrRefused reports a request the client will not send because it could
+// write: a GraphQL mutation, or a REST method other than GET.
+var ErrRefused = errors.New("refused: the github client only reads")
 
 // Client reads from one GitHub host.
 type Client struct {
 	http       *http.Client
 	baseURL    string
 	graphQLURL string
-	token      TokenSource
+	token      forge.TokenSource
 }
 
 // NewClient returns a client for the API rooted at baseURL, such as
 // https://api.github.com. Every request it sends, including those of
 // redirects, passes a guard that admits only GET and GraphQL queries.
-func NewClient(httpClient *http.Client, baseURL string, token TokenSource) *Client {
+func NewClient(httpClient *http.Client, baseURL string, token forge.TokenSource) *Client {
 	var hc http.Client
 	if httpClient != nil {
 		hc = *httpClient
@@ -91,10 +85,10 @@ func (e *QueryError) Error() string { return "graphql error " + e.Type }
 // Message returns the message GitHub wrote, verbatim and untrusted.
 func (e *QueryError) Message() string { return e.message }
 
-// Unwrap lets a NOT_FOUND error match ErrNotFound.
+// Unwrap lets a NOT_FOUND error match forge.ErrNotFound.
 func (e *QueryError) Unwrap() error {
 	if e.Type == "NOT_FOUND" {
-		return ErrNotFound
+		return forge.ErrNotFound
 	}
 	return nil
 }
@@ -152,7 +146,7 @@ func (c *Client) graphQL(ctx context.Context, document string, variables map[str
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		// The decoder's text can quote the body.
-		return nil, nil, fmt.Errorf("decoding github response: %w", ErrMalformed)
+		return nil, nil, fmt.Errorf("decoding github response: %w", forge.ErrMalformed)
 	}
 	return out.Data, out.Errors, nil
 }
@@ -192,12 +186,12 @@ func (c *Client) getRESTHeader(ctx context.Context, path string, query url.Value
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusNotFound:
-		return nil, fmt.Errorf("requesting %s: %w", path, ErrNotFound)
+		return nil, fmt.Errorf("requesting %s: %w", path, forge.ErrNotFound)
 	default:
 		return nil, fmt.Errorf("requesting %s: status %s", path, statusText(resp.StatusCode))
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
-		return nil, fmt.Errorf("decoding %s: %w: undecodable response", path, ErrMalformed)
+		return nil, fmt.Errorf("decoding %s: %w: undecodable response", path, forge.ErrMalformed)
 	}
 	return resp.Header, nil
 }

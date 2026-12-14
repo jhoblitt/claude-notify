@@ -181,7 +181,7 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 	switch {
 	case !strings.EqualFold(det.Ref.Host, c.ref.Host):
 		reason = "another host"
-	case det.Kind != forge.PullRequest:
+	case det.Kind != forge.Change:
 		reason = "not a pull request"
 	case det.ViewerIsAuthor:
 		reason = "the account's own"
@@ -253,7 +253,7 @@ func (d *Daemon) bindCommitted(ctx context.Context, c *candidate, session string
 		Thread:    det.Ref,
 		NodeID:    det.NodeID,
 		RepoID:    det.RepoID,
-		Kind:      forge.PullRequest,
+		Kind:      forge.Change,
 		Committed: true,
 		Session:   session,
 		Role:      registry.Owner,

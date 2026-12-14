@@ -1,4 +1,4 @@
-package forge_test
+package github_test
 
 import (
 	"errors"
@@ -6,8 +6,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/forgefakes"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 var _ = Describe("GHTokenSource", func() {
@@ -18,9 +18,9 @@ var _ = Describe("GHTokenSource", func() {
 	})
 
 	It("prefers the environment variable over gh", func(ctx SpecContext) {
-		GinkgoT().Setenv(forge.TokenEnv, "env-token")
+		GinkgoT().Setenv(github.TokenEnv, "env-token")
 
-		got, err := forge.GHTokenSource(runner).Token(ctx)
+		got, err := github.GHTokenSource(runner).Token(ctx)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got).To(Equal("env-token"))
@@ -28,10 +28,10 @@ var _ = Describe("GHTokenSource", func() {
 	})
 
 	It("falls back to gh auth token when the variable is empty", func(ctx SpecContext) {
-		GinkgoT().Setenv(forge.TokenEnv, "")
+		GinkgoT().Setenv(github.TokenEnv, "")
 		runner.OutputReturns([]byte("gh-token\n"), nil)
 
-		got, err := forge.GHTokenSource(runner).Token(ctx)
+		got, err := github.GHTokenSource(runner).Token(ctx)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got).To(Equal("gh-token"))
@@ -41,24 +41,24 @@ var _ = Describe("GHTokenSource", func() {
 	})
 
 	It("treats an empty result from gh as an error", func(ctx SpecContext) {
-		GinkgoT().Setenv(forge.TokenEnv, "")
+		GinkgoT().Setenv(github.TokenEnv, "")
 		runner.OutputReturns([]byte("  \n"), nil)
 
-		_, err := forge.GHTokenSource(runner).Token(ctx)
+		_, err := github.GHTokenSource(runner).Token(ctx)
 
-		Expect(err).To(MatchError(forge.ErrNoToken))
+		Expect(err).To(MatchError(github.ErrNoToken))
 	})
 
 	It("reports a failure to run gh", func(ctx SpecContext) {
-		GinkgoT().Setenv(forge.TokenEnv, "")
+		GinkgoT().Setenv(github.TokenEnv, "")
 		runErr := errors.New("exec: gh: not found")
 		runner.OutputReturns(nil, runErr)
 
-		_, err := forge.GHTokenSource(runner).Token(ctx)
+		_, err := github.GHTokenSource(runner).Token(ctx)
 
 		Expect(err).To(MatchError(runErr))
-		Expect(err).To(MatchError(forge.ErrNoToken))
+		Expect(err).To(MatchError(github.ErrNoToken))
 		Expect(err.Error()).To(ContainSubstring("gh auth login"))
-		Expect(err.Error()).To(ContainSubstring(forge.TokenEnv))
+		Expect(err.Error()).To(ContainSubstring(github.TokenEnv))
 	})
 })

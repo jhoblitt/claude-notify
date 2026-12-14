@@ -11,9 +11,9 @@ real GitHub without a Claude Code session: it binds a pull request, sweeps
 twice, and checks that the level statement is held and then given to the
 next prompt. It targets the author's own private repository,
 `jhoblitt/gh-event-spike-throwaway`, and skips, naming it, for a token that
-cannot read it or did not open its pull request. The forge integration
-specs `make test-integration` also runs read the same repository and fail
-for anyone else.
+cannot read it or did not open its pull request. The GitHub client's
+integration specs `make test-integration` also runs read the same
+repository and fail for anyone else.
 
 ## What you need
 

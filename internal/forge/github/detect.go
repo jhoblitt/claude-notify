@@ -1,4 +1,4 @@
-package forge
+package github
 
 import (
 	"bytes"
@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 // detectBatchSize is the most node ids one detection query carries; C15's
@@ -48,31 +50,31 @@ var (
 // Detect reads the Detection of every node id, in input order, with one
 // query per batch of at most 50. A thread GitHub reports an error for
 // carries it in Err, and so does every thread of a batch whose request
-// failed as a whole, its error matching ErrBatchFailed. Detect fails only when the context is done before a
+// failed as a whole, its error matching forge.ErrBatchFailed. Detect fails only when the context is done before a
 // batch is sent or while one is in flight, or when every batch failed; when
 // it fails it returns no detections. The Budget is the one the last
 // successful batch reported.
-func (c *Client) Detect(ctx context.Context, nodeIDs []string) ([]Detection, Budget, error) {
-	out := make([]Detection, 0, len(nodeIDs))
+func (c *Client) Detect(ctx context.Context, nodeIDs []string) ([]forge.Detection, forge.Budget, error) {
+	out := make([]forge.Detection, 0, len(nodeIDs))
 	var (
-		budget   Budget
+		budget   forge.Budget
 		firstErr error
 		anyOK    bool
 	)
 	for batch := range slices.Chunk(nodeIDs, detectBatchSize) {
 		if err := ctx.Err(); err != nil {
-			return nil, Budget{}, fmt.Errorf("detecting threads: %w", err)
+			return nil, forge.Budget{}, fmt.Errorf("detecting threads: %w", err)
 		}
 		got, b, err := c.detectBatch(ctx, batch)
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
-				return nil, Budget{}, fmt.Errorf("detecting threads: %w", ctxErr)
+				return nil, forge.Budget{}, fmt.Errorf("detecting threads: %w", ctxErr)
 			}
 			if firstErr == nil {
 				firstErr = err
 			}
 			for _, id := range batch {
-				out = append(out, Detection{NodeID: id, Err: fmt.Errorf("%w: %w", ErrBatchFailed, err)})
+				out = append(out, forge.Detection{NodeID: id, Err: fmt.Errorf("%w: %w", forge.ErrBatchFailed, err)})
 			}
 			continue
 		}
@@ -80,12 +82,12 @@ func (c *Client) Detect(ctx context.Context, nodeIDs []string) ([]Detection, Bud
 		budget, anyOK = b, true
 	}
 	if !anyOK && firstErr != nil {
-		return nil, Budget{}, firstErr
+		return nil, forge.Budget{}, firstErr
 	}
 	return out, budget, nil
 }
 
-func (c *Client) detectBatch(ctx context.Context, ids []string) ([]Detection, Budget, error) {
+func (c *Client) detectBatch(ctx context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
 	var doc strings.Builder
 	vars := make(map[string]any, len(ids))
 	aliases := make(map[string]bool, len(ids))
@@ -107,13 +109,13 @@ func (c *Client) detectBatch(ctx context.Context, ids []string) ([]Detection, Bu
 
 	data, gqlErrs, err := c.graphQL(ctx, doc.String(), vars)
 	if err != nil {
-		return nil, Budget{}, fmt.Errorf("detecting %d threads: %w", len(ids), err)
+		return nil, forge.Budget{}, fmt.Errorf("detecting %d threads: %w", len(ids), err)
 	}
 	threadErrs := make(map[string]error)
 	for _, e := range gqlErrs {
 		alias := e.alias()
 		if !aliases[alias] {
-			return nil, Budget{}, fmt.Errorf("detecting %d threads: %w", len(ids), e.err())
+			return nil, forge.Budget{}, fmt.Errorf("detecting %d threads: %w", len(ids), e.err())
 		}
 		if _, seen := threadErrs[alias]; !seen {
 			threadErrs[alias] = e.err()
@@ -121,7 +123,7 @@ func (c *Client) detectBatch(ctx context.Context, ids []string) ([]Detection, Bu
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
-		return nil, Budget{}, fmt.Errorf("detecting %d threads: %w: no data", len(ids), ErrMalformed)
+		return nil, forge.Budget{}, fmt.Errorf("detecting %d threads: %w: no data", len(ids), forge.ErrMalformed)
 	}
 	var rate struct {
 		Remaining int       `json:"remaining"`
@@ -129,48 +131,48 @@ func (c *Client) detectBatch(ctx context.Context, ids []string) ([]Detection, Bu
 	}
 	if raw, ok := fields["rateLimit"]; ok && !isNull(raw) {
 		if err := json.Unmarshal(raw, &rate); err != nil {
-			return nil, Budget{}, fmt.Errorf("detecting %d threads: %w: rate limit", len(ids), ErrMalformed)
+			return nil, forge.Budget{}, fmt.Errorf("detecting %d threads: %w: rate limit", len(ids), forge.ErrMalformed)
 		}
 	}
 
-	out := make([]Detection, len(ids))
+	out := make([]forge.Detection, len(ids))
 	for i, id := range ids {
 		alias := "t" + strconv.Itoa(i)
 		if err := threadErrs[alias]; err != nil {
-			out[i] = Detection{NodeID: id, Err: err}
+			out[i] = forge.Detection{NodeID: id, Err: err}
 			continue
 		}
 		d, err := decodeThread(fields[alias])
 		if err == nil && d.NodeID != id {
-			err = fmt.Errorf("%w: node id is not the one requested", ErrMalformed)
+			err = fmt.Errorf("%w: node id is not the one requested", forge.ErrMalformed)
 		}
 		if err != nil {
-			out[i] = Detection{NodeID: id, Err: fmt.Errorf("reading node %s: %w", id, err)}
+			out[i] = forge.Detection{NodeID: id, Err: fmt.Errorf("reading node %s: %w", id, err)}
 			continue
 		}
 		out[i] = d
 	}
-	return out, Budget{Remaining: rate.Remaining, ResetAt: rate.ResetAt}, nil
+	return out, forge.Budget{Remaining: rate.Remaining, ResetAt: rate.ResetAt}, nil
 }
 
 // Resolve reads the Detection of the thread ref names, which fills in its
 // node id, repository id and kind.
-func (c *Client) Resolve(ctx context.Context, ref ThreadRef) (Detection, error) {
+func (c *Client) Resolve(ctx context.Context, ref forge.ThreadRef) (forge.Detection, error) {
 	owner, name, ok := splitRepo(ref.Repo)
 	if !ok {
-		return Detection{}, fmt.Errorf("resolving %s: repository is not owner/name", ref)
+		return forge.Detection{}, fmt.Errorf("resolving %s: repository is not owner/name", ref)
 	}
 	vars := map[string]any{"owner": owner, "name": name, "number": ref.Number}
 	data, gqlErrs, err := c.graphQL(ctx, resolveQuery, vars)
 	if err != nil {
-		return Detection{}, fmt.Errorf("resolving %s: %w", ref, err)
+		return forge.Detection{}, fmt.Errorf("resolving %s: %w", ref, err)
 	}
 	if len(gqlErrs) > 0 {
 		errs := make([]error, len(gqlErrs))
 		for i, e := range gqlErrs {
 			errs[i] = e.err()
 		}
-		return Detection{}, fmt.Errorf("resolving %s: %w", ref, errors.Join(errs...))
+		return forge.Detection{}, fmt.Errorf("resolving %s: %w", ref, errors.Join(errs...))
 	}
 	var out struct {
 		Repository *struct {
@@ -178,14 +180,14 @@ func (c *Client) Resolve(ctx context.Context, ref ThreadRef) (Detection, error) 
 		} `json:"repository"`
 	}
 	if err = json.Unmarshal(data, &out); err != nil {
-		return Detection{}, fmt.Errorf("resolving %s: %w: undecodable response", ref, ErrMalformed)
+		return forge.Detection{}, fmt.Errorf("resolving %s: %w: undecodable response", ref, forge.ErrMalformed)
 	}
 	if out.Repository == nil {
-		return Detection{}, fmt.Errorf("resolving %s: repository %w", ref, ErrNotFound)
+		return forge.Detection{}, fmt.Errorf("resolving %s: repository %w", ref, forge.ErrNotFound)
 	}
 	d, err := decodeThread(out.Repository.IssueOrPullRequest)
 	if err != nil {
-		return Detection{}, fmt.Errorf("resolving %s: %w", ref, err)
+		return forge.Detection{}, fmt.Errorf("resolving %s: %w", ref, err)
 	}
 	return d, nil
 }
@@ -224,20 +226,20 @@ type threadNode struct {
 
 // decodeThread turns one pull request or issue node into a Detection,
 // refusing any enum value outside its closed vocabulary.
-func decodeThread(raw json.RawMessage) (Detection, error) {
+func decodeThread(raw json.RawMessage) (forge.Detection, error) {
 	if isNull(raw) {
-		return Detection{}, ErrNotFound
+		return forge.Detection{}, forge.ErrNotFound
 	}
 	var n threadNode
 	if err := json.Unmarshal(raw, &n); err != nil {
-		return Detection{}, fmt.Errorf("%w: undecodable thread", ErrMalformed)
+		return forge.Detection{}, fmt.Errorf("%w: undecodable thread", forge.ErrMalformed)
 	}
 	u, err := url.Parse(n.URL)
 	if err != nil || u.Host == "" {
-		return Detection{}, fmt.Errorf("%w: thread url", ErrMalformed)
+		return forge.Detection{}, fmt.Errorf("%w: thread url", forge.ErrMalformed)
 	}
-	d := Detection{
-		Ref:            ThreadRef{Host: u.Host, Repo: n.Repository.NameWithOwner, Number: n.Number},
+	d := forge.Detection{
+		Ref:            forge.ThreadRef{Host: u.Host, Repo: n.Repository.NameWithOwner, Number: n.Number},
 		NodeID:         n.ID,
 		RepoID:         n.Repository.ID,
 		UpdatedAt:      n.UpdatedAt,
@@ -249,29 +251,29 @@ func decodeThread(raw json.RawMessage) (Detection, error) {
 	d.LabelsTruncated = n.Labels.TotalCount > len(n.Labels.Nodes)
 	switch n.Typename {
 	case "PullRequest":
-		d.Kind = PullRequest
+		d.Kind = forge.Change
 		if !slices.Contains(pullRequestStates, n.State) {
-			return Detection{}, fmt.Errorf("%w: pull request state", ErrMalformed)
+			return forge.Detection{}, fmt.Errorf("%w: pull request state", forge.ErrMalformed)
 		}
 		if !slices.Contains(reviewDecisions, n.ReviewDecision) {
-			return Detection{}, fmt.Errorf("%w: review decision", ErrMalformed)
+			return forge.Detection{}, fmt.Errorf("%w: review decision", forge.ErrMalformed)
 		}
 		var rollup string
 		if nodes := n.Commits.Nodes; len(nodes) > 0 && nodes[len(nodes)-1].Commit.StatusCheckRollup != nil {
 			rollup = nodes[len(nodes)-1].Commit.StatusCheckRollup.State
 		}
 		if !slices.Contains(rollupStates, rollup) {
-			return Detection{}, fmt.Errorf("%w: rollup state", ErrMalformed)
+			return forge.Detection{}, fmt.Errorf("%w: rollup state", forge.ErrMalformed)
 		}
 		d.State, d.Draft, d.HeadOID, d.ReviewDecision, d.Rollup = n.State, n.IsDraft, n.HeadRefOid, n.ReviewDecision, rollup
 	case "Issue":
-		d.Kind = Issue
+		d.Kind = forge.Issue
 		if !slices.Contains(issueStates, n.State) {
-			return Detection{}, fmt.Errorf("%w: issue state", ErrMalformed)
+			return forge.Detection{}, fmt.Errorf("%w: issue state", forge.ErrMalformed)
 		}
 		d.State = n.State
 	default:
-		return Detection{}, fmt.Errorf("%w: node is not a pull request or issue", ErrMalformed)
+		return forge.Detection{}, fmt.Errorf("%w: node is not a pull request or issue", forge.ErrMalformed)
 	}
 	return d, nil
 }
@@ -280,10 +282,10 @@ func isNull(raw json.RawMessage) bool {
 	return len(raw) == 0 || bytes.Equal(raw, []byte("null"))
 }
 
-// known returns v when it is in vocabulary, and Unknown otherwise.
+// known returns v when it is in vocabulary, and forge.Unknown otherwise.
 func known(v string, vocabulary []string) string {
 	if slices.Contains(vocabulary, v) {
 		return v
 	}
-	return Unknown
+	return forge.Unknown
 }

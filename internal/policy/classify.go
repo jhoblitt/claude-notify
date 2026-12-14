@@ -65,7 +65,7 @@ func (p *Policy) Class(a forge.Actor, repo string) AuthorClass {
 		}
 		return Bot
 	case a.Login != "" && (p.allows(AnyAccount) ||
-		(slices.Contains(forge.Associations, a.Association) && p.allows(a.Association)) ||
+		(slices.Contains(forge.Associations, a.Standing) && p.allows(a.Standing)) ||
 		(p.allows("COLLABORATOR") && p.canPush(a, repo))):
 		return WakeEligible
 	}
@@ -89,7 +89,7 @@ func (p *Policy) Named(a forge.Actor, repo string) bool {
 	case !p.Trusted(repo):
 		return false
 	}
-	switch a.Association {
+	switch a.Standing {
 	case "OWNER", "MEMBER", "COLLABORATOR":
 		return true
 	}

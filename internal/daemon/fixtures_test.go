@@ -33,7 +33,7 @@ const (
 
 var (
 	t0      = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	alice   = forge.Actor{Login: "alice", Association: "MEMBER"}
+	alice   = forge.Actor{Login: "alice", Standing: "MEMBER"}
 	green   = []forge.Check{{Name: "unit", Status: "COMPLETED", Conclusion: "SUCCESS"}}
 	failing = []forge.Check{{Name: "unit", Status: "COMPLETED", Conclusion: "FAILURE"}}
 )
@@ -46,14 +46,14 @@ func node(n int) string { return fmt.Sprintf("PR_%d", n) }
 
 func binding(session string, n int, role registry.Role) registry.Binding {
 	return registry.Binding{
-		Thread: ref(n), NodeID: node(n), RepoID: "R_repo", Kind: forge.PullRequest,
+		Thread: ref(n), NodeID: node(n), RepoID: "R_repo", Kind: forge.Change,
 		Own: true, Session: session, Role: role, Explicit: true,
 	}
 }
 
 func detection(n int) forge.Detection {
 	return forge.Detection{
-		Ref: ref(n), NodeID: node(n), RepoID: "R_repo", Kind: forge.PullRequest,
+		Ref: ref(n), NodeID: node(n), RepoID: "R_repo", Kind: forge.Change,
 		State: "OPEN", UpdatedAt: t0.Add(-time.Hour), HeadOID: head1, Rollup: "SUCCESS",
 		ViewerIsAuthor: true,
 	}

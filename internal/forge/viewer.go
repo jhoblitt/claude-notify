@@ -1,8 +1,6 @@
 package forge
 
 import (
-	"context"
-	"fmt"
 	"math"
 	"regexp"
 	"strings"
@@ -38,42 +36,4 @@ func ValidRepoName(name string) bool {
 func ValidRef(repo string, number int) bool {
 	owner, name, ok := strings.Cut(repo, "/")
 	return ok && ValidOwner(owner) && ValidRepoName(name) && number > 0 && number <= math.MaxInt32
-}
-
-// Viewer is the account the token belongs to.
-type Viewer struct {
-	// Login is a valid GitHub login, otherwise as GitHub sent it.
-	Login string
-	// Scopes are the token's OAuth scopes, as GitHub sent them.
-	// ScopesKnown is false when GitHub reported none, as it does for a
-	// fine-grained token.
-	Scopes      []string
-	ScopesKnown bool
-}
-
-// Viewer reads the token's account and scopes with a GET of /user. A
-// login that is not a GitHub login is ErrMalformed.
-func (c *Client) Viewer(ctx context.Context) (Viewer, error) {
-	var user struct {
-		Login string `json:"login"`
-	}
-	header, err := c.getRESTHeader(ctx, "/user", nil, &user)
-	if err != nil {
-		return Viewer{}, fmt.Errorf("reading the GitHub account: %w", err)
-	}
-	if !ValidLogin(user.Login) {
-		return Viewer{}, fmt.Errorf("reading the GitHub account: %w: not a GitHub login", ErrMalformed)
-	}
-	v := Viewer{Login: user.Login}
-	if values, ok := header["X-Oauth-Scopes"]; ok {
-		v.ScopesKnown = true
-		for _, line := range values {
-			for s := range strings.SplitSeq(line, ",") {
-				if s = strings.TrimSpace(s); s != "" {
-					v.Scopes = append(v.Scopes, s)
-				}
-			}
-		}
-	}
-	return v, nil
 }

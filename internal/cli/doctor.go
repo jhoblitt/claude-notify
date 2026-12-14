@@ -18,7 +18,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
-	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 // Check results doctor reports.
@@ -109,12 +109,12 @@ func (t staticToken) Token(context.Context) (string, error) { return string(t), 
 func checkToken(ctx context.Context, e edges) (token, scopes check) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	tok, err := forge.GHTokenSource(e.run).Token(ctx)
+	tok, err := github.GHTokenSource(e.run).Token(ctx)
 	if err != nil {
 		return check{"token", checkFail, err.Error()},
 			check{"token scopes", checkFail, "no token to check"}
 	}
-	fc := forge.NewClient(&http.Client{Timeout: checkTimeout}, e.githubAPI, staticToken(tok))
+	fc := github.NewClient(&http.Client{Timeout: checkTimeout}, e.githubAPI, staticToken(tok))
 	viewer, err := fc.Viewer(ctx)
 	if err != nil {
 		return check{"token", checkFail, "found, but " + err.Error()},

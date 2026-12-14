@@ -272,7 +272,7 @@ var _ = Describe("Handle", func() {
 			_, asked := h.forge.ResolveArgsForCall(0)
 			Expect(asked).To(Equal(ref(1)))
 			Expect(h.store.BindArgsForCall(0)).To(Equal(registry.Binding{
-				Thread: resolved.Ref, NodeID: node(1), RepoID: "R_repo", Kind: forge.PullRequest,
+				Thread: resolved.Ref, NodeID: node(1), RepoID: "R_repo", Kind: forge.Change,
 				Own: true, Session: s1, Role: registry.Owner, Explicit: true,
 			}))
 		})

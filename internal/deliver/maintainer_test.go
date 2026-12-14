@@ -42,7 +42,7 @@ var _ = Describe("wake-associations, with the real policy, deliverer and digest"
 
 	It("wakes for a stranger's comment under ANY and carries no login", func() {
 		text := deliverOne(policy.Config{WakeAssociations: []string{policy.AnyAccount}},
-			comments(1, forge.Actor{Login: "zqxstrangerq", Association: "NONE"}, 1))
+			comments(1, forge.Actor{Login: "zqxstrangerq", Standing: "NONE"}, 1))
 
 		Expect(text).To(ContainSubstring("\n- 1 new comment from another account.\n"))
 		Expect(text).NotTo(ContainSubstring("zqxstrangerq"))
@@ -50,7 +50,7 @@ var _ = Describe("wake-associations, with the real policy, deliverer and digest"
 
 	It("wakes for a member's comment under the default list and carries no login", func() {
 		text := deliverOne(policy.Config{WakeAssociations: policy.DefaultWakeAssociations()},
-			comments(1, forge.Actor{Login: "zqxmemberq", Association: "MEMBER"}, 1))
+			comments(1, forge.Actor{Login: "zqxmemberq", Standing: "MEMBER"}, 1))
 
 		Expect(text).To(ContainSubstring("\n- 1 new comment from a maintainer of the repository (member).\n"))
 		Expect(text).NotTo(ContainSubstring("zqxmemberq"))
@@ -67,7 +67,7 @@ var _ = Describe("wake-associations, with the real policy, deliverer and digest"
 
 	It("names a wake-login in an untrusted repository", func() {
 		text := deliverOne(policy.Config{WakeLogins: []string{"friend"}},
-			comments(1, forge.Actor{Login: "friend", Association: "CONTRIBUTOR"}, 1))
+			comments(1, forge.Actor{Login: "friend", Standing: "CONTRIBUTOR"}, 1))
 
 		Expect(text).To(ContainSubstring("\n- 1 new comment from @friend.\n"))
 	})

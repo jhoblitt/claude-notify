@@ -31,7 +31,7 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(store.Close)
 			Expect(store.Bind(registry.Binding{
-				Thread: originalRef, NodeID: "PR_19026", RepoID: "R_rook", Kind: forge.PullRequest,
+				Thread: originalRef, NodeID: "PR_19026", RepoID: "R_rook", Kind: forge.Change,
 				Own: true, Session: sid, Role: registry.Owner, Explicit: true,
 			})).To(Succeed())
 
@@ -44,13 +44,13 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 				own  bool
 			}{{originalRef, "PR_19026", true}, {backportRef, "PR_19028", false}} {
 				dets[t.node] = forge.Detection{
-					Ref: t.ref, NodeID: t.node, RepoID: "R_rook", Kind: forge.PullRequest, State: "OPEN",
+					Ref: t.ref, NodeID: t.node, RepoID: "R_rook", Kind: forge.Change, State: "OPEN",
 					UpdatedAt: time.Now().Add(-time.Hour), HeadOID: head1, Rollup: "SUCCESS", ViewerIsAuthor: t.own,
 				}
 				checks[t.node] = forge.HeadChecks{HeadOID: head1, Checks: green}
 			}
 			fg := &daemonfakes.FakeForge{}
-			fg.BackportsReturns(forge.BackportSearch{Backports: []forge.Backport{{
+			fg.DerivedReturns(forge.DerivedSearch{Found: []forge.Derived{{
 				Ref: backportRef, NodeID: "PR_19028", RepoID: "R_rook", Of: 19026,
 			}}}, nil)
 			fg.DetectStub = func(_ context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {

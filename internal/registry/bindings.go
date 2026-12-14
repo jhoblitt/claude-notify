@@ -65,13 +65,13 @@ type Binding struct {
 // IsBackport reports whether b records a backport: a pull request with a
 // BackportOf in the thread-number range.
 func (b Binding) IsBackport() bool {
-	return b.Kind == forge.PullRequest && b.BackportOf > 0 && b.BackportOf <= math.MaxInt32
+	return b.Kind == forge.Change && b.BackportOf > 0 && b.BackportOf <= math.MaxInt32
 }
 
 // IsCommitted reports whether b is recorded as a pull request the account
 // committed to.
 func (b Binding) IsCommitted() bool {
-	return b.Kind == forge.PullRequest && b.Committed
+	return b.Kind == forge.Change && b.Committed
 }
 
 // TreatedAsOwn reports whether every decision that asks whether the

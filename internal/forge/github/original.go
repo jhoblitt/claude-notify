@@ -1,4 +1,4 @@
-package forge
+package github
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 // errOriginal reports an original OriginalBy will not read.
@@ -21,43 +23,28 @@ const originalQuery = `query($owner: String!, $name: String!, $number: Int!, $lo
   } }
 }`
 
-// Original is what OriginalBy read of the pull request a backport
-// backports.
-type Original struct {
-	// Detection holds GitHub's name for the thread, its node and repository
-	// ids, its kind, its state and whether the viewer opened it; no other
-	// field is set.
-	Detection Detection
-	// MergedByAccount is set when GitHub records the login asked about as
-	// the account that merged it.
-	MergedByAccount bool
-	// ApprovedByAccount is set when GitHub lists an approving review the
-	// login asked about submitted on it.
-	ApprovedByAccount bool
-}
-
 // OriginalBy reads the thread ref names and whether login's account merged
 // it or approved it, from typed fields only. The names and the login travel
 // as variables, and the logins GitHub returns are only compared, without
 // case, as GitHub compares them. A thread GitHub does not show is
-// ErrNotFound; a reference GitHub could not name or a login that is not an
+// forge.ErrNotFound; a reference GitHub could not name or a login that is not an
 // account's is refused before anything is sent.
-func (c *Client) OriginalBy(ctx context.Context, ref ThreadRef, login string) (Original, error) {
+func (c *Client) OriginalBy(ctx context.Context, ref forge.ThreadRef, login string) (forge.Original, error) {
 	owner, name, ok := splitRepo(ref.Repo)
-	if !ok || !ValidRef(ref.Repo, ref.Number) || !ValidOwner(login) {
-		return Original{}, fmt.Errorf("reading original %s: %w", ref, errOriginal)
+	if !ok || !forge.ValidRef(ref.Repo, ref.Number) || !forge.ValidOwner(login) {
+		return forge.Original{}, fmt.Errorf("reading original %s: %w", ref, errOriginal)
 	}
 	vars := map[string]any{"owner": owner, "name": name, "number": ref.Number, "login": login}
 	data, gqlErrs, err := c.graphQL(ctx, originalQuery, vars)
 	if err != nil {
-		return Original{}, fmt.Errorf("reading original %s: %w", ref, err)
+		return forge.Original{}, fmt.Errorf("reading original %s: %w", ref, err)
 	}
 	if len(gqlErrs) > 0 {
 		errs := make([]error, len(gqlErrs))
 		for i, e := range gqlErrs {
 			errs[i] = e.err()
 		}
-		return Original{}, fmt.Errorf("reading original %s: %w", ref, errors.Join(errs...))
+		return forge.Original{}, fmt.Errorf("reading original %s: %w", ref, errors.Join(errs...))
 	}
 	var out struct {
 		Repository *struct {
@@ -65,15 +52,15 @@ func (c *Client) OriginalBy(ctx context.Context, ref ThreadRef, login string) (O
 		} `json:"repository"`
 	}
 	if json.Unmarshal(data, &out) != nil {
-		return Original{}, fmt.Errorf("reading original %s: %w: undecodable response", ref, ErrMalformed)
+		return forge.Original{}, fmt.Errorf("reading original %s: %w: undecodable response", ref, forge.ErrMalformed)
 	}
 	if out.Repository == nil {
-		return Original{}, fmt.Errorf("reading original %s: repository %w", ref, ErrNotFound)
+		return forge.Original{}, fmt.Errorf("reading original %s: repository %w", ref, forge.ErrNotFound)
 	}
 	raw := out.Repository.IssueOrPullRequest
 	d, err := decodeThread(raw)
 	if err != nil {
-		return Original{}, fmt.Errorf("reading original %s: %w", ref, err)
+		return forge.Original{}, fmt.Errorf("reading original %s: %w", ref, err)
 	}
 	var n struct {
 		MergedBy *loginNode `json:"mergedBy"`
@@ -82,11 +69,11 @@ func (c *Client) OriginalBy(ctx context.Context, ref ThreadRef, login string) (O
 		} `json:"reviews"`
 	}
 	if json.Unmarshal(raw, &n) != nil {
-		return Original{}, fmt.Errorf("reading original %s: %w: undecodable original", ref, ErrMalformed)
+		return forge.Original{}, fmt.Errorf("reading original %s: %w: undecodable original", ref, forge.ErrMalformed)
 	}
-	pr := d.Kind == PullRequest
-	return Original{
-		Detection: Detection{
+	pr := d.Kind == forge.Change
+	return forge.Original{
+		Detection: forge.Detection{
 			Ref: d.Ref, NodeID: d.NodeID, RepoID: d.RepoID, Kind: d.Kind, State: d.State, ViewerIsAuthor: d.ViewerIsAuthor,
 		},
 		MergedByAccount: pr && n.MergedBy.is(login),

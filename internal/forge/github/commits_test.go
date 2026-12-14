@@ -1,4 +1,4 @@
-package forge_test
+package github_test
 
 import (
 	"net/http"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/forgefakes"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 const (
@@ -101,7 +102,7 @@ var _ = Describe("Client.CommitsBy", func() {
 		Expect(got).To(Equal([]forge.Commits{{
 			Ref: rookRef(18903),
 			Detection: forge.Detection{
-				Ref: rookRef(18903), NodeID: "PR_18903", RepoID: "R_rook", Kind: forge.PullRequest, State: "OPEN",
+				Ref: rookRef(18903), NodeID: "PR_18903", RepoID: "R_rook", Kind: forge.Change, State: "OPEN",
 			},
 			OIDs: []string{mine, strings.ToLower(upper), strings.Repeat("e", 64)},
 		}}))
@@ -170,7 +171,7 @@ var _ = Describe("Client.CommitsBy", func() {
 		DeferCleanup(failing.Close)
 		token := &forgefakes.FakeTokenSource{}
 		token.TokenReturns("tok", nil)
-		_, err = forge.NewClient(failing.Client(), failing.URL, token).CommitsBy(ctx, []forge.ThreadRef{rookRef(1)}, "me")
+		_, err = github.NewClient(failing.Client(), failing.URL, token).CommitsBy(ctx, []forge.ThreadRef{rookRef(1)}, "me")
 		Expect(err).To(HaveOccurred())
 	})
 

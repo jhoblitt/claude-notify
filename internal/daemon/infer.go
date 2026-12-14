@@ -458,7 +458,7 @@ func (d *Daemon) inferRead(ctx context.Context, c *candidate) (forge.Detection, 
 	switch {
 	case !strings.EqualFold(det.Ref.Host, c.ref.Host):
 		reason = "another host"
-	case det.Kind != forge.PullRequest:
+	case det.Kind != forge.Change:
 		reason = "not a pull request"
 	case !det.ViewerIsAuthor:
 		reason = "not the account's"

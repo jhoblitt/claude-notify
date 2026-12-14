@@ -230,7 +230,7 @@ func header(e *Entry) string {
 	}
 	kind, path := "thread", "issues"
 	switch b.Kind {
-	case forge.PullRequest:
+	case forge.Change:
 		kind, path = "pull request", "pull"
 	case forge.Issue:
 		kind = "issue"

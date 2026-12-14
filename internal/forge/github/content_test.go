@@ -1,4 +1,4 @@
-package forge_test
+package github_test
 
 import (
 	"time"
@@ -17,7 +17,7 @@ var (
 	pullRequest = forge.Detection{
 		Ref:    forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: 7},
 		NodeID: "PR_kwDOAAA7",
-		Kind:   forge.PullRequest,
+		Kind:   forge.Change,
 	}
 	issue = forge.Detection{
 		Ref:    forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: 9},
@@ -67,27 +67,27 @@ var _ = Describe("Client.Content", func() {
 		Expect(got.Items).To(Equal([]forge.Item{
 			{
 				ID: "IC_kwDOAAAB", Kind: forge.Comment, CreatedAt: at(10, 0), EditedAt: at(11, 0),
-				Actor: forge.Actor{Login: "github-actions", IsBot: true, Association: "NONE"},
+				Actor: forge.Actor{Login: "github-actions", IsBot: true, Standing: "NONE"},
 			},
 			{
 				ID: "PRR_kwDOAAA1", Kind: forge.Review, CreatedAt: at(10, 5), ReviewState: "CHANGES_REQUESTED",
-				Actor: forge.Actor{Login: "outsider", Association: "NONE", CanPush: true, CanPushKnown: true},
+				Actor: forge.Actor{Login: "outsider", Standing: "NONE", CanPush: true, CanPushKnown: true},
 			},
 			{
 				ID: "1001", Kind: forge.InlineComment, CreatedAt: at(10, 11),
-				Actor: forge.Actor{Login: "maintainer", Association: "MEMBER"},
+				Actor: forge.Actor{Login: "maintainer", Standing: "MEMBER"},
 			},
 			{
 				ID: "1002", Kind: forge.InlineComment, CreatedAt: at(10, 12), EditedAt: at(10, 30),
-				Actor: forge.Actor{Login: "maintainer", Association: "MEMBER"},
+				Actor: forge.Actor{Login: "maintainer", Standing: "MEMBER"},
 			},
 			{
 				ID: "PRR_kwDOAAA2", Kind: forge.Review, CreatedAt: at(10, 13), ReviewState: "COMMENTED", InlineCount: 2,
-				Actor: forge.Actor{Login: "maintainer", Association: "MEMBER", CanPush: true, CanPushKnown: true},
+				Actor: forge.Actor{Login: "maintainer", Standing: "MEMBER", CanPush: true, CanPushKnown: true},
 			},
 			{
 				ID: "PRR_kwDOAAA3", Kind: forge.Review, CreatedAt: at(10, 20), ReviewState: "PENDING",
-				Actor: forge.Actor{Login: "JHoblitt", IsViewer: true, Association: "OWNER", CanPush: true, CanPushKnown: true},
+				Actor: forge.Actor{Login: "JHoblitt", IsViewer: true, Standing: "OWNER", CanPush: true, CanPushKnown: true},
 			},
 		}))
 		Expect(got.Totals).To(Equal(map[forge.ItemKind]int{forge.Comment: 1, forge.Review: 3, forge.InlineComment: 2}))
@@ -130,11 +130,11 @@ var _ = Describe("Client.Content", func() {
 			Items: []forge.Item{
 				{
 					ID: "IC_kwDOAAB1", Kind: forge.Comment, CreatedAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC),
-					Actor: forge.Actor{Login: "reporter", Association: "CONTRIBUTOR"},
+					Actor: forge.Actor{Login: "reporter", Standing: "CONTRIBUTOR"},
 				},
 				{
 					ID: "IC_kwDOAAB2", Kind: forge.Comment, CreatedAt: time.Date(2026, 12, 2, 9, 30, 0, 0, time.UTC),
-					Actor: forge.Actor{Login: "jhoblitt", IsViewer: true, Association: "OWNER"},
+					Actor: forge.Actor{Login: "jhoblitt", IsViewer: true, Standing: "OWNER"},
 				},
 			},
 			Totals: map[forge.ItemKind]int{forge.Comment: 2},
@@ -157,7 +157,7 @@ var _ = Describe("Client.Content", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.Items).To(ContainElement(SatisfyAll(
 			HaveField("ID", "1002"),
-			HaveField("Actor", forge.Actor{Login: "copilot[bot]", IsBot: true, Association: "MEMBER"}),
+			HaveField("Actor", forge.Actor{Login: "copilot[bot]", IsBot: true, Standing: "MEMBER"}),
 		)))
 	})
 
@@ -229,19 +229,19 @@ var _ = Describe("Client.Content", func() {
 			object(contentNode(gql), "comments", "nodes", 0)["authorAssociation"] = "ADMIN"
 		}, "IC_kwDOAAAB", forge.Item{
 			ID: "IC_kwDOAAAB", Kind: forge.Comment, CreatedAt: at(10, 0), EditedAt: at(11, 0),
-			Actor: forge.Actor{Login: "github-actions", IsBot: true, Association: forge.Unknown},
+			Actor: forge.Actor{Login: "github-actions", IsBot: true, Standing: forge.Unknown},
 		}),
 		Entry("a review's state", func(gql map[string]any, _ []any, _ map[string]any) {
 			object(contentNode(gql), "reviews", "nodes", 0)["state"] = "LGTM"
 		}, "PRR_kwDOAAA1", forge.Item{
 			ID: "PRR_kwDOAAA1", Kind: forge.Review, CreatedAt: at(10, 5), ReviewState: forge.Unknown,
-			Actor: forge.Actor{Login: "outsider", Association: "NONE", CanPush: true, CanPushKnown: true},
+			Actor: forge.Actor{Login: "outsider", Standing: "NONE", CanPush: true, CanPushKnown: true},
 		}),
 		Entry("an inline comment's association", func(_ map[string]any, comments []any, _ map[string]any) {
 			object(comments, 1)["author_association"] = "maintainer"
 		}, "1001", forge.Item{
 			ID: "1001", Kind: forge.InlineComment, CreatedAt: at(10, 11),
-			Actor: forge.Actor{Login: "maintainer", Association: forge.Unknown},
+			Actor: forge.Actor{Login: "maintainer", Standing: forge.Unknown},
 		}),
 	)
 

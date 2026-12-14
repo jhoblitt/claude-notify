@@ -1,5 +1,11 @@
-// Package forge reads pull requests and issues from GitHub. Its client
-// issues only GraphQL queries and REST GETs; it never writes.
+// Package forge holds the neutral types every provider returns: threads,
+// their items, events and checks, and the errors that classify a failed
+// read. Some of GitHub's own rules still live here until no neutral package
+// uses them: Associations, the ValidLogin, ValidOwner, ValidRepoName and
+// ValidRef checks, the backport grouping and its bound (BackportGroups,
+// BackportSearchQuery, AssignedSearchQuery, MaxSearchQuery,
+// MaxBackportRequests and BackportPageSize), and CommitBatchSize and
+// CommitWindow.
 package forge
 
 import (
@@ -11,10 +17,14 @@ import (
 // when GitHub sent a value outside the field's vocabulary.
 const Unknown = "UNKNOWN"
 
+// MaxWindow is the largest window a content read takes: GitHub returns at
+// most 100 entries per GraphQL connection or REST page.
+const MaxWindow = 100
+
 // ThreadRef names one pull request or issue on one GitHub host.
 type ThreadRef struct {
 	Host   string
-	Repo   string // "owner/name"
+	Repo   string // the subject's path on its host
 	Number int
 }
 
@@ -28,7 +38,7 @@ type ThreadKind int
 
 // The kinds of thread.
 const (
-	PullRequest ThreadKind = iota + 1
+	Change ThreadKind = iota + 1
 	Issue
 )
 
@@ -53,7 +63,7 @@ type Detection struct {
 }
 
 // Associations is GitHub's closed vocabulary of author associations: an
-// item's Actor.Association is one of them, or Unknown outside it. It is
+// item's Actor.Standing is one of them, or Unknown outside it. It is
 // shared; never modify it.
 var Associations = []string{
 	"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE",
@@ -61,11 +71,13 @@ var Associations = []string{
 
 // Actor is the author of an item or event.
 type Actor struct {
-	Login        string
-	IsViewer     bool
-	IsBot        bool
-	Association  string // OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ..., or Unknown
-	CanPush      bool   // known only for review authors
+	Login    string
+	IsViewer bool
+	IsBot    bool
+	// Standing is a value of the provider's declared standing set, Unknown,
+	// or empty when none was reported.
+	Standing     string
+	CanPush      bool // known only for review authors
 	CanPushKnown bool
 }
 

@@ -41,8 +41,8 @@ const (
 
 var (
 	t0    = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	alice = forge.Actor{Login: "alice", Association: "MEMBER"}
-	bob   = forge.Actor{Login: "bob", Association: "NONE"}
+	alice = forge.Actor{Login: "alice", Standing: "MEMBER"}
+	bob   = forge.Actor{Login: "bob", Standing: "NONE"}
 )
 
 func ref(n int) forge.ThreadRef {
@@ -54,7 +54,7 @@ func ownerBinding(session string, n int) registry.Binding {
 		Thread:  ref(n),
 		NodeID:  "PR_node",
 		RepoID:  "R_repo",
-		Kind:    forge.PullRequest,
+		Kind:    forge.Change,
 		Own:     true,
 		Session: session,
 		Role:    registry.Owner,

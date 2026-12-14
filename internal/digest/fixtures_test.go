@@ -47,7 +47,7 @@ func ownPR(repo string, number int) registry.Binding {
 		Thread:  forge.ThreadRef{Host: host, Repo: repo, Number: number},
 		NodeID:  "PR_node",
 		RepoID:  "R_node",
-		Kind:    forge.PullRequest,
+		Kind:    forge.Change,
 		Own:     true,
 		Session: "session-1",
 		Role:    registry.Owner,

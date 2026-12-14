@@ -59,25 +59,25 @@ var _ = Describe("Class", func() {
 			forge.Actor{Login: viewer, IsViewer: true, IsBot: true}, trustedRepo, policy.Self),
 		Entry("a GitHub-typed bot", typedBot, trustedRepo, policy.Bot),
 		Entry("a listed bot that is also a collaborator",
-			forge.Actor{Login: "ci-helper", Association: "COLLABORATOR"}, trustedRepo, policy.Bot),
+			forge.Actor{Login: "ci-helper", Standing: "COLLABORATOR"}, trustedRepo, policy.Bot),
 		Entry("a listed bot in another case", forge.Actor{Login: "CI-Helper"}, trustedRepo, policy.Bot),
 		Entry("a typed bot listed as wake-eligible",
 			forge.Actor{Login: "friend", IsBot: true}, strangeRepo, policy.WakeEligible),
 		Entry("a listed login anywhere", listed, strangeRepo, policy.WakeEligible),
 		Entry("a member in a trusted repository", member, trustedRepo, policy.WakeEligible),
 		Entry("an owner in a trusted repository",
-			forge.Actor{Login: "boss", Association: "OWNER"}, trustedRepo, policy.WakeEligible),
+			forge.Actor{Login: "boss", Standing: "OWNER"}, trustedRepo, policy.WakeEligible),
 		Entry("a collaborator in a trusted repository",
-			forge.Actor{Login: "collab", Association: "COLLABORATOR"}, trustedRepo, policy.WakeEligible),
+			forge.Actor{Login: "collab", Standing: "COLLABORATOR"}, trustedRepo, policy.WakeEligible),
 		Entry("a member of the account's own repository", member, accountRepo, policy.WakeEligible),
 		Entry("a member outside trusted repositories", member, strangeRepo, policy.WakeEligible),
 		Entry("a contributor in a trusted repository",
-			forge.Actor{Login: "drive-by", Association: "CONTRIBUTOR"}, trustedRepo, policy.Other),
+			forge.Actor{Login: "drive-by", Standing: "CONTRIBUTOR"}, trustedRepo, policy.Other),
 		Entry("a review author who can push in a trusted repository",
-			forge.Actor{Login: "secret-maint", Association: "NONE", CanPush: true, CanPushKnown: true},
+			forge.Actor{Login: "secret-maint", Standing: "NONE", CanPush: true, CanPushKnown: true},
 			trustedRepo, policy.WakeEligible),
 		Entry("a review author who can push outside trusted repositories",
-			forge.Actor{Login: "secret-maint", Association: "NONE", CanPush: true, CanPushKnown: true},
+			forge.Actor{Login: "secret-maint", Standing: "NONE", CanPush: true, CanPushKnown: true},
 			strangeRepo, policy.WakeEligible),
 		Entry("a stranger", stranger, trustedRepo, policy.Other),
 		Entry("no actor", nobody, trustedRepo, policy.Other),
@@ -100,7 +100,7 @@ var _ = Describe("Class", func() {
 
 		BeforeEach(func() {
 			t0 = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-			plain = forge.Actor{Login: "secret-maint", Association: "NONE"}
+			plain = forge.Actor{Login: "secret-maint", Standing: "NONE"}
 		})
 
 		It("makes a NONE author wake-eligible in the trusted repository it was reported for", func() {
@@ -263,7 +263,7 @@ var _ = Describe("DecideAll", func() {
 			withItems(fact(differ.ItemsAdded, trustedRepo, typedBot), forge.Comment), policy.Hold),
 		Entry("review by a listed bot that is a collaborator", trustedRepo, true,
 			withValue(fact(differ.ReviewStateChanged, trustedRepo,
-				forge.Actor{Login: "ci-helper", Association: "COLLABORATOR"}), "APPROVED"), policy.Hold),
+				forge.Actor{Login: "ci-helper", Standing: "COLLABORATOR"}), "APPROVED"), policy.Hold),
 		Entry("comment by another author", trustedRepo, true,
 			withItems(fact(differ.ItemsAdded, trustedRepo, stranger), forge.Comment), policy.Hold),
 		Entry("the account's own comment", trustedRepo, true,

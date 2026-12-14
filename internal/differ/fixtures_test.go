@@ -17,9 +17,9 @@ var (
 	now = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	// hourAgo is when c1, the newest item already delivered, was created.
 	hourAgo = now.Add(-time.Hour)
-	alice   = forge.Actor{Login: "alice", Association: "MEMBER"}
-	bob     = forge.Actor{Login: "bob", Association: "NONE"}
-	me      = forge.Actor{Login: "me", IsViewer: true, Association: "OWNER"}
+	alice   = forge.Actor{Login: "alice", Standing: "MEMBER"}
+	bob     = forge.Actor{Login: "bob", Standing: "NONE"}
+	me      = forge.Actor{Login: "me", IsViewer: true, Standing: "OWNER"}
 )
 
 // input is an open pull request on head1 with one known comment, created
@@ -40,7 +40,7 @@ func input(mutate func(*differ.Input)) differ.Input {
 		},
 		Cur: forge.Detection{
 			Ref:            ref,
-			Kind:           forge.PullRequest,
+			Kind:           forge.Change,
 			State:          "OPEN",
 			HeadOID:        "head1",
 			ReviewDecision: "REVIEW_REQUIRED",

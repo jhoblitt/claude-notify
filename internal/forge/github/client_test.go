@@ -1,4 +1,4 @@
-package forge_test
+package github_test
 
 import (
 	"errors"
@@ -11,12 +11,13 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/forgefakes"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 var _ = Describe("Client", func() {
 	var (
 		server *fakeGitHub
-		client *forge.Client
+		client *github.Client
 	)
 
 	BeforeEach(func() {
@@ -29,7 +30,7 @@ var _ = Describe("Client", func() {
 	It("rejects a document containing a mutation before any request is made", func(ctx SpecContext) {
 		err := client.Query(ctx, `mutation { addComment(input: {subjectId: "x", body: "y"}) { clientMutationId } }`)
 
-		Expect(err).To(MatchError(forge.ErrRefused))
+		Expect(err).To(MatchError(github.ErrRefused))
 		Expect(server.received()).To(BeEmpty())
 	})
 
@@ -49,7 +50,7 @@ var _ = Describe("Client", func() {
 				Expect(resp.Body.Close()).To(Succeed())
 			}
 
-			Expect(err).To(MatchError(forge.ErrRefused))
+			Expect(err).To(MatchError(github.ErrRefused))
 			Expect(server.received()).To(BeEmpty())
 		},
 		Entry("POST outside the GraphQL endpoint", http.MethodPost),
@@ -97,7 +98,7 @@ var _ = Describe("a failed response", func() {
 	})
 
 	It("names its GraphQL status code but not the server's reason phrase", func(ctx SpecContext) {
-		client := forge.NewClient(&http.Client{Transport: reasonTransport{}}, "https://github.invalid", token)
+		client := github.NewClient(&http.Client{Transport: reasonTransport{}}, "https://github.invalid", token)
 
 		_, _, err := client.Detect(ctx, []string{"PR_a"})
 
@@ -107,7 +108,7 @@ var _ = Describe("a failed response", func() {
 
 	It("names its REST status code but not the server's reason phrase", func(ctx SpecContext) {
 		server := pullRequestServer(nil)
-		client := forge.NewClient(&http.Client{Transport: reasonTransport{next: server.Client().Transport}}, server.URL, token)
+		client := github.NewClient(&http.Client{Transport: reasonTransport{next: server.Client().Transport}}, server.URL, token)
 
 		_, err := client.Content(ctx, pullRequest, 10)
 
@@ -133,7 +134,7 @@ var _ = Describe("an undecodable response", func() {
 	It("is reported as malformed with no part of the body in the error text", func(ctx SpecContext) {
 		token := &forgefakes.FakeTokenSource{}
 		token.TokenReturns("tok", nil)
-		client := forge.NewClient(&http.Client{Transport: bodyTransport{body: "Q"}}, "https://github.invalid", token)
+		client := github.NewClient(&http.Client{Transport: bodyTransport{body: "Q"}}, "https://github.invalid", token)
 
 		_, _, err := client.Detect(ctx, []string{"PR_a"})
 
@@ -160,7 +161,7 @@ var _ = Describe("QueryError", func() {
 
 		Expect(err).To(MatchError(ContainSubstring("RATE_LIMITED")))
 		Expect(err.Error()).NotTo(ContainSubstring("IGNORE"))
-		var qe *forge.QueryError
+		var qe *github.QueryError
 		Expect(errors.As(err, &qe)).To(BeTrue(), "error %v", err)
 		Expect(qe.Type).To(Equal("RATE_LIMITED"))
 		Expect(qe.Message()).To(Equal(message))
@@ -171,7 +172,7 @@ var _ = Describe("QueryError", func() {
 
 		_, _, err := client.Detect(ctx, []string{"PR_a"})
 
-		Expect(err).To(MatchError(ContainSubstring(forge.UnclassifiedError)))
+		Expect(err).To(MatchError(ContainSubstring(github.UnclassifiedError)))
 		Expect(err.Error()).NotTo(ContainSubstring("DROP"))
 		Expect(err.Error()).NotTo(ContainSubstring("whatever"))
 	})

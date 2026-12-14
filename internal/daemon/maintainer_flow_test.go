@@ -41,13 +41,13 @@ var _ = Describe("a maintainer's commit on a contributor's pull request, through
 			var mu sync.Mutex
 			dets := map[string]forge.Detection{}
 			checks := map[string]forge.HeadChecks{}
-			var backports []forge.Backport
+			var backports []forge.Derived
 			for _, t := range []struct {
 				ref  forge.ThreadRef
 				node string
 			}{{contributed, "PR_18903"}, {backport, "PR_19044"}} {
 				dets[t.node] = forge.Detection{
-					Ref: t.ref, NodeID: t.node, RepoID: "R_rook", Kind: forge.PullRequest, State: "OPEN",
+					Ref: t.ref, NodeID: t.node, RepoID: "R_rook", Kind: forge.Change, State: "OPEN",
 					UpdatedAt: time.Now().Add(-time.Hour), HeadOID: head1, Rollup: "SUCCESS",
 				}
 				checks[t.node] = forge.HeadChecks{HeadOID: head1, Checks: green}
@@ -66,15 +66,15 @@ var _ = Describe("a maintainer's commit on a contributor's pull request, through
 				}
 				return out, nil
 			}
-			fg.BackportsStub = func(_ context.Context, _ [][]string, assignee string, _ time.Duration) (
-				forge.BackportSearch, error,
+			fg.DerivedStub = func(_ context.Context, _ [][]string, assignee string, _ time.Duration) (
+				forge.DerivedSearch, error,
 			) {
 				mu.Lock()
 				defer mu.Unlock()
 				if assignee != "me" {
-					return forge.BackportSearch{}, nil
+					return forge.DerivedSearch{}, nil
 				}
-				return forge.BackportSearch{Backports: slices.Clone(backports)}, nil
+				return forge.DerivedSearch{Found: slices.Clone(backports)}, nil
 			}
 			fg.DetectStub = func(_ context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
 				mu.Lock()
@@ -146,7 +146,7 @@ var _ = Describe("a maintainer's commit on a contributor's pull request, through
 			det := dets["PR_18903"]
 			det.State, det.UpdatedAt = "MERGED", time.Now()
 			dets["PR_18903"] = det
-			backports = []forge.Backport{{
+			backports = []forge.Derived{{
 				Ref: backport, NodeID: "PR_19044", RepoID: "R_rook", Assigned: true, Of: 18903,
 			}}
 			mu.Unlock()

@@ -26,7 +26,7 @@ func binding(session string, n int, role registry.Role) registry.Binding {
 		Thread:  ref(n),
 		NodeID:  "PR_node",
 		RepoID:  "R_repo",
-		Kind:    forge.PullRequest,
+		Kind:    forge.Change,
 		Own:     true,
 		Session: session,
 		Role:    role,
@@ -61,7 +61,7 @@ func facts() []differ.Fact {
 		{
 			Kind:     differ.ItemsAdded,
 			Thread:   ref(1),
-			Actor:    forge.Actor{Login: "alice", Association: "MEMBER", CanPush: true, CanPushKnown: true},
+			Actor:    forge.Actor{Login: "alice", Standing: "MEMBER", CanPush: true, CanPushKnown: true},
 			Count:    2,
 			ItemKind: forge.Comment,
 			Wake:     true,
@@ -233,7 +233,7 @@ var _ = Describe("Store", func() {
 	It("round-trips every field of a binding, a delivered record and a fact", func() {
 		n := 0
 		b := filled[registry.Binding](&n)
-		b.Role, b.Kind, b.Own, b.BackportBasis = registry.Owner, forge.PullRequest, false, registry.BasisAssigned
+		b.Role, b.Kind, b.Own, b.BackportBasis = registry.Owner, forge.Change, false, registry.BasisAssigned
 		d := filled[differ.Delivered](&n)
 		f := filled[differ.Fact](&n)
 		s := open(dir)

@@ -136,13 +136,13 @@ var _ = Describe("Diff", func() {
 		}, []differ.Fact{{Kind: differ.ItemsEdited, Thread: ref, Actor: bob, Count: 1, ItemKind: forge.InlineComment}}),
 		Entry("inline growth smaller than the unseen inline comments counts the newest of them", func(in *differ.Input) {
 			inlineWindow(in)
-			carol := forge.Actor{Login: "carol", Association: "MEMBER"}
+			carol := forge.Actor{Login: "carol", Standing: "MEMBER"}
 			older := inline("i8")
 			newer := inline("i9")
 			newer.Actor, newer.CreatedAt = carol, older.CreatedAt.Add(time.Minute)
 			in.Content.Items = append(in.Content.Items, older, newer)
 			in.Content.Totals[forge.InlineComment] = 31
-		}, []differ.Fact{{Kind: differ.ItemsAdded, Thread: ref, Actor: forge.Actor{Login: "carol", Association: "MEMBER"}, Count: 1, ItemKind: forge.InlineComment}}),
+		}, []differ.Fact{{Kind: differ.ItemsAdded, Thread: ref, Actor: forge.Actor{Login: "carol", Standing: "MEMBER"}, Count: 1, ItemKind: forge.InlineComment}}),
 		Entry("an inline comment deleted, pulling an older one into the window", func(in *differ.Input) {
 			inlineWindow(in)
 			in.Content.Items = append(in.Content.Items[:1], inline("i9"), inline("i10"))

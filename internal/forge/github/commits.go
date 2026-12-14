@@ -1,0 +1,136 @@
+package github
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/jhoblitt/claude-notify/internal/forge"
+)
+
+// errCommitBatch reports a batch CommitsBy will not read.
+var errCommitBatch = errors.New("a commit read is empty, too large, names a pull request GitHub could not name, " +
+	"or names a login that is not an account's")
+
+// commitFields selects what CommitsBy reads of a pull request: what tells
+// whether it is an open pull request the viewer did not open, and its
+// forge.CommitWindow most recent commits' ids and committing accounts. An issue
+// is read only far enough to be told apart.
+var commitFields = `{ __typename
+  ... on PullRequest { id number url state viewerDidAuthor repository { id nameWithOwner }
+    commits(last: ` + strconv.Itoa(forge.CommitWindow) + `) { nodes { commit { oid committer { user { login } } } } } }
+  ... on Issue { id number url state viewerDidAuthor repository { id nameWithOwner } }
+}`
+
+// CommitsBy reads refs, at most forge.CommitBatchSize pull requests of this
+// client's host, in one query, and returns for each, in order, what it is
+// and which of its forge.CommitWindow most recent commits GitHub credits to
+// login as committer. The names travel as variables. GitHub's error for one
+// reference is that one's Err; CommitsBy fails when the request fails as a
+// whole, or, sending nothing, for a batch that is empty, too large, names a
+// reference GitHub could not name, or a login that is not an account's.
+// Logins and commit ids are compared and checked here and leave the client
+// only as validated ids.
+func (c *Client) CommitsBy(ctx context.Context, refs []forge.ThreadRef, login string) ([]forge.Commits, error) {
+	if len(refs) == 0 || len(refs) > forge.CommitBatchSize || !forge.ValidOwner(login) ||
+		slices.ContainsFunc(refs, func(r forge.ThreadRef) bool { return !forge.ValidRef(r.Repo, r.Number) }) {
+		return nil, fmt.Errorf("reading commits: %w", errCommitBatch)
+	}
+	var doc strings.Builder
+	vars := make(map[string]any, 3*len(refs))
+	doc.WriteString("query(")
+	for i, r := range refs {
+		if i > 0 {
+			doc.WriteString(", ")
+		}
+		fmt.Fprintf(&doc, "$o%d: String!, $n%d: String!, $p%d: Int!", i, i, i)
+		owner, name, _ := splitRepo(r.Repo)
+		n := strconv.Itoa(i)
+		vars["o"+n], vars["n"+n], vars["p"+n] = owner, name, r.Number
+	}
+	doc.WriteString(") {\n")
+	aliases := make(map[string]bool, len(refs))
+	for i := range refs {
+		aliases["t"+strconv.Itoa(i)] = true
+		fmt.Fprintf(&doc, "  t%d: repository(owner: $o%d, name: $n%d) { issueOrPullRequest(number: $p%d) %s }\n",
+			i, i, i, i, commitFields)
+	}
+	doc.WriteString("}")
+
+	data, gqlErrs, err := c.graphQL(ctx, doc.String(), vars)
+	if err != nil {
+		return nil, fmt.Errorf("reading commits of %d pull requests: %w", len(refs), err)
+	}
+	refErrs := map[string]error{}
+	for _, e := range gqlErrs {
+		alias := e.alias()
+		if !aliases[alias] {
+			return nil, fmt.Errorf("reading commits of %d pull requests: %w", len(refs), e.err())
+		}
+		if _, seen := refErrs[alias]; !seen {
+			refErrs[alias] = e.err()
+		}
+	}
+	var fields map[string]*struct {
+		IssueOrPullRequest json.RawMessage `json:"issueOrPullRequest"`
+	}
+	if err := json.Unmarshal(data, &fields); err != nil || fields == nil {
+		return nil, fmt.Errorf("reading commits of %d pull requests: %w: no data", len(refs), forge.ErrMalformed)
+	}
+	out := make([]forge.Commits, len(refs))
+	for i, r := range refs {
+		alias := "t" + strconv.Itoa(i)
+		out[i].Ref = r
+		repo := fields[alias]
+		switch {
+		case refErrs[alias] != nil:
+			out[i].Err = refErrs[alias]
+		case repo == nil:
+			out[i].Err = fmt.Errorf("reading commits of %s: repository %w", r, forge.ErrNotFound)
+		default:
+			out[i].Detection, out[i].OIDs, out[i].Err = decodeCommits(repo.IssueOrPullRequest, login)
+			if out[i].Err != nil {
+				out[i].Err = fmt.Errorf("reading commits of %s: %w", r, out[i].Err)
+			}
+		}
+	}
+	return out, nil
+}
+
+// decodeCommits returns what raw, one issueOrPullRequest of a CommitsBy
+// query, is, and the ids of its commits whose committer is login's.
+func decodeCommits(raw json.RawMessage, login string) (forge.Detection, []string, error) {
+	d, err := decodeThread(raw)
+	if err != nil {
+		return forge.Detection{}, nil, err
+	}
+	d = forge.Detection{
+		Ref: d.Ref, NodeID: d.NodeID, RepoID: d.RepoID, Kind: d.Kind, State: d.State, ViewerIsAuthor: d.ViewerIsAuthor,
+	}
+	var n struct {
+		Commits struct {
+			Nodes []struct {
+				Commit struct {
+					OID       string `json:"oid"`
+					Committer struct {
+						User *loginNode `json:"user"`
+					} `json:"committer"`
+				} `json:"commit"`
+			} `json:"nodes"`
+		} `json:"commits"`
+	}
+	if err := json.Unmarshal(raw, &n); err != nil {
+		return forge.Detection{}, nil, fmt.Errorf("%w: undecodable commits", forge.ErrMalformed)
+	}
+	var oids []string
+	for _, c := range n.Commits.Nodes {
+		if c.Commit.Committer.User.is(login) && forge.CommitID(c.Commit.OID) {
+			oids = append(oids, strings.ToLower(c.Commit.OID))
+		}
+	}
+	return d, oids, nil
+}

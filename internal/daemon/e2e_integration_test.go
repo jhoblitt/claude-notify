@@ -20,6 +20,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/deliver/deliverfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -47,11 +48,11 @@ var _ = Describe("the core loop against GitHub", Label("integration"), func() {
 		SpecTimeout(4*time.Minute), func(ctx SpecContext) {
 			readCtx, cancel := context.WithTimeout(ctx, githubReadTimeout)
 			defer cancel()
-			tokens := forge.GHTokenSource(daemon.ExecRunner{})
+			tokens := github.GHTokenSource(daemon.ExecRunner{})
 			if _, err := tokens.Token(readCtx); err != nil {
-				Skip("no GitHub token (set " + forge.TokenEnv + " or log in with gh): " + err.Error())
+				Skip("no GitHub token (set " + github.TokenEnv + " or log in with gh): " + err.Error())
 			}
-			fc := forge.NewClient(&http.Client{Timeout: githubReadTimeout}, githubAPI, tokens)
+			fc := github.NewClient(&http.Client{Timeout: githubReadTimeout}, githubAPI, tokens)
 			viewer, err := fc.Viewer(readCtx)
 			Expect(err).NotTo(HaveOccurred(), "reading the token's account")
 			target := forge.ThreadRef{Host: "github.com", Repo: e2eRepo, Number: e2eNumber}

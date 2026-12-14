@@ -790,7 +790,6 @@ func deliveryStatus(s deliver.SessionStatus) DeliveryStatus {
 
 // Ensure the real parts satisfy the daemon's interfaces.
 var (
-	_ Forge     = (*forge.Client)(nil)
 	_ Store     = (*registry.Store)(nil)
 	_ Policy    = (*policy.Policy)(nil)
 	_ Deliverer = (*deliver.Deliverer)(nil)

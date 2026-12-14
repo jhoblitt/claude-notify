@@ -1,4 +1,4 @@
-package forge_test
+package github_test
 
 import (
 	"context"
@@ -14,12 +14,13 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/forgefakes"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
-func newClient(server *fakeGitHub) *forge.Client {
+func newClient(server *fakeGitHub) *github.Client {
 	token := &forgefakes.FakeTokenSource{}
 	token.TokenReturns("tok", nil)
-	return forge.NewClient(server.Client(), server.URL, token)
+	return github.NewClient(server.Client(), server.URL, token)
 }
 
 var _ = Describe("Client.Detect", func() {
@@ -56,7 +57,7 @@ var _ = Describe("Client.Detect", func() {
 			Ref:            forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: 7},
 			NodeID:         "PR_a",
 			RepoID:         "R_repo",
-			Kind:           forge.PullRequest,
+			Kind:           forge.Change,
 			State:          "OPEN",
 			Draft:          true,
 			UpdatedAt:      time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
@@ -123,7 +124,7 @@ var _ = Describe("Client.Detect", func() {
 				continue
 			}
 			Expect(d.Err).NotTo(HaveOccurred(), "detection %d", i)
-			Expect(d.Kind).To(Equal(forge.PullRequest), "detection %d", i)
+			Expect(d.Kind).To(Equal(forge.Change), "detection %d", i)
 		}
 	})
 
@@ -171,7 +172,7 @@ var _ = Describe("Client.Detect", func() {
 		token := &forgefakes.FakeTokenSource{}
 		token.TokenReturns("tok", nil)
 		httpClient := &http.Client{Transport: cancelOnClose{next: server.Client().Transport, cancel: cancel}}
-		client := forge.NewClient(httpClient, server.URL, token)
+		client := github.NewClient(httpClient, server.URL, token)
 
 		got, _, err := client.Detect(cancelCtx, []string{"PR_a"})
 
@@ -202,7 +203,7 @@ var _ = Describe("Client.Detect", func() {
 		DeferCleanup(server.Close)
 		token := &forgefakes.FakeTokenSource{}
 		token.TokenReturns("tok", nil)
-		client := forge.NewClient(server.Client(), server.URL, token)
+		client := github.NewClient(server.Client(), server.URL, token)
 
 		_, _, err := client.Detect(ctx, []string{"PR_a"})
 
@@ -300,7 +301,7 @@ var _ = Describe("Client.Resolve", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.Ref).To(Equal(ref))
-		Expect(got.Kind).To(Equal(forge.PullRequest))
+		Expect(got.Kind).To(Equal(forge.Change))
 		Expect(got.NodeID).To(Equal("PR_kw"))
 		Expect(got.RepoID).To(Equal("R_repo"))
 		Expect(got.ViewerIsAuthor).To(BeTrue())

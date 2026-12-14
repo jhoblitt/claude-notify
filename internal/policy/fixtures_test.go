@@ -20,11 +20,11 @@ const (
 
 // Actors are values; specs copy them and never mutate the originals.
 var (
-	self     = forge.Actor{Login: viewer, IsViewer: true, Association: "OWNER"}
-	member   = forge.Actor{Login: "maint", Association: "MEMBER"}
-	listed   = forge.Actor{Login: "friend", Association: "NONE"}
-	stranger = forge.Actor{Login: "rando", Association: "NONE"}
-	typedBot = forge.Actor{Login: "dependabot[bot]", IsBot: true, Association: "NONE"}
+	self     = forge.Actor{Login: viewer, IsViewer: true, Standing: "OWNER"}
+	member   = forge.Actor{Login: "maint", Standing: "MEMBER"}
+	listed   = forge.Actor{Login: "friend", Standing: "NONE"}
+	stranger = forge.Actor{Login: "rando", Standing: "NONE"}
+	typedBot = forge.Actor{Login: "dependabot[bot]", IsBot: true, Standing: "NONE"}
 	nobody   = forge.Actor{}
 )
 
@@ -44,7 +44,7 @@ func thread(repo string) forge.ThreadRef {
 func ownerBinding(repo string, own bool) registry.Binding {
 	return registry.Binding{
 		Thread:  thread(repo),
-		Kind:    forge.PullRequest,
+		Kind:    forge.Change,
 		Own:     own,
 		Session: "sess-1",
 		Role:    registry.Owner,

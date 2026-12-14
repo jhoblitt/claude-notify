@@ -106,15 +106,15 @@ func (d *Daemon) inferBackports(ctx context.Context, links map[string][]lookup.R
 		d.inf.searches++
 		groups = slices.Concat(groups[start:], groups[:start])
 	}
-	res, err := d.deps.Forge.Backports(ctx, groups, assignee, d.cfg.ResolveTimeout)
+	res, err := d.deps.Forge.Derived(ctx, groups, assignee, d.cfg.ResolveTimeout)
 	if err != nil {
 		d.log.DebugContext(ctx, "searching for backports", slog.Any("error", err))
 		return
 	}
 	d.noteSearch(ctx, res)
-	slices.SortFunc(res.Backports, func(a, b forge.Backport) int { return compareKeys(keyOf(a.Ref), keyOf(b.Ref)) })
+	slices.SortFunc(res.Found, func(a, b forge.Derived) int { return compareKeys(keyOf(a.Ref), keyOf(b.Ref)) })
 	rd := &backportRound{links: links, reads: reads, remaining: remaining, budgetKnown: known}
-	for _, bp := range res.Backports {
+	for _, bp := range res.Found {
 		if ctx.Err() != nil {
 			return
 		}
@@ -126,7 +126,7 @@ func (d *Daemon) inferBackports(ctx context.Context, links map[string][]lookup.R
 // owner binding to a pull request on github.com the account opened or is
 // recorded as having committed to, under a name GitHub could give it.
 func isOriginal(b *registry.Binding) bool {
-	return b.Role == registry.Owner && b.Kind == forge.PullRequest && (b.Own || b.IsCommitted()) &&
+	return b.Role == registry.Owner && b.Kind == forge.Change && (b.Own || b.IsCommitted()) &&
 		strings.EqualFold(b.Thread.Host, githubHost) && forge.ValidRef(b.Thread.Repo, b.Thread.Number)
 }
 
@@ -151,7 +151,7 @@ func searchable(bs []registry.Binding) []string {
 // in the daemon's run and at debug after that, searches the round's own end
 // cut off at debug, as no request of theirs failed, and results left unread
 // at warn once.
-func (d *Daemon) noteSearch(ctx context.Context, res forge.BackportSearch) {
+func (d *Daemon) noteSearch(ctx context.Context, res forge.DerivedSearch) {
 	if len(res.Failed) > 0 {
 		repos := slog.Int("repositories", len(res.Failed))
 		if d.warnOnce("backport search failed") {
@@ -187,7 +187,7 @@ func (d *Daemon) noteSearch(ctx context.Context, res forge.BackportSearch) {
 // reconsidered in this run; a backport no session is connected with, or
 // one refused for a session only a link connects with it, is reconsidered
 // each round. d.cycleMu must be held.
-func (d *Daemon) bindBackport(ctx context.Context, bp forge.Backport, rd *backportRound) {
+func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backportRound) {
 	k := keyOf(bp.Ref)
 	if d.inf.backports[k] {
 		return
@@ -244,7 +244,7 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Backport, rd *backpo
 		Thread:        bp.Ref,
 		NodeID:        bp.NodeID,
 		RepoID:        bp.RepoID,
-		Kind:          forge.PullRequest,
+		Kind:          forge.Change,
 		Own:           bp.ViewerIsAuthor,
 		Session:       orig.session,
 		Role:          registry.Owner,
@@ -275,7 +275,7 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Backport, rd *backpo
 // an opt-out is recorded for it; "" when none holds. existing is the
 // session's own owner binding to bp with no backport record, which gains
 // one and is not refused for an opt-out.
-func (d *Daemon) leftAlone(bs []registry.Binding, bp forge.Backport, session string) (
+func (d *Daemon) leftAlone(bs []registry.Binding, bp forge.Derived, session string) (
 	existing *registry.Binding, reason string,
 ) {
 	for i := range bs {
@@ -300,14 +300,14 @@ func (d *Daemon) leftAlone(bs []registry.Binding, bp forge.Backport, session str
 // sameRepo reports whether b's thread is in bp's repository: by GitHub's id
 // as well as by name, since a binding keeps the name it was made under,
 // which a rename can hand to another repository.
-func sameRepo(b *registry.Binding, bp forge.Backport) bool {
+func sameRepo(b *registry.Binding, bp forge.Derived) bool {
 	return b.RepoID == bp.RepoID && strings.EqualFold(b.Thread.Repo, bp.Ref.Repo) &&
 		strings.EqualFold(b.Thread.Host, bp.Ref.Host)
 }
 
 // ownedOriginal returns bp's original when its binding in bs is an
 // original as isOriginal counts one, or nil.
-func ownedOriginal(bs []registry.Binding, bp forge.Backport) *original {
+func ownedOriginal(bs []registry.Binding, bp forge.Derived) *original {
 	for i := range bs {
 		b := &bs[i]
 		if isOriginal(b) && b.Thread.Number == bp.Of && sameRepo(b, bp) {
@@ -323,10 +323,10 @@ func ownedOriginal(bs []registry.Binding, bp forge.Backport) *original {
 
 // boundOriginal returns bp's original when a session owns a binding to it
 // of any kind, or nil.
-func boundOriginal(bs []registry.Binding, bp forge.Backport) *original {
+func boundOriginal(bs []registry.Binding, bp forge.Derived) *original {
 	for i := range bs {
 		b := &bs[i]
-		if b.Role == registry.Owner && b.Kind == forge.PullRequest && b.Thread.Number == bp.Of && sameRepo(b, bp) {
+		if b.Role == registry.Owner && b.Kind == forge.Change && b.Thread.Number == bp.Of && sameRepo(b, bp) {
 			return &original{session: b.Session, basis: basisOf(b), node: b.NodeID, thread: b.Thread, assigned: true}
 		}
 	}
@@ -355,7 +355,7 @@ func basisOf(b *registry.Binding) registry.Basis {
 // bp's repository by GitHub's id. stop is set when bp is left alone this
 // round, which needs no read and is not remembered: another session's
 // ownership, the session's watch and an opt-out can each change.
-func (d *Daemon) linkedOriginal(ctx context.Context, bp forge.Backport, rd *backportRound) (
+func (d *Daemon) linkedOriginal(ctx context.Context, bp forge.Derived, rd *backportRound) (
 	orig *original, stop bool,
 ) {
 	bs := d.deps.Store.Bindings()
@@ -450,7 +450,7 @@ func (d *Daemon) readOriginal(ctx context.Context, ref forge.ThreadRef, rd *back
 			d.log.WarnContext(ctx, originalReadFailedMsg, thread)
 		}
 		return originalRead{}, false
-	case det.Kind != forge.PullRequest || det.Ref.Number != ref.Number || !strings.EqualFold(det.Ref.Host, ref.Host):
+	case det.Kind != forge.Change || det.Ref.Number != ref.Number || !strings.EqualFold(det.Ref.Host, ref.Host):
 		read = originalRead{missing: true}
 	default:
 		read = originalRead{
@@ -466,7 +466,7 @@ func (d *Daemon) readOriginal(ctx context.Context, ref forge.ThreadRef, rd *back
 
 // backportsOf counts the owner bindings in bs recorded as backports of
 // bp's original.
-func backportsOf(bs []registry.Binding, bp forge.Backport) int {
+func backportsOf(bs []registry.Binding, bp forge.Derived) int {
 	n := 0
 	for i := range bs {
 		b := &bs[i]

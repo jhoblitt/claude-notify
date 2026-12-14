@@ -57,7 +57,7 @@ func addition(b registry.Binding, ownerSession string) string {
 func ownPR() registry.Binding {
 	return registry.Binding{
 		Thread:  forge.ThreadRef{Host: "github.com", Repo: "o/r", Number: 7},
-		Kind:    forge.PullRequest,
+		Kind:    forge.Change,
 		Own:     true,
 		Session: "s",
 		Role:    registry.Owner,

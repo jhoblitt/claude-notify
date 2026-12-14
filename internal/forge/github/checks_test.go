@@ -1,4 +1,4 @@
-package forge_test
+package github_test
 
 import (
 	"context"
@@ -57,7 +57,7 @@ func checksResponder(mutate map[string]func(map[string]any), failing ...string) 
 }
 
 func pullRequestDetection(id string) forge.Detection {
-	return forge.Detection{NodeID: id, Kind: forge.PullRequest, HeadOID: "abc123"}
+	return forge.Detection{NodeID: id, Kind: forge.Change, HeadOID: "abc123"}
 }
 
 var _ = Describe("Client.Checks", func() {

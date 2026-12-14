@@ -166,7 +166,7 @@ func randActor(r *rand.Rand) forge.Actor {
 		Login:        randString(r),
 		IsViewer:     r.IntN(6) == 0,
 		IsBot:        r.IntN(4) == 0,
-		Association:  randAssociation(r),
+		Standing:     randAssociation(r),
 		CanPush:      r.IntN(2) == 0,
 		CanPushKnown: r.IntN(2) == 0,
 	}
@@ -325,7 +325,7 @@ func markedActor(r *rand.Rand, trusted, listWake, listBots bool) forge.Actor {
 		Login:        prefix + randString(r),
 		IsViewer:     r.IntN(8) == 0,
 		IsBot:        r.IntN(4) == 0,
-		Association:  randAssociation(r),
+		Standing:     randAssociation(r),
 		CanPush:      r.IntN(2) == 0,
 		CanPushKnown: r.IntN(2) == 0,
 	}
@@ -341,7 +341,7 @@ func markedActor(r *rand.Rand, trusted, listWake, listBots bool) forge.Actor {
 	case a.IsBot || listedBot:
 		named = listedBot
 	case trusted:
-		named = slices.Contains([]string{"OWNER", "MEMBER", "COLLABORATOR"}, a.Association) || canPush
+		named = slices.Contains([]string{"OWNER", "MEMBER", "COLLABORATOR"}, a.Standing) || canPush
 	}
 	if named && !a.IsViewer {
 		a.Login = namedMarker + a.Login

@@ -14,7 +14,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
-	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
@@ -64,7 +64,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		}
 	}()
 
-	fc := forge.NewClient(&http.Client{Timeout: httpTimeout}, e.githubAPI, forge.GHTokenSource(e.run))
+	fc := github.NewClient(&http.Client{Timeout: httpTimeout}, e.githubAPI, github.GHTokenSource(e.run))
 	viewer, err := readViewer(ctx, fc)
 	if ctx.Err() != nil {
 		// Interrupted while starting: a stop, not a failure.
@@ -130,8 +130,10 @@ func inferLookup(cfg config) daemon.Lookup {
 
 // readViewer reads the token's account within accountTimeout, getting the
 // token included.
-func readViewer(ctx context.Context, fc *forge.Client) (forge.Viewer, error) {
+func readViewer(ctx context.Context, fc *github.Client) (github.Viewer, error) {
 	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
 	defer cancel()
 	return fc.Viewer(ctx)
 }
+
+var _ daemon.Forge = (*github.Client)(nil)

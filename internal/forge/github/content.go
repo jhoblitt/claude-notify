@@ -1,4 +1,4 @@
-package forge
+package github
 
 import (
 	"cmp"
@@ -11,11 +11,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-)
 
-// MaxWindow is the largest window a content read takes: GitHub returns at
-// most 100 entries per GraphQL connection or REST page.
-const MaxWindow = 100
+	"github.com/jhoblitt/claude-notify/internal/forge"
+)
 
 const actorFields = `{ __typename login }`
 
@@ -65,19 +63,19 @@ const contentQuery = `query($id: ID!, $n: Int!) {
 }`
 
 // The closed vocabularies of the content read; a value outside one becomes
-// Unknown.
+// forge.Unknown.
 var (
 	reviewStates = []string{"PENDING", "COMMENTED", "APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
-	eventKinds   = map[string]EventKind{
-		"LabeledEvent":            Labeled,
-		"UnlabeledEvent":          Unlabeled,
-		"ClosedEvent":             Closed,
-		"ReopenedEvent":           Reopened,
-		"MergedEvent":             Merged,
-		"ReadyForReviewEvent":     ReadyForReview,
-		"ConvertToDraftEvent":     ConvertedToDraft,
-		"HeadRefForcePushedEvent": ForcePushed,
-		"PullRequestCommit":       Committed,
+	eventKinds   = map[string]forge.EventKind{
+		"LabeledEvent":            forge.Labeled,
+		"UnlabeledEvent":          forge.Unlabeled,
+		"ClosedEvent":             forge.Closed,
+		"ReopenedEvent":           forge.Reopened,
+		"MergedEvent":             forge.Merged,
+		"ReadyForReviewEvent":     forge.ReadyForReview,
+		"ConvertToDraftEvent":     forge.ConvertedToDraft,
+		"HeadRefForcePushedEvent": forge.ForcePushed,
+		"PullRequestCommit":       forge.Committed,
 	}
 )
 
@@ -86,35 +84,35 @@ var (
 // query, and for a pull request the window most recently updated inline
 // review comments from the REST list, with each kind's total. Overflow is
 // set when a kind's total exceeds what was returned of it. window is at
-// most MaxWindow.
-func (c *Client) Content(ctx context.Context, d Detection, window int) (Content, error) {
-	if window < 1 || window > MaxWindow {
-		return Content{}, fmt.Errorf("reading content of %s: window %d is not in 1..%d", d.Ref, window, MaxWindow)
+// most forge.MaxWindow.
+func (c *Client) Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error) {
+	if window < 1 || window > forge.MaxWindow {
+		return forge.Content{}, fmt.Errorf("reading content of %s: window %d is not in 1..%d", d.Ref, window, forge.MaxWindow)
 	}
-	if d.Kind != PullRequest && d.Kind != Issue {
-		return Content{}, fmt.Errorf("reading content of %s: unknown thread kind", d.Ref)
+	if d.Kind != forge.Change && d.Kind != forge.Issue {
+		return forge.Content{}, fmt.Errorf("reading content of %s: unknown thread kind", d.Ref)
 	}
 	owner, name, ok := splitRepo(d.Ref.Repo)
 	if !ok {
-		return Content{}, fmt.Errorf("reading content of %s: repository is not owner/name", d.Ref)
+		return forge.Content{}, fmt.Errorf("reading content of %s: repository is not owner/name", d.Ref)
 	}
 	out, viewer, err := c.contentGraphQL(ctx, d, window)
 	if err != nil {
-		return Content{}, fmt.Errorf("reading content of %s: %w", d.Ref, err)
+		return forge.Content{}, fmt.Errorf("reading content of %s: %w", d.Ref, err)
 	}
-	if d.Kind == PullRequest {
+	if d.Kind == forge.Change {
 		pull := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/pulls/" + strconv.Itoa(d.Ref.Number)
 		inline, total, err := c.inlineComments(ctx, pull, window, viewer)
 		if err != nil {
-			return Content{}, fmt.Errorf("reading inline comments of %s: %w", d.Ref, err)
+			return forge.Content{}, fmt.Errorf("reading inline comments of %s: %w", d.Ref, err)
 		}
 		out.Items = append(out.Items, inline...)
-		out.Totals[InlineComment] = total
+		out.Totals[forge.InlineComment] = total
 	}
-	slices.SortStableFunc(out.Items, func(a, b Item) int {
+	slices.SortStableFunc(out.Items, func(a, b forge.Item) int {
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
 	})
-	returned := make(map[ItemKind]int, len(out.Totals))
+	returned := make(map[forge.ItemKind]int, len(out.Totals))
 	for i := range out.Items {
 		returned[out.Items[i].Kind]++
 	}
@@ -184,17 +182,17 @@ type contentNode struct {
 
 // contentGraphQL reads comments, reviews and timeline events, and returns
 // them with the viewer's login.
-func (c *Client) contentGraphQL(ctx context.Context, d Detection, window int) (Content, string, error) {
+func (c *Client) contentGraphQL(ctx context.Context, d forge.Detection, window int) (forge.Content, string, error) {
 	data, gqlErrs, err := c.graphQL(ctx, contentQuery, map[string]any{"id": d.NodeID, "n": window})
 	if err != nil {
-		return Content{}, "", err
+		return forge.Content{}, "", err
 	}
 	if len(gqlErrs) > 0 {
 		errs := make([]error, len(gqlErrs))
 		for i, e := range gqlErrs {
 			errs[i] = e.err()
 		}
-		return Content{}, "", errors.Join(errs...)
+		return forge.Content{}, "", errors.Join(errs...)
 	}
 	var resp struct {
 		Viewer struct {
@@ -203,40 +201,40 @@ func (c *Client) contentGraphQL(ctx context.Context, d Detection, window int) (C
 		Node *contentNode `json:"node"`
 	}
 	if err := json.Unmarshal(data, &resp); err != nil {
-		return Content{}, "", fmt.Errorf("%w: undecodable content", ErrMalformed)
+		return forge.Content{}, "", fmt.Errorf("%w: undecodable content", forge.ErrMalformed)
 	}
 	if resp.Node == nil {
-		return Content{}, "", ErrNotFound
+		return forge.Content{}, "", forge.ErrNotFound
 	}
 	if resp.Viewer.Login == "" {
-		return Content{}, "", fmt.Errorf("%w: no viewer", ErrMalformed)
+		return forge.Content{}, "", fmt.Errorf("%w: no viewer", forge.ErrMalformed)
 	}
 	n, viewer := resp.Node, resp.Viewer.Login
 
-	var out Content
+	var out forge.Content
 	var timeline *timelineConnection
 	switch {
-	case d.Kind == PullRequest && n.Typename == "PullRequest":
+	case d.Kind == forge.Change && n.Typename == "PullRequest":
 		timeline = n.PullRequestTimeline
-		out.Totals = map[ItemKind]int{Comment: n.Comments.TotalCount, Review: n.Reviews.TotalCount}
-	case d.Kind == Issue && n.Typename == "Issue":
+		out.Totals = map[forge.ItemKind]int{forge.Comment: n.Comments.TotalCount, forge.Review: n.Reviews.TotalCount}
+	case d.Kind == forge.Issue && n.Typename == "Issue":
 		timeline = n.IssueTimeline
-		out.Totals = map[ItemKind]int{Comment: n.Comments.TotalCount}
+		out.Totals = map[forge.ItemKind]int{forge.Comment: n.Comments.TotalCount}
 	default:
-		return Content{}, "", fmt.Errorf("%w: node is not the kind of thread detected", ErrMalformed)
+		return forge.Content{}, "", fmt.Errorf("%w: node is not the kind of thread detected", forge.ErrMalformed)
 	}
 
 	for _, cn := range n.Comments.Nodes {
-		it, err := cn.item(Comment, viewer)
+		it, err := cn.item(forge.Comment, viewer)
 		if err != nil {
-			return Content{}, "", err
+			return forge.Content{}, "", err
 		}
 		out.Items = append(out.Items, it)
 	}
 	for _, rn := range n.Reviews.Nodes {
-		it, err := rn.item(Review, viewer)
+		it, err := rn.item(forge.Review, viewer)
 		if err != nil {
-			return Content{}, "", err
+			return forge.Content{}, "", err
 		}
 		if rn.SubmittedAt != nil {
 			it.CreatedAt = *rn.SubmittedAt
@@ -249,7 +247,7 @@ func (c *Client) contentGraphQL(ctx context.Context, d Detection, window int) (C
 		for _, tn := range timeline.Nodes {
 			e, err := tn.event(viewer)
 			if err != nil {
-				return Content{}, "", err
+				return forge.Content{}, "", err
 			}
 			out.Events = append(out.Events, e)
 		}
@@ -257,12 +255,12 @@ func (c *Client) contentGraphQL(ctx context.Context, d Detection, window int) (C
 	return out, viewer, nil
 }
 
-func (cn commentNode) item(kind ItemKind, viewer string) (Item, error) {
+func (cn commentNode) item(kind forge.ItemKind, viewer string) (forge.Item, error) {
 	if cn.ID == "" {
-		return Item{}, fmt.Errorf("%w: item without an id", ErrMalformed)
+		return forge.Item{}, fmt.Errorf("%w: item without an id", forge.ErrMalformed)
 	}
-	it := Item{ID: cn.ID, Kind: kind, Actor: cn.Author.actor(viewer), CreatedAt: cn.CreatedAt}
-	it.Actor.Association = known(cn.AuthorAssociation, Associations)
+	it := forge.Item{ID: cn.ID, Kind: kind, Actor: cn.Author.actor(viewer), CreatedAt: cn.CreatedAt}
+	it.Actor.Standing = known(cn.AuthorAssociation, forge.Associations)
 	if cn.LastEditedAt != nil {
 		it.EditedAt = *cn.LastEditedAt
 	}
@@ -271,35 +269,35 @@ func (cn commentNode) item(kind ItemKind, viewer string) (Item, error) {
 
 // actor returns the zero Actor for a nil node: GitHub reports a deleted
 // account's author as null.
-func (a *actorNode) actor(viewer string) Actor {
+func (a *actorNode) actor(viewer string) forge.Actor {
 	if a == nil {
-		return Actor{}
+		return forge.Actor{}
 	}
-	return Actor{Login: a.Login, IsViewer: strings.EqualFold(a.Login, viewer), IsBot: a.Typename == "Bot"}
+	return forge.Actor{Login: a.Login, IsViewer: strings.EqualFold(a.Login, viewer), IsBot: a.Typename == "Bot"}
 }
 
 // event converts one timeline entry. A commit names no actor: its author
 // and committer are not who pushed it. An entry of a type the client does
 // not know is the zero Event.
-func (tn timelineNode) event(viewer string) (Event, error) {
+func (tn timelineNode) event(viewer string) (forge.Event, error) {
 	kind, ok := eventKinds[tn.Typename]
 	if !ok {
-		return Event{}, nil
+		return forge.Event{}, nil
 	}
-	e := Event{Kind: kind, Actor: tn.Actor.actor(viewer)}
+	e := forge.Event{Kind: kind, Actor: tn.Actor.actor(viewer)}
 	switch kind {
-	case Labeled, Unlabeled:
+	case forge.Labeled, forge.Unlabeled:
 		if tn.Label == nil {
-			return Event{}, fmt.Errorf("%w: label event without a label", ErrMalformed)
+			return forge.Event{}, fmt.Errorf("%w: label event without a label", forge.ErrMalformed)
 		}
 		e.Name = tn.Label.Name
-	case ForcePushed:
+	case forge.ForcePushed:
 		if tn.AfterCommit != nil {
 			e.After = tn.AfterCommit.OID
 		}
-	case Committed:
+	case forge.Committed:
 		if tn.Commit == nil {
-			return Event{}, fmt.Errorf("%w: commit item without a commit", ErrMalformed)
+			return forge.Event{}, fmt.Errorf("%w: commit item without a commit", forge.ErrMalformed)
 		}
 		e.Name = tn.Commit.OID
 	}
@@ -323,7 +321,7 @@ type restReviewComment struct {
 // comments of the pull request at the REST path pull, and the pull
 // request's total of them. A comment whose update time differs from its
 // creation time was edited.
-func (c *Client) inlineComments(ctx context.Context, pull string, window int, viewer string) ([]Item, int, error) {
+func (c *Client) inlineComments(ctx context.Context, pull string, window int, viewer string) ([]forge.Item, int, error) {
 	var comments []restReviewComment
 	query := url.Values{
 		"sort":      {"updated"},
@@ -339,22 +337,22 @@ func (c *Client) inlineComments(ctx context.Context, pull string, window int, vi
 		return nil, 0, err
 	}
 	if pr.ReviewComments == nil {
-		return nil, 0, fmt.Errorf("%w: pull request without a review comment total", ErrMalformed)
+		return nil, 0, fmt.Errorf("%w: pull request without a review comment total", forge.ErrMalformed)
 	}
 	if err := c.getREST(ctx, pull+"/comments", query, &comments); err != nil {
 		return nil, 0, err
 	}
-	items := make([]Item, 0, len(comments))
+	items := make([]forge.Item, 0, len(comments))
 	for _, rc := range comments {
-		it := Item{ID: strconv.FormatInt(rc.ID, 10), Kind: InlineComment, CreatedAt: rc.CreatedAt}
+		it := forge.Item{ID: strconv.FormatInt(rc.ID, 10), Kind: forge.InlineComment, CreatedAt: rc.CreatedAt}
 		if rc.User != nil {
-			it.Actor = Actor{
+			it.Actor = forge.Actor{
 				Login:    rc.User.Login,
 				IsViewer: strings.EqualFold(rc.User.Login, viewer),
 				IsBot:    rc.User.Type == "Bot",
 			}
 		}
-		it.Actor.Association = known(rc.AuthorAssociation, Associations)
+		it.Actor.Standing = known(rc.AuthorAssociation, forge.Associations)
 		if !rc.UpdatedAt.Equal(rc.CreatedAt) {
 			it.EditedAt = rc.UpdatedAt
 		}

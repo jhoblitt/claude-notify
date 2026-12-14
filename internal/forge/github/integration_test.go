@@ -1,6 +1,6 @@
 //go:build integration
 
-package forge_test
+package github_test
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 // execRunner runs gh for the real token source.
@@ -42,12 +43,12 @@ func oldestFirst(items []forge.Item) bool {
 var _ = Describe("the real GitHub API", Label("integration"), Ordered, func() {
 	const repo = "jhoblitt/gh-event-spike-throwaway"
 	var (
-		client              *forge.Client
+		client              *github.Client
 		merged, issue, open forge.Detection
 	)
 
 	BeforeAll(func(ctx SpecContext) {
-		client = forge.NewClient(&http.Client{Timeout: 30 * time.Second}, "https://api.github.com", forge.GHTokenSource(execRunner{}))
+		client = github.NewClient(&http.Client{Timeout: 30 * time.Second}, "https://api.github.com", github.GHTokenSource(execRunner{}))
 		resolve := func(number int) forge.Detection {
 			GinkgoHelper()
 			d, err := client.Resolve(ctx, forge.ThreadRef{Host: "github.com", Repo: repo, Number: number})
@@ -60,7 +61,7 @@ var _ = Describe("the real GitHub API", Label("integration"), Ordered, func() {
 	It("resolves a merged pull request, an issue and an open pull request", func() {
 		Expect(merged).To(SatisfyAll(
 			HaveField("Ref", forge.ThreadRef{Host: "github.com", Repo: repo, Number: 1}),
-			HaveField("Kind", forge.PullRequest),
+			HaveField("Kind", forge.Change),
 			HaveField("State", "MERGED"),
 			HaveField("NodeID", Not(BeEmpty())),
 			HaveField("RepoID", Not(BeEmpty())),
@@ -71,7 +72,7 @@ var _ = Describe("the real GitHub API", Label("integration"), Ordered, func() {
 			HaveField("RepoID", merged.RepoID),
 		))
 		Expect(open).To(SatisfyAll(
-			HaveField("Kind", forge.PullRequest),
+			HaveField("Kind", forge.Change),
 			HaveField("State", "OPEN"),
 			HaveField("HeadOID", Not(BeEmpty())),
 		))

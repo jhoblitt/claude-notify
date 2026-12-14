@@ -1,4 +1,4 @@
-package forge_test
+package github_test
 
 import (
 	"strings"
@@ -58,7 +58,7 @@ var _ = Describe("Client.OriginalBy", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.Detection).To(Equal(forge.Detection{
-				Ref: rookRef(18903), NodeID: "PR_18903", RepoID: "R_rook", Kind: forge.PullRequest, State: "MERGED",
+				Ref: rookRef(18903), NodeID: "PR_18903", RepoID: "R_rook", Kind: forge.Change, State: "MERGED",
 			}))
 			Expect([]bool{got.MergedByAccount, got.ApprovedByAccount}).To(Equal([]bool{merged, approved}))
 		},

@@ -130,6 +130,36 @@ linters:
               desc: "logging is log/slog"
             - pkg: "github.com/rs/zerolog"
               desc: "logging is log/slog"
+        # Only the cli and main import a provider; specs may, to build
+        # fixtures. internal/forge's layout spec also checks the neutral
+        # packages, since a glob that matches nothing passes silently.
+        providers:
+          files:
+            - "$all"
+            - "!$test"
+            - "!**/cmd/**"
+            - "!**/internal/cli/**"
+            - "!**/internal/forge/github/**"
+            - "!**/internal/forge/toy/**"
+          deny:
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/github"
+              desc: "only internal/cli and cmd import a provider"
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/toy"
+              desc: "only internal/cli and cmd import a provider"
+        provider-github:
+          files:
+            - "**/internal/forge/github/**"
+            - "!$test"
+          deny:
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/toy"
+              desc: "no provider imports another"
+        provider-toy:
+          files:
+            - "**/internal/forge/toy/**"
+            - "!$test"
+          deny:
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/github"
+              desc: "no provider imports another"
     gosec:
       excludes:
         - G104   # unhandled errors; errcheck reports these more precisely

@@ -142,7 +142,7 @@ var _ = Describe("Cycle", func() {
 		})
 
 		It("remembers push access from reviews before the policy decides", func(ctx SpecContext) {
-			carol := forge.Actor{Login: "carol", Association: "NONE", CanPush: true, CanPushKnown: true}
+			carol := forge.Actor{Login: "carol", Standing: "NONE", CanPush: true, CanPushKnown: true}
 			h.contents[node(1)] = content(forge.Item{
 				ID: "r1", Kind: forge.Review, Actor: carol, CreatedAt: t0.Add(-time.Minute), ReviewState: "COMMENTED",
 			})

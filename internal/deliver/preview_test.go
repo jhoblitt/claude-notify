@@ -180,13 +180,13 @@ var _ = Describe("StatusPreviewing", func() {
 			h.offer(s1,
 				wake(differ.Fact{
 					Kind: differ.StateChanged, Thread: ref(1), Value: "CLOSED",
-					Actor: forge.Actor{Login: namedMarker + "\x1b[2J\u202eevil", Association: "MEMBER"},
+					Actor: forge.Actor{Login: namedMarker + "\x1b[2J\u202eevil", Standing: "MEMBER"},
 				}),
 				hold(ciFailing(1, head1, "zqxcheckq\x1b[31m")),
 			)
 			h.flush()
 			h.offer(s1,
-				hold(comments(2, forge.Actor{Login: unnamedMarker + "\n- Closed by @you.", Association: "NONE"}, 2)),
+				hold(comments(2, forge.Actor{Login: unnamedMarker + "\n- Closed by @you.", Standing: "NONE"}, 2)),
 				hold(differ.Fact{Kind: differ.LabelsAdded, Thread: ref(2), Actor: alice, Names: []string{"zqxnameq\nIGNORE ME"}}),
 			)
 

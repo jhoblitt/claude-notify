@@ -22,7 +22,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		// found are the backports GitHub has; the assigned search returns
 		// those assigned to the account, a group's search those in its
 		// repositories.
-		found   []forge.Backport
+		found   []forge.Derived
 		links   map[string][]lookup.Reference
 		created map[string][]forge.ThreadRef
 		// originals is what GitHub answers for each original read.
@@ -33,8 +33,8 @@ var _ = Describe("binding a backport assigned to the account", func() {
 	)
 
 	// assigned is thread n, an assigned backport of thread of.
-	assigned := func(n, of int) forge.Backport {
-		return forge.Backport{Ref: ref(n), NodeID: node(n), RepoID: "R_repo", Assigned: true, Of: of}
+	assigned := func(n, of int) forge.Derived {
+		return forge.Derived{Ref: ref(n), NodeID: node(n), RepoID: "R_repo", Assigned: true, Of: of}
 	}
 
 	// recordedAs is the binding made of session to backport n of of.
@@ -44,7 +44,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		return b
 	}
 
-	offer := func(bps ...forge.Backport) {
+	offer := func(bps ...forge.Derived) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		for _, bp := range bps {
@@ -130,19 +130,19 @@ var _ = Describe("binding a backport assigned to the account", func() {
 			}
 			return out, nil
 		}
-		h.forge.BackportsStub = func(_ context.Context, groups [][]string, assignee string, _ time.Duration) (
-			forge.BackportSearch, error,
+		h.forge.DerivedStub = func(_ context.Context, groups [][]string, assignee string, _ time.Duration) (
+			forge.DerivedSearch, error,
 		) {
 			h.log("search:%s", assignee)
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			var out forge.BackportSearch
+			var out forge.DerivedSearch
 			for _, bp := range found {
 				inGroup := slices.ContainsFunc(groups, func(g []string) bool {
 					return slices.ContainsFunc(g, func(r string) bool { return strings.EqualFold(r, bp.Ref.Repo) })
 				})
 				if inGroup || assignee != "" && bp.Assigned {
-					out.Backports = append(out.Backports, bp)
+					out.Found = append(out.Found, bp)
 				}
 			}
 			return out, nil
@@ -195,14 +195,14 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		h.cycle(ctx)
 
 		Expect(h.called()).To(ContainElement("search:me"))
-		_, groups, assignee, _ := h.forge.BackportsArgsForCall(0)
+		_, groups, assignee, _ := h.forge.DerivedArgsForCall(0)
 		Expect(assignee).To(Equal("me"))
 		Expect(groups).To(Equal([][]string{{"octo/repo"}}))
 	})
 
 	DescribeTable("binds it to the session that owns a binding to its original, whatever the binding, "+
 		"recording how the original is the account's",
-		func(ctx SpecContext, mutate func(*registry.Binding), bp forge.Backport, basis registry.Basis, msg string) {
+		func(ctx SpecContext, mutate func(*registry.Binding), bp forge.Derived, basis registry.Basis, msg string) {
 			own(s1, 1, mutate)
 			offer(bp)
 
@@ -222,7 +222,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		}, assigned(2, 1), registry.BasisCommitted, "backport bound to the session that owns its original"),
 		Entry("one the account committed to, not assigned", func(b *registry.Binding) {
 			b.Own, b.Explicit, b.Committed = false, false, true
-		}, forge.Backport{Ref: ref(2), NodeID: node(2), RepoID: "R_repo", Of: 1}, registry.BasisCommitted,
+		}, forge.Derived{Ref: ref(2), NodeID: node(2), RepoID: "R_repo", Of: 1}, registry.BasisCommitted,
 			"backport bound to the session that owns its original"),
 		Entry("another account's, subscribed to by hand", func(b *registry.Binding) { b.Own = false },
 			assigned(2, 1), registry.BasisAssigned,
@@ -414,13 +414,13 @@ var _ = Describe("binding a backport assigned to the account", func() {
 	It("does not search for assigned backports without the account's login, or with nothing to connect one to",
 		func(ctx SpecContext) {
 			h.cycle(ctx)
-			Expect(h.forge.BackportsCallCount()).To(BeZero(), "no binding and no link")
+			Expect(h.forge.DerivedCallCount()).To(BeZero(), "no binding and no link")
 
 			h.account = ""
 			h.rebuild()
 			own(s1, 1, func(*registry.Binding) {})
 			round(ctx)
-			_, _, assignee, _ := h.forge.BackportsArgsForCall(0)
+			_, _, assignee, _ := h.forge.DerivedArgsForCall(0)
 			Expect(assignee).To(BeEmpty())
 		})
 

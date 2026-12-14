@@ -90,7 +90,7 @@ func classify(authors Authors, a forge.Actor, repo string) author {
 		return author{}
 	}
 	key := strings.ToLower(a.Login)
-	standing := standings[a.Association]
+	standing := standings[a.Standing]
 	listedBot := authors.ListedBot(a.Login)
 	switch {
 	case authors.IsViewer(a):
@@ -115,9 +115,9 @@ func classify(authors Authors, a forge.Actor, repo string) author {
 	switch {
 	case standing != "" || (a.CanPushKnown && a.CanPush):
 		return author{kind: maintainerAuthor, standing: standing, key: key}
-	case a.Association == "CONTRIBUTOR":
+	case a.Standing == "CONTRIBUTOR":
 		return author{kind: contributorAuthor, key: key}
-	case a.Association == "FIRST_TIME_CONTRIBUTOR", a.Association == "FIRST_TIMER":
+	case a.Standing == "FIRST_TIME_CONTRIBUTOR", a.Standing == "FIRST_TIMER":
 		return author{kind: firstTimerAuthor, key: key}
 	}
 	return author{kind: otherAuthor, key: key}

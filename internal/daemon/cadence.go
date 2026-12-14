@@ -127,7 +127,7 @@ func (r *records) note(rec differ.Delivered, ok bool, det forge.Detection, cfg C
 // hasHead reports whether det is a pull request with a head commit, the only
 // kind of thread that has checks.
 func hasHead(det forge.Detection) bool {
-	return det.Kind == forge.PullRequest && det.HeadOID != ""
+	return det.Kind == forge.Change && det.HeadOID != ""
 }
 
 // needsBaseline: no record, or one that never stated a level because the

@@ -19,6 +19,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon/daemonfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/forgefakes"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -35,13 +36,13 @@ var (
 // searches go to a real client.
 type searchingForge struct {
 	*daemonfakes.FakeForge
-	client *forge.Client
+	client *github.Client
 }
 
-func (f searchingForge) Backports(ctx context.Context, groups [][]string, assignee string, timeout time.Duration) (
-	forge.BackportSearch, error,
+func (f searchingForge) Derived(ctx context.Context, groups [][]string, assignee string, timeout time.Duration) (
+	forge.DerivedSearch, error,
 ) {
-	return f.client.Backports(ctx, groups, assignee, timeout)
+	return f.client.Derived(ctx, groups, assignee, timeout)
 }
 
 var _ = Describe("backport discovery", func() {
@@ -49,7 +50,7 @@ var _ = Describe("backport discovery", func() {
 		h *harness
 		// found are the backports GitHub has; a search returns those in the
 		// repositories it was for.
-		found []forge.Backport
+		found []forge.Derived
 		// failing holds the repositories whose group's request fails.
 		failing map[string]bool
 		unread  []string
@@ -62,10 +63,10 @@ var _ = Describe("backport discovery", func() {
 	}
 
 	// backportIn is thread n of repo, a backport of the pull request of.
-	backportIn := func(repo string, n, of int) forge.Backport {
-		return forge.Backport{Ref: repoOf(n, repo), NodeID: node(n), RepoID: "R_repo", Of: of}
+	backportIn := func(repo string, n, of int) forge.Derived {
+		return forge.Derived{Ref: repoOf(n, repo), NodeID: node(n), RepoID: "R_repo", Of: of}
 	}
-	backport := func(n, of int) forge.Backport { return backportIn("octo/repo", n, of) }
+	backport := func(n, of int) forge.Derived { return backportIn("octo/repo", n, of) }
 
 	// recorded is the binding discovery makes of session to backport n of of.
 	recorded := func(session string, n, of int) registry.Binding {
@@ -83,7 +84,7 @@ var _ = Describe("backport discovery", func() {
 
 	// offer makes GitHub show bps, each detected as a pull request the
 	// account did not author.
-	offer := func(bps ...forge.Backport) {
+	offer := func(bps ...forge.Derived) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		for _, bp := range bps {
@@ -104,8 +105,8 @@ var _ = Describe("backport discovery", func() {
 
 	searches := func() [][][]string {
 		var out [][][]string
-		for i := range h.forge.BackportsCallCount() {
-			_, groups, _, _ := h.forge.BackportsArgsForCall(i)
+		for i := range h.forge.DerivedCallCount() {
+			_, groups, _, _ := h.forge.DerivedArgsForCall(i)
 			out = append(out, groups)
 		}
 		return out
@@ -171,11 +172,11 @@ var _ = Describe("backport discovery", func() {
 			h.bindings = append(h.bindings, b)
 			return nil
 		}
-		h.forge.BackportsStub = func(_ context.Context, groups [][]string, _ string, _ time.Duration) (forge.BackportSearch, error) {
+		h.forge.DerivedStub = func(_ context.Context, groups [][]string, _ string, _ time.Duration) (forge.DerivedSearch, error) {
 			h.log("search")
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			out := forge.BackportSearch{Unread: unread}
+			out := forge.DerivedSearch{Unread: unread}
 			for _, g := range groups {
 				if slices.ContainsFunc(g, func(r string) bool { return failing[r] }) {
 					out.Failed = append(out.Failed, g...)
@@ -183,7 +184,7 @@ var _ = Describe("backport discovery", func() {
 				}
 				for _, bp := range found {
 					if slices.ContainsFunc(g, func(r string) bool { return strings.EqualFold(r, bp.Ref.Repo) }) {
-						out.Backports = append(out.Backports, bp)
+						out.Found = append(out.Found, bp)
 					}
 				}
 			}
@@ -226,15 +227,15 @@ var _ = Describe("backport discovery", func() {
 		h.bindings = append(h.bindings,
 			registry.Binding{
 				Thread: forge.ThreadRef{Host: "github.com", Repo: "OCTO/Repo", Number: 3}, NodeID: "PR_x3", RepoID: "R_repo",
-				Kind: forge.PullRequest, Own: true, Session: s2, Role: registry.Owner,
+				Kind: forge.Change, Own: true, Session: s2, Role: registry.Owner,
 			},
 			registry.Binding{
 				Thread: repoOf(4, "octo/watched"), NodeID: "PR_x4", RepoID: "R_w",
-				Kind: forge.PullRequest, Own: true, Session: s2, Role: registry.Watcher,
+				Kind: forge.Change, Own: true, Session: s2, Role: registry.Watcher,
 			},
 			registry.Binding{
 				Thread: repoOf(5, "octo/foreign"), NodeID: "PR_x5", RepoID: "R_f",
-				Kind: forge.PullRequest, Session: s2, Role: registry.Owner,
+				Kind: forge.Change, Session: s2, Role: registry.Owner,
 			},
 			registry.Binding{
 				Thread: repoOf(6, "octo/issues"), NodeID: "I_x6", RepoID: "R_i",
@@ -242,11 +243,11 @@ var _ = Describe("backport discovery", func() {
 			},
 			registry.Binding{
 				Thread: forge.ThreadRef{Host: "ghe.example.com", Repo: "octo/enterprise", Number: 7}, NodeID: "PR_x7",
-				RepoID: "R_e", Kind: forge.PullRequest, Own: true, Session: s2, Role: registry.Owner,
+				RepoID: "R_e", Kind: forge.Change, Own: true, Session: s2, Role: registry.Owner,
 			},
 			registry.Binding{
 				Thread: repoOf(8, "octo/"+secretText+" author:x"), NodeID: "PR_x8", RepoID: "R_s",
-				Kind: forge.PullRequest, Own: true, Session: s2, Role: registry.Owner,
+				Kind: forge.Change, Own: true, Session: s2, Role: registry.Owner,
 			},
 		)
 
@@ -348,13 +349,13 @@ var _ = Describe("backport discovery", func() {
 		h.observe("s0", 9)
 		h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
 		h.cycle(ctx)
-		searched := h.forge.BackportsCallCount()
+		searched := h.forge.DerivedCallCount()
 
 		original(s1, 1)
 		offer(backport(2, 1))
 		round(ctx)
 
-		Expect(h.forge.BackportsCallCount()).To(Equal(searched), "none once the budget is known to be below the floor")
+		Expect(h.forge.DerivedCallCount()).To(Equal(searched), "none once the budget is known to be below the floor")
 		Expect(bound(2)).To(BeZero())
 	})
 
@@ -368,14 +369,14 @@ var _ = Describe("backport discovery", func() {
 
 		Expect(d.Cycle(ctx)).To(Succeed())
 
-		Expect(h.forge.BackportsCallCount()).To(BeZero())
+		Expect(h.forge.DerivedCallCount()).To(BeZero())
 	})
 
 	It("starts each round's search with the next group", func(ctx SpecContext) {
 		for i, r := range []string{longA, longB} {
 			h.bindings = append(h.bindings, registry.Binding{
 				Thread: repoOf(1, r), NodeID: "PR_long" + strconv.Itoa(i), RepoID: "R_long" + strconv.Itoa(i),
-				Kind: forge.PullRequest, Own: true, Session: s1, Role: registry.Owner, Explicit: true,
+				Kind: forge.Change, Own: true, Session: s1, Role: registry.Owner, Explicit: true,
 			})
 		}
 
@@ -412,7 +413,7 @@ var _ = Describe("backport discovery", func() {
 		for _, r := range []string{longA, longB} {
 			h.bindings = append(h.bindings, registry.Binding{
 				Thread: repoOf(1, r), NodeID: "PR_1" + repoIDs[r], RepoID: repoIDs[r],
-				Kind: forge.PullRequest, Own: true, Session: s1, Role: registry.Owner, Explicit: true,
+				Kind: forge.Change, Own: true, Session: s1, Role: registry.Owner, Explicit: true,
 			})
 		}
 		var slowOnce sync.Once
@@ -452,7 +453,7 @@ var _ = Describe("backport discovery", func() {
 		token := &forgefakes.FakeTokenSource{}
 		token.TokenReturns("tok", nil)
 		deps := h.deps()
-		deps.Forge = searchingForge{FakeForge: h.forge, client: forge.NewClient(server.Client(), server.URL, token)}
+		deps.Forge = searchingForge{FakeForge: h.forge, client: github.NewClient(server.Client(), server.URL, token)}
 		d, err := daemon.New(deps, h.cfg)
 		Expect(err).NotTo(HaveOccurred())
 		boundIn := func(repo string) types.GomegaMatcher {
@@ -476,7 +477,7 @@ var _ = Describe("backport discovery", func() {
 		round(ctx)
 		round(ctx)
 
-		Expect(h.forge.BackportsCallCount()).To(Equal(3))
+		Expect(h.forge.DerivedCallCount()).To(Equal(3))
 		Expect(bound(2)).To(Equal(1))
 		Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Owner), recorded(s1, 2, 1)))
 	})
@@ -536,14 +537,14 @@ var _ = Describe("backport discovery", func() {
 
 	It("does not warn of a failed request for groups the round's own end cut off", func(ctx SpecContext) {
 		original(s1, 1)
-		h.forge.BackportsStub = func(context.Context, [][]string, string, time.Duration) (forge.BackportSearch, error) {
-			return forge.BackportSearch{Cut: []string{"octo/repo"}}, nil
+		h.forge.DerivedStub = func(context.Context, [][]string, string, time.Duration) (forge.DerivedSearch, error) {
+			return forge.DerivedSearch{Cut: []string{"octo/repo"}}, nil
 		}
 
 		round(ctx)
 		round(ctx)
 
-		Expect(h.forge.BackportsCallCount()).To(Equal(2), "the cut-off group is searched again next round")
+		Expect(h.forge.DerivedCallCount()).To(Equal(2), "the cut-off group is searched again next round")
 		Expect(loudLogs(h.logs.String())).NotTo(ContainElement(ContainSubstring("backport search")))
 		Expect(h.logs.String()).To(ContainSubstring(
 			`"msg":"the round ended before the backport search was read in full","repositories":1`))
@@ -588,7 +589,7 @@ var _ = Describe("backport discovery", func() {
 			token := &forgefakes.FakeTokenSource{}
 			token.TokenReturns("tok", nil)
 			deps := h.deps()
-			deps.Forge = searchingForge{FakeForge: h.forge, client: forge.NewClient(server.Client(), server.URL, token)}
+			deps.Forge = searchingForge{FakeForge: h.forge, client: github.NewClient(server.Client(), server.URL, token)}
 			d, err := daemon.New(deps, h.cfg)
 			Expect(err).NotTo(HaveOccurred())
 			original(s1, 1)

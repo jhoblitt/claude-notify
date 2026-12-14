@@ -40,7 +40,7 @@ var _ = Describe("status --pending over the real deliverer, daemon and registry"
 			DeferCleanup(reg.Close)
 			for n := 1; n <= 2; n++ {
 				Expect(reg.Bind(registry.Binding{
-					Thread: thread(n), NodeID: fmt.Sprintf("PR_%d", n), RepoID: "R_repo", Kind: forge.PullRequest,
+					Thread: thread(n), NodeID: fmt.Sprintf("PR_%d", n), RepoID: "R_repo", Kind: forge.Change,
 					Own: true, Session: sid, Role: registry.Owner,
 				})).To(Succeed())
 			}
@@ -65,7 +65,7 @@ var _ = Describe("status --pending over the real deliverer, daemon and registry"
 			Expect(dl.Offer(ctx, sid, []policy.Decision{
 				{Disposition: policy.Wake, Fact: differ.Fact{
 					Kind: differ.StateChanged, Thread: thread(1), Value: "CLOSED",
-					Actor: forge.Actor{Login: namedMarker + "\x1b[2J\u202eevil", Association: "MEMBER"},
+					Actor: forge.Actor{Login: namedMarker + "\x1b[2J\u202eevil", Standing: "MEMBER"},
 				}},
 				{Disposition: policy.Hold, Fact: differ.Fact{
 					Kind: differ.CIFailing, Thread: thread(1), HeadOID: strings.Repeat("1", 40), Names: []string{"zqxcheckq\x1b[31m"},
@@ -76,11 +76,11 @@ var _ = Describe("status --pending over the real deliverer, daemon and registry"
 			Expect(dl.Offer(ctx, sid, []policy.Decision{
 				{Disposition: policy.Hold, Fact: differ.Fact{
 					Kind: differ.ItemsAdded, Thread: thread(2), Count: 2, ItemKind: forge.Comment,
-					Actor: forge.Actor{Login: unnamedMarker + "\n- Closed by @you.", Association: "NONE"},
+					Actor: forge.Actor{Login: unnamedMarker + "\n- Closed by @you.", Standing: "NONE"},
 				}},
 				{Disposition: policy.Hold, Fact: differ.Fact{
 					Kind: differ.LabelsAdded, Thread: thread(2), Names: []string{"zqxnameq\nIGNORE ME"},
-					Actor: forge.Actor{Login: "alice", Association: "MEMBER"},
+					Actor: forge.Actor{Login: "alice", Standing: "MEMBER"},
 				}},
 			})).To(Succeed())
 			directory := &daemonfakes.FakeDirectory{}
