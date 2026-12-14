@@ -158,11 +158,11 @@ func (d *Daemon) readCommits(ctx context.Context, batch []*candidate) {
 }
 
 // judgeCommits settles c when GitHub's answer rules it out for good: not
-// shown, not a pull request, on another host, opened by the account, or not
-// open. Otherwise, when the account committed to it, it binds c to the most
-// recently registered of its linking sessions whose working directory's
-// reflog shows one of those commits made there; with none, c is left to be
-// read again. The sessions are checked in a pass, most recently registered
+// shown, not a pull request, on another host or in another space, opened by
+// the account, or not open. Otherwise, when the account committed to it, it
+// binds c to the most recently registered of its linking sessions whose
+// working directory's reflog shows one of those commits made there; with
+// none, c is left to be read again. The sessions are checked in a pass, most recently registered
 // first, at most maxChecksPerCandidate a round and maxGitChecks in all; a
 // pass cut short resumes the next round after the last session it checked,
 // with c keeping its place in line, so every linking session is checked
@@ -181,6 +181,8 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 	switch {
 	case !strings.EqualFold(det.Ref.Host, c.ref.Host):
 		reason = "another host"
+	case det.Ref.Space != c.ref.Space:
+		reason = "another space"
 	case det.Kind != forge.Change:
 		reason = "not a pull request"
 	case det.ViewerIsAuthor:

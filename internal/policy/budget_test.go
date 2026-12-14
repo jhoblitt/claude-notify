@@ -181,6 +181,19 @@ var _ = Describe("CheckWake and CommitWake", func() {
 		Expect(wakeOne("c", threadN(1), ci(trustedRepo), t0)).To(BeFalse())
 	})
 
+	It("counts two threads differing only in space apart", func() {
+		toy := func(space string) forge.ThreadRef {
+			return forge.ThreadRef{Host: "toy.test", Repo: "fleet/east/harbor", Space: space, Number: 5}
+		}
+		Expect(spend("s", toy("issue"), ci(trustedRepo), t0, 5)).To(Equal(4))
+		Expect(wakeOne("s", toy("change"), ci(trustedRepo), t0.Add(5*time.Minute))).To(BeTrue(),
+			"the issue's hourly budget is not the change's")
+
+		Expect(wakeOne("s", toy("issue"), closed(trustedRepo), t0.Add(6*time.Minute))).To(BeTrue())
+		Expect(wakeOne("s", toy("change"), closed(trustedRepo), t0.Add(6*time.Minute))).To(BeTrue(),
+			"the issue's exemption is not the change's")
+	})
+
 	It("records nothing on a check", func() {
 		for range 100 {
 			Expect(p.CheckWake("s", threadN(1), ci(trustedRepo), t0)).To(BeTrue())

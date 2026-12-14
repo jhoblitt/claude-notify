@@ -3,6 +3,7 @@ package registry
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"math"
 	"slices"
@@ -20,7 +21,8 @@ const (
 	Watcher
 )
 
-// Basis is how a recorded backport's original is the account's. The zero
+// Basis is how a recorded backport's original, the subject on the same
+// host, path and space that it derives from, is the account's. The zero
 // value, BasisOpened, is what every backport recorded before the others
 // existed has.
 type Basis uint8
@@ -29,11 +31,11 @@ type Basis uint8
 const (
 	// BasisOpened: the account opened the original.
 	BasisOpened Basis = iota
-	// BasisCommitted: the original is bound as a pull request the account
+	// BasisCommitted: the original is bound as a subject the account
 	// committed to.
 	BasisCommitted
-	// BasisAssigned: GitHub shows the backport assigned to the account, and
-	// the original is neither of the above.
+	// BasisAssigned: the provider reported the backport assigned to the
+	// account, and the original is neither of the above.
 	BasisAssigned
 )
 
@@ -49,35 +51,35 @@ type Binding struct {
 	Own            bool // the account opened the thread
 	Explicit       bool
 	Muted          bool
-	// Committed is set on an owner binding to a pull request the account
-	// did not open but committed to, in the session's own working
-	// directory, when the binding was made.
+	// Committed is set on an owner binding to a subject of the Change kind
+	// the account did not open but committed to, in the session's own
+	// working directory, when the binding was made.
 	Committed bool
 	// BackportBasis is how the original of a recorded backport is the
 	// account's; BasisOpened for any other binding.
 	BackportBasis Basis
-	// BackportOf is the number of the pull request, in the same
-	// repository, that this pull request backports, recorded on an owner
-	// binding; zero for any other binding.
+	// BackportOf is the number of the subject, on the same host, path and
+	// space, that this one derives from, recorded on an owner binding; zero
+	// for any other binding.
 	BackportOf int
 }
 
-// IsBackport reports whether b records a backport: a pull request with a
-// BackportOf in the thread-number range.
+// IsBackport reports whether b records a backport: a subject of the Change
+// kind with a BackportOf in the thread-number range.
 func (b Binding) IsBackport() bool {
 	return b.Kind == forge.Change && b.BackportOf > 0 && b.BackportOf <= math.MaxInt32
 }
 
-// IsCommitted reports whether b is recorded as a pull request the account
-// committed to.
+// IsCommitted reports whether b is recorded as a subject of the Change kind
+// the account committed to.
 func (b Binding) IsCommitted() bool {
 	return b.Kind == forge.Change && b.Committed
 }
 
 // TreatedAsOwn reports whether every decision that asks whether the
 // account opened the thread treats it as the account's: it did, the thread
-// is a pull request the account committed to, or it is a recorded
-// backport. Own alone still says who opened it.
+// is a subject of the Change kind the account committed to, or it is a
+// recorded backport. Own alone still says who opened it.
 func (b Binding) TreatedAsOwn() bool {
 	return b.Own || b.IsCommitted() || b.IsBackport()
 }
@@ -100,6 +102,22 @@ type bindingsDoc struct {
 
 func (d bindingsDoc) clone() bindingsDoc {
 	return bindingsDoc{Bindings: slices.Clone(d.Bindings), OptOuts: slices.Clone(d.OptOuts)}
+}
+
+// threads yields the thread of every binding and opt-out.
+func (d bindingsDoc) threads() iter.Seq[forge.ThreadRef] {
+	return func(yield func(forge.ThreadRef) bool) {
+		for i := range d.Bindings {
+			if !yield(d.Bindings[i].Thread) {
+				return
+			}
+		}
+		for _, t := range d.OptOuts {
+			if !yield(t) {
+				return
+			}
+		}
+	}
 }
 
 // find returns the index of session's binding to t, or -1.

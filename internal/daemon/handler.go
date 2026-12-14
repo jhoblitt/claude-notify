@@ -328,7 +328,7 @@ func (d *Daemon) boundFor(id string, resp control.Response) control.Response {
 func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detection, outcome string) {
 	ctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
 	defer cancel()
-	det, err := d.deps.Forge.Resolve(ctx, forge.ThreadRef{Host: body.Host, Repo: body.Repo, Number: body.Number})
+	det, err := d.deps.Forge.Resolve(ctx, forge.ThreadRef{Host: body.Host, Repo: body.Repo, Space: body.Space, Number: body.Number})
 	if err != nil {
 		d.log.WarnContext(ctx, "resolving thread failed", slog.String("thread", body.String()), slog.Any("error", err))
 		if errors.Is(err, forge.ErrNotFound) {
@@ -365,12 +365,12 @@ func (d *Daemon) stored(ctx context.Context, err error) control.Response {
 
 // nodeOf returns the node id of the thread body names: that of a binding
 // stored under the name, comparing host and repository without case as
-// GitHub does, else the one GitHub resolves the name to, so a name typed
-// after a rename finds a binding stored under the old one.
+// GitHub does and space exactly, else the one GitHub resolves the name to,
+// so a name typed after a rename finds a binding stored under the old one.
 func (d *Daemon) nodeOf(ctx context.Context, body ThreadBody) (node, outcome string) {
 	for _, b := range d.deps.Store.Bindings() {
 		t := b.Thread
-		if t.Number == body.Number && strings.EqualFold(t.Repo, body.Repo) &&
+		if t.Number == body.Number && t.Space == body.Space && strings.EqualFold(t.Repo, body.Repo) &&
 			(body.Host == "" || strings.EqualFold(t.Host, body.Host)) {
 			return b.NodeID, ""
 		}

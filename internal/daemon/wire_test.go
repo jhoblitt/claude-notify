@@ -50,3 +50,22 @@ var _ = Describe("HookBody", func() {
 		Expect(back).To(Equal(body()))
 	})
 })
+
+var _ = Describe("ThreadBody", func() {
+	It("encodes a GitHub reference as it always has, with no space key", func() {
+		raw, err := json.Marshal(daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Number: 7})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(raw)).To(Equal(`{"host":"github.com","repo":"octo/repo","number":7}`))
+	})
+
+	It("carries a space when there is one", func() {
+		b := daemon.ThreadBody{Host: "toy.test", Repo: "fleet/east/harbor", Space: "change", Number: 5}
+		raw, err := json.Marshal(b)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(raw)).To(ContainSubstring(`"space":"change"`))
+		var back daemon.ThreadBody
+		Expect(json.Unmarshal(raw, &back)).To(Succeed())
+		Expect(back).To(Equal(b))
+		Expect(b.String()).To(Equal("toy.test/fleet/east/harbor#5 (change)"))
+	})
+})

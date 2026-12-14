@@ -337,6 +337,11 @@ var _ = Describe("binding a backport assigned to the account", func() {
 			o.Detection.Ref.Number = 7
 			originals[1] = o
 		}),
+		Entry("when the linked original read back is in another space", func() {
+			o := originals[1]
+			o.Detection.Ref.Space = "issue"
+			originals[1] = o
+		}),
 		Entry("when the linked original read back is an issue", func() {
 			o := originals[1]
 			o.Detection.Kind = forge.Issue
@@ -358,6 +363,54 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		Entry("when the session watches it", func() { h.bindings = append(h.bindings, binding(s1, 2, registry.Watcher)) }),
 		Entry("when an opt-out is recorded for it", func() { optOuts = []forge.ThreadRef{ref(2)} }),
 		Entry("when it is the original's own node", func() { found[0].NodeID = node(1) }),
+	)
+
+	DescribeTable("attributes it only to an original in its own space",
+		func(ctx SpecContext, setup func(space string), originalSpace string, binds bool) {
+			setup(originalSpace)
+			bp := assigned(2, 1)
+			bp.Ref.Space = "change"
+			offer(bp)
+
+			round(ctx)
+			round(ctx)
+
+			want := recordedAs(s1, 2, 1, registry.BasisAssigned)
+			want.Thread.Space = "change"
+			if binds {
+				Expect(bindings()).To(ContainElement(want))
+			} else {
+				Expect(bindings()).NotTo(ContainElement(HaveField("Thread.Number", 2)))
+			}
+		},
+		Entry("not one another session's binding names in another space with its path and number",
+			func(space string) { own(s1, 1, func(b *registry.Binding) { b.Own, b.Thread.Space = false, space }) },
+			"issue", false),
+		Entry("one a session's binding names in its space",
+			func(space string) { own(s1, 1, func(b *registry.Binding) { b.Own, b.Thread.Space = false, space }) },
+			"change", true),
+		Entry("not one a transcript links in another space with its path and number",
+			func(space string) {
+				r := ref(1)
+				r.Space = space
+				links[s1] = []lookup.Reference{{Ref: r}}
+				merged(1)
+				o := originals[1]
+				o.Detection.Ref.Space = "change"
+				originals[1] = o
+			},
+			"issue", false),
+		Entry("one a transcript links in its space",
+			func(space string) {
+				r := ref(1)
+				r.Space = space
+				links[s1] = []lookup.Reference{{Ref: r}}
+				merged(1)
+				o := originals[1]
+				o.Detection.Ref.Space = "change"
+				originals[1] = o
+			},
+			"change", true),
 	)
 
 	It("binds at most ten backports of one original", func(ctx SpecContext) {

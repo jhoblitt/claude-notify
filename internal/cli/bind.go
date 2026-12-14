@@ -163,7 +163,7 @@ var errNoticeFailed = errors.New("binding changed; the former owner could not be
 // a binding it made. A refusal is an error naming the daemon's outcome.
 func callThread(ctx context.Context, v *viper.Viper, op, session string, ref forge.ThreadRef, target string,
 ) (daemon.BindResult, error) {
-	body, err := json.Marshal(daemon.ThreadBody{Host: ref.Host, Repo: ref.Repo, Number: ref.Number, Target: target})
+	body, err := json.Marshal(daemon.ThreadBody{Host: ref.Host, Repo: ref.Repo, Space: ref.Space, Number: ref.Number, Target: target})
 	if err != nil {
 		return daemon.BindResult{}, fmt.Errorf("encoding %s request: %w", op, err)
 	}

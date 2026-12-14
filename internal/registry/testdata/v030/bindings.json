@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "bindings": [
+    {
+      "thread": {
+        "host": "github.com",
+        "repo": "octo/repo",
+        "number": 1
+      },
+      "node_id": "PR_node",
+      "repo_id": "R_repo",
+      "kind": 1,
+      "own": true,
+      "session": "s1",
+      "role": "owner",
+      "explicit": true,
+      "muted": false
+    },
+    {
+      "thread": {
+        "host": "github.com",
+        "repo": "octo/repo",
+        "number": 1
+      },
+      "node_id": "PR_node",
+      "repo_id": "R_repo",
+      "kind": 1,
+      "own": false,
+      "session": "s2",
+      "role": "watcher",
+      "explicit": false,
+      "muted": true
+    }
+  ],
+  "opt_outs": [
+    {
+      "host": "github.com",
+      "repo": "octo/repo",
+      "number": 2
+    }
+  ]
+}

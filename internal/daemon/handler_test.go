@@ -441,6 +441,40 @@ var _ = Describe("Handle", func() {
 			Expect([]any{sess, t}).To(Equal([]any{s1, ref(1)}))
 		})
 
+		DescribeTable("finds by name only the binding in the body's space",
+			func(ctx SpecContext, space string) {
+				for _, sp := range []string{"issue", "change"} {
+					b := binding(s1, 1, registry.Owner)
+					b.Thread.Space, b.NodeID = sp, "N_"+sp
+					h.bindings = append(h.bindings, b)
+				}
+				body := daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Space: space, Number: 1}
+
+				Expect(h.d.Handle(ctx, request(control.OpUnbind, s1, body))).
+					To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+				Expect(h.forge.ResolveCallCount()).To(BeZero(), "found by name")
+				_, t := h.store.UnbindArgsForCall(0)
+				want := ref(1)
+				want.Space = space
+				Expect(t).To(Equal(want))
+			},
+			Entry("the first space", "issue"),
+			Entry("the second space", "change"),
+		)
+
+		It("resolves, in its space, a body no binding names in that space", func(ctx SpecContext) {
+			body := daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Space: "change", Number: 1}
+
+			h.d.Handle(ctx, request(control.OpUnbind, s1, body))
+
+			Expect(h.forge.ResolveCallCount()).To(Equal(1), "no binding matched by name")
+			_, asked := h.forge.ResolveArgsForCall(0)
+			want := ref(1)
+			want.Space = "change"
+			Expect(asked).To(Equal(want))
+		})
+
 		It("keeps the waiting facts when the unbind was not stored", func(ctx SpecContext) {
 			h.store.UnbindReturns(errors.New("disk full"))
 			Expect(h.d.Handle(ctx, threadReq(control.OpUnbind, s1, 1))).To(Equal(control.Response{Outcome: daemon.OutcomeStoreFailed}))

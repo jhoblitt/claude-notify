@@ -12,6 +12,8 @@ package forge
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -24,19 +26,50 @@ const Unknown = "UNKNOWN"
 // most 100 entries per GraphQL connection or REST page.
 const MaxWindow = 100
 
-// ThreadRef names one pull request or issue on one GitHub host.
+// ThreadRef names one subject on one host. Two references name the same
+// subject when host and path match without regard to case, and space and
+// number match exactly.
 type ThreadRef struct {
 	Host string
-	Repo string // the subject's path on its host
+	Repo string // the subject's path on its host: two or more segments
 	// Space is the number space Number belongs to on its path, one the
 	// host's declaration names; GitHub has one, the empty space.
 	Space  string
 	Number int
 }
 
-// String renders the reference as host/owner/name#number.
+// String renders the reference as host/path#number, followed by the space
+// in parentheses when it is not empty.
 func (r ThreadRef) String() string {
-	return fmt.Sprintf("%s/%s#%d", r.Host, r.Repo, r.Number)
+	if r.Space == "" {
+		return fmt.Sprintf("%s/%s#%d", r.Host, r.Repo, r.Number)
+	}
+	return fmt.Sprintf("%s/%s#%d (%s)", r.Host, r.Repo, r.Number, r.Space)
+}
+
+// maxPath is the longest path ValidPath accepts, in bytes.
+const maxPath = 1024
+
+// pathSegment is one segment of a path.
+var pathSegment = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// ValidPath reports whether p is a subject's path: two or more
+// "/"-separated segments of letters, digits, ".", "_" and "-", none of them
+// "." or "..", at most 1024 bytes in all.
+func ValidPath(p string) bool {
+	if len(p) > maxPath {
+		return false
+	}
+	segments := strings.Split(p, "/")
+	if len(segments) < 2 {
+		return false
+	}
+	for _, s := range segments {
+		if !pathSegment.MatchString(s) || s == "." || s == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // ThreadKind tells a pull request from an issue. The zero value is unknown.

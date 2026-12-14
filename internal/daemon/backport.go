@@ -297,12 +297,13 @@ func (d *Daemon) leftAlone(bs []registry.Binding, bp forge.Derived, session stri
 	return existing, ""
 }
 
-// sameRepo reports whether b's thread is in bp's repository: by GitHub's id
-// as well as by name, since a binding keeps the name it was made under,
-// which a rename can hand to another repository.
+// sameRepo reports whether b's thread is in bp's repository and number
+// space: the repository by GitHub's id as well as by name, since a binding
+// keeps the name it was made under, which a rename can hand to another
+// repository.
 func sameRepo(b *registry.Binding, bp forge.Derived) bool {
-	return b.RepoID == bp.RepoID && strings.EqualFold(b.Thread.Repo, bp.Ref.Repo) &&
-		strings.EqualFold(b.Thread.Host, bp.Ref.Host)
+	return b.RepoID == bp.RepoID && b.Thread.Space == bp.Ref.Space &&
+		strings.EqualFold(b.Thread.Repo, bp.Ref.Repo) && strings.EqualFold(b.Thread.Host, bp.Ref.Host)
 }
 
 // ownedOriginal returns bp's original when its binding in bs is an
@@ -362,7 +363,7 @@ func (d *Daemon) linkedOriginal(ctx context.Context, bp forge.Derived, rd *backp
 	if ownedOriginal(bs, bp) != nil || boundOriginal(bs, bp) != nil {
 		return nil, false
 	}
-	ref := forge.ThreadRef{Host: bp.Ref.Host, Repo: bp.Ref.Repo, Number: bp.Of}
+	ref := forge.ThreadRef{Host: bp.Ref.Host, Repo: bp.Ref.Repo, Space: bp.Ref.Space, Number: bp.Of}
 	c := candidate{key: keyOf(ref), ref: ref}
 	for _, id := range slices.Sorted(maps.Keys(rd.links)) {
 		reg, ok := d.deps.Sessions.Get(id)
@@ -450,7 +451,8 @@ func (d *Daemon) readOriginal(ctx context.Context, ref forge.ThreadRef, rd *back
 			d.log.WarnContext(ctx, originalReadFailedMsg, thread)
 		}
 		return originalRead{}, false
-	case det.Kind != forge.Change || det.Ref.Number != ref.Number || !strings.EqualFold(det.Ref.Host, ref.Host):
+	case det.Kind != forge.Change || det.Ref.Number != ref.Number || det.Ref.Space != ref.Space ||
+		!strings.EqualFold(det.Ref.Host, ref.Host):
 		read = originalRead{missing: true}
 	default:
 		read = originalRead{

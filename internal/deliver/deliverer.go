@@ -550,10 +550,11 @@ func (s *sessionState) bypass(reg session.Registration) bool {
 	return mode == ModeBypass
 }
 
-// sameThread compares thread references the way GitHub compares names:
-// host and repository case-insensitively.
+// sameThread compares thread references the way forges compare names: host
+// and path case-insensitively, space and number exactly.
 func sameThread(a, b forge.ThreadRef) bool {
-	return a.Number == b.Number && strings.EqualFold(a.Host, b.Host) && strings.EqualFold(a.Repo, b.Repo)
+	return a.Number == b.Number && a.Space == b.Space &&
+		strings.EqualFold(a.Host, b.Host) && strings.EqualFold(a.Repo, b.Repo)
 }
 
 // bindingOf returns session id's binding to t.

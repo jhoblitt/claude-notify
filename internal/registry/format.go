@@ -3,14 +3,23 @@ package registry
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
-// formatVersion is the version of both files this code writes and reads.
-const formatVersion = 1
+// formatVersion is the highest version of either file this code reads. A
+// file is written as baseVersion, which every release from v0.3.0 on reads,
+// unless it holds a thread in a non-empty number space; then it is written
+// as spacedVersion, which releases that know no spaces refuse rather than
+// merge two subjects that share a number.
+const (
+	baseVersion   = 1
+	spacedVersion = 2
+	formatVersion = spacedVersion
+)
 
 // errCorrupt marks a file that was read but cannot be used: it does not
 // decode, has no version, or breaks the bindings' invariants.
@@ -160,9 +169,19 @@ func (t storedThread) ref() forge.ThreadRef {
 	return forge.ThreadRef{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number}
 }
 
+// versionFor returns the version a file holding threads is written as.
+func versionFor(threads iter.Seq[forge.ThreadRef]) int {
+	for t := range threads {
+		if t.Space != "" {
+			return spacedVersion
+		}
+	}
+	return baseVersion
+}
+
 func encodeBindings(doc bindingsDoc) storedBindings {
 	out := storedBindings{
-		Version:  formatVersion,
+		Version:  versionFor(doc.threads()),
 		Bindings: make([]storedBinding, 0, len(doc.Bindings)),
 		OptOuts:  make([]storedThread, 0, len(doc.OptOuts)),
 	}

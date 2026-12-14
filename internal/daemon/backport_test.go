@@ -285,6 +285,29 @@ var _ = Describe("backport discovery", func() {
 		}),
 	)
 
+	DescribeTable("attributes a derived subject only to an owned original in its own space",
+		func(ctx SpecContext, originalSpace string, binds bool) {
+			original(s1, 1)
+			h.bindings[0].Thread.Space = originalSpace
+			bp := backport(2, 1)
+			bp.Ref.Space = "change"
+			offer(bp)
+
+			round(ctx)
+			round(ctx)
+
+			if binds {
+				want := recorded(s1, 2, 1)
+				want.Thread.Space = "change"
+				Expect(bindings()).To(ContainElement(want))
+			} else {
+				Expect(bound(2)).To(BeZero())
+			}
+		},
+		Entry("not an original in another space with its path and number", "issue", false),
+		Entry("an original in its space", "change", true),
+	)
+
 	It("adds the record to the session's own binding to the backport, keeping its flags", func(ctx SpecContext) {
 		original(s1, 1)
 		offer(backport(2, 1))

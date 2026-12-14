@@ -99,18 +99,19 @@ func newInference() inference {
 type retry struct{ fails, next int }
 
 // refKey is a transcript's reference as inference remembers it, host and
-// repository case-folded as GitHub compares them.
+// repository case-folded as GitHub compares them, space and number exact.
 type refKey struct {
-	host, repo string
-	number     int
+	host, repo, space string
+	number            int
 }
 
 func keyOf(r forge.ThreadRef) refKey {
-	return refKey{strings.ToLower(r.Host), strings.ToLower(r.Repo), r.Number}
+	return refKey{strings.ToLower(r.Host), strings.ToLower(r.Repo), r.Space, r.Number}
 }
 
 func compareKeys(a, b refKey) int {
-	return cmp.Or(strings.Compare(a.host, b.host), strings.Compare(a.repo, b.repo), cmp.Compare(a.number, b.number))
+	return cmp.Or(strings.Compare(a.host, b.host), strings.Compare(a.repo, b.repo),
+		strings.Compare(a.space, b.space), cmp.Compare(a.number, b.number))
 }
 
 // claimant is a registered session that created or links a pull request.
@@ -389,10 +390,10 @@ func (d *Daemon) inferBudget() (remaining int, known bool) {
 }
 
 // ownedByName reports whether a binding names t, comparing host and
-// repository without case, as its owner.
+// repository without case and space exactly, as its owner.
 func ownedByName(bs []registry.Binding, t forge.ThreadRef) bool {
 	return slices.ContainsFunc(bs, func(b registry.Binding) bool {
-		return b.Role == registry.Owner && b.Thread.Number == t.Number &&
+		return b.Role == registry.Owner && b.Thread.Number == t.Number && b.Thread.Space == t.Space &&
 			strings.EqualFold(b.Thread.Repo, t.Repo) && strings.EqualFold(b.Thread.Host, t.Host)
 	})
 }
@@ -442,7 +443,7 @@ func (d *Daemon) atReadBound(ctx context.Context, session string) bool {
 func (d *Daemon) inferRead(ctx context.Context, c *candidate) (forge.Detection, bool) {
 	rctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
 	defer cancel()
-	det, err := d.deps.Forge.Resolve(rctx, forge.ThreadRef{Host: c.ref.Host, Repo: c.ref.Repo, Number: c.ref.Number})
+	det, err := d.deps.Forge.Resolve(rctx, c.ref)
 	thread := slog.String("thread", threadName(c.ref))
 	if err != nil {
 		d.log.DebugContext(ctx, "reading a created pull request", thread, slog.Any("error", err))

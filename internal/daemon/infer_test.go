@@ -207,6 +207,48 @@ var _ = Describe("owner inference", func() {
 		Entry("it is on another host", func(d *forge.Detection) { d.Ref.Host = "ghe.example.com" }),
 	)
 
+	It("keeps two references differing only in space apart", func(ctx SpecContext) {
+		spaced := func(space string) forge.ThreadRef {
+			r := ref(1)
+			r.Space = space
+			return r
+		}
+		owned := binding("s0", 1, registry.Owner)
+		owned.Thread, owned.NodeID = spaced("issue"), "N_issue"
+		issue, det := detection(1), detection(1)
+		issue.Ref, issue.NodeID = owned.Thread, owned.NodeID
+		det.Ref, det.NodeID = spaced("change"), "N_change"
+		h.mu.Lock()
+		h.bindings = append(h.bindings, owned)
+		for _, d := range []forge.Detection{issue, det} {
+			h.dets[d.NodeID] = d
+			h.checks[d.NodeID] = forge.HeadChecks{HeadOID: head1, Checks: green}
+			h.contents[d.NodeID] = content()
+		}
+		h.mu.Unlock()
+		h.forge.ResolveStub = func(_ context.Context, r forge.ThreadRef) (forge.Detection, error) {
+			if r == det.Ref {
+				return det, nil
+			}
+			return forge.Detection{}, forge.ErrNotFound
+		}
+		created[s1] = []forge.ThreadRef{spaced("issue"), spaced("change")}
+
+		round(ctx)
+		round(ctx)
+
+		var asked []forge.ThreadRef
+		for i := range h.forge.ResolveCallCount() {
+			_, r := h.forge.ResolveArgsForCall(i)
+			asked = append(asked, r)
+		}
+		Expect(asked).To(Equal([]forge.ThreadRef{spaced("change")}),
+			"the issue is owned by name; the change is read, in its space, once")
+		want := inferred(s1, 1)
+		want.Thread, want.NodeID = det.Ref, det.NodeID
+		Expect(bindings()).To(ConsistOf(owned, want))
+	})
+
 	It("leaves alone a reference GitHub does not show, and does not ask about it again", func(ctx SpecContext) {
 		claim(s1, 1)
 

@@ -99,16 +99,22 @@ type HookResult struct {
 }
 
 // ThreadBody is the body of a bind, watch, unbind, mute, unmute or assign
-// request. Target is the session an assign moves the thread to.
+// request. Space is the number space of the thread's number, empty for
+// every GitHub thread. Target is the session an assign moves the thread to.
 type ThreadBody struct {
 	Host   string `json:"host,omitzero"`
 	Repo   string `json:"repo"`
+	Space  string `json:"space,omitzero"`
 	Number int    `json:"number"`
 	Target string `json:"target,omitzero"`
 }
 
 func (b ThreadBody) String() string {
-	return b.Host + "/" + b.Repo + "#" + strconv.Itoa(b.Number)
+	s := b.Host + "/" + b.Repo + "#" + strconv.Itoa(b.Number)
+	if b.Space != "" {
+		s += " (" + b.Space + ")"
+	}
+	return s
 }
 
 // BindResult is the body of a successful bind, watch or assign response.

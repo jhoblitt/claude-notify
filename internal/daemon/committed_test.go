@@ -229,7 +229,46 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		Entry("when the account opened it", func(det *forge.Detection) { det.ViewerIsAuthor = true }),
 		Entry("when it is an issue", func(det *forge.Detection) { det.Kind = forge.Issue }),
 		Entry("when it is on another host", func(det *forge.Detection) { det.Ref.Host = "ghe.example.com" }),
+		Entry("when it is in another space", func(det *forge.Detection) { det.Ref.Space = "issue" }),
 	)
+
+	It("keeps two linked references differing only in space apart, and settles one whose commit read comes back "+
+		"in another space", func(ctx SpecContext) {
+		spaced := func(space string) forge.ThreadRef {
+			r := ref(1)
+			r.Space = space
+			return r
+		}
+		issue, change := spaced("issue"), spaced("change")
+		det := detection(1)
+		det.Ref, det.NodeID, det.ViewerIsAuthor = change, "N_change", false
+		h.mu.Lock()
+		h.dets[det.NodeID] = det
+		h.checks[det.NodeID] = forge.HeadChecks{HeadOID: head1, Checks: green}
+		h.contents[det.NodeID] = content()
+		h.mu.Unlock()
+		h.forge.CommitsByStub = func(_ context.Context, refs []forge.ThreadRef, _ string) ([]forge.Commits, error) {
+			out := make([]forge.Commits, len(refs))
+			for i, r := range refs {
+				// Both come back as the change, so the issue's read is in
+				// another space than asked.
+				out[i] = forge.Commits{Ref: r, Detection: det, OIDs: []string{pushed}}
+			}
+			return out, nil
+		}
+		links[s1] = []lookup.Reference{{Ref: issue}, {Ref: change}}
+
+		round(ctx)
+		round(ctx)
+
+		Expect(h.forge.CommitsByCallCount()).To(Equal(1), "both settled in the first round")
+		_, refs, _ := h.forge.CommitsByArgsForCall(0)
+		Expect(refs).To(Equal([]forge.ThreadRef{change, issue}), "two candidates, in key order")
+		want := committedTo(s1, 1)
+		want.Thread, want.NodeID = change, det.NodeID
+		Expect(bindings()).To(ConsistOf(want))
+		Expect(h.logs.String()).To(ContainSubstring(`"reason":"another space"`))
+	})
 
 	It("does not read again one GitHub does not show", func(ctx SpecContext) {
 		link(s1, 1)

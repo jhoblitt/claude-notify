@@ -274,6 +274,29 @@ var _ = Describe("socket digests", func() {
 		Expect(wakes[0].Thread).To(Equal(ref(1)))
 	})
 
+	It("forms two groups of the facts of two threads differing only in space", func() {
+		toy := func(space string) forge.ThreadRef {
+			return forge.ThreadRef{Host: "toy.test", Repo: "fleet/east/harbor", Space: space, Number: 5}
+		}
+		for _, space := range []string{"issue", "change"} {
+			b := ownerBinding(s1, 0)
+			b.Thread, b.NodeID = toy(space), "N_"+space
+			Expect(h.reg.Bind(b)).To(Succeed())
+		}
+		issue := differ.Fact{Kind: differ.StateChanged, Thread: toy("issue"), Actor: alice, Value: "CLOSED"}
+		change := differ.Fact{Kind: differ.StateChanged, Thread: toy("change"), Actor: alice, Value: "MERGED"}
+		h.offer(s1, wake(issue), wake(change))
+
+		h.flush()
+
+		Expect(h.budget.CheckWakeCallCount()).To(Equal(2), "one check per group")
+		_, wakes, _ := h.budget.CommitWakeArgsForCall(0)
+		Expect(wakes).To(Equal([]policy.ThreadWake{
+			{Thread: toy("issue"), Fact: woken(issue)},
+			{Thread: toy("change"), Fact: woken(change)},
+		}))
+	})
+
 	It("commits one wake for a digest that wakes three threads", func() {
 		Expect(h.reg.Bind(ownerBinding(s1, 3))).To(Succeed())
 		h.offer(s1, wake(state(1, "CLOSED")), wake(state(2, "CLOSED")), wake(state(3, "CLOSED")))

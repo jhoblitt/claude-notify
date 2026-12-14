@@ -292,7 +292,7 @@ var _ = Describe("Store", func() {
 			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
 			path := filepath.Join(dir, name)
-			raw := bytes.Replace(readFile(path), []byte(`"version": 1`), []byte(`"version": 2`), 1)
+			raw := bytes.Replace(readFile(path), []byte(`"version": 1`), []byte(`"version": 3`), 1)
 			Expect(os.WriteFile(path, raw, 0o600)).To(Succeed())
 
 			release()
