@@ -81,9 +81,9 @@ type records struct {
 // record waits for green to be reported; and otherwise every SlowCI, except
 // for a head every record reports green. updatedAt does not move on check
 // results, which is why CI has a cadence of its own.
-func (m *threadMemory) ciDue(det forge.Detection, r records, now time.Time, cfg Config) bool {
+func (m *threadMemory) ciDue(decl *forge.Declaration, det forge.Detection, r records, now time.Time, cfg Config) bool {
 	switch {
-	case !hasHead(det):
+	case !hasHead(decl, det):
 		return false
 	case r.baseline || !m.ciRead || det.HeadOID != m.ciHead || det.Rollup != m.ciRollup:
 		return true
@@ -124,10 +124,10 @@ func (r *records) note(rec differ.Delivered, ok bool, det forge.Detection, cfg C
 	}
 }
 
-// hasHead reports whether det is a pull request with a head commit, the only
-// kind of thread that has checks.
-func hasHead(det forge.Detection) bool {
-	return det.Kind == forge.Change && det.HeadOID != ""
+// hasHead reports whether det is of a kind decl declares with a head, the
+// only kind of thread that has checks, and has a head commit.
+func hasHead(decl *forge.Declaration, det forge.Detection) bool {
+	return decl.KindOf(det.Kind).Head && det.HeadOID != ""
 }
 
 // needsBaseline: no record, or one that never stated a level because the

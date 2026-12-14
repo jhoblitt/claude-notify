@@ -16,6 +16,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/deliver/deliverfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
@@ -126,8 +127,9 @@ var _ = Describe("a maintainer's commit on a contributor's pull request, through
 				Authors: pol, Logger: logger,
 			}, deliver.DefaultOptions())
 			d, err := daemon.New(daemon.Deps{
-				Forge: fg, Store: store, Policy: pol, Deliverer: dl, Sessions: directory, Lookup: transcripts,
-				Reflog: reflog, Clock: clock, Logger: logger, Recovery: rec, Account: "me",
+				Hosts: []daemon.Host{{Name: "github.com", Provider: github.New(), Reader: fg, Account: "me", Legacy: true}},
+				Store: store, Policy: pol, Deliverer: dl, Sessions: directory, Lookup: transcripts,
+				Reflog: reflog, Clock: clock, Logger: logger, Recovery: rec,
 			}, daemon.Defaults())
 			Expect(err).NotTo(HaveOccurred())
 			nextRound := func() {

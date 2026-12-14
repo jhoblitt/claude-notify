@@ -11,6 +11,19 @@ import (
 )
 
 type FakeForge struct {
+	AccountStub        func(context.Context) (forge.Account, error)
+	accountMutex       sync.RWMutex
+	accountArgsForCall []struct {
+		arg1 context.Context
+	}
+	accountReturns struct {
+		result1 forge.Account
+		result2 error
+	}
+	accountReturnsOnCall map[int]struct {
+		result1 forge.Account
+		result2 error
+	}
 	ChecksStub        func(context.Context, []forge.Detection) (map[string]forge.HeadChecks, error)
 	checksMutex       sync.RWMutex
 	checksArgsForCall []struct {
@@ -118,6 +131,70 @@ type FakeForge struct {
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
+}
+
+func (fake *FakeForge) Account(arg1 context.Context) (forge.Account, error) {
+	fake.accountMutex.Lock()
+	ret, specificReturn := fake.accountReturnsOnCall[len(fake.accountArgsForCall)]
+	fake.accountArgsForCall = append(fake.accountArgsForCall, struct {
+		arg1 context.Context
+	}{arg1})
+	stub := fake.AccountStub
+	fakeReturns := fake.accountReturns
+	fake.recordInvocation("Account", []interface{}{arg1})
+	fake.accountMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *FakeForge) AccountCallCount() int {
+	fake.accountMutex.RLock()
+	defer fake.accountMutex.RUnlock()
+	return len(fake.accountArgsForCall)
+}
+
+func (fake *FakeForge) AccountCalls(stub func(context.Context) (forge.Account, error)) {
+	fake.accountMutex.Lock()
+	defer fake.accountMutex.Unlock()
+	fake.AccountStub = stub
+}
+
+func (fake *FakeForge) AccountArgsForCall(i int) context.Context {
+	fake.accountMutex.RLock()
+	defer fake.accountMutex.RUnlock()
+	argsForCall := fake.accountArgsForCall[i]
+	return argsForCall.arg1
+}
+
+func (fake *FakeForge) AccountReturns(result1 forge.Account, result2 error) {
+	fake.accountMutex.Lock()
+	defer fake.accountMutex.Unlock()
+	fake.AccountStub = nil
+	fake.accountReturns = struct {
+		result1 forge.Account
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *FakeForge) AccountReturnsOnCall(i int, result1 forge.Account, result2 error) {
+	fake.accountMutex.Lock()
+	defer fake.accountMutex.Unlock()
+	fake.AccountStub = nil
+	if fake.accountReturnsOnCall == nil {
+		fake.accountReturnsOnCall = make(map[int]struct {
+			result1 forge.Account
+			result2 error
+		})
+	}
+	fake.accountReturnsOnCall[i] = struct {
+		result1 forge.Account
+		result2 error
+	}{result1, result2}
 }
 
 func (fake *FakeForge) Checks(arg1 context.Context, arg2 []forge.Detection) (map[string]forge.HeadChecks, error) {

@@ -177,6 +177,24 @@ type StatusResult struct {
 	// Session is the id of the one session the answer is limited to, when
 	// the request named one.
 	Session string `json:"session,omitzero"`
+	// Hosts lists every host the daemon reads, in order; a daemon that
+	// predates hosts never sets it.
+	Hosts []HostStatus `json:"hosts,omitzero"`
+}
+
+// HostStatus is one host the daemon reads. Account is the host's account
+// login, reduced as a digest reduces a name. Outcome is a sweep outcome,
+// that of the host's own reads in the last sweep, and the budget is the one
+// its last detection read reported.
+type HostStatus struct {
+	Host            string    `json:"host"`
+	Provider        string    `json:"provider"`
+	Account         string    `json:"account,omitzero"`
+	Available       bool      `json:"available"`
+	Since           time.Time `json:"since,omitzero"`
+	Outcome         string    `json:"outcome"`
+	BudgetRemaining int       `json:"budget_remaining,omitzero"`
+	BudgetResetAt   time.Time `json:"budget_reset_at,omitzero"`
 }
 
 // PendingPreview is a session's deliver.Preview: the thread sections of the
@@ -232,12 +250,14 @@ type SessionStatus struct {
 	PreviewLeftOut bool            `json:"preview_left_out,omitzero"`
 }
 
-// BindingStatus is one binding. BackportOf is the number of the pull
-// request a recorded backport backports; zero for any other binding.
-// Committed marks a pull request bound as one the account committed to; a
-// command that predates it shows such a binding as one the account did not
-// open.
+// BindingStatus is one binding. Host is the binding's host, empty for the
+// legacy host, so that a command can find the words to show it in; it is
+// compared, never shown. BackportOf is the number of the pull request a
+// recorded backport backports; zero for any other binding. Committed marks
+// a pull request bound as one the account committed to; a command that
+// predates it shows such a binding as one the account did not open.
 type BindingStatus struct {
+	Host       string `json:"host,omitzero"`
 	Thread     string `json:"thread"`
 	Role       string `json:"role"`
 	Own        bool   `json:"own"`

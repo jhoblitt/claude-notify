@@ -11,6 +11,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 // assignedHit is the search hit GitHub returned for rook/rook#19044, the
@@ -157,7 +158,7 @@ var _ = Describe("Client.Derived for the account's assigned backports", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		reqs := server.received()
-		Expect(reqs).To(HaveLen(forge.MaxBackportRequests))
+		Expect(reqs).To(HaveLen(github.MaxBackportRequests))
 		Expect(reqs[1].Variables["q"]).To(ContainSubstring("repo:octo/repo"), "the group's first page comes second")
 		Expect(got.AssignedUnread).To(BeTrue())
 		Expect(got.Unread).To(BeEmpty())

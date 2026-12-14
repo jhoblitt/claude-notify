@@ -51,9 +51,9 @@ type inference struct {
 
 	// backports holds the backports discovery has its answer for.
 	backports map[refKey]bool
-	// searches counts the backport searches made; it picks each search's
-	// first group.
-	searches int
+	// searches counts the backport searches made on each host, by its key;
+	// it picks each search's first group.
+	searches map[string]int
 
 	// touched holds what the committed rule remembers of each linked pull
 	// request it has looked at, at most touchedCap.
@@ -87,6 +87,7 @@ func newInference() inference {
 		atReadBound:  map[string]bool{},
 		warned:       map[string]bool{},
 		backports:    map[refKey]bool{},
+		searches:     map[string]int{},
 		touched:      map[refKey]touched{},
 		touchedCap:   maxTouched,
 		originals:    map[refKey]originalRead{},
@@ -125,6 +126,7 @@ type claimant struct {
 type candidate struct {
 	key       refKey
 	ref       forge.ThreadRef // as the first claimant's transcript spells it
+	host      *hostState      // ref's host
 	claimants []claimant
 	retried   bool // an earlier read of it failed
 	// lastRead is the round the committed rule read it in before this one.
@@ -179,24 +181,50 @@ func (d *Daemon) takeInferDue() bool {
 // infer runs one round: it reads the transcripts, binds the pull requests
 // the sessions created (inferCreated), then those the account committed to
 // in a linking session's directory (inferCommitted), then the backports of
-// the account's bound pull requests (inferBackports). A round whose
-// transcript read ran out of time still looks for backports. d.cycleMu must
-// be held.
+// the account's bound pull requests (inferBackports), each link through its
+// own host. A round whose transcript read ran out of time still looks for
+// backports. d.cycleMu must be held.
 func (d *Daemon) infer(ctx context.Context) {
 	d.inf.round++
-	reads := 0
+	d.inf.gitChecks = 0
+	rd := &inferRound{byHost: map[*hostState]int{}}
 	links, ok := d.readLinked(ctx)
 	if ok {
-		reads = d.inferCreated(ctx, created(links))
+		d.inferCreated(ctx, created(links), rd)
 		if ctx.Err() != nil {
 			return
 		}
-		reads = d.inferCommitted(ctx, links, reads)
+		d.inferCommitted(ctx, links, rd)
 	}
 	if ctx.Err() != nil {
 		return
 	}
-	d.inferBackports(ctx, links, reads)
+	d.inferBackports(ctx, links, rd)
+}
+
+// inferRound counts the reads one round makes: in all, which created-subject
+// and original reads are bounded by, and on each host, which that host's
+// budget floor is judged against.
+type inferRound struct {
+	reads  int
+	byHost map[*hostState]int
+}
+
+// read counts one read on h.
+func (r *inferRound) read(h *hostState) {
+	r.reads++
+	r.byHost[h]++
+}
+
+// belowFloor returns h's budget as its last sweep found it, and reports
+// whether, less the reads the round has made on h, it is known to be below
+// the floor.
+func (d *Daemon) belowFloor(h *hostState, rd *inferRound) (remaining int, below bool) {
+	now := d.deps.Clock.Now()
+	d.mu.Lock()
+	b := h.budget
+	d.mu.Unlock()
+	return b.Remaining, now.Before(b.ResetAt) && b.Remaining-rd.byHost[h] < d.cfg.BudgetFloor
 }
 
 // created returns, by session, the references in links the session created.
@@ -213,19 +241,18 @@ func created(links map[string][]lookup.Reference) map[string][]forge.ThreadRef {
 }
 
 // inferCreated binds as owner each unowned open pull request the account
-// authored to the registered session that created it, and returns how many
-// reads it made. The round's reads go to the winning sessions in turn, one
-// each per pass. Transcript text reaches a log line above debug only as a
-// validated reference; GitHub's error text not at all. d.cycleMu must be
-// held.
-func (d *Daemon) inferCreated(ctx context.Context, created map[string][]forge.ThreadRef) int {
+// authored to the registered session that created it, reading each through
+// its host's reader, and counts its reads in rd. The round's reads go to the
+// winning sessions in turn, one each per pass; a host found below its
+// budget floor is read no more this round. Transcript text reaches a log
+// line above debug only as a validated reference; the provider's error text
+// not at all. d.cycleMu must be held.
+func (d *Daemon) inferCreated(ctx context.Context, created map[string][]forge.ThreadRef, rd *inferRound) {
 	queues := d.queues(ctx, created)
 	if len(queues) == 0 {
-		return 0
+		return
 	}
 	bs := d.deps.Store.Bindings()
-	remaining, known := d.inferBudget()
-	reads := 0
 	for active := slices.Sorted(maps.Keys(queues)); len(active) > 0; {
 		var next []string
 		for _, s := range active {
@@ -233,28 +260,31 @@ func (d *Daemon) inferCreated(ctx context.Context, created map[string][]forge.Th
 			if c == nil {
 				continue
 			}
-			if reads == d.cfg.MaxInferReads {
+			if rd.reads >= d.cfg.MaxInferReads {
 				d.log.DebugContext(ctx, "inference reads for this round spent")
-				return reads
+				return
 			}
-			if known && remaining-reads < d.cfg.BudgetFloor {
+			if remaining, below := d.belowFloor(c.host, rd); below {
 				d.log.WarnContext(ctx, "github budget below the floor; no inference reads this round",
-					slog.Int("remaining", remaining), slog.Int("floor", d.cfg.BudgetFloor))
-				return reads
+					slog.Int("remaining", remaining), slog.Int("floor", d.cfg.BudgetFloor), slog.String("host", c.host.Name))
+				for id, q := range queues {
+					queues[id] = slices.DeleteFunc(q, func(o *candidate) bool { return o.host == c.host })
+				}
+				next = append(next, s)
+				continue
 			}
-			reads++
+			rd.read(c.host)
 			d.inf.reads[s]++
 			if det, ok := d.inferRead(ctx, c); ok && d.bindInferred(ctx, c, s, det) {
 				bs = d.deps.Store.Bindings()
 			}
 			if ctx.Err() != nil {
-				return reads
+				return
 			}
 			next = append(next, s)
 		}
 		active = next
 	}
-	return reads
 }
 
 // readLinked reads the transcripts within Config.LookupTimeout and reports
@@ -279,10 +309,11 @@ func (d *Daemon) readLinked(ctx context.Context) (map[string][]lookup.Reference,
 	return links, true
 }
 
-// queues returns, by winning session, the valid references the registered
-// sessions created that are due a read: those never read first, then those
-// being retried, each in reference order. It logs how many invalid
-// references the transcripts name.
+// queues returns, by winning session, the references the registered
+// sessions created that are due a read and that their host's provider finds
+// valid: those never read first, then those being retried, each in
+// reference order. It logs how many invalid references, those on a host not
+// in the table among them, the transcripts name.
 func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRef) map[string][]*candidate {
 	byKey := map[refKey]*candidate{}
 	invalid, newInvalid := 0, 0
@@ -292,9 +323,10 @@ func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRe
 			continue
 		}
 		for _, r := range created[id] {
-			if !forge.ValidRef(r.Repo, r.Number) {
+			h := d.host(r.Host)
+			if h == nil || !h.Provider.ValidRef(r) {
 				invalid++
-				if d.warnOnce(fmt.Sprintf("invalid %s %s#%d", id, r.Repo, r.Number)) {
+				if d.warnOnce(fmt.Sprintf("invalid %s %s", id, r)) {
 					newInvalid++
 				}
 				continue
@@ -309,7 +341,7 @@ func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRe
 			}
 			c := byKey[k]
 			if c == nil {
-				c = &candidate{key: k, ref: r, retried: retried}
+				c = &candidate{key: k, ref: r, host: h, retried: retried}
 				byKey[k] = c
 			}
 			c.claimants = append(c.claimants, claimant{session: id, registeredAt: reg.RegisteredAt})
@@ -379,16 +411,6 @@ func (d *Daemon) warnOnce(key string) bool {
 	return true
 }
 
-// inferBudget returns the GraphQL budget the last sweep's detection read
-// reported, and whether it still stands: none was read, or its reset time
-// has passed, leaves it unknown.
-func (d *Daemon) inferBudget() (remaining int, known bool) {
-	now := d.deps.Clock.Now()
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.sweep.BudgetRemaining, now.Before(d.sweep.BudgetResetAt)
-}
-
 // ownedByName reports whether a binding names t, comparing host and
 // repository without case and space exactly, as its owner.
 func ownedByName(bs []registry.Binding, t forge.ThreadRef) bool {
@@ -435,16 +457,17 @@ func (d *Daemon) atReadBound(ctx context.Context, session string) bool {
 	return true
 }
 
-// inferRead reads c from GitHub, as a binding command's reference is
-// resolved, and reports whether it is an open pull request the account
-// authored on the reference's host. Any other answer settles c; a failed
-// read is tried again after a gap that doubles with each failure in a row,
-// and the maxReadFailures-th settles c.
+// inferRead reads c through its host's reader, as a binding command's
+// reference is resolved, and reports whether it is an open subject of the
+// kind its host's declaration marks a change that the account authored, on
+// the reference's host and in its space. Any other answer settles c; a
+// failed read is tried again after a gap that doubles with each failure in
+// a row, and the maxReadFailures-th settles c.
 func (d *Daemon) inferRead(ctx context.Context, c *candidate) (forge.Detection, bool) {
 	rctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
 	defer cancel()
-	det, err := d.deps.Forge.Resolve(rctx, c.ref)
-	thread := slog.String("thread", threadName(c.ref))
+	det, err := c.host.Reader.Resolve(rctx, c.ref)
+	thread := slog.String("thread", d.threadName(c.ref))
 	if err != nil {
 		d.log.DebugContext(ctx, "reading a created pull request", thread, slog.Any("error", err))
 		if errors.Is(err, forge.ErrNotFound) {
@@ -459,11 +482,13 @@ func (d *Daemon) inferRead(ctx context.Context, c *candidate) (forge.Detection, 
 	switch {
 	case !strings.EqualFold(det.Ref.Host, c.ref.Host):
 		reason = "another host"
-	case det.Kind != forge.Change:
+	case det.Ref.Space != c.ref.Space:
+		reason = "another space"
+	case !changeKind(&c.host.decl, det.Kind):
 		reason = "not a pull request"
 	case !det.ViewerIsAuthor:
 		reason = "not the account's"
-	case det.State != "OPEN":
+	case !openState(&c.host.decl, det.State):
 		reason = "not open"
 	}
 	if reason != "" {
@@ -493,9 +518,9 @@ func (d *Daemon) readFailed(ctx context.Context, c *candidate, thread slog.Attr)
 	}
 }
 
-// bindInferred binds session as det's owner, under the binding lock and
-// GitHub's name, unless the thread has an owner, the session already has a
-// binding to it, an opt-out is recorded under GitHub's name or the
+// bindInferred binds session as det's owner, under the binding lock and the
+// provider's name, unless the thread has an owner, the session already has
+// a binding to it, an opt-out is recorded under the provider's name or the
 // transcript's, or the session has reached its cap; it reports whether it
 // bound. d.cycleMu must be held.
 func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string, det forge.Detection) bool {
@@ -509,7 +534,7 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string,
 	if d.atCap(ctx, bs, session) {
 		return false
 	}
-	attrs := []any{slog.String("session", session), slog.String("thread", threadName(det.Ref))}
+	attrs := []any{slog.String("session", session), slog.String("thread", d.threadName(det.Ref))}
 	stored, final := d.storeInferred(ctx, registry.Binding{
 		Thread:  det.Ref,
 		NodeID:  det.NodeID,
@@ -530,11 +555,12 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string,
 
 // claimable reports whether session may be bound as det's owner by
 // inference: no session owns it, session has no binding to it, and no
-// opt-out is recorded under GitHub's name or ref, the transcript's. bs is
-// the bindings under d.bindMu.
+// opt-out is recorded under the provider's name or ref, the transcript's.
+// bs is the bindings under d.bindMu.
 func (d *Daemon) claimable(bs []registry.Binding, det forge.Detection, ref forge.ThreadRef, session string) bool {
+	k := keyNode(det.Ref.Host, det.NodeID)
 	return !slices.ContainsFunc(bs, func(b registry.Binding) bool {
-		return b.NodeID == det.NodeID && (b.Role == registry.Owner || b.Session == session)
+		return boundNode(&b) == k && (b.Role == registry.Owner || b.Session == session)
 	}) && !d.deps.Store.OptedOut(det.Ref) && !d.deps.Store.OptedOut(ref)
 }
 

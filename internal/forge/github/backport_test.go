@@ -177,7 +177,7 @@ var _ = Describe("Client.Derived", func() {
 			repos[i] = fmt.Sprintf("an-owner/repository-%02d", i)
 		}
 
-		groups := forge.BackportGroups(repos)
+		groups := github.BackportGroups(repos)
 
 		Expect(len(groups)).To(BeNumerically(">", 1))
 		var flat []string
@@ -187,8 +187,8 @@ var _ = Describe("Client.Derived", func() {
 			flat = append(flat, g...)
 		}
 		Expect(flat).To(Equal(repos))
-		Expect(forge.BackportGroups([]string{"rook/rook", "octo/repo"})).To(Equal([][]string{{"rook/rook", "octo/repo"}}))
-		Expect(forge.BackportGroups(nil)).To(BeEmpty())
+		Expect(github.BackportGroups([]string{"rook/rook", "octo/repo"})).To(Equal([][]string{{"rook/rook", "octo/repo"}}))
+		Expect(github.BackportGroups(nil)).To(BeEmpty())
 	})
 
 	It("searches each group with its own request", func(ctx SpecContext) {
@@ -243,7 +243,7 @@ var _ = Describe("Client.Derived", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			reqs := server.received()
-			Expect(reqs).To(HaveLen(forge.MaxBackportRequests))
+			Expect(reqs).To(HaveLen(github.MaxBackportRequests))
 			Expect(reqs[1].Variables["q"]).To(ContainSubstring("rook/rook"), "the second group's first page comes second")
 			Expect(got.Found).To(HaveLen(1))
 			Expect(got.Unread).To(Equal([]string{"octo/endless"}))

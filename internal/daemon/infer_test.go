@@ -207,17 +207,32 @@ var _ = Describe("owner inference", func() {
 		Entry("it is on another host", func(d *forge.Detection) { d.Ref.Host = "ghe.example.com" }),
 	)
 
+	It("leaves a reference whose read comes back in another space unbound, and does not ask about it again",
+		func(ctx SpecContext) {
+			h.addToy(h.forge, h.account)
+			asked := onToy(ref(1), "change")
+			d := detection(1)
+			d.Ref, d.State = onToy(ref(1), "issue"), "active"
+			readable[key(asked)] = d
+			created[s1] = []forge.ThreadRef{asked}
+
+			for range 3 {
+				round(ctx)
+			}
+
+			Expect(bindings()).To(BeEmpty())
+			Expect(reads()).To(Equal([]string{"octo/repo#1"}), "one read across three rounds")
+			Expect(h.logs.String()).To(ContainSubstring(`"reason":"another space"`))
+		})
+
 	It("keeps two references differing only in space apart", func(ctx SpecContext) {
-		spaced := func(space string) forge.ThreadRef {
-			r := ref(1)
-			r.Space = space
-			return r
-		}
+		h.addToy(h.forge, h.account)
+		spaced := func(space string) forge.ThreadRef { return onToy(ref(1), space) }
 		owned := binding("s0", 1, registry.Owner)
 		owned.Thread, owned.NodeID = spaced("issue"), "N_issue"
 		issue, det := detection(1), detection(1)
 		issue.Ref, issue.NodeID = owned.Thread, owned.NodeID
-		det.Ref, det.NodeID = spaced("change"), "N_change"
+		det.Ref, det.NodeID, det.State = spaced("change"), "N_change", "active"
 		h.mu.Lock()
 		h.bindings = append(h.bindings, owned)
 		for _, d := range []forge.Detection{issue, det} {

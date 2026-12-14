@@ -76,7 +76,7 @@ var _ = Describe("Client.CommitsBy", func() {
 			"o1": "octo", "n1": "repo", "p1": float64(7),
 		}))
 		Expect(reqs[0].Query).To(ContainSubstring("t0: repository(owner: $o0, name: $n0) { issueOrPullRequest(number: $p0)"))
-		Expect(reqs[0].Query).To(ContainSubstring("commits(last: " + strconv.Itoa(forge.CommitWindow) + ")"))
+		Expect(reqs[0].Query).To(ContainSubstring("commits(last: " + strconv.Itoa(github.CommitWindow) + ")"))
 		Expect(reqs[0].Query).To(ContainSubstring("committer { user { login } }"))
 		for _, text := range []string{"rook", "octo", "18903"} {
 			Expect(reqs[0].Query).NotTo(ContainSubstring(text), "text %q", text)
@@ -186,7 +186,7 @@ var _ = Describe("Client.CommitsBy", func() {
 		},
 		Entry("no reference", nil, "me"),
 		Entry("more than a batch", func() []forge.ThreadRef {
-			refs := make([]forge.ThreadRef, forge.CommitBatchSize+1)
+			refs := make([]forge.ThreadRef, github.CommitBatchSize+1)
 			for i := range refs {
 				refs[i] = rookRef(i + 1)
 			}

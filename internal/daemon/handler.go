@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"maps"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -264,12 +264,13 @@ func threadBody(r control.Request) (ThreadBody, bool) {
 	return body, ok && owner != "" && name != "" && body.Number > 0
 }
 
-// bind resolves the thread at GitHub and binds the calling session to it
-// explicitly. Bindings are matched by node id, since a rename leaves them
-// under the old name: another session owning the node refuses an owner
-// binding, and a binding the session already has keeps its stored name, and
-// as an owner binding its backport and committed records, so it is updated
-// rather than doubled. A new binding takes GitHub's name.
+// bind resolves the thread through its host and binds the calling session
+// to it explicitly. Bindings are matched by host and node id, since a
+// rename leaves them under the old name: another session owning the node
+// refuses an owner binding, and a binding the session already has keeps
+// its stored name, and as an owner binding its backport and committed
+// records, so it is updated rather than doubled. A new binding takes the
+// provider's name.
 func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role) control.Response {
 	if r.Session == "" {
 		return refuse(OutcomeNoSession)
@@ -282,6 +283,7 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 	if outcome != "" {
 		return refuse(outcome)
 	}
+	k := keyNode(det.Ref.Host, det.NodeID)
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	nb := registry.Binding{
@@ -296,7 +298,7 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 	}
 	for _, b := range d.deps.Store.Bindings() {
 		switch {
-		case b.NodeID != det.NodeID:
+		case boundNode(&b) != k:
 		case b.Session == r.Session:
 			nb.Thread = b.Thread
 			if role == registry.Owner {
@@ -322,13 +324,33 @@ func (d *Daemon) boundFor(id string, resp control.Response) control.Response {
 	return reply(resp.Outcome, BindResult{NotRegistered: true})
 }
 
-// resolve reads the thread body names from GitHub within ResolveTimeout; a
-// failure, a timeout included, is an outcome, and GitHub's text goes only to
-// the log.
+// route returns the host body names, the first host when it names none, or
+// the outcome that refuses it: wrong_host for a host not in the table, and
+// bad_body for a space the host's declaration does not declare.
+func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
+	h = d.hosts[0]
+	if body.Host != "" {
+		if h = d.host(body.Host); h == nil {
+			return nil, OutcomeWrongHost
+		}
+	}
+	if _, ok := h.decl.SpaceOf(body.Space); !ok {
+		return nil, OutcomeBadBody
+	}
+	return h, ""
+}
+
+// resolve reads the thread body names through its host's reader within
+// ResolveTimeout; a host route refuses is not read, a failure, a timeout
+// included, is an outcome, and the provider's text goes only to the log.
 func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detection, outcome string) {
+	h, outcome := d.route(body)
+	if outcome != "" {
+		return forge.Detection{}, outcome
+	}
 	ctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
 	defer cancel()
-	det, err := d.deps.Forge.Resolve(ctx, forge.ThreadRef{Host: body.Host, Repo: body.Repo, Space: body.Space, Number: body.Number})
+	det, err := h.Reader.Resolve(ctx, forge.ThreadRef{Host: body.Host, Repo: body.Repo, Space: body.Space, Number: body.Number})
 	if err != nil {
 		d.log.WarnContext(ctx, "resolving thread failed", slog.String("thread", body.String()), slog.Any("error", err))
 		if errors.Is(err, forge.ErrNotFound) {
@@ -363,39 +385,41 @@ func (d *Daemon) stored(ctx context.Context, err error) control.Response {
 	return refuse(OutcomeStoreFailed)
 }
 
-// nodeOf returns the node id of the thread body names: that of a binding
-// stored under the name, comparing host and repository without case as
-// GitHub does and space exactly, else the one GitHub resolves the name to,
-// so a name typed after a rename finds a binding stored under the old one.
-func (d *Daemon) nodeOf(ctx context.Context, body ThreadBody) (node, outcome string) {
+// nodeOf returns the host and node id of the thread body names, on the
+// first host when it names none: those of a binding stored under the name,
+// comparing host and repository without case and space exactly, else the
+// ones its host resolves the name to, so a name typed after a rename finds
+// a binding stored under the old one.
+func (d *Daemon) nodeOf(ctx context.Context, body ThreadBody) (node nodeKey, outcome string) {
+	host := cmp.Or(body.Host, d.hosts[0].Name)
 	for _, b := range d.deps.Store.Bindings() {
 		t := b.Thread
 		if t.Number == body.Number && t.Space == body.Space && strings.EqualFold(t.Repo, body.Repo) &&
-			(body.Host == "" || strings.EqualFold(t.Host, body.Host)) {
-			return b.NodeID, ""
+			strings.EqualFold(t.Host, host) {
+			return boundNode(&b), ""
 		}
 	}
 	det, outcome := d.resolve(ctx, body)
-	return det.NodeID, outcome
+	return keyNode(det.Ref.Host, det.NodeID), outcome
 }
 
 // target checks r names a session and a thread, and returns the thread's
-// node id.
-func (d *Daemon) target(ctx context.Context, r control.Request) (node, outcome string) {
+// host and node id.
+func (d *Daemon) target(ctx context.Context, r control.Request) (node nodeKey, outcome string) {
 	if r.Session == "" {
-		return "", OutcomeNoSession
+		return nodeKey{}, OutcomeNoSession
 	}
 	body, ok := threadBody(r)
 	if !ok {
-		return "", OutcomeBadBody
+		return nodeKey{}, OutcomeBadBody
 	}
 	return d.nodeOf(ctx, body)
 }
 
 // bindingTo returns id's binding to node. d.bindMu must be held.
-func (d *Daemon) bindingTo(id, node string) (registry.Binding, bool) {
+func (d *Daemon) bindingTo(id string, node nodeKey) (registry.Binding, bool) {
 	bs := d.deps.Store.Bindings()
-	i := slices.IndexFunc(bs, func(b registry.Binding) bool { return b.NodeID == node && b.Session == id })
+	i := slices.IndexFunc(bs, func(b registry.Binding) bool { return boundNode(&b) == node && b.Session == id })
 	if i < 0 {
 		return registry.Binding{}, false
 	}
@@ -469,7 +493,7 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	bs := d.deps.Store.Bindings()
-	i := slices.IndexFunc(bs, func(b registry.Binding) bool { return b.NodeID == node && b.Role == registry.Owner })
+	i := slices.IndexFunc(bs, func(b registry.Binding) bool { return boundNode(&b) == node && b.Role == registry.Owner })
 	if i < 0 {
 		return refuse(OutcomeNoOwner)
 	}
@@ -481,7 +505,7 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 	// name; one under another name, left by a rename, would stay beside the
 	// moved owner binding. A watcher's unbind records no opt-out.
 	for _, b := range bs {
-		if b.NodeID == node && b.Session == body.Target && b.Role == registry.Watcher && b.Thread != former.Thread {
+		if boundNode(&b) == node && b.Session == body.Target && b.Role == registry.Watcher && b.Thread != former.Thread {
 			if resp := d.stored(ctx, d.deps.Store.Unbind(b.Session, b.Thread)); !resp.OK {
 				return resp
 			}
@@ -532,10 +556,13 @@ func (d *Daemon) status(ctx context.Context, req StatusBody) (st StatusResult, o
 		delivery[statuses[i].Session] = statuses[i]
 	}
 	d.mu.Lock()
-	out := StatusResult{Sweep: d.sweep, Recovery: d.started}
+	out := StatusResult{Sweep: d.sweep, Recovery: d.started, Hosts: d.hostStatuses()}
 	ids := maps.Clone(d.registered)
 	d.mu.Unlock()
-	out.WakeAssociations = append([]string{}, d.deps.Policy.WakeAssociations()...)
+	out.WakeAssociations = []string{}
+	if d.legacy() != nil {
+		out.WakeAssociations = append(out.WakeAssociations, d.deps.Policy.WakeAssociations()...)
+	}
 	for _, b := range bindings {
 		ids[b.Session] = true
 	}
@@ -563,7 +590,7 @@ func (d *Daemon) status(ctx context.Context, req StatusBody) (st StatusResult, o
 		}
 		for _, b := range bindings {
 			if b.Session == id {
-				s.Bindings = append(s.Bindings, bindingStatus(b))
+				s.Bindings = append(s.Bindings, d.bindingStatus(b))
 			}
 		}
 		if _, ok := listed[id]; s.Registered && len(s.Bindings) > 0 && listed != nil && !ok {
@@ -757,12 +784,17 @@ func (d *Daemon) orphaned(bindings []registry.Binding) []OrphanedPending {
 	return out
 }
 
-func bindingStatus(b registry.Binding) BindingStatus {
+// bindingStatus is b as status shows it; its host is left out when it is
+// the legacy host.
+func (d *Daemon) bindingStatus(b registry.Binding) BindingStatus {
 	role := RoleWatcher
 	if b.Role == registry.Owner {
 		role = RoleOwner
 	}
-	s := BindingStatus{Thread: threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit, Muted: b.Muted}
+	s := BindingStatus{Thread: d.threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit, Muted: b.Muted}
+	if l := d.legacy(); l == nil || !strings.EqualFold(b.Thread.Host, l.Name) {
+		s.Host = digest.Reduce(b.Thread.Host, maxNameLen)
+	}
 	if b.IsBackport() {
 		s.BackportOf = b.BackportOf
 	}
@@ -770,10 +802,23 @@ func bindingStatus(b registry.Binding) BindingStatus {
 	return s
 }
 
-// threadName renders t with every part GitHub named reduced, as a digest
-// shows it.
-func threadName(t forge.ThreadRef) string {
-	return digest.Reduce(t.Host, maxNameLen) + "/" + digest.Reduce(t.Repo, maxNameLen) + "#" + strconv.Itoa(t.Number)
+// hostStatuses lists every host as status shows it. d.mu must be held.
+func (d *Daemon) hostStatuses() []HostStatus {
+	out := make([]HostStatus, len(d.hosts))
+	for i, h := range d.hosts {
+		out[i] = HostStatus{
+			Host:            h.Name,
+			Provider:        h.decl.Name,
+			Available:       true,
+			Outcome:         h.outcome,
+			BudgetRemaining: h.budget.Remaining,
+			BudgetResetAt:   h.budget.ResetAt,
+		}
+		if h.Account != "" {
+			out[i].Account = digest.Reduce(h.Account, h.decl.MaxLogin)
+		}
+	}
+	return out
 }
 
 func deliveryStatus(s deliver.SessionStatus) DeliveryStatus {

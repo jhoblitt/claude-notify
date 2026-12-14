@@ -18,6 +18,8 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon/daemonfakes"
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
@@ -129,6 +131,8 @@ type harness struct {
 	// account is the daemon's Account; empty, as by default, turns off the
 	// rules that need it.
 	account string
+	// extra are the hosts after github.com; none by default.
+	extra []daemon.Host
 
 	mu         sync.Mutex
 	calls      []string
@@ -182,11 +186,31 @@ func newHarness() *harness {
 }
 
 func (h *harness) deps() daemon.Deps {
-	return daemon.Deps{
-		Forge: h.forge, Store: h.store, Policy: h.policy, Deliverer: h.deliverer,
-		Sessions: h.sessions, Lookup: h.lookup, Reflog: h.reflog, Clock: h.clock, Account: h.account,
+	deps := daemon.Deps{
+		Hosts: []daemon.Host{{Name: "github.com", Provider: github.New(), Reader: h.forge, Account: h.account, Legacy: true}},
+		Store: h.store, Policy: h.policy, Deliverer: h.deliverer,
+		Sessions: h.sessions, Lookup: h.lookup, Reflog: h.reflog, Clock: h.clock,
 		Logger: slog.New(slog.NewJSONHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}
+	deps.Hosts = append(deps.Hosts, h.extra...)
+	return deps
+}
+
+// toyHost is the toy provider's host addToy adds.
+const toyHost = "toy.test"
+
+// addToy adds toyHost, a toy provider's host read through reader with
+// account, after github.com, and rebuilds the daemon.
+func (h *harness) addToy(reader daemon.Forge, account string) {
+	GinkgoHelper()
+	h.extra = append(h.extra, daemon.Host{Name: toyHost, Provider: toy.New(), Reader: reader, Account: account})
+	h.rebuild()
+}
+
+// onToy returns r on toyHost in space.
+func onToy(r forge.ThreadRef, space string) forge.ThreadRef {
+	r.Host, r.Space = toyHost, space
+	return r
 }
 
 // rebuild makes a new daemon over the same fakes, as after a restart.
@@ -223,7 +247,7 @@ func (h *harness) wire() {
 		defer h.mu.Unlock()
 		return h.now
 	}
-	h.deliverer.SweptStub = func(time.Time) { h.log("swept") }
+	h.deliverer.SweptStub = func(string, time.Time) { h.log("swept") }
 	h.store.PendingStub = func(id string) []differ.Fact {
 		h.mu.Lock()
 		defer h.mu.Unlock()

@@ -77,7 +77,8 @@ var _ = Describe("the core loop against GitHub", Label("integration"), func() {
 			cfg := daemon.Defaults()
 			cfg.SweepTimeout = time.Minute
 			d, err := daemon.New(daemon.Deps{
-				Forge: fc, Store: store, Policy: pol, Deliverer: dl, Sessions: sessions,
+				Hosts: []daemon.Host{{Name: "github.com", Provider: github.New(), Reader: fc, Legacy: true}},
+				Store: store, Policy: pol, Deliverer: dl, Sessions: sessions,
 				Logger: logger, Recovery: rec,
 			}, cfg)
 			Expect(err).NotTo(HaveOccurred())

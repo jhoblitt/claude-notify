@@ -12,6 +12,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	gh "github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -234,14 +235,11 @@ var _ = Describe("binding a pull request the account committed to", func() {
 
 	It("keeps two linked references differing only in space apart, and settles one whose commit read comes back "+
 		"in another space", func(ctx SpecContext) {
-		spaced := func(space string) forge.ThreadRef {
-			r := ref(1)
-			r.Space = space
-			return r
-		}
+		h.addToy(h.forge, h.account)
+		spaced := func(space string) forge.ThreadRef { return onToy(ref(1), space) }
 		issue, change := spaced("issue"), spaced("change")
 		det := detection(1)
-		det.Ref, det.NodeID, det.ViewerIsAuthor = change, "N_change", false
+		det.Ref, det.NodeID, det.State, det.ViewerIsAuthor = change, "N_change", "active", false
 		h.mu.Lock()
 		h.dets[det.NodeID] = det
 		h.checks[det.NodeID] = forge.HeadChecks{HeadOID: head1, Checks: green}
@@ -353,7 +351,7 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		got := readRounds()
 		Expect(got).To(HaveLen(4))
 		for _, batch := range got {
-			Expect(len(batch)).To(BeNumerically("<=", forge.CommitBatchSize))
+			Expect(len(batch)).To(BeNumerically("<=", gh.CommitBatchSize))
 		}
 		Expect(slices.Concat(got[0], got[1])).To(HaveLen(40), "the first round's two requests")
 		Expect(got[2][:5]).To(Equal([]int{41, 42, 43, 44, 45}), "those not read the first round come first the second")

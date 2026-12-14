@@ -77,9 +77,9 @@ func Declaration() forge.Declaration {
 			Status:    "backport of",
 			Unread: "a round makes at most 5 backport search requests of up to 100 pull requests each; " +
 				"open Mergify pull requests beyond what a round reads may not be found",
-			Requests:   forge.MaxBackportRequests,
-			PerRequest: forge.BackportPageSize,
+			Requests:   MaxBackportRequests,
+			PerRequest: BackportPageSize,
 		},
-		Commits: &forge.CommitReports{Batch: forge.CommitBatchSize},
+		Commits: &forge.CommitReports{Batch: CommitBatchSize},
 	}
 }

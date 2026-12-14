@@ -21,7 +21,42 @@ const (
 	// backportBranchPrefix opens the head branch of every backport the
 	// Mergify app opens: mergify/bp/<base>/pr-<N>.
 	backportBranchPrefix = "mergify/bp/"
+	backportQualifiers   = "is:pr is:open author:app/mergify"
+	// maxSearchQuery is the longest search query string GitHub accepts.
+	maxSearchQuery = 256
+	// MaxBackportRequests bounds the search requests one Derived call
+	// makes, every page included.
+	MaxBackportRequests = 5
+	// BackportPageSize is the most pull requests one search request
+	// returns, the first: of its backport query.
+	BackportPageSize = 100
 )
+
+// BackportGroups splits repos, each "owner/name", in order, into groups
+// whose backport search query fits GitHub's limit.
+func BackportGroups(repos []string) [][]string {
+	var groups [][]string
+	for _, r := range repos {
+		if n := len(groups); n > 0 && len(backportSearchQuery(append(slices.Clone(groups[n-1]), r))) <= maxSearchQuery {
+			groups[n-1] = append(groups[n-1], r)
+			continue
+		}
+		groups = append(groups, []string{r})
+	}
+	return groups
+}
+
+// backportSearchQuery is the search query for the Mergify app's open pull
+// requests in group's repositories.
+func backportSearchQuery(group []string) string {
+	return "repo:" + strings.Join(group, " repo:") + " " + backportQualifiers
+}
+
+// assignedSearchQuery is the search query for the Mergify app's open pull
+// requests assigned to login.
+func assignedSearchQuery(login string) string {
+	return backportQualifiers + " assignee:" + login
+}
 
 var (
 	// errBackportGroup reports a group Derived will not search.
@@ -49,13 +84,13 @@ const backportQuery = `query($q: String!, $after: String) {
 // recognized as backports, each marked when GitHub lists assignee among its
 // assignees; a hit of the assignee's search that GitHub does not list so is
 // left out. The query strings travel as variables. It makes at most
-// forge.MaxBackportRequests requests of forge.BackportPageSize hits,
+// MaxBackportRequests requests of BackportPageSize hits,
 // reading the assignee's first page and then the first page of every group
 // before any next page, each within requestTimeout. A search whose request
 // fails or runs out of time is reported as failed and the others go on;
 // once ctx is done, every search not yet read in full is reported as cut,
 // and what was read is still returned. Derived fails only for a group
-// forge.BackportGroups would not make or an assignee that is not an
+// BackportGroups would not make or an assignee that is not an
 // account's login.
 func (c *Client) Derived(ctx context.Context, groups [][]string, assignee string, requestTimeout time.Duration) (
 	forge.DerivedSearch, error,
@@ -66,14 +101,14 @@ func (c *Client) Derived(ctx context.Context, groups [][]string, assignee string
 	}
 	var searches []search
 	if assignee != "" {
-		if !forge.ValidOwner(assignee) {
+		if !ValidOwner(assignee) {
 			return forge.DerivedSearch{}, fmt.Errorf("searching for backports: %w", errAssignee)
 		}
-		searches = append(searches, search{query: forge.AssignedSearchQuery(assignee)})
+		searches = append(searches, search{query: assignedSearchQuery(assignee)})
 	}
 	for _, g := range groups {
-		q := forge.BackportSearchQuery(g)
-		if len(g) == 0 || len(q) > forge.MaxSearchQuery || slices.ContainsFunc(g, func(r string) bool { return !validRepo(r) }) {
+		q := backportSearchQuery(g)
+		if len(g) == 0 || len(q) > maxSearchQuery || slices.ContainsFunc(g, func(r string) bool { return !validRepo(r) }) {
 			return forge.DerivedSearch{}, fmt.Errorf("searching for backports: %w", errBackportGroup)
 		}
 		searches = append(searches, search{query: q, group: g})
@@ -101,7 +136,7 @@ func (c *Client) Derived(ctx context.Context, groups [][]string, assignee string
 		case ctx.Err() != nil:
 			cut[p.search] = true
 			continue
-		case requests == forge.MaxBackportRequests:
+		case requests == MaxBackportRequests:
 			unread[p.search] = true
 			continue
 		}
@@ -241,7 +276,7 @@ func recognize(raw json.RawMessage, group []string, assignee string) (forge.Deri
 	case n.Typename != "PullRequest", n.State != "OPEN", n.ID == "", n.Repository.ID == "",
 		n.IsCrossRepository == nil || *n.IsCrossRepository,
 		n.Author == nil || n.Author.Typename != "Bot" || n.Author.Login != mergifyLogin,
-		!forge.ValidRef(n.Repository.NameWithOwner, n.Number),
+		!ValidRef(n.Repository.NameWithOwner, n.Number),
 		group == nil && !assigned,
 		group != nil && !slices.ContainsFunc(group, func(r string) bool { return strings.EqualFold(r, n.Repository.NameWithOwner) }):
 		return forge.Derived{}, false
@@ -289,5 +324,5 @@ func backportOf(head, base string) (int, bool) {
 
 // validRepo reports whether repo is owner/name as GitHub could name it.
 func validRepo(repo string) bool {
-	return forge.ValidRef(repo, 1)
+	return ValidRef(repo, 1)
 }

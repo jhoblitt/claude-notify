@@ -1,4 +1,4 @@
-package forge_test
+package github_test
 
 import (
 	"math"
@@ -7,12 +7,12 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 var _ = DescribeTable("ValidLogin",
 	func(login string, want bool) {
-		Expect(forge.ValidLogin(login)).To(Equal(want), "login %q", login)
+		Expect(github.ValidLogin(login)).To(Equal(want), "login %q", login)
 	},
 	Entry("one character", "a", true),
 	Entry("thirty-nine characters", strings.Repeat("a", 39), true),
@@ -29,7 +29,7 @@ var _ = DescribeTable("ValidLogin",
 
 var _ = DescribeTable("ValidRef",
 	func(repo string, number int, want bool) {
-		Expect(forge.ValidRef(repo, number)).To(Equal(want), "reference %q #%d", repo, number)
+		Expect(github.ValidRef(repo, number)).To(Equal(want), "reference %q #%d", repo, number)
 	},
 	Entry("owner/name", "octo-cat/repo.go_x-1", 7, true),
 	Entry("the largest number", "octo/repo", math.MaxInt32, true),

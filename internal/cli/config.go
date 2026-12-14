@@ -16,7 +16,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
-	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
@@ -244,7 +244,7 @@ func validLists(c policy.Config) error {
 	var errs []error
 	for _, r := range c.TrustedRepos {
 		owner, name, hasName := strings.Cut(r, "/")
-		if !forge.ValidOwner(owner) || (hasName && !forge.ValidRepoName(name)) {
+		if !github.ValidOwner(owner) || (hasName && !github.ValidRepoName(name)) {
 			errs = append(errs, fmt.Errorf("%w: trusted-repos entry %q is not an owner or owner/name", errInvalidConfig, r))
 		}
 	}
@@ -253,7 +253,7 @@ func validLists(c policy.Config) error {
 		logins []string
 	}{{"wake-logins", c.WakeLogins}, {"bot-logins", c.BotLogins}} {
 		for _, login := range l.logins {
-			if !forge.ValidLogin(login) {
+			if !github.ValidLogin(login) {
 				errs = append(errs, fmt.Errorf("%w: %s entry %q is not a GitHub login", errInvalidConfig, l.key, login))
 			}
 		}

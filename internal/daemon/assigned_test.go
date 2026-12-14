@@ -383,7 +383,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 				Expect(bindings()).NotTo(ContainElement(HaveField("Thread.Number", 2)))
 			}
 		},
-		Entry("not one another session's binding names in another space with its path and number",
+		Entry("not one bound to the session but opened by another account, in another space with its path and number",
 			func(space string) { own(s1, 1, func(b *registry.Binding) { b.Own, b.Thread.Space = false, space }) },
 			"issue", false),
 		Entry("one a session's binding names in its space",

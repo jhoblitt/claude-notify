@@ -464,15 +464,14 @@ var _ = Describe("Handle", func() {
 		)
 
 		It("resolves, in its space, a body no binding names in that space", func(ctx SpecContext) {
-			body := daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Space: "change", Number: 1}
+			h.addToy(h.forge, h.account)
+			body := daemon.ThreadBody{Host: toyHost, Repo: "octo/repo", Space: "change", Number: 1}
 
 			h.d.Handle(ctx, request(control.OpUnbind, s1, body))
 
 			Expect(h.forge.ResolveCallCount()).To(Equal(1), "no binding matched by name")
 			_, asked := h.forge.ResolveArgsForCall(0)
-			want := ref(1)
-			want.Space = "change"
-			Expect(asked).To(Equal(want))
+			Expect(asked).To(Equal(onToy(ref(1), "change")))
 		})
 
 		It("keeps the waiting facts when the unbind was not stored", func(ctx SpecContext) {

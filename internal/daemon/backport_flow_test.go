@@ -15,6 +15,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/deliver/deliverfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -90,7 +91,8 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 				Authors: pol, Logger: logger,
 			}, deliver.DefaultOptions())
 			d, err := daemon.New(daemon.Deps{
-				Forge: fg, Store: store, Policy: pol, Deliverer: dl, Sessions: directory, Lookup: lookup,
+				Hosts: []daemon.Host{{Name: "github.com", Provider: github.New(), Reader: fg, Legacy: true}},
+				Store: store, Policy: pol, Deliverer: dl, Sessions: directory, Lookup: lookup,
 				Logger: logger, Recovery: rec,
 			}, daemon.Defaults())
 			Expect(err).NotTo(HaveOccurred())

@@ -31,7 +31,7 @@ const originalQuery = `query($owner: String!, $name: String!, $number: Int!, $lo
 // account's is refused before anything is sent.
 func (c *Client) OriginalBy(ctx context.Context, ref forge.ThreadRef, login string) (forge.Original, error) {
 	owner, name, ok := splitRepo(ref.Repo)
-	if !ok || !forge.ValidRef(ref.Repo, ref.Number) || !forge.ValidOwner(login) {
+	if !ok || !ValidRef(ref.Repo, ref.Number) || !ValidOwner(login) {
 		return forge.Original{}, fmt.Errorf("reading original %s: %w", ref, errOriginal)
 	}
 	vars := map[string]any{"owner": owner, "name": name, "number": ref.Number, "login": login}

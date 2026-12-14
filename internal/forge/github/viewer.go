@@ -29,7 +29,7 @@ func (c *Client) Viewer(ctx context.Context) (Viewer, error) {
 	if err != nil {
 		return Viewer{}, fmt.Errorf("reading the GitHub account: %w", err)
 	}
-	if !forge.ValidLogin(user.Login) {
+	if !ValidLogin(user.Login) {
 		return Viewer{}, fmt.Errorf("reading the GitHub account: %w: not a GitHub login", forge.ErrMalformed)
 	}
 	v := Viewer{Login: user.Login}

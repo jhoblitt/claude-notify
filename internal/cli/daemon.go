@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -14,6 +15,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/policy"
@@ -64,8 +66,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		}
 	}()
 
-	fc := github.NewClient(&http.Client{Timeout: httpTimeout}, e.githubAPI, github.GHTokenSource(e.run))
-	viewer, err := readViewer(ctx, fc)
+	hosts, err := daemonHosts(ctx, e)
 	if ctx.Err() != nil {
 		// Interrupted while starting: a stop, not a failure.
 		return nil
@@ -73,13 +74,14 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	if err != nil {
 		return err
 	}
+	login := hosts[0].Account
 	store, rec, err := registry.Open(cfg.StateDir)
 	if err != nil {
 		return fmt.Errorf("opening the registry in %s: %w", cfg.StateDir, err)
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
 	lister := deliver.LiveLister{Run: e.run}
-	pol := policy.New(cfg.Policy, viewer.Login, daemon.GitCommitFinder{})
+	pol := policy.New(cfg.Policy, login, daemon.GitCommitFinder{})
 	dir := session.NewDirectory()
 	infer := inferLookup(cfg)
 	dl := deliver.New(deliver.Deps{
@@ -92,7 +94,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		Authors:  pol,
 	}, cfg.Delivery)
 	d, err := daemon.New(daemon.Deps{
-		Forge:     fc,
+		Hosts:     hosts,
 		Store:     store,
 		Policy:    pol,
 		Deliverer: dl,
@@ -102,13 +104,12 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		Reflog:    daemon.GitReflog{},
 		Clock:     daemon.SystemClock{},
 		Recovery:  rec,
-		Account:   viewer.Login,
 	}, cfg.Daemon)
 	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "daemon started", slog.String("socket", socket),
-		slog.String("state_dir", cfg.StateDir), slog.String("account", reduced(viewer.Login)),
+		slog.String("state_dir", cfg.StateDir), slog.String("account", reduced(login)),
 		slog.Bool("infer", infer != nil), slog.Any("wake_associations", pol.WakeAssociations()))
 	serving = true
 	if err := d.Run(ctx, l); err != nil {
@@ -128,12 +129,46 @@ func inferLookup(cfg config) daemon.Lookup {
 	return lookup.New(lookup.Roots())
 }
 
-// readViewer reads the token's account within accountTimeout, getting the
+// daemonHosts makes a client for each host the daemon reads, github.com
+// alone, and reads its account; the first that cannot be read fails it.
+// github.com is the legacy host.
+func daemonHosts(ctx context.Context, e edges) ([]daemon.Host, error) {
+	reg, err := forge.NewRegistry(github.New())
+	if err != nil {
+		return nil, err
+	}
+	table := []forge.Host{{Name: github.DefaultHost, Provider: "github"}}
+	out := make([]daemon.Host, 0, len(table))
+	for _, h := range table {
+		h.Web = h.WebBase()
+		p, ok := reg.Provider(h.Provider)
+		if !ok {
+			return nil, fmt.Errorf("host %s: no provider %q", h.Name, h.Provider)
+		}
+		client, err := p.Client(forge.HostConfig{
+			Name: h.Name, API: e.githubAPI, Web: h.Web, HTTP: &http.Client{Timeout: httpTimeout}, Run: e.run,
+		})
+		if err != nil {
+			return nil, err
+		}
+		account, err := readAccount(ctx, client)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, daemon.Host{
+			Name: h.Name, Provider: p, Reader: client, Account: account.Login,
+			Legacy: strings.EqualFold(h.Name, github.DefaultHost),
+		})
+	}
+	return out, nil
+}
+
+// readAccount reads the token's account within accountTimeout, getting the
 // token included.
-func readViewer(ctx context.Context, fc *github.Client) (github.Viewer, error) {
+func readAccount(ctx context.Context, c forge.Client) (forge.Account, error) {
 	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
 	defer cancel()
-	return fc.Viewer(ctx)
+	return c.Account(ctx)
 }
 
 var _ daemon.Forge = (*github.Client)(nil)

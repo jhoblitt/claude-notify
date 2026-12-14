@@ -94,7 +94,7 @@ func recognizeShort(s, host string) (forge.ThreadRef, bool) {
 }
 
 func threadRef(host, owner, repo, number string) (forge.ThreadRef, bool) {
-	if !forge.ValidOwner(owner) || !forge.ValidRepoName(repo) || !numberPattern.MatchString(number) {
+	if !ValidOwner(owner) || !ValidRepoName(repo) || !numberPattern.MatchString(number) {
 		return forge.ThreadRef{}, false
 	}
 	n, err := strconv.Atoi(number)
@@ -107,12 +107,12 @@ func threadRef(host, owner, repo, number string) (forge.ThreadRef, bool) {
 // ValidRef reports whether t names a pull request or issue as GitHub could:
 // OWNER/REPO, a thread number, and the empty space.
 func (*Provider) ValidRef(t forge.ThreadRef) bool {
-	return forge.ValidRef(t.Repo, t.Number) && t.Space == ""
+	return ValidRef(t.Repo, t.Number) && t.Space == ""
 }
 
 // DerivedGroups splits paths into the requests of one backport search.
 func (*Provider) DerivedGroups(paths []string) [][]string {
-	return forge.BackportGroups(paths)
+	return BackportGroups(paths)
 }
 
 // TokenSource returns h.Token, or, when that is nil, the token from the

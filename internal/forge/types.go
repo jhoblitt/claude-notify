@@ -1,13 +1,8 @@
 // Package forge holds the neutral types every provider returns: threads,
 // their items, events and checks, and the errors that classify a failed
 // read; and the seam a provider plugs into: its Declaration, the Provider
-// and Client interfaces, and the Registry of providers. Some of GitHub's
-// own rules still live here until no neutral package uses them:
-// Associations, the ValidLogin, ValidOwner, ValidRepoName and ValidRef
-// checks, the backport grouping and its bound (BackportGroups,
-// BackportSearchQuery, AssignedSearchQuery, MaxSearchQuery,
-// MaxBackportRequests and BackportPageSize), and CommitBatchSize and
-// CommitWindow.
+// and Client interfaces, and the Registry of providers. One of GitHub's own
+// rules still lives here until no neutral package uses it: Associations.
 package forge
 
 import (

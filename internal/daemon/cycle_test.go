@@ -425,7 +425,8 @@ var _ = Describe("Cycle", func() {
 		h.observe(s1, 1)
 		h.cycle(ctx)
 		Expect(h.deliverer.SweptCallCount()).To(Equal(1))
-		Expect(h.deliverer.SweptArgsForCall(0)).To(Equal(t0))
+		host, at := h.deliverer.SweptArgsForCall(0)
+		Expect([]any{host, at}).To(Equal([]any{"github.com", t0}))
 		calls := h.called()
 		Expect(indexOf(calls, "swept")).To(BeNumerically(">", indexOf(calls, "detect")), "calls %v", calls)
 

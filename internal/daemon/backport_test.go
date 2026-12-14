@@ -287,10 +287,11 @@ var _ = Describe("backport discovery", func() {
 
 	DescribeTable("attributes a derived subject only to an owned original in its own space",
 		func(ctx SpecContext, originalSpace string, binds bool) {
+			h.addToy(h.forge, h.account)
 			original(s1, 1)
-			h.bindings[0].Thread.Space = originalSpace
+			h.bindings[0].Thread = onToy(h.bindings[0].Thread, originalSpace)
 			bp := backport(2, 1)
-			bp.Ref.Space = "change"
+			bp.Ref = onToy(bp.Ref, "change")
 			offer(bp)
 
 			round(ctx)
@@ -298,7 +299,7 @@ var _ = Describe("backport discovery", func() {
 
 			if binds {
 				want := recorded(s1, 2, 1)
-				want.Thread.Space = "change"
+				want.Thread = onToy(want.Thread, "change")
 				Expect(bindings()).To(ContainElement(want))
 			} else {
 				Expect(bound(2)).To(BeZero())
@@ -476,7 +477,7 @@ var _ = Describe("backport discovery", func() {
 		token := &forgefakes.FakeTokenSource{}
 		token.TokenReturns("tok", nil)
 		deps := h.deps()
-		deps.Forge = searchingForge{FakeForge: h.forge, client: github.NewClient(server.Client(), server.URL, token)}
+		deps.Hosts[0].Reader = searchingForge{FakeForge: h.forge, client: github.NewClient(server.Client(), server.URL, token)}
 		d, err := daemon.New(deps, h.cfg)
 		Expect(err).NotTo(HaveOccurred())
 		boundIn := func(repo string) types.GomegaMatcher {
@@ -612,7 +613,7 @@ var _ = Describe("backport discovery", func() {
 			token := &forgefakes.FakeTokenSource{}
 			token.TokenReturns("tok", nil)
 			deps := h.deps()
-			deps.Forge = searchingForge{FakeForge: h.forge, client: github.NewClient(server.Client(), server.URL, token)}
+			deps.Hosts[0].Reader = searchingForge{FakeForge: h.forge, client: github.NewClient(server.Client(), server.URL, token)}
 			d, err := daemon.New(deps, h.cfg)
 			Expect(err).NotTo(HaveOccurred())
 			original(s1, 1)

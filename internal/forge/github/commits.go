@@ -12,23 +12,32 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
+const (
+	// CommitBatchSize is the most pull requests one CommitsBy call reads,
+	// all in one request.
+	CommitBatchSize = 20
+	// CommitWindow is how many of a pull request's most recent commits
+	// CommitsBy reads.
+	CommitWindow = 30
+)
+
 // errCommitBatch reports a batch CommitsBy will not read.
 var errCommitBatch = errors.New("a commit read is empty, too large, names a pull request GitHub could not name, " +
 	"or names a login that is not an account's")
 
 // commitFields selects what CommitsBy reads of a pull request: what tells
 // whether it is an open pull request the viewer did not open, and its
-// forge.CommitWindow most recent commits' ids and committing accounts. An issue
+// CommitWindow most recent commits' ids and committing accounts. An issue
 // is read only far enough to be told apart.
 var commitFields = `{ __typename
   ... on PullRequest { id number url state viewerDidAuthor repository { id nameWithOwner }
-    commits(last: ` + strconv.Itoa(forge.CommitWindow) + `) { nodes { commit { oid committer { user { login } } } } } }
+    commits(last: ` + strconv.Itoa(CommitWindow) + `) { nodes { commit { oid committer { user { login } } } } } }
   ... on Issue { id number url state viewerDidAuthor repository { id nameWithOwner } }
 }`
 
-// CommitsBy reads refs, at most forge.CommitBatchSize pull requests of this
+// CommitsBy reads refs, at most CommitBatchSize pull requests of this
 // client's host, in one query, and returns for each, in order, what it is
-// and which of its forge.CommitWindow most recent commits GitHub credits to
+// and which of its CommitWindow most recent commits GitHub credits to
 // login as committer. The names travel as variables. GitHub's error for one
 // reference is that one's Err; CommitsBy fails when the request fails as a
 // whole, or, sending nothing, for a batch that is empty, too large, names a
@@ -36,8 +45,8 @@ var commitFields = `{ __typename
 // Logins and commit ids are compared and checked here and leave the client
 // only as validated ids.
 func (c *Client) CommitsBy(ctx context.Context, refs []forge.ThreadRef, login string) ([]forge.Commits, error) {
-	if len(refs) == 0 || len(refs) > forge.CommitBatchSize || !forge.ValidOwner(login) ||
-		slices.ContainsFunc(refs, func(r forge.ThreadRef) bool { return !forge.ValidRef(r.Repo, r.Number) }) {
+	if len(refs) == 0 || len(refs) > CommitBatchSize || !ValidOwner(login) ||
+		slices.ContainsFunc(refs, func(r forge.ThreadRef) bool { return !ValidRef(r.Repo, r.Number) }) {
 		return nil, fmt.Errorf("reading commits: %w", errCommitBatch)
 	}
 	var doc strings.Builder

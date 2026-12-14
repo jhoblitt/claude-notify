@@ -19,6 +19,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -86,7 +87,8 @@ var _ = Describe("status --pending over the real deliverer, daemon and registry"
 			directory := &daemonfakes.FakeDirectory{}
 			directory.GetReturns(live, true)
 			d, err := daemon.New(daemon.Deps{
-				Forge: &daemonfakes.FakeForge{}, Store: reg, Policy: &daemonfakes.FakePolicy{}, Deliverer: dl,
+				Hosts: []daemon.Host{{Name: "github.com", Provider: github.New(), Reader: &daemonfakes.FakeForge{}, Legacy: true}},
+				Store: reg, Policy: &daemonfakes.FakePolicy{}, Deliverer: dl,
 				Sessions: directory, Logger: discard,
 			}, daemon.Defaults())
 			Expect(err).NotTo(HaveOccurred())

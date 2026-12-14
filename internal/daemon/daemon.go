@@ -1,7 +1,7 @@
 // Package daemon is claude-notify's sweep loop and control-socket handler: it
-// reads every bound thread from GitHub, diffs it against what was last
-// observed, has the policy decide each fact, hands the decisions to the
-// deliverer, and answers the hook and the human's commands.
+// reads every bound thread through its host's reader, diffs it against what
+// was last observed, has the policy decide each fact, hands the decisions to
+// the deliverer, and answers the hook and the human's commands.
 package daemon
 
 import (
@@ -24,10 +24,11 @@ import (
 
 //go:generate go tool counterfeiter -generate
 
-// Forge reads threads from GitHub: *github.Client.
+// Forge reads the threads of one host: a forge.Client.
 //
 //counterfeiter:generate . Forge
 type Forge interface {
+	Account(ctx context.Context) (forge.Account, error)
 	Detect(ctx context.Context, nodeIDs []string) ([]forge.Detection, forge.Budget, error)
 	Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error)
 	Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error)
@@ -72,7 +73,7 @@ type Policy interface {
 //
 //counterfeiter:generate . Deliverer
 type Deliverer interface {
-	Swept(at time.Time)
+	Swept(host string, at time.Time)
 	Offer(ctx context.Context, sessionID string, decided []policy.Decision) error
 	Flush(ctx context.Context)
 	Tick(ctx context.Context)
@@ -132,14 +133,30 @@ type Listener interface {
 	Serve(ctx context.Context, h control.Handler) error
 }
 
-// Deps are the daemon's collaborators. A nil Clock reads the system clock; a
-// nil Logger is slog.Default(). Recovery is what registry.Open repaired.
-// Lister is the live listing status reads; with none, status reports it
-// unread. Lookup is what owner inference reads; with none, no owner is
-// inferred. Account is the token's account login; with none, or no Reflog,
-// no pull request is bound as one the account committed to.
+// Host is one host the daemon reads, through Reader.
+type Host struct {
+	// Name is compared without regard to case.
+	Name string
+	// Provider's declaration is read once, in New.
+	Provider forge.Provider
+	Reader   Forge
+	// Account is the login read at start, which the reads that name the
+	// account send; with none, this host makes none of them.
+	Account string
+	// Legacy marks the host the top-level configuration keys configure; it
+	// supplies the status fields that predate hosts.
+	Legacy bool
+}
+
+// Deps are the daemon's collaborators. Hosts are the hosts it reads, in
+// order; the first is the one a control request naming no host means. A
+// nil Clock reads the system clock; a nil Logger is slog.Default().
+// Recovery is what registry.Open repaired. Lister is the live listing
+// status reads; with none, status reports it unread. Lookup is what owner
+// inference reads; with none, no owner is inferred. With no Reflog, no
+// subject is bound as one the account committed to.
 type Deps struct {
-	Forge     Forge
+	Hosts     []Host
 	Store     Store
 	Policy    Policy
 	Deliverer Deliverer
@@ -150,7 +167,6 @@ type Deps struct {
 	Clock     Clock
 	Logger    *slog.Logger
 	Recovery  registry.Recovery
-	Account   string
 }
 
 // Config is the daemon's cadence and limits.
@@ -286,9 +302,12 @@ type Daemon struct {
 	cfg  Config
 	log  *slog.Logger
 
+	// hosts are Deps.Hosts with their declarations, in order.
+	hosts []*hostState
+
 	// cycleMu runs one Cycle at a time and guards memory and inf.
 	cycleMu sync.Mutex
-	memory  map[string]threadMemory // by node id
+	memory  map[nodeKey]threadMemory
 	inf     inference
 
 	// bindMu orders binding changes against a cycle's writes, so a cycle
@@ -311,9 +330,16 @@ type Daemon struct {
 // move is one cleared session's move of records from one id to another.
 type move struct{ from, to string }
 
-// New returns a daemon over deps, or an error for a cfg that fails Validate.
+// New returns a daemon over deps, or an error for a cfg that fails Validate
+// or hosts it cannot read: none, one without a reader or a provider or
+// whose declaration fails Validate, two of one name, or more than one
+// legacy host, each ErrInvalidDeps.
 func New(deps Deps, cfg Config) (*Daemon, error) {
 	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	hosts, err := newHosts(deps.Hosts)
+	if err != nil {
 		return nil, err
 	}
 	if cfg.SweepTimeout == 0 {
@@ -333,7 +359,8 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 		deps:       deps,
 		cfg:        cfg,
 		log:        log,
-		memory:     map[string]threadMemory{},
+		hosts:      hosts,
+		memory:     map[nodeKey]threadMemory{},
 		inf:        newInference(),
 		registered: map[string]bool{},
 		sweep:      SweepStatus{Outcome: SweepNone},

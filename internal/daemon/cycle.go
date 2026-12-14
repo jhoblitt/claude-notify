@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
@@ -20,9 +21,10 @@ var (
 	// bound: another repository, or an own thread the account no longer
 	// authored. The differ reports it as unreadable.
 	errMoved = errors.New("thread no longer matches its binding")
-	// errDetectCount reports a detection read that did not answer for every
-	// thread asked about.
-	errDetectCount = errors.New("detections do not match the threads asked for")
+	// errNotDetected stands in for the detection of a thread its host's
+	// detection read did not answer for; the thread is skipped as when its
+	// batch failed.
+	errNotDetected = fmt.Errorf("%w: the detection read did not answer for the thread", forge.ErrBatchFailed)
 	// errNoRead stands in for a thread that went Config.UnreadableAfter
 	// sweeps without a usable read. The differ reports it as unreadable.
 	errNoRead = errors.New("thread not read for too many sweeps")
@@ -30,13 +32,20 @@ var (
 
 // thread is one bound thread in one sweep, with what was read of it.
 type thread struct {
-	nodeID   string
+	key    nodeKey
+	nodeID string
+	// host is the thread's host; nil when the table has none of its name.
+	host     *hostState
 	bindings []registry.Binding // as listed when the sweep began
 	det      forge.Detection
 	readable bool
 	// batchFailed: the detection read of the thread's batch failed as a
-	// whole, which says nothing about the thread itself.
+	// whole, which says nothing about the thread itself, or the thread's
+	// host cannot be read.
 	batchFailed bool
+	// skipped: the detection read of the thread's host failed as a whole,
+	// so the sweep leaves the thread alone.
+	skipped bool
 	// overdue: the thread has gone Config.UnreadableAfter sweeps, this one
 	// included, without a usable read.
 	overdue bool
@@ -54,15 +63,57 @@ type thread struct {
 	reread bool
 }
 
+// sweepRank orders sweep outcomes, the worst last.
+var sweepRank = map[string]int{SweepOK: 0, SweepPartial: 1, SweepBudgetFloor: 2, SweepDetectFailed: 3}
+
+// worse returns whichever of a and b ranks worse.
+func worse(a, b string) string {
+	if sweepRank[b] > sweepRank[a] {
+		return b
+	}
+	return a
+}
+
+// hostSweep is what one sweep did on one host.
+type hostSweep struct {
+	threads []*thread
+	// detected is set when the host's detection read succeeded, and budget
+	// is then the budget it reported.
+	detected bool
+	budget   forge.Budget
+	// reads is set when the budget allowed the content and CI reads.
+	reads bool
+}
+
+// outcome is the host's sweep outcome.
+func (s *hostSweep) outcome() string {
+	switch {
+	case len(s.threads) == 0:
+		return SweepOK
+	case !s.detected:
+		return SweepDetectFailed
+	case !s.reads:
+		return SweepBudgetFloor
+	}
+	out := SweepOK
+	for _, t := range s.threads {
+		if t.incomplete {
+			out = SweepPartial
+		}
+	}
+	return out
+}
+
 // Cycle is one sweep, preceded by an owner inference round when one is due
-// (infer.go): it detects every bound thread, makes the content and
-// CI reads that are due, diffs each binding against its observed record,
-// has the policy decide the facts, offers them to the deliverer and then
-// stores the new record, and finally flushes the deliverer. It fails only
-// when the detection read failed as a whole; per-thread failures are logged.
-// A sweep ends at Config.SweepTimeout whatever it is waiting on; the flush
-// runs under ctx, with the deliverer's own deadlines, so a sweep that ran
-// out of time still sends what waits.
+// (infer.go): it detects every bound thread through its host's reader,
+// makes the content and CI reads that are due, diffs each binding against
+// its observed record, has the policy decide the facts, offers them to the
+// deliverer and then stores the new record, and finally flushes the
+// deliverer. It fails when a host's detection read failed as a whole, that
+// host's threads left alone and every other host's read; per-thread
+// failures are logged. A sweep ends at Config.SweepTimeout whatever it is
+// waiting on; the flush runs under ctx, with the deliverer's own deadlines,
+// so a sweep that ran out of time still sends what waits.
 func (d *Daemon) Cycle(ctx context.Context) error {
 	d.cycleMu.Lock()
 	defer d.cycleMu.Unlock()
@@ -81,78 +132,138 @@ func (d *Daemon) sweepAll(ctx context.Context) error {
 	d.retryMoves(ctx)
 
 	threads := d.threads(d.deps.Store.Bindings())
-	if len(threads) == 0 {
-		d.recordSweep(SweepStatus{At: now, Outcome: SweepOK}, false)
-		return nil
+	sweeps := make(map[*hostState]*hostSweep, len(d.hosts))
+	for _, h := range d.hosts {
+		sweeps[h] = &hostSweep{}
 	}
-	ids := make([]string, len(threads))
-	for i, t := range threads {
-		ids[i] = t.nodeID
+	var unknown []*thread
+	for _, t := range threads {
+		if t.host == nil {
+			unknown = append(unknown, t)
+			continue
+		}
+		sweeps[t.host].threads = append(sweeps[t.host].threads, t)
 	}
-	dets, budget, err := d.deps.Forge.Detect(ctx, ids)
-	if err == nil && len(dets) != len(ids) {
-		err = fmt.Errorf("%w: asked for %d, got %d", errDetectCount, len(ids), len(dets))
+	var errs []error
+	for _, h := range d.hosts {
+		if err := d.sweepHost(ctx, h, sweeps[h], now); err != nil {
+			errs = append(errs, err)
+		}
 	}
-	if err != nil {
-		d.recordSweep(SweepStatus{At: now, Outcome: SweepDetectFailed}, false)
-		return fmt.Errorf("detecting bound threads: %w", err)
-	}
-	d.deps.Deliverer.Swept(now)
-
-	reads := budget.Remaining >= d.cfg.BudgetFloor
-	if !reads {
-		d.log.WarnContext(ctx, "github budget below the floor; no content or ci reads this sweep",
-			slog.Int("remaining", budget.Remaining), slog.Int("floor", d.cfg.BudgetFloor))
-	}
-	for i, t := range threads {
-		d.detected(ctx, t, dets[i], now)
-	}
-	if reads {
-		d.readContent(ctx, threads)
-		d.readChecks(ctx, threads)
-		d.countMisses(threads)
-	}
+	d.unknownHosts(ctx, unknown)
 	d.rememberPushes(threads, now)
 
-	byNode := map[string]*thread{}
+	byNode := map[nodeKey]*thread{}
 	for _, t := range threads {
-		byNode[t.nodeID] = t
+		if !t.skipped {
+			byNode[t.key] = t
+		}
 	}
 	for _, b := range d.deps.Store.Bindings() {
-		if t := byNode[b.NodeID]; t != nil {
+		if t := byNode[boundNode(&b)]; t != nil {
 			d.processBound(ctx, t, b, now)
 		}
 	}
 
 	outcome := SweepOK
 	for _, t := range threads {
-		if t.incomplete {
-			outcome = SweepPartial
+		if t.skipped {
+			continue
+		}
+		if t.host == nil && t.incomplete {
+			outcome = worse(outcome, SweepPartial)
 		}
 		d.remember(t, now)
 	}
-	if !reads {
-		outcome = SweepBudgetFloor
+	for _, h := range d.hosts {
+		outcome = worse(outcome, sweeps[h].outcome())
 	}
-	d.recordSweep(SweepStatus{
-		At: now, Outcome: outcome, BudgetRemaining: budget.Remaining, BudgetResetAt: budget.ResetAt,
-	}, true)
+	d.recordSweep(now, outcome, sweeps)
+	if len(errs) > 0 {
+		return fmt.Errorf("detecting bound threads: %w", errors.Join(errs...))
+	}
 	return nil
 }
 
-// threads groups bs by node id, in the order each node first appears, so a
-// thread with an owner and watchers is read once.
+// sweepHost makes the detection read of s's threads through h's reader,
+// matching each detection to its thread by node id, and the content and CI
+// reads that are due unless h's budget is below the floor. A detection read
+// that fails as a whole leaves every thread of h skipped, and is returned.
+func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now time.Time) error {
+	if len(s.threads) == 0 {
+		return nil
+	}
+	ids := make([]string, len(s.threads))
+	for i, t := range s.threads {
+		ids[i] = t.nodeID
+	}
+	dets, budget, err := h.Reader.Detect(ctx, ids)
+	if err != nil {
+		for _, t := range s.threads {
+			t.skipped = true
+		}
+		return err
+	}
+	s.detected, s.budget = true, budget
+	d.deps.Deliverer.Swept(h.Name, now)
+
+	s.reads = budget.Remaining >= d.cfg.BudgetFloor
+	if !s.reads {
+		d.log.WarnContext(ctx, "github budget below the floor; no content or ci reads this sweep",
+			slog.Int("remaining", budget.Remaining), slog.Int("floor", d.cfg.BudgetFloor), slog.String("host", h.Name))
+	}
+	byID := make(map[string]forge.Detection, len(dets))
+	for i := range dets {
+		id := dets[i].NodeID
+		if _, seen := byID[id]; !seen && slices.Contains(ids, id) {
+			byID[id] = dets[i]
+		}
+	}
+	for _, t := range s.threads {
+		det, ok := byID[t.nodeID]
+		if !ok {
+			det = forge.Detection{NodeID: t.nodeID, Err: errNotDetected}
+		}
+		d.detected(ctx, t, det, now)
+	}
+	if s.reads {
+		d.readContent(ctx, h, s.threads)
+		d.readChecks(ctx, h, s.threads)
+		d.countMisses(s.threads)
+	}
+	return nil
+}
+
+// unknownHosts counts a miss for each of threads, whose hosts are not in the
+// table, so that each is told unreadable once it is overdue, and logs each
+// such host once.
+func (d *Daemon) unknownHosts(ctx context.Context, threads []*thread) {
+	for _, t := range threads {
+		t.det = forge.Detection{NodeID: t.nodeID, Err: errNoRead}
+		t.batchFailed = true
+		if d.warnOnce("unknown host " + t.key.host) {
+			d.log.WarnContext(ctx, "bound threads on a host that is not configured are not read",
+				slog.String("host", digest.Reduce(t.key.host, maxNameLen)))
+		}
+	}
+	d.countMisses(threads)
+}
+
+// threads groups bs by host and node id, in the order each node first
+// appears, so a thread with an owner and watchers is read once.
 func (d *Daemon) threads(bs []registry.Binding) []*thread {
 	var out []*thread
-	byNode := map[string]*thread{}
-	for _, b := range bs {
-		t := byNode[b.NodeID]
+	byNode := map[nodeKey]*thread{}
+	for i := range bs {
+		b := &bs[i]
+		k := boundNode(b)
+		t := byNode[k]
 		if t == nil {
-			t = &thread{nodeID: b.NodeID}
-			byNode[b.NodeID] = t
+			t = &thread{key: k, nodeID: b.NodeID, host: d.host(b.Thread.Host)}
+			byNode[k] = t
 			out = append(out, t)
 		}
-		t.bindings = append(t.bindings, b)
+		t.bindings = append(t.bindings, *b)
 	}
 	return out
 }
@@ -184,11 +295,11 @@ func (d *Daemon) detected(ctx context.Context, t *thread, det forge.Detection, n
 		recs.note(rec, ok, det, d.cfg)
 	}
 	t.baseline = recs.baseline
-	m := d.memory[t.nodeID]
+	m := d.memory[t.key]
 	m.see(det, now)
-	d.memory[t.nodeID] = m
+	d.memory[t.key] = m
 	t.contentDue = m.contentDue(det, t.baseline)
-	t.ciDue = m.ciDue(det, recs, now, d.cfg)
+	t.ciDue = m.ciDue(&t.host.decl, det, recs, now, d.cfg)
 }
 
 // matchesBindings: det is still in the bound repository and, for a thread
@@ -202,12 +313,12 @@ func matchesBindings(det forge.Detection, bs []registry.Binding) bool {
 	return true
 }
 
-func (d *Daemon) readContent(ctx context.Context, threads []*thread) {
+func (d *Daemon) readContent(ctx context.Context, h *hostState, threads []*thread) {
 	for _, t := range threads {
 		if !t.readable || !t.contentDue {
 			continue
 		}
-		c, err := d.deps.Forge.Content(ctx, t.det, d.cfg.ContentWindow)
+		c, err := h.Reader.Content(ctx, t.det, d.cfg.ContentWindow)
 		if err != nil {
 			d.log.WarnContext(ctx, "content read failed; thread skipped this sweep",
 				slog.String("thread", t.bindings[0].Thread.String()), slog.Any("error", err))
@@ -217,10 +328,10 @@ func (d *Daemon) readContent(ctx context.Context, threads []*thread) {
 	}
 }
 
-// readChecks makes the sweep's one CI read. A result for another head than
-// the detection's counts as no read: the differ would discard it, and a
-// baseline needs checks for the current head.
-func (d *Daemon) readChecks(ctx context.Context, threads []*thread) {
+// readChecks makes the sweep's one CI read of h. A result for another head
+// than the detection's counts as no read: the differ would discard it, and
+// a baseline needs checks for the current head.
+func (d *Daemon) readChecks(ctx context.Context, h *hostState, threads []*thread) {
 	var ds []forge.Detection
 	for _, t := range threads {
 		if t.readable && t.ciDue {
@@ -230,7 +341,7 @@ func (d *Daemon) readChecks(ctx context.Context, threads []*thread) {
 	if len(ds) == 0 {
 		return
 	}
-	res, err := d.deps.Forge.Checks(ctx, ds)
+	res, err := h.Reader.Checks(ctx, ds)
 	if err != nil {
 		d.log.WarnContext(ctx, "ci read failed", slog.Int("threads", len(ds)), slog.Any("error", err))
 		return
@@ -264,21 +375,22 @@ func (d *Daemon) readChecks(ctx context.Context, threads []*thread) {
 // countMisses counts, for each thread, the consecutive sweeps without a
 // usable read: its detection batch failed, a due content read failed, or a
 // binding's baseline lacks the content or CI read it needs. A usable read
-// clears the count. It runs only in a sweep that makes its reads.
+// clears the count. It runs only for a host whose sweep makes its reads,
+// and every sweep for a thread on a host not in the table.
 func (d *Daemon) countMisses(threads []*thread) {
 	for _, t := range threads {
 		missed := t.batchFailed || t.readable && (t.contentDue && t.content == nil ||
-			t.baseline && (t.content == nil || hasHead(t.det) && t.checks == nil))
+			t.baseline && (t.content == nil || hasHead(&t.host.decl, t.det) && t.checks == nil))
 		if !missed && !t.readable {
 			continue
 		}
-		m := d.memory[t.nodeID]
+		m := d.memory[t.key]
 		if missed {
 			m.misses++
 		} else {
 			m.misses = 0
 		}
-		d.memory[t.nodeID] = m
+		d.memory[t.key] = m
 		t.overdue = m.misses >= d.cfg.UnreadableAfter
 	}
 }
@@ -309,7 +421,7 @@ func (d *Daemon) rememberPushes(threads []*thread, now time.Time) {
 func (d *Daemon) processBound(ctx context.Context, t *thread, b registry.Binding, now time.Time) {
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
-	cur, ok := d.bindingTo(b.Session, b.NodeID)
+	cur, ok := d.bindingTo(b.Session, boundNode(&b))
 	if !ok {
 		t.reread = true
 		return
@@ -335,7 +447,7 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 	case t.readable:
 		base := needsBaseline(prev, ok)
 		noContent := t.contentDue && t.content == nil || base && t.content == nil
-		noChecks := base && hasHead(t.det) && t.checks == nil
+		noChecks := base && hasHead(&t.host.decl, t.det) && t.checks == nil
 		switch {
 		case (noContent || noChecks) && !t.overdue:
 			t.incomplete = true
@@ -393,25 +505,33 @@ func (d *Daemon) remember(t *thread, now time.Time) {
 	if !t.readable || t.incomplete || t.reread {
 		return
 	}
-	m := d.memory[t.nodeID]
+	m := d.memory[t.key]
 	if t.content != nil {
 		m.contentRead, m.updatedAt = true, t.det.UpdatedAt
 	}
 	if t.checks != nil {
 		m.readChecks(t.det, t.checks.Checks, now)
 	}
-	d.memory[t.nodeID] = m
+	d.memory[t.key] = m
 }
 
-// recordSweep keeps the last sweep for status; budget is false when the sweep
-// made no detection read and the last budget seen still stands.
-func (d *Daemon) recordSweep(s SweepStatus, budget bool) {
+// recordSweep keeps the last sweep and each host's outcome for status. A
+// host whose detection read did not succeed keeps the last budget it
+// reported. The sweep's budget is the legacy host's.
+func (d *Daemon) recordSweep(at time.Time, outcome string, sweeps map[*hostState]*hostSweep) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if !budget {
-		s.BudgetRemaining, s.BudgetResetAt = d.sweep.BudgetRemaining, d.sweep.BudgetResetAt
+	for h, s := range sweeps {
+		h.outcome = s.outcome()
+		if s.detected {
+			h.budget = s.budget
+		}
 	}
-	d.sweep = s
+	st := SweepStatus{At: at, Outcome: outcome}
+	if l := d.legacy(); l != nil {
+		st.BudgetRemaining, st.BudgetResetAt = l.budget.Remaining, l.budget.ResetAt
+	}
+	d.sweep = st
 }
 
 // sameRecord reports whether a and b would be stored alike: an empty map or
