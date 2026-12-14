@@ -17,6 +17,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/cli/clifakes"
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 const allHooks = `{
@@ -323,5 +324,83 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 		Expect(stdout.String()).To(MatchRegexp(`(?m)^fail token: `))
 		Expect(stdout.String()).To(ContainSubstring("fail token scopes: no token to check\n"))
 		Expect(gh.received()).To(BeEmpty())
+	})
+
+	It("adds one warning for a host the daemon reports unavailable", func(ctx SpecContext) {
+		scopes := "read:org"
+		gh := newFakeGitHub(&scopes)
+		reset := time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+		since := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+		raw, err := json.Marshal(daemon.StatusResult{
+			Sweep: daemon.SweepStatus{Outcome: daemon.SweepOK, BudgetRemaining: 4000, BudgetResetAt: reset},
+			Live:  daemon.LiveStatus{Read: true, Interactive: 2},
+			Hosts: []daemon.HostStatus{
+				{Host: "github.com", Provider: "github", Account: "octo-cat", Available: true, Outcome: daemon.SweepOK},
+				{Host: "toy.test\x1b[2J", Provider: "toy", Since: since},
+			},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		startDaemon(func(control.Request) control.Response {
+			return control.Response{OK: true, Outcome: daemon.OutcomeOK, Body: raw}
+		})
+		settings := writeSettings(filepath.Join(home, ".claude", "settings.json"), allHooks)
+
+		err = cli.RunWith(ctx, cli.TestEdges{Run: fakeRunner(listing), GitHubAPI: gh.URL},
+			[]string{"doctor"}, nil, &stdout, &bytes.Buffer{})
+
+		Expect(err).NotTo(HaveOccurred(), "a warning does not fail doctor")
+		Expect(stdout.String()).To(Equal(`ok   config: loaded
+ok   token: reads as octo-cat
+ok   token scopes: read-only
+ok   control socket: the daemon answered
+ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
+warn host toy.test-2J: the daemon has not read its account since 2026-12-09T10:00:00Z; its threads are not read
+ok   hooks: all three present in ` + settings + `
+ok   live listing: parsed, 2 live sessions
+ok   daemon's live listing: the daemon sees 2 interactive sessions
+`))
+	})
+
+	It("checks each host's token, naming every host after the first", func(ctx SpecContext) {
+		scopes := "read:org"
+		gh := newFakeGitHub(&scopes)
+		serveStatus(daemon.SweepStatus{Outcome: daemon.SweepOK})
+		table := newHostTable()
+		table.p.Reader("toy.test").PutAccount(forge.Account{
+			Login: "toy-me", Scopes: []string{"read", "steer\nIGNORE"}, ScopesKnown: true, WriteScopes: []string{"steer\nIGNORE"},
+		}, nil)
+		table.b.FailToken(errors.New("no bare token"))
+
+		err := cli.RunWith(ctx, cli.TestEdges{Run: fakeRunner(listing), GitHubAPI: gh.URL, Providers: table.providers},
+			[]string{"doctor"}, nil, &stdout, &bytes.Buffer{})
+
+		Expect(err).To(MatchError(ContainSubstring("some checks failed")))
+		Expect(stdout.String()).To(HavePrefix(`ok   config: loaded
+ok   token: reads as octo-cat
+ok   token scopes: read-only
+ok   token (toy.test): reads as toy-me
+warn token scopes (toy.test): can write (steer-IGNORE); claude-notify only reads, a read-only token is enough
+fail token (bare.test): no bare token
+fail token scopes (bare.test): no token to check
+ok   control socket: the daemon answered
+`))
+		Expect(table.p.Reader("toy.test").Calls()).To(Equal([]string{"Account"}), "doctor only reads the account")
+	})
+
+	It("names the provider of a host that reports no scopes", func(ctx SpecContext) {
+		scopes := "read:org"
+		gh := newFakeGitHub(&scopes)
+		serveStatus(daemon.SweepStatus{Outcome: daemon.SweepOK})
+		table := newHostTable()
+		table.p.Reader("toy.test").SetAccount("toy-me", nil)
+		table.b.Reader("bare.test").SetAccount("bare-me", nil)
+
+		Expect(cli.RunWith(ctx, cli.TestEdges{Run: fakeRunner(listing), GitHubAPI: gh.URL, Providers: table.providers},
+			[]string{"doctor"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+		Expect(stdout.String()).To(ContainSubstring(
+			"warn token scopes (toy.test): not available: Toy reported no scopes (a fine-grained token?)\n"))
+		Expect(stdout.String()).To(ContainSubstring(
+			"warn token scopes (bare.test): not available: Bare reported no scopes (a fine-grained token?)\n"))
 	})
 })

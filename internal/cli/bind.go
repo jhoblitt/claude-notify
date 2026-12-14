@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -17,7 +16,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
-	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 // callTimeout bounds a person's command on the control socket; a bind
@@ -48,11 +46,10 @@ var (
 	errRefused = errors.New("daemon refused the request")
 )
 
-// parseRef reads a thread reference on github.com, as GitHub's provider
-// recognizes one.
-func parseRef(s string) (forge.ThreadRef, error) {
-	hosts := []forge.Host{{Name: github.DefaultHost, Provider: "github", Web: "https://github.com"}}
-	ref, ok := github.New().Recognize(s, hosts)
+// parseRef reads s as a thread reference on one of hosts, as the registry's
+// providers recognize one.
+func parseRef(reg *forge.Registry, hosts []forge.Host, s string) (forge.ThreadRef, error) {
+	ref, ok := reg.Recognize(s, hosts)
 	if !ok {
 		return forge.ThreadRef{}, errBadRef
 	}
@@ -72,7 +69,7 @@ var threadOps = []threadOp{
 	{"unmute", control.OpUnmute, "Let a muted thread wake its session again", "unmuted"},
 }
 
-func newThreadCmds(v *viper.Viper) []*cobra.Command {
+func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 	cmds := make([]*cobra.Command, 0, len(threadOps)+1)
 	for _, t := range threadOps {
 		cmd := &cobra.Command{
@@ -82,7 +79,8 @@ func newThreadCmds(v *viper.Viper) []*cobra.Command {
 				"The session is the calling one, $" + envSessionID + ", unless --session names another.",
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				ref, err := parseRef(args[0])
+				reg, hosts := e.hosts()
+				ref, err := parseRef(reg, hosts, args[0])
 				if err != nil {
 					return err
 				}
@@ -94,7 +92,7 @@ func newThreadCmds(v *viper.Viper) []*cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(ref), digest.Reduce(session, maxName))
+				fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(reg, hosts, ref), digest.Reduce(session, maxName))
 				noteUnregistered(cmd.OutOrStdout(), res, session)
 				return nil
 			},
@@ -115,7 +113,8 @@ func newThreadCmds(v *viper.Viper) []*cobra.Command {
 			if os.Getenv(envSessionID) != "" {
 				return errInSession
 			}
-			ref, err := parseRef(args[0])
+			reg, hosts := e.hosts()
+			ref, err := parseRef(reg, hosts, args[0])
 			if err != nil {
 				return err
 			}
@@ -127,11 +126,11 @@ func newThreadCmds(v *viper.Viper) []*cobra.Command {
 			switch {
 			case errors.Is(err, errNoticeFailed):
 				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s; the former owner could not be told\n",
-					refName(ref), digest.Reduce(target, maxName))
+					refName(reg, hosts, ref), digest.Reduce(target, maxName))
 			case err != nil:
 				return err
 			default:
-				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s\n", refName(ref), digest.Reduce(target, maxName))
+				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s\n", refName(reg, hosts, ref), digest.Reduce(target, maxName))
 			}
 			noteUnregistered(cmd.OutOrStdout(), res, target)
 			return nil
@@ -258,9 +257,4 @@ func describeOutcome(outcome string) string {
 		return text + " (" + word + ")"
 	}
 	return word
-}
-
-// refName prints ref as status does.
-func refName(ref forge.ThreadRef) string {
-	return digest.Reduce(ref.Host, maxName) + "/" + digest.Reduce(ref.Repo, maxName) + "#" + strconv.Itoa(ref.Number)
 }

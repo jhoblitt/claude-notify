@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -129,21 +128,15 @@ func inferLookup(cfg config) daemon.Lookup {
 	return lookup.New(lookup.Roots())
 }
 
-// daemonHosts makes a client for each host the daemon reads, github.com
-// alone, and reads its account; the first that cannot be read fails it.
-// github.com is the legacy host.
+// daemonHosts makes a client for each host the daemon reads and reads its
+// account; the first that cannot be read fails it.
 func daemonHosts(ctx context.Context, e edges) ([]daemon.Host, error) {
-	reg, err := forge.NewRegistry(github.New())
-	if err != nil {
-		return nil, err
-	}
-	table := []forge.Host{{Name: github.DefaultHost, Provider: "github"}}
+	reg, table := e.hosts()
 	out := make([]daemon.Host, 0, len(table))
 	for _, h := range table {
-		h.Web = h.WebBase()
-		p, ok := reg.Provider(h.Provider)
-		if !ok {
-			return nil, fmt.Errorf("host %s: no provider %q", h.Name, h.Provider)
+		p, err := hostProvider(reg, h)
+		if err != nil {
+			return nil, err
 		}
 		client, err := p.Client(forge.HostConfig{
 			Name: h.Name, API: e.githubAPI, Web: h.Web, HTTP: &http.Client{Timeout: httpTimeout}, Run: e.run,
@@ -156,8 +149,7 @@ func daemonHosts(ctx context.Context, e edges) ([]daemon.Host, error) {
 			return nil, err
 		}
 		out = append(out, daemon.Host{
-			Name: h.Name, Provider: p, Reader: client, Account: account.Login,
-			Legacy: strings.EqualFold(h.Name, github.DefaultHost),
+			Name: h.Name, Provider: p, Reader: client, Account: account.Login, Legacy: isLegacy(h.Name),
 		})
 	}
 	return out, nil

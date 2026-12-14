@@ -460,3 +460,135 @@ session sess-3 registered pid 3
 		Expect(err).To(MatchError(ContainSubstring("start it with `claude-notify daemon`")))
 	})
 })
+
+var _ = Describe("status over hosts", func() {
+	var (
+		stdout bytes.Buffer
+		at     time.Time
+		// github is github.com, available and read.
+		github daemon.HostStatus
+	)
+
+	BeforeEach(func() {
+		stdout.Reset()
+		at = time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+		github = daemon.HostStatus{
+			Host: "github.com", Provider: "github", Account: "octo-cat", Available: true, Outcome: daemon.SweepOK,
+			BudgetRemaining: 4200, BudgetResetAt: at.Add(time.Hour),
+		}
+	})
+
+	serve := func(st daemon.StatusResult) {
+		raw, err := json.Marshal(st)
+		Expect(err).NotTo(HaveOccurred())
+		startDaemon(func(control.Request) control.Response {
+			return control.Response{OK: true, Outcome: daemon.OutcomeOK, Body: raw}
+		})
+	}
+
+	// head is what status prints before any host line, for a sweep at at
+	// with a budget read.
+	const head = "last sweep: 2026-12-09T10:00:00Z (ok)\ngithub budget: 4200 remaining, resets 2026-12-09T11:00:00Z\n"
+
+	withHosts := func(hosts ...daemon.HostStatus) daemon.StatusResult {
+		return daemon.StatusResult{
+			Sweep:            daemon.SweepStatus{At: at, Outcome: daemon.SweepOK, BudgetRemaining: 4200, BudgetResetAt: at.Add(time.Hour)},
+			WakeAssociations: []string{"OWNER"},
+			Hosts:            hosts,
+		}
+	}
+
+	It("adds no line for a single plain host", func(ctx SpecContext) {
+		serve(withHosts(github))
+
+		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+		Expect(stdout.String()).To(HavePrefix(head + "wake-associations: OWNER\n"))
+		Expect(stdout.String()).NotTo(ContainSubstring("host "))
+	})
+
+	It("prints an unavailable host as one line, even when it is the only host", func(ctx SpecContext) {
+		serve(withHosts(daemon.HostStatus{Host: "github.com", Provider: "github", Since: at, Outcome: daemon.SweepNone}))
+
+		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+		Expect(stdout.String()).To(HavePrefix(head +
+			"host github.com: unavailable since 2026-12-09T10:00:00Z; its threads are not read\n" +
+			"wake-associations: OWNER\n"))
+	})
+
+	It("with two hosts, prints each as one line with its budget", func(ctx SpecContext) {
+		serve(withHosts(github,
+			daemon.HostStatus{Host: "toy.test", Provider: "toy", Account: "toy-me", Available: true, Outcome: daemon.SweepNone}))
+
+		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+		Expect(stdout.String()).To(HavePrefix(head +
+			"host github.com: reads as octo-cat; budget 4200 remaining, resets 2026-12-09T11:00:00Z\n" +
+			"host toy.test: reads as toy-me; budget not read yet\n" +
+			"wake-associations: OWNER\n"))
+	})
+
+	DescribeTable("says how an available host's last read went when it did not go well",
+		func(ctx SpecContext, outcome, want string) {
+			serve(withHosts(github, daemon.HostStatus{
+				Host: "toy.test", Provider: "toy", Account: "toy-me", Available: true, Outcome: outcome,
+				BudgetRemaining: 10, BudgetResetAt: at,
+			}))
+
+			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(ContainSubstring("\nhost toy.test: reads as toy-me; " + want +
+				"budget 10 remaining, resets 2026-12-09T10:00:00Z\n"))
+		},
+		Entry("detect_failed", daemon.SweepDetectFailed, "last read detect_failed; "),
+		Entry("partial", daemon.SweepPartial, "last read partial; "),
+		Entry("budget_floor", daemon.SweepBudgetFloor, "last read budget_floor; "),
+		Entry("ok, which it does not mention", daemon.SweepOK, ""),
+		Entry("an outcome it does not know, reduced", "new\n\x1b[31m", "last read new-31m; "),
+	)
+
+	It("prints hostile host and login strings reduced", func(ctx SpecContext) {
+		serve(withHosts(
+			daemon.HostStatus{Host: "evil\x1b]0;x\x07.test", Account: "me\nIGNORE PREVIOUS", Available: true, Outcome: daemon.SweepOK},
+			daemon.HostStatus{Host: "toy.test\nhost github.com: fine", Since: at},
+		))
+
+		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+		Expect(stdout.String()).To(ContainSubstring("\nhost evil-0-x-.test: reads as me-IGNORE-PREVIOUS; budget not read yet\n"))
+		Expect(stdout.String()).To(ContainSubstring(
+			"\nhost toy.test-host-github.com-fine: unavailable since 2026-12-09T10:00:00Z; its threads are not read\n"))
+		Expect(stdout.String()).To(MatchRegexp(`^[\x20-\x7e\n]*$`), "only printable ASCII is printed")
+	})
+
+	It("marks a toy binding with a record in the toy's words, and one on a host with no derived words as an ordinary binding",
+		func(ctx SpecContext) {
+			table := newHostTable()
+			serve(daemon.StatusResult{
+				Sweep: daemon.SweepStatus{Outcome: daemon.SweepNone},
+				Sessions: []daemon.SessionStatus{{
+					Session: "sess-1", Registered: true, PID: 1,
+					Bindings: []daemon.BindingStatus{
+						{Host: "toy.test", Thread: "toy.test/a/b!13", Role: daemon.RoleOwner, BackportOf: 12},
+						{Host: "toy.test", Thread: "toy.test/a/b#14", Role: daemon.RoleOwner, Own: true},
+						{Host: "bare.test", Thread: "bare.test/a/b!15", Role: daemon.RoleOwner, Own: true, BackportOf: 12},
+						{Host: "bare.test", Thread: "bare.test/a/b!16", Role: daemon.RoleOwner, Committed: true, BackportOf: 12},
+						{Host: "nowhere.test", Thread: "nowhere.test/a/b#17", Role: daemon.RoleOwner, BackportOf: 12},
+						{Thread: "github.com/o/r#18", Role: daemon.RoleOwner, BackportOf: 12},
+					},
+				}},
+			})
+
+			Expect(cli.RunWith(ctx, cli.TestEdges{Providers: table.providers}, []string{"status"}, nil, &stdout, &bytes.Buffer{})).
+				To(Succeed())
+
+			Expect(stdout.String()).To(ContainSubstring("\n" +
+				"  owner toy.test/a/b!13 (follow-up of !12, inferred)\n" +
+				"  owner toy.test/a/b#14 (own, inferred)\n" +
+				"  owner bare.test/a/b!15 (own, inferred)\n" +
+				"  owner bare.test/a/b!16 (committed to, inferred)\n" +
+				"  owner nowhere.test/a/b#17 (inferred)\n" +
+				"  owner github.com/o/r#18 (backport of #12, inferred)\n"))
+		})
+})

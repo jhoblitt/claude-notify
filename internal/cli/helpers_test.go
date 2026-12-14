@@ -14,6 +14,9 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/control/controlfakes"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 )
 
 const (
@@ -70,6 +73,35 @@ func requests(h *controlfakes.FakeHandler) []control.Request {
 		_, out[i] = h.HandleArgsForCall(i)
 	}
 	return out
+}
+
+// bare is a provider with the toy's words that declares no derived subjects
+// and reports no commits.
+type bare struct{ *toy.Provider }
+
+func (b bare) Declaration() forge.Declaration {
+	d := b.Provider.Declaration()
+	d.Name, d.Title, d.Derived, d.Commits = "bare", "Bare", nil, nil
+	return d
+}
+
+// hostTable is a provider table for TestEdges: github.com, read by GitHub;
+// toy.test, read by the toy p; and bare.test, read by a bare provider with a
+// toy of its own, b.
+type hostTable struct {
+	p, b *toy.Provider
+}
+
+func newHostTable() hostTable { return hostTable{p: toy.New(), b: toy.New()} }
+
+func (t hostTable) providers() (*forge.Registry, []forge.Host) {
+	reg, err := forge.NewRegistry(github.New(), t.p, bare{t.b})
+	Expect(err).NotTo(HaveOccurred())
+	return reg, []forge.Host{
+		{Name: "github.com", Provider: "github", Web: "https://github.com"},
+		{Name: "toy.test", Provider: "toy", Web: "https://toy.test"},
+		{Name: "bare.test", Provider: "bare", Web: "https://bare.test"},
+	}
 }
 
 // syncBuffer is a buffer safe to read while a command writes to it.
