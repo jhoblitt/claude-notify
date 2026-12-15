@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -136,6 +137,11 @@ func NewRegistry(ps ...Provider) (*Registry, error) {
 func (r *Registry) Provider(name string) (Provider, bool) {
 	p, ok := r.providers[name]
 	return p, ok
+}
+
+// Names returns the names of the registered providers, sorted.
+func (r *Registry) Names() []string {
+	return slices.Sorted(maps.Keys(r.providers))
 }
 
 // Recognize reads s as a reference on one of hosts. It groups hosts by

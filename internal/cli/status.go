@@ -56,7 +56,10 @@ func newStatusCmd(v *viper.Viper, e edges) *cobra.Command {
 			if req.Session != "" && st.Session == "" {
 				return errNoSelect
 			}
-			reg, hosts := e.hosts()
+			reg, hosts, _, err := e.configuredHosts(v)
+			if err != nil {
+				return err
+			}
 			printStatus(cmd.OutOrStdout(), st, req.Pending, reg, hosts)
 			return nil
 		},

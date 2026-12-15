@@ -45,6 +45,13 @@ var _ = Describe("NewRegistry", func() {
 		_, ok = r.Provider("gitlab")
 		Expect(ok).To(BeFalse(), "gitlab")
 	})
+
+	It("names its providers, sorted", func() {
+		r, err := forge.NewRegistry(toy.New(), github.New())
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(r.Names()).To(Equal([]string{"github", "toy"}))
+	})
 })
 
 var _ = Describe("Registry.Recognize", func() {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -47,13 +48,18 @@ var (
 )
 
 // parseRef reads s as a thread reference on one of hosts, as the registry's
-// providers recognize one.
-func parseRef(reg *forge.Registry, hosts []forge.Host, s string) (forge.ThreadRef, error) {
-	ref, ok := reg.Recognize(s, hosts)
-	if !ok {
-		return forge.ThreadRef{}, errBadRef
+// providers recognize one, else on one of off, the hosts the configuration
+// switches off. Trying hosts first keeps a reference that reads on an
+// enabled host on it; one on a switched-off host reaches the daemon, which
+// refuses a binding there as on another host and still removes one.
+func parseRef(reg *forge.Registry, hosts, off []forge.Host, s string) (forge.ThreadRef, error) {
+	if ref, ok := reg.Recognize(s, hosts); ok {
+		return ref, nil
 	}
-	return ref, nil
+	if ref, ok := reg.Recognize(s, off); ok {
+		return ref, nil
+	}
+	return forge.ThreadRef{}, errBadRef
 }
 
 // threadOp is one of the commands that change a session's own binding.
@@ -79,11 +85,15 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 				"The session is the calling one, $" + envSessionID + ", unless --session names another.",
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				reg, hosts := e.hosts()
-				ref, err := parseRef(reg, hosts, args[0])
+				reg, hosts, off, err := e.configuredHosts(v)
 				if err != nil {
 					return err
 				}
+				ref, err := parseRef(reg, hosts, off, args[0])
+				if err != nil {
+					return err
+				}
+				known := slices.Concat(hosts, off)
 				session, err := actingSession(v.GetString("session"))
 				if err != nil {
 					return err
@@ -92,7 +102,7 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(reg, hosts, ref), digest.Reduce(session, maxName))
+				fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(reg, known, ref), digest.Reduce(session, maxName))
 				noteUnregistered(cmd.OutOrStdout(), res, session)
 				return nil
 			},
@@ -113,11 +123,15 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			if os.Getenv(envSessionID) != "" {
 				return errInSession
 			}
-			reg, hosts := e.hosts()
-			ref, err := parseRef(reg, hosts, args[0])
+			reg, hosts, off, err := e.configuredHosts(v)
 			if err != nil {
 				return err
 			}
+			ref, err := parseRef(reg, hosts, off, args[0])
+			if err != nil {
+				return err
+			}
+			known := slices.Concat(hosts, off)
 			target := args[1]
 			if target == "" {
 				return errNoTarget
@@ -126,11 +140,11 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			switch {
 			case errors.Is(err, errNoticeFailed):
 				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s; the former owner could not be told\n",
-					refName(reg, hosts, ref), digest.Reduce(target, maxName))
+					refName(reg, known, ref), digest.Reduce(target, maxName))
 			case err != nil:
 				return err
 			default:
-				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s\n", refName(reg, hosts, ref), digest.Reduce(target, maxName))
+				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s\n", refName(reg, known, ref), digest.Reduce(target, maxName))
 			}
 			noteUnregistered(cmd.OutOrStdout(), res, target)
 			return nil

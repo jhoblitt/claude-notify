@@ -75,16 +75,16 @@ func newDoctorCmd(v *viper.Viper, e edges) *cobra.Command {
 }
 
 func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
-	cfg, err := loadConfig(v)
+	cfg, err := loadConfig(v, e.providerRegistry())
 	cfgCheck := check{"config", checkOK, "loaded"}
 	if err != nil {
 		cfgCheck = check{"config", checkFail, err.Error()}
 		cfg = defaultConfig()
 	}
 	checks := []check{cfgCheck}
-	reg, hosts := e.hosts()
+	reg, hosts := e.hosts(cfg.Hosts)
 	for i, h := range hosts {
-		token, scopes := checkToken(ctx, e, reg, h, i == 0)
+		token, scopes := checkToken(ctx, e, reg, h, cfg, i == 0)
 		checks = append(checks, token, scopes)
 	}
 	socketCheck, budgetCheck, st, reached := checkDaemon(ctx, v, cfg.Daemon.BudgetFloor)
@@ -110,11 +110,13 @@ type staticToken string
 
 func (t staticToken) Token(context.Context) (string, error) { return string(t), nil }
 
-// checkToken finds h's token once and reads the account with it, which
-// also gives the token's scopes; both within checkTimeout, and both through
-// the boundary. The first host's
+// checkToken finds h's token once, from the source cfg configures, and
+// reads the account with it, which also gives the token's scopes; both
+// within checkTimeout, and both through the boundary. The first host's
 // checks are named token and token scopes, any other's after its host.
-func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host, first bool) (token, scopes check) {
+func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host, cfg config, first bool) (
+	token, scopes check,
+) {
 	token.name, scopes.name = "token", "token scopes"
 	if !first {
 		suffix := " (" + reduced(h.Name) + ")"
@@ -131,13 +133,17 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 	}
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	tok, err := boundary.Token(ctx, p, forge.HostConfig{Name: h.Name, Run: e.run})
+	conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, checkTimeout, time.Now)
+	tok, err := boundary.Token(ctx, p, conn.config)
 	if err != nil {
 		return fail(err.Error(), "no token to check")
 	}
-	cfg := hostConfig(e, h, checkTimeout)
-	cfg.Token = staticToken(tok)
-	client, err := boundary.Open(p, cfg, slog.Default())
+	hc, err := conn.hostConfig()
+	if err != nil {
+		return fail("found, but "+err.Error(), "no account read")
+	}
+	hc.Token = staticToken(tok)
+	client, err := boundary.Open(p, hc, slog.Default())
 	if err != nil {
 		return fail("found, but "+err.Error(), "no account read")
 	}

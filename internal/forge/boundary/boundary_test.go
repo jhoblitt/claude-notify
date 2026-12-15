@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"math"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -954,6 +956,161 @@ var _ = Describe("the boundary", func() {
 		p.FailToken(boom)
 		_, err := boundary.Token(ctx, p, forge.HostConfig{Name: host})
 		Expect(err).To(BeIdenticalTo(boom))
+	})
+
+	Describe("Lazy", func() {
+		var (
+			opens int
+			fail  error
+		)
+
+		// lazy is a client over r for the toy's declaration with a member
+		// lookup, opened lazily, counting each opening, and failing it with
+		// fail while that is set.
+		lazy := func() forge.Client {
+			decl := toy.New().Declaration()
+			decl.Lookup = &forge.MemberLookup{None: "none"}
+			return boundary.Lazy(host, decl, func() (forge.Client, error) {
+				opens++
+				if fail != nil {
+					return nil, fail
+				}
+				return r, nil
+			}, slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+		}
+
+		BeforeEach(func() {
+			opens, fail = 0, nil
+		})
+
+		It("opens on first use, not before, returning the opening's error until one succeeds, then never again",
+			func(ctx SpecContext) {
+				r.SetAccount(account, nil)
+				fail = errors.New("no client")
+				c := lazy()
+				Expect(opens).To(BeZero(), "nothing opened before the first use")
+
+				_, err := c.Account(ctx)
+				Expect(err).To(BeIdenticalTo(fail))
+				_, err = c.Account(ctx)
+				Expect(err).To(BeIdenticalTo(fail))
+				Expect(opens).To(Equal(2), "each use while failing opens again")
+				Expect(r.Calls()).To(BeEmpty())
+
+				fail = nil
+				Expect(c.Account(ctx)).To(HaveField("Login", account))
+				Expect(c.Account(ctx)).To(HaveField("Login", account))
+				Expect(opens).To(Equal(3), "opened once more, and kept")
+			})
+
+		It("checks what it reads as Wrap's client does, and Wrap passes it through, so each check fires once",
+			func(ctx SpecContext) {
+				d := proposal()
+				d.State = hostile
+				r.Put(d, forge.Content{})
+				c := lazy()
+				Expect(boundary.Wrap(host, toy.New().Declaration(), c, nil)).To(BeIdenticalTo(c))
+
+				for range 2 {
+					got, _, err := c.Detect(ctx, []string{d.NodeID})
+					Expect(err).NotTo(HaveOccurred())
+					Expect(got[0].State).To(Equal(forge.Unknown))
+				}
+
+				Expect(debugs(logs)).To(HaveExactElements(warnAbout("Detection.State", "replaced"),
+					warnAbout("Detection.State", "replaced")), "one debug line per read")
+				Expect(warns(logs)).To(HaveLen(1))
+			})
+
+		It("returns the opening's error from every read", func(ctx SpecContext) {
+			fail = errors.New("no client")
+			c := lazy()
+			d := proposal()
+			ref := d.Ref
+
+			_, err := c.Account(ctx)
+			Expect(err).To(BeIdenticalTo(fail), "Account")
+			_, err = c.Resolve(ctx, ref)
+			Expect(err).To(BeIdenticalTo(fail), "Resolve")
+			_, _, err = c.Detect(ctx, []string{d.NodeID})
+			Expect(err).To(BeIdenticalTo(fail), "Detect")
+			_, err = c.Content(ctx, d, 10)
+			Expect(err).To(BeIdenticalTo(fail), "Content")
+			_, err = c.Checks(ctx, []forge.Detection{d})
+			Expect(err).To(BeIdenticalTo(fail), "Checks")
+			_, err = c.Derived(ctx, [][]string{{path}}, account, time.Second)
+			Expect(err).To(BeIdenticalTo(fail), "Derived")
+			_, err = c.OriginalBy(ctx, ref, account)
+			Expect(err).To(BeIdenticalTo(fail), "OriginalBy")
+			_, err = c.CommitsBy(ctx, []forge.ThreadRef{ref}, account)
+			Expect(err).To(BeIdenticalTo(fail), "CommitsBy")
+			_, err = c.Member(ctx, path, "ben")
+			Expect(err).To(BeIdenticalTo(fail), "Member")
+			Expect(opens).To(Equal(9))
+		})
+
+		It("passes every read to the client it opened, answering as Wrap's client over it does", func(ctx SpecContext) {
+			r.SetAccount(account, nil)
+			d := proposal()
+			r.Put(d, forge.Content{})
+			ref := d.Ref
+			// reads makes every read through c, and returns every answer and
+			// error in order.
+			reads := func(c forge.Client) []any {
+				var out []any
+				add := func(vs ...any) { out = append(out, vs...) }
+				add(c.Account(ctx))
+				add(c.Resolve(ctx, ref))
+				add(c.Detect(ctx, []string{d.NodeID}))
+				add(c.Content(ctx, d, 10))
+				add(c.Checks(ctx, []forge.Detection{d}))
+				add(c.Derived(ctx, [][]string{{path}}, account, time.Second))
+				add(c.OriginalBy(ctx, ref, account))
+				add(c.CommitsBy(ctx, []forge.ThreadRef{ref}, account))
+				add(c.Member(ctx, path, "ben"))
+				return out
+			}
+			decl := toy.New().Declaration()
+			decl.Lookup = &forge.MemberLookup{None: "none"}
+
+			viaLazy := reads(lazy())
+			calls := r.Calls()
+			viaWrap := reads(boundary.Wrap(host, decl, r, nil))
+
+			Expect(calls).To(HaveExactElements("Account", "Resolve", HavePrefix("Detect:"), "Content",
+				HavePrefix("Checks:"), HavePrefix("Derived:"), HavePrefix("OriginalBy:"), HavePrefix("CommitsBy:"),
+				HavePrefix("Member:")))
+			Expect(viaLazy).To(Equal(viaWrap))
+			Expect(opens).To(Equal(1))
+		})
+
+		It("opens once for ten concurrent first uses", func(ctx SpecContext) {
+			r.SetAccount(account, nil)
+			var opened atomic.Int32
+			release := make(chan struct{})
+			c := boundary.Lazy(host, toy.New().Declaration(), func() (forge.Client, error) {
+				opened.Add(1)
+				<-release
+				return r, nil
+			}, nil)
+
+			var wg sync.WaitGroup
+			logins := make([]string, 10)
+			for i := range logins {
+				wg.Go(func() {
+					defer GinkgoRecover()
+					a, err := c.Account(ctx)
+					Expect(err).NotTo(HaveOccurred())
+					logins[i] = a.Login
+				})
+			}
+			Eventually(opened.Load).WithTimeout(5 * time.Second).WithPolling(10 * time.Millisecond).Should(Equal(int32(1)))
+			close(release)
+			wg.Wait()
+
+			Expect(opened.Load()).To(Equal(int32(1)))
+			Expect(logins).To(HaveEach(account))
+		})
 	})
 })
 

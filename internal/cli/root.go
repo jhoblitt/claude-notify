@@ -41,6 +41,9 @@ type edges struct {
 	// providers replaces the provider registry and the host table; nil
 	// keeps the real ones.
 	providers func() (*forge.Registry, []forge.Host)
+	// registry replaces the provider registry alone, and the hosts block
+	// configures the table; nil keeps the real one.
+	registry *forge.Registry
 }
 
 func realEdges() edges {

@@ -36,6 +36,7 @@ type Provider struct {
 	readers    map[string]*Reader
 	clientErr  error
 	tokenErr   error
+	tokenCalls int
 	recognized [][]forge.Host
 	opened     []forge.HostConfig
 	amendments []func(*forge.Declaration)
@@ -218,10 +219,19 @@ type tokenSource struct{ p *Provider }
 func (t tokenSource) Token(context.Context) (string, error) {
 	t.p.mu.Lock()
 	defer t.p.mu.Unlock()
+	t.p.tokenCalls++
 	if t.p.tokenErr != nil {
 		return "", t.p.tokenErr
 	}
 	return Token, nil
+}
+
+// TokenCalls returns how many times the toy's own token source was asked
+// for a token, failed lookups included.
+func (p *Provider) TokenCalls() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.tokenCalls
 }
 
 // FailToken makes the toy's own token source fail with err.

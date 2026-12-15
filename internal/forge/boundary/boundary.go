@@ -50,6 +50,112 @@ func Open(p forge.Provider, h forge.HostConfig, log *slog.Logger) (forge.Client,
 	return Wrap(h.Name, p.Declaration(), c, log), nil
 }
 
+// Lazy returns a client for host, checked against decl as Wrap's is, that
+// opens the provider's client with open on its first use, and on each later
+// use until open succeeds; a use whose opening fails returns open's error
+// unchanged. open returns the provider's own client, not one Wrap returned,
+// so each check runs once. Concurrent uses open it once.
+func Lazy(host string, decl forge.Declaration, open func() (forge.Client, error), log *slog.Logger) forge.Client {
+	return Wrap(host, decl, &lazy{open: open}, log)
+}
+
+// lazy is a forge.Client that opens its client on first use.
+type lazy struct {
+	open func() (forge.Client, error)
+
+	// mu is held while opening, so a concurrent use waits for that opening
+	// rather than making its own.
+	mu sync.Mutex
+	c  forge.Client
+}
+
+func (l *lazy) client() (forge.Client, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.c == nil {
+		c, err := l.open()
+		if err != nil {
+			return nil, err
+		}
+		l.c = c
+	}
+	return l.c, nil
+}
+
+func (l *lazy) Account(ctx context.Context) (forge.Account, error) {
+	c, err := l.client()
+	if err != nil {
+		return forge.Account{}, err
+	}
+	return c.Account(ctx)
+}
+
+func (l *lazy) Resolve(ctx context.Context, t forge.ThreadRef) (forge.Detection, error) {
+	c, err := l.client()
+	if err != nil {
+		return forge.Detection{}, err
+	}
+	return c.Resolve(ctx, t)
+}
+
+func (l *lazy) Detect(ctx context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
+	c, err := l.client()
+	if err != nil {
+		return nil, forge.Budget{}, err
+	}
+	return c.Detect(ctx, ids)
+}
+
+func (l *lazy) Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error) {
+	c, err := l.client()
+	if err != nil {
+		return forge.Content{}, err
+	}
+	return c.Content(ctx, d, window)
+}
+
+func (l *lazy) Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error) {
+	c, err := l.client()
+	if err != nil {
+		return nil, err
+	}
+	return c.Checks(ctx, ds)
+}
+
+func (l *lazy) Derived(ctx context.Context, groups [][]string, account string, requestTimeout time.Duration) (
+	forge.DerivedSearch, error,
+) {
+	c, err := l.client()
+	if err != nil {
+		return forge.DerivedSearch{}, err
+	}
+	return c.Derived(ctx, groups, account, requestTimeout)
+}
+
+func (l *lazy) OriginalBy(ctx context.Context, ref forge.ThreadRef, account string) (forge.Original, error) {
+	c, err := l.client()
+	if err != nil {
+		return forge.Original{}, err
+	}
+	return c.OriginalBy(ctx, ref, account)
+}
+
+func (l *lazy) CommitsBy(ctx context.Context, refs []forge.ThreadRef, account string) ([]forge.Commits, error) {
+	c, err := l.client()
+	if err != nil {
+		return nil, err
+	}
+	return c.CommitsBy(ctx, refs, account)
+}
+
+func (l *lazy) Member(ctx context.Context, path, login string) (forge.Membership, error) {
+	c, err := l.client()
+	if err != nil {
+		return forge.Membership{}, err
+	}
+	return c.Member(ctx, path, login)
+}
+
 // Token returns the token p's token source for h yields, and an error it
 // returns unchanged.
 func Token(ctx context.Context, p forge.Provider, h forge.HostConfig) (string, error) {
