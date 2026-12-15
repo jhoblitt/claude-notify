@@ -1,0 +1,756 @@
+{
+  "item": 12,
+  "glab": "glab 1.114.0 (/usr/bin/glab)",
+  "how": "Each run: unshare -r -n -m -p -f (no network; /run/user and /run/dbus masked with tmpfs; everything started killed at the end), env -i with only HOME (a fresh directory under .gitlab-live), PATH=/usr/bin:/bin, GODEBUG=netdns=go+2 (prints every host name looked up), and in the \"-on\" runs GLAB_CHECK_UPDATE=false GLAB_SEND_TELEMETRY=false; strace -f -e trace=network,execve; a 30 s limit (exit 137 is that limit). \"config\" runs have a config.yml for host gitlab.instance.invalid:8943 with a fake token; the repository has one remote, https://gitlab.instance.invalid:8943/grp/sub/app.git.",
+  "no_network_probe": [
+    {
+      "run": "version-off",
+      "exit": "0",
+      "stdout": "glab 1.114.0 ()",
+      "stderr_without_resolver_debug": [],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"--version\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/aliases.yml",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "version-on",
+      "exit": "0",
+      "stdout": "glab 1.114.0 ()",
+      "stderr_without_resolver_debug": [],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"--version\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/aliases.yml",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "token-noconfig-off",
+      "exit": "137",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew",
+        "Could not send telemetry data: Post \"https://gitlab.com/api/v4/usage_data/track_event\": dial tcp: lookup gitlab.com on 127.0.2.3:53: dial udp 127.0.2.3:53: connect: network is unreachablego package net: hostLookupOrder(gitlab.com) = files,dns",
+        "ERROR: failed checking for glab updates: Get \"https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases?page=1&per_page=1\": dial tcp: lookup gitlab.com on 127.0.2.3:53: dial udp 127.0.2.3:53: connect: network is unreachable",
+        ""
+      ],
+      "hosts_looked_up": [
+        "gitlab.com"
+      ],
+      "inet_connects": [
+        {
+          "port": "53",
+          "addr": "127.0.2.2"
+        },
+        {
+          "port": "53",
+          "addr": "127.0.2.3"
+        }
+      ],
+      "unix_connects": [
+        "/dev/log",
+        "/run/systemd/journal/stdout",
+        "/tmp/dbus-nV2uZeIO2g"
+      ],
+      "urls_named": [
+        "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases?page=1&per_page=1",
+        "https://gitlab.com/api/v4/usage_data/track_event"
+      ],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"config\", \"get\", \"token\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/dbus-launch\", [\"dbus-launch\"]",
+        "   execve(\"/usr/bin/dbus-daemon\", [\"/usr/bin/dbus-daemon\", \"--syslog\", \"--fork\", \"--print-pid\", \"4\", \"--print-address\", \"6\", \"--session\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/aliases.yml",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "token-noconfig-on",
+      "exit": "0",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew"
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"config\", \"get\", \"token\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/aliases.yml",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "token-noconfig-host-off",
+      "exit": "137",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew",
+        "ERROR: failed checking for glab updates: Get \"https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases?page=1&per_page=1\": dial tcp: lookup gitlab.com on 127.0.2.3:53: dial udp 127.0.2.3:53: connect: network is unreachable",
+        ""
+      ],
+      "hosts_looked_up": [
+        "gitlab.com"
+      ],
+      "inet_connects": [
+        {
+          "port": "53",
+          "addr": "127.0.2.2"
+        },
+        {
+          "port": "53",
+          "addr": "127.0.2.3"
+        }
+      ],
+      "unix_connects": [
+        "/dev/log",
+        "/run/systemd/journal/stdout",
+        "/tmp/dbus-7AL1nAZk9d"
+      ],
+      "urls_named": [
+        "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases?page=1&per_page=1"
+      ],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/dbus-launch\", [\"dbus-launch\"]",
+        "   execve(\"/usr/bin/dbus-daemon\", [\"/usr/bin/dbus-daemon\", \"--syslog\", \"--fork\", \"--print-pid\", \"4\", \"--print-address\", \"6\", \"--session\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/aliases.yml",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "token-noconfig-host-on",
+      "exit": "0",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew"
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/aliases.yml",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "token-config-host-off",
+      "exit": "0",
+      "stdout": "FAKE_TOKEN_IN_CONFIG",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew",
+        "ERROR: failed checking for glab updates: Get \"https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases?page=1&per_page=1\": dial tcp: lookup gitlab.com on 127.0.2.3:53: dial udp 127.0.2.3:53: connect: network is unreachable",
+        ""
+      ],
+      "hosts_looked_up": [
+        "gitlab.com",
+        "gitlab.instance.invalid"
+      ],
+      "inet_connects": [
+        {
+          "port": "53",
+          "addr": "127.0.0.1"
+        },
+        {
+          "port": "53",
+          "addr": "127.0.2.2"
+        },
+        {
+          "port": "53",
+          "addr": "127.0.2.3"
+        },
+        {
+          "port": "8943",
+          "addr": "127.0.0.1"
+        }
+      ],
+      "unix_connects": [],
+      "urls_named": [
+        "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases?page=1&per_page=1"
+      ],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "token-config-host-on",
+      "exit": "0",
+      "stdout": "FAKE_TOKEN_IN_CONFIG",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew"
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "mr-noconfig-off",
+      "exit": "1",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "Could not create recovery file: none of the git remotes configured for this repository point to a known GitLab host. Please use `glab auth login` to authenticate and configure a new host for glab.",
+        "",
+        "Configured remotes: gitlab.instance.invalid:8943          ",
+        "   ERROR  ",
+        "          ",
+        "  None of the git remotes configured for this repository point to a known GitLab host. Please use `glab auth login` to",
+        "  authenticate and configure a new host for glab.                                                                     ",
+        "                                                                                                                      ",
+        "  Configured remotes: gitlab.instance.invalid:8943.                                                                                 ",
+        ""
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"mr\", \"create\", \"--title\", \"probe\", \"--description\", \"probe\", \"--yes\", \"--source-branch\", \"probe\", \"--target-branch\", \"main\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/aliases.yml",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "mr-noconfig-on",
+      "exit": "1",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "Could not create recovery file: none of the git remotes configured for this repository point to a known GitLab host. Please use `glab auth login` to authenticate and configure a new host for glab.",
+        "",
+        "Configured remotes: gitlab.instance.invalid:8943          ",
+        "   ERROR  ",
+        "          ",
+        "  None of the git remotes configured for this repository point to a known GitLab host. Please use `glab auth login` to",
+        "  authenticate and configure a new host for glab.                                                                     ",
+        "                                                                                                                      ",
+        "  Configured remotes: gitlab.instance.invalid:8943.                                                                                 ",
+        ""
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"mr\", \"create\", \"--title\", \"probe\", \"--description\", \"probe\", \"--yes\", \"--source-branch\", \"probe\", \"--target-branch\", \"main\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/aliases.yml",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "mr-config-off",
+      "exit": "1",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "Failed to create merge request. Created recovery file: /WORKTREE/.gitlab-live/glab-nonet/home-instance-mr-config-off/.config/glab-cli/recover/grp/sub/app/mr.json",
+        "Run the command again with the '--recover' option to retry.",
+        "          ",
+        "   ERROR  ",
+        "          ",
+        "  1 error occurred:                                                                                                   ",
+        "      * grp/sub/app: Get                                                                                              ",
+        "  \"https://gitlab.instance.invalid:8943/api/v4/projects/grp%2Fsub%2Fapp?license=true&with_custom_attributes=true\": dial tcp         ",
+        "  127.0.0.1:8943: connect: network is unreachable                                                                     ",
+        "                                                                                                                      ",
+        "  .                                                                                                                   ",
+        ""
+      ],
+      "hosts_looked_up": [
+        "gitlab.instance.invalid"
+      ],
+      "inet_connects": [
+        {
+          "port": "53",
+          "addr": "127.0.0.1"
+        },
+        {
+          "port": "8943",
+          "addr": "127.0.0.1"
+        }
+      ],
+      "unix_connects": [],
+      "urls_named": [
+        "https://gitlab.instance.invalid:8943/api/v4/projects/grp%2Fsub%2Fapp?license=true&with_custom_attributes=true"
+      ],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"mr\", \"create\", \"--title\", \"probe\", \"--description\", \"probe\", \"--yes\", \"--source-branch\", \"probe\", \"--target-branch\", \"main\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/recover/grp/sub/app/mr.json",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    },
+    {
+      "run": "mr-config-on",
+      "exit": "1",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "Failed to create merge request. Created recovery file: /WORKTREE/.gitlab-live/glab-nonet/home-instance-mr-config-on/.config/glab-cli/recover/grp/sub/app/mr.json",
+        "Run the command again with the '--recover' option to retry.",
+        "          ",
+        "   ERROR  ",
+        "          ",
+        "  1 error occurred:                                                                                                   ",
+        "      * grp/sub/app: Get                                                                                              ",
+        "  \"https://gitlab.instance.invalid:8943/api/v4/projects/grp%2Fsub%2Fapp?license=true&with_custom_attributes=true\": dial tcp         ",
+        "  127.0.0.1:8943: connect: network is unreachable                                                                     ",
+        "                                                                                                                      ",
+        "  .                                                                                                                   ",
+        ""
+      ],
+      "hosts_looked_up": [
+        "gitlab.instance.invalid"
+      ],
+      "inet_connects": [
+        {
+          "port": "53",
+          "addr": "127.0.0.1"
+        },
+        {
+          "port": "8943",
+          "addr": "127.0.0.1"
+        }
+      ],
+      "unix_connects": [],
+      "urls_named": [
+        "https://gitlab.instance.invalid:8943/api/v4/projects/grp%2Fsub%2Fapp?license=true&with_custom_attributes=true"
+      ],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"/usr/bin/glab\", \"mr\", \"create\", \"--title\", \"probe\", \"--description\", \"probe\", \"--yes\", \"--source-branch\", \"probe\", \"--target-branch\", \"main\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": [
+        "HOME/.config/glab-cli/recover/grp/sub/app/mr.json",
+        "HOME/.config/glab-cli/config.yml"
+      ]
+    }
+  ],
+  "d26_how": "No network as above, always with GLAB_CHECK_UPDATE=false and GLAB_SEND_TELEMETRY=false. HOME holds alice's token for gitlab.instance.invalid:8943; GLAB_CONFIG_DIR points at a directory holding bob's; XDG_CONFIG_HOME at one holding carol's. d26-calling-env ran with GITLAB_TOKEN and GITLAB_HOST set in the calling environment; the -passed runs put one of them in env -i's list.",
+  "d26": [
+    {
+      "run": "d26-home",
+      "exit": "0",
+      "stdout": "TOKEN_OF_ALICE",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew"
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "d26-calling-env",
+      "exit": "0",
+      "stdout": "TOKEN_OF_ALICE",
+      "stderr_without_resolver_debug": [],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "d26-gitlab-token-passed",
+      "exit": "0",
+      "stdout": "FAKE_TOKEN_PASSED_AS_GITLAB_TOKEN",
+      "stderr_without_resolver_debug": [],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "d26-gitlab-host-passed",
+      "exit": "0",
+      "stdout": "TOKEN_OF_ALICE",
+      "stderr_without_resolver_debug": [],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "d26-glab-config-dir",
+      "exit": "0",
+      "stdout": "TOKEN_OF_BOB",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew"
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "d26-xdg-config-home",
+      "exit": "0",
+      "stdout": "TOKEN_OF_ALICE",
+      "stderr_without_resolver_debug": [
+        "Warning: Multiple config files found. Only the first one will be used.",
+        "  Using: /WORKTREE/.gitlab-live/glab-d26/home/.config/glab-cli/config.yml",
+        "  Ignoring: /WORKTREE/.gitlab-live/glab-d26/xdg/glab-cli/config.yml",
+        "Consider consolidating to one location to avoid confusion."
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "d26-xdg-only",
+      "exit": "0",
+      "stdout": "TOKEN_OF_CAROL",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew"
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "d26-unknown-host",
+      "exit": "0",
+      "stdout": "",
+      "stderr_without_resolver_debug": [],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"config\", \"get\", \"token\", \"--host\", \"gitlab.example.invalid\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "d26-path",
+      "exit": "0",
+      "stdout": "glab 1.114.0 ()",
+      "stderr_without_resolver_debug": [],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"--version\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": []
+    }
+  ],
+  "run_order": {
+    "note": "Every glab call of item 12 and 15, ordered by when its strace output was last written (UTC, 2026-12-15). \"none\" ran in a network namespace with no network; \"host\" are the three item 15 runs, the only glab calls with a network, all after every \"none\" run. The first batch of no-network runs (16:00 to 16:05, killed and rerun with a pid namespace) is not kept; it too ran with unshare -n.",
+    "runs": [
+      {
+        "run": "version",
+        "network": "none",
+        "trace_last_written_utc": "16:00:15.625"
+      },
+      {
+        "run": "version-off",
+        "network": "none",
+        "trace_last_written_utc": "16:05:48.396"
+      },
+      {
+        "run": "token-noconfig-off",
+        "network": "none",
+        "trace_last_written_utc": "16:06:01.102"
+      },
+      {
+        "run": "token-noconfig-host-off",
+        "network": "none",
+        "trace_last_written_utc": "16:06:31.997"
+      },
+      {
+        "run": "token-config-host-off",
+        "network": "none",
+        "trace_last_written_utc": "16:07:04.276"
+      },
+      {
+        "run": "mr-noconfig-off",
+        "network": "none",
+        "trace_last_written_utc": "16:07:04.376"
+      },
+      {
+        "run": "mr-config-off",
+        "network": "none",
+        "trace_last_written_utc": "16:07:17.283"
+      },
+      {
+        "run": "version-on",
+        "network": "none",
+        "trace_last_written_utc": "16:07:17.376"
+      },
+      {
+        "run": "token-noconfig-on",
+        "network": "none",
+        "trace_last_written_utc": "16:07:17.473"
+      },
+      {
+        "run": "token-noconfig-host-on",
+        "network": "none",
+        "trace_last_written_utc": "16:07:17.568"
+      },
+      {
+        "run": "token-config-host-on",
+        "network": "none",
+        "trace_last_written_utc": "16:07:17.711"
+      },
+      {
+        "run": "mr-noconfig-on",
+        "network": "none",
+        "trace_last_written_utc": "16:07:17.818"
+      },
+      {
+        "run": "mr-config-on",
+        "network": "none",
+        "trace_last_written_utc": "16:07:30.676"
+      },
+      {
+        "run": "d26-home",
+        "network": "none",
+        "trace_last_written_utc": "16:09:45.208"
+      },
+      {
+        "run": "d26-calling-env",
+        "network": "none",
+        "trace_last_written_utc": "16:09:45.289"
+      },
+      {
+        "run": "d26-gitlab-token-passed",
+        "network": "none",
+        "trace_last_written_utc": "16:09:45.371"
+      },
+      {
+        "run": "d26-gitlab-host-passed",
+        "network": "none",
+        "trace_last_written_utc": "16:09:45.455"
+      },
+      {
+        "run": "d26-glab-config-dir",
+        "network": "none",
+        "trace_last_written_utc": "16:09:45.551"
+      },
+      {
+        "run": "d26-xdg-config-home",
+        "network": "none",
+        "trace_last_written_utc": "16:09:45.631"
+      },
+      {
+        "run": "d26-xdg-only",
+        "network": "none",
+        "trace_last_written_utc": "16:09:45.723"
+      },
+      {
+        "run": "d26-unknown-host",
+        "network": "none",
+        "trace_last_written_utc": "16:09:45.799"
+      },
+      {
+        "run": "d26-path",
+        "network": "none",
+        "trace_last_written_utc": "16:09:45.881"
+      },
+      {
+        "run": "i15-set-ca",
+        "network": "none",
+        "trace_last_written_utc": "16:10:23.091"
+      },
+      {
+        "run": "i15-login",
+        "network": "host",
+        "trace_last_written_utc": "16:10:23.453"
+      },
+      {
+        "run": "i15-status",
+        "network": "host",
+        "trace_last_written_utc": "16:11:25.248"
+      },
+      {
+        "run": "i15-mr-create",
+        "network": "host",
+        "trace_last_written_utc": "16:11:25.958"
+      }
+    ]
+  }
+}

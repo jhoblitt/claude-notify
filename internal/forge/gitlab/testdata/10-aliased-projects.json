@@ -1,0 +1,164 @@
+{
+  "aliased": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "notify",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7B36WGJXSDP4XYKY4XCXH\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "a": {
+          "nodes": [
+            {
+              "id": "gid://gitlab/Project/1",
+              "fullPath": "grp/sub/app",
+              "mergeRequests": {
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/MergeRequest/74",
+                    "iid": "2",
+                    "projectId": 1,
+                    "state": "opened"
+                  },
+                  {
+                    "id": "gid://gitlab/MergeRequest/1",
+                    "iid": "1",
+                    "projectId": 1,
+                    "state": "opened"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "b": {
+          "nodes": [
+            {
+              "id": "gid://gitlab/Project/2",
+              "fullPath": "notify/own",
+              "mergeRequests": {
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/MergeRequest/2",
+                    "iid": "1",
+                    "projectId": 2,
+                    "state": "opened"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "at": "2026-12-15T16:07:33.910658689Z"
+  },
+  "aliased_query": "query {\n\t\ta: projects(ids: [\"gid://gitlab/Project/1\"]) { nodes { id fullPath mergeRequests(iids: [\"2\", \"1\"]) { nodes { id iid projectId state } } } }\n\t\tb: projects(ids: [\"gid://gitlab/Project/2\"]) { nodes { id fullPath mergeRequests(iids: [\"1\"]) { nodes { id iid projectId state } } } } }",
+  "as": "notify (read_api)",
+  "by_id_unknown": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "notify",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7B3A7MS7RCBDT2RF6X2SW\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "projects": {
+          "nodes": []
+        }
+      }
+    },
+    "at": "2026-12-15T16:07:33.977443362Z"
+  },
+  "item": 10,
+  "merge_request_by_gid": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "notify",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7B3BJ2XQ8D21689THN1JD\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "mergeRequest": {
+          "iid": "1",
+          "project": {
+            "id": "gid://gitlab/Project/1",
+            "fullPath": "grp/sub/app"
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:07:34.02859274Z"
+  },
+  "one_projects_two_ids": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "notify",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7B38PAR4XBSQH5P4PZ9BY\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "projects": {
+          "nodes": [
+            {
+              "id": "gid://gitlab/Project/2",
+              "fullPath": "notify/own",
+              "mergeRequests": {
+                "nodes": [
+                  {
+                    "iid": "1"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "gid://gitlab/Project/1",
+              "fullPath": "grp/sub/app",
+              "mergeRequests": {
+                "nodes": [
+                  {
+                    "iid": "2"
+                  },
+                  {
+                    "iid": "1"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "at": "2026-12-15T16:07:33.959392299Z"
+  },
+  "project_by_fullpath_id": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "notify",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7B3AS6BHX1D4P9206620G\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "id": "gid://gitlab/Project/1"
+        }
+      }
+    },
+    "at": "2026-12-15T16:07:34.002016843Z"
+  }
+}

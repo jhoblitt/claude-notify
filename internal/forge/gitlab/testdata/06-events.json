@@ -1,0 +1,374 @@
+{
+  "item": 6,
+  "made": "close, reopen, +bug, +feature, -bug, close, reopen, +docs+bug (one request), each by bob",
+  "merge": 200,
+  "resource_label_events": [
+    {
+      "method": "GET",
+      "path": "/api/v4/projects/3/merge_requests/56/resource_label_events?per_page=2\u0026page=1",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=2\u0026per_page=2\u003e; rel=\"next\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=1\u0026per_page=2\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=3\u0026per_page=2\u003e; rel=\"last\"",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X75E92B0DTH4PPYYNX4SGH\",\"version\":\"1\"}",
+        "X-Next-Page": "2",
+        "X-Page": "1",
+        "X-Per-Page": "2",
+        "X-Total": "5",
+        "X-Total-Pages": "3"
+      },
+      "body": [
+        {
+          "id": 4,
+          "user": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-15T16:04:15.630Z",
+          "resource_type": "MergeRequest",
+          "resource_id": 79,
+          "label": {
+            "id": 4,
+            "name": "bug",
+            "description": null,
+            "description_html": "",
+            "text_color": "#FFFFFF",
+            "color": "#6699cc"
+          },
+          "action": "add"
+        },
+        {
+          "id": 5,
+          "user": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-15T16:04:16.947Z",
+          "resource_type": "MergeRequest",
+          "resource_id": 79,
+          "label": {
+            "id": 5,
+            "name": "feature",
+            "description": null,
+            "description_html": "",
+            "text_color": "#FFFFFF",
+            "color": "#6699cc"
+          },
+          "action": "add"
+        }
+      ],
+      "at": "2026-12-15T16:04:28.629266617Z"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v4/projects/3/merge_requests/56/resource_label_events?per_page=2\u0026page=2",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=1\u0026per_page=2\u003e; rel=\"prev\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=3\u0026per_page=2\u003e; rel=\"next\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=1\u0026per_page=2\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=3\u0026per_page=2\u003e; rel=\"last\"",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X75EANACAED78SGE5JQQHS\",\"version\":\"1\"}",
+        "X-Next-Page": "3",
+        "X-Page": "2",
+        "X-Per-Page": "2",
+        "X-Prev-Page": "1",
+        "X-Total": "5",
+        "X-Total-Pages": "3"
+      },
+      "body": [
+        {
+          "id": 6,
+          "user": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-15T16:04:18.235Z",
+          "resource_type": "MergeRequest",
+          "resource_id": 79,
+          "label": {
+            "id": 4,
+            "name": "bug",
+            "description": null,
+            "description_html": "",
+            "text_color": "#FFFFFF",
+            "color": "#6699cc"
+          },
+          "action": "remove"
+        },
+        {
+          "id": 7,
+          "user": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-15T16:04:22.266Z",
+          "resource_type": "MergeRequest",
+          "resource_id": 79,
+          "label": {
+            "id": 6,
+            "name": "docs",
+            "description": null,
+            "description_html": "",
+            "text_color": "#FFFFFF",
+            "color": "#6699cc"
+          },
+          "action": "add"
+        }
+      ],
+      "at": "2026-12-15T16:04:28.69542072Z"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v4/projects/3/merge_requests/56/resource_label_events?per_page=2\u0026page=3",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=2\u0026per_page=2\u003e; rel=\"prev\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=1\u0026per_page=2\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_label_events?eventable_id=56\u0026id=3\u0026page=3\u0026per_page=2\u003e; rel=\"last\"",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X75ECQPJ8615E88BEKXMBN\",\"version\":\"1\"}",
+        "X-Page": "3",
+        "X-Per-Page": "2",
+        "X-Prev-Page": "2",
+        "X-Total": "5",
+        "X-Total-Pages": "3"
+      },
+      "body": [
+        {
+          "id": 8,
+          "user": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-15T16:04:22.266Z",
+          "resource_type": "MergeRequest",
+          "resource_id": 79,
+          "label": {
+            "id": 4,
+            "name": "bug",
+            "description": null,
+            "description_html": "",
+            "text_color": "#FFFFFF",
+            "color": "#6699cc"
+          },
+          "action": "add"
+        }
+      ],
+      "at": "2026-12-15T16:04:28.728676351Z"
+    }
+  ],
+  "resource_state_events": [
+    {
+      "method": "GET",
+      "path": "/api/v4/projects/3/merge_requests/56/resource_state_events?per_page=2\u0026page=1",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_state_events?eventable_id=56\u0026id=3\u0026page=2\u0026per_page=2\u003e; rel=\"next\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_state_events?eventable_id=56\u0026id=3\u0026page=1\u0026per_page=2\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_state_events?eventable_id=56\u0026id=3\u0026page=2\u0026per_page=2\u003e; rel=\"last\"",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X75E6SQR8MWRDF88ZZ1DHE\",\"version\":\"1\"}",
+        "X-Next-Page": "2",
+        "X-Page": "1",
+        "X-Per-Page": "2",
+        "X-Total": "4",
+        "X-Total-Pages": "2"
+      },
+      "body": [
+        {
+          "id": 1,
+          "user": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-15T16:04:12.836Z",
+          "resource_type": "MergeRequest",
+          "resource_id": 79,
+          "state": "closed"
+        },
+        {
+          "id": 2,
+          "user": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-15T16:04:14.148Z",
+          "resource_type": "MergeRequest",
+          "resource_id": 79,
+          "state": "reopened"
+        }
+      ],
+      "at": "2026-12-15T16:04:28.545878139Z"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v4/projects/3/merge_requests/56/resource_state_events?per_page=2\u0026page=2",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_state_events?eventable_id=56\u0026id=3\u0026page=1\u0026per_page=2\u003e; rel=\"prev\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_state_events?eventable_id=56\u0026id=3\u0026page=1\u0026per_page=2\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_state_events?eventable_id=56\u0026id=3\u0026page=2\u0026per_page=2\u003e; rel=\"last\"",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X75E82MBBM9ZJ6ZN8DS3KZ\",\"version\":\"1\"}",
+        "X-Page": "2",
+        "X-Per-Page": "2",
+        "X-Prev-Page": "1",
+        "X-Total": "4",
+        "X-Total-Pages": "2"
+      },
+      "body": [
+        {
+          "id": 3,
+          "user": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-15T16:04:19.531Z",
+          "resource_type": "MergeRequest",
+          "resource_id": 79,
+          "state": "closed"
+        },
+        {
+          "id": 4,
+          "user": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-15T16:04:20.837Z",
+          "resource_type": "MergeRequest",
+          "resource_id": 79,
+          "state": "reopened"
+        }
+      ],
+      "at": "2026-12-15T16:04:28.578077594Z"
+    }
+  ],
+  "resource_state_events_desc": {
+    "method": "GET",
+    "path": "/api/v4/projects/3/merge_requests/56/resource_state_events?per_page=2\u0026sort=desc",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_state_events?eventable_id=56\u0026id=3\u0026page=2\u0026per_page=2\u0026sort=desc\u003e; rel=\"next\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_state_events?eventable_id=56\u0026id=3\u0026page=1\u0026per_page=2\u0026sort=desc\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/56/resource_state_events?eventable_id=56\u0026id=3\u0026page=2\u0026per_page=2\u0026sort=desc\u003e; rel=\"last\"",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X75EDRRYJ49P1R326M0RJZ\",\"version\":\"1\"}",
+      "X-Next-Page": "2",
+      "X-Page": "1",
+      "X-Per-Page": "2",
+      "X-Total": "4",
+      "X-Total-Pages": "2"
+    },
+    "body": [
+      {
+        "id": 1,
+        "user": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob"
+        },
+        "created_at": "2026-12-15T16:04:12.836Z",
+        "resource_type": "MergeRequest",
+        "resource_id": 79,
+        "state": "closed"
+      },
+      {
+        "id": 2,
+        "user": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob"
+        },
+        "created_at": "2026-12-15T16:04:14.148Z",
+        "resource_type": "MergeRequest",
+        "resource_id": 79,
+        "state": "reopened"
+      }
+    ],
+    "at": "2026-12-15T16:04:28.761096739Z"
+  },
+  "resource_state_events_merged": {
+    "method": "GET",
+    "path": "/api/v4/projects/3/merge_requests/57/resource_state_events",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/57/resource_state_events?eventable_id=57\u0026id=3\u0026page=1\u0026per_page=20\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/57/resource_state_events?eventable_id=57\u0026id=3\u0026page=1\u0026per_page=20\u003e; rel=\"last\"",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X75EG9AF0ZDR39A0D6WW7C\",\"version\":\"1\"}",
+      "X-Page": "1",
+      "X-Per-Page": "20",
+      "X-Total": "1",
+      "X-Total-Pages": "1"
+    },
+    "body": [
+      {
+        "id": 5,
+        "user": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob"
+        },
+        "created_at": "2026-12-15T16:04:26.425Z",
+        "resource_type": "MergeRequest",
+        "resource_id": 80,
+        "state": "merged"
+      }
+    ],
+    "at": "2026-12-15T16:04:28.836840869Z"
+  }
+}

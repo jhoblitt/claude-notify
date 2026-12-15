@@ -1,0 +1,217 @@
+{
+  "item": 3,
+  "queries": [
+    {
+      "name": "snapshot, 1 merge requests, one project, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 73,
+        "limit": 300
+      },
+      "merge_requests_returned": 1
+    },
+    {
+      "name": "snapshot, 10 merge requests, one project, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 73,
+        "limit": 300
+      },
+      "merge_requests_returned": 10
+    },
+    {
+      "name": "snapshot, 20 merge requests, one project, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\", \"41\", \"40\", \"39\", \"38\", \"37\", \"36\", \"35\", \"34\", \"33\", \"32\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 73,
+        "limit": 300
+      },
+      "merge_requests_returned": 20
+    },
+    {
+      "name": "snapshot, 30 merge requests, one project, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\", \"41\", \"40\", \"39\", \"38\", \"37\", \"36\", \"35\", \"34\", \"33\", \"32\", \"31\", \"30\", \"29\", \"28\", \"27\", \"26\", \"25\", \"24\", \"23\", \"22\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 73,
+        "limit": 300
+      },
+      "merge_requests_returned": 30
+    },
+    {
+      "name": "snapshot, 40 merge requests, one project, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\", \"41\", \"40\", \"39\", \"38\", \"37\", \"36\", \"35\", \"34\", \"33\", \"32\", \"31\", \"30\", \"29\", \"28\", \"27\", \"26\", \"25\", \"24\", \"23\", \"22\", \"21\", \"20\", \"19\", \"18\", \"17\", \"16\", \"15\", \"14\", \"13\", \"12\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 73,
+        "limit": 300
+      },
+      "merge_requests_returned": 40
+    },
+    {
+      "name": "snapshot, 50 merge requests, one project, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\", \"41\", \"40\", \"39\", \"38\", \"37\", \"36\", \"35\", \"34\", \"33\", \"32\", \"31\", \"30\", \"29\", \"28\", \"27\", \"26\", \"25\", \"24\", \"23\", \"22\", \"21\", \"20\", \"19\", \"18\", \"17\", \"16\", \"15\", \"14\", \"13\", \"12\", \"11\", \"10\", \"9\", \"8\", \"7\", \"6\", \"5\", \"4\", \"3\", \"2\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 73,
+        "limit": 300
+      },
+      "merge_requests_returned": 50
+    },
+    {
+      "name": "snapshot, 3 merge requests, three projects, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/5\"]) { nodes { id mergeRequests(iids: [\"10\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p1: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p2: projects(ids: [\"gid://gitlab/Project/4\"]) { nodes { id mergeRequests(iids: [\"10\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 213,
+        "limit": 300
+      },
+      "merge_requests_returned": 3
+    },
+    {
+      "name": "snapshot, 10 merge requests, three projects, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p1: projects(ids: [\"gid://gitlab/Project/4\"]) { nodes { id mergeRequests(iids: [\"10\", \"9\", \"8\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p2: projects(ids: [\"gid://gitlab/Project/5\"]) { nodes { id mergeRequests(iids: [\"10\", \"9\", \"8\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 213,
+        "limit": 300
+      },
+      "merge_requests_returned": 10
+    },
+    {
+      "name": "snapshot, 50 merge requests, three projects, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/4\"]) { nodes { id mergeRequests(iids: [\"10\", \"9\", \"8\", \"7\", \"6\", \"5\", \"4\", \"3\", \"2\", \"1\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p1: projects(ids: [\"gid://gitlab/Project/5\"]) { nodes { id mergeRequests(iids: [\"10\", \"9\", \"8\", \"7\", \"6\", \"5\", \"4\", \"3\", \"2\", \"1\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p2: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\", \"41\", \"40\", \"39\", \"38\", \"37\", \"36\", \"35\", \"34\", \"33\", \"32\", \"31\", \"30\", \"29\", \"28\", \"27\", \"26\", \"25\", \"24\", \"23\", \"22\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 213,
+        "limit": 300
+      },
+      "merge_requests_returned": 50
+    },
+    {
+      "name": "snapshot, 2 merge requests, two projects, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p1: projects(ids: [\"gid://gitlab/Project/4\"]) { nodes { id mergeRequests(iids: [\"10\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 143,
+        "limit": 300
+      },
+      "merge_requests_returned": 2
+    },
+    {
+      "name": "snapshot, 50 merge requests, two projects, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\", \"41\", \"40\", \"39\", \"38\", \"37\", \"36\", \"35\", \"34\", \"33\", \"32\", \"31\", \"30\", \"29\", \"28\", \"27\", \"26\", \"25\", \"24\", \"23\", \"22\", \"21\", \"20\", \"19\", \"18\", \"17\", \"16\", \"15\", \"14\", \"13\", \"12\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p1: projects(ids: [\"gid://gitlab/Project/4\"]) { nodes { id mergeRequests(iids: [\"10\", \"9\", \"8\", \"7\", \"6\", \"5\", \"4\", \"3\", \"2\", \"1\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 143,
+        "limit": 300
+      },
+      "merge_requests_returned": 50
+    },
+    {
+      "name": "snapshot, 4 merge requests, four projects, as notify",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/5\"]) { nodes { id mergeRequests(iids: [\"10\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p1: projects(ids: [\"gid://gitlab/Project/1\"]) { nodes { id mergeRequests(iids: [\"2\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p2: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } p3: projects(ids: [\"gid://gitlab/Project/4\"]) { nodes { id mergeRequests(iids: [\"10\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": null,
+      "errors": [
+        {
+          "message": "Query has complexity of 283, which exceeds max complexity of 250"
+        }
+      ],
+      "merge_requests_returned": 0
+    },
+    {
+      "name": "snapshot, 50 merge requests, one project, as notify",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\", \"41\", \"40\", \"39\", \"38\", \"37\", \"36\", \"35\", \"34\", \"33\", \"32\", \"31\", \"30\", \"29\", \"28\", \"27\", \"26\", \"25\", \"24\", \"23\", \"22\", \"21\", \"20\", \"19\", \"18\", \"17\", \"16\", \"15\", \"14\", \"13\", \"12\", \"11\", \"10\", \"9\", \"8\", \"7\", \"6\", \"5\", \"4\", \"3\", \"2\"]) { pageInfo { hasNextPage } nodes { iid state draft diffHeadSha updatedAt userNotesCount\n\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n\tlabels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n\theadPipeline { status sha mergeRequestEventType } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 73,
+        "limit": 250
+      },
+      "merge_requests_returned": 50
+    },
+    {
+      "name": "checks, 20 merge requests, two projects, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\"]) { pageInfo { hasNextPage } nodes { iid diffHeadSha headPipeline { id status sha mergeRequestEventType\n\tjobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { id name status allowFailure } } } } } } } p1: projects(ids: [\"gid://gitlab/Project/4\"]) { nodes { id mergeRequests(iids: [\"10\", \"9\", \"8\", \"7\", \"6\", \"5\", \"4\", \"3\", \"2\", \"1\"]) { pageInfo { hasNextPage } nodes { iid diffHeadSha headPipeline { id status sha mergeRequestEventType\n\tjobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { id name status allowFailure } } } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 131,
+        "limit": 300
+      },
+      "merge_requests_returned": 20
+    },
+    {
+      "name": "checks, 30 merge requests, three projects, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/5\"]) { nodes { id mergeRequests(iids: [\"10\", \"9\", \"8\", \"7\", \"6\", \"5\", \"4\", \"3\", \"2\", \"1\"]) { pageInfo { hasNextPage } nodes { iid diffHeadSha headPipeline { id status sha mergeRequestEventType\n\tjobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { id name status allowFailure } } } } } } } p1: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\"]) { pageInfo { hasNextPage } nodes { iid diffHeadSha headPipeline { id status sha mergeRequestEventType\n\tjobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { id name status allowFailure } } } } } } } p2: projects(ids: [\"gid://gitlab/Project/4\"]) { nodes { id mergeRequests(iids: [\"10\", \"9\", \"8\", \"7\", \"6\", \"5\", \"4\", \"3\", \"2\", \"1\"]) { pageInfo { hasNextPage } nodes { iid diffHeadSha headPipeline { id status sha mergeRequestEventType\n\tjobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { id name status allowFailure } } } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 195,
+        "limit": 300
+      },
+      "merge_requests_returned": 30
+    },
+    {
+      "name": "content, window 50, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { mergeRequests(iids: [\"51\"]) { nodes {\n\t\t\tnotes(last: 50) { pageInfo { hasPreviousPage startCursor } nodes { id createdAt updatedAt lastEditedAt system internal\n\t\t\t\tauthor { id username bot } maxAccessLevelOfAuthor systemNoteMetadata { id action }\n\t\t\t\tposition { positionType newPath newLine oldPath oldLine } discussion { id } } }\n\t\t\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id username bot } } } } } }\n\t\t\tqueryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 109,
+        "limit": 300
+      },
+      "merge_requests_returned": 0
+    },
+    {
+      "name": "content, window 100, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { mergeRequests(iids: [\"51\"]) { nodes {\n\t\t\tnotes(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id createdAt updatedAt lastEditedAt system internal\n\t\t\t\tauthor { id username bot } maxAccessLevelOfAuthor systemNoteMetadata { id action }\n\t\t\t\tposition { positionType newPath newLine oldPath oldLine } discussion { id } } }\n\t\t\tapprovedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id username bot } } } } } }\n\t\t\tqueryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 137,
+        "limit": 300
+      },
+      "merge_requests_returned": 0
+    },
+    {
+      "name": "checks, 1 merge requests, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/1\"]) { nodes { id mergeRequests(iids: [\"2\"]) { pageInfo { hasNextPage } nodes { iid diffHeadSha headPipeline { id status sha mergeRequestEventType\n\tjobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { id name status allowFailure } } } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 67,
+        "limit": 300
+      },
+      "merge_requests_returned": 1
+    },
+    {
+      "name": "checks, 10 merge requests, as root",
+      "query": "query { p0: projects(ids: [\"gid://gitlab/Project/3\"]) { nodes { id mergeRequests(iids: [\"51\", \"50\", \"49\", \"48\", \"47\", \"46\", \"45\", \"44\", \"43\", \"42\"]) { pageInfo { hasNextPage } nodes { iid diffHeadSha headPipeline { id status sha mergeRequestEventType\n\tjobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { id name status allowFailure } } } } } } } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 67,
+        "limit": 300
+      },
+      "merge_requests_returned": 10
+    },
+    {
+      "name": "member lookup: projectMembers search and user bot, as root",
+      "query": "query {\n\t\tproject(fullPath: \"grp/sub/app\") { projectMembers(search: \"alice\", relations: [DIRECT, INHERITED, INVITED_GROUPS], first: 20) {\n\t\t\tpageInfo { hasNextPage endCursor } nodes { accessLevel { integerValue stringValue } user { id username bot } } } }\n\t\tuser(username: \"alice\") { id username bot }\n\t\tqueryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 28,
+        "limit": 300
+      },
+      "merge_requests_returned": 0
+    },
+    {
+      "name": "member lookup: user bot alone, as root",
+      "query": "query { user(username: \"alice\") { id username bot } queryComplexity { score limit } }",
+      "status": 200,
+      "queryComplexity": {
+        "score": 7,
+        "limit": 300
+      },
+      "merge_requests_returned": 0
+    }
+  ]
+}

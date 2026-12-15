@@ -1,0 +1,1088 @@
+{
+  "discussions": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X799TWHCAPZSW997J1G1FM\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "discussions": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Discussion/a6bb84369d01fe9015bac63466c88b1c193d62d2",
+                  "resolvable": false,
+                  "notes": {
+                    "nodes": [
+                      {
+                        "id": "gid://gitlab/Note/188",
+                        "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003e3363b97a - probe item4-160614.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=317\u0026start_sha=af52064148398514e1fcaff2dab0158d24353a0d)"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Discussion/446edc257675fd324e2618ead87f518d9f7146d8",
+                  "resolvable": true,
+                  "notes": {
+                    "nodes": [
+                      {
+                        "id": "gid://gitlab/DiscussionNote/189",
+                        "body": "comment 1, a thread"
+                      },
+                      {
+                        "id": "gid://gitlab/DiscussionNote/192",
+                        "body": "reply 4 to comment 1"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Discussion/83b15a404f6915524b96f2ab8501b33b221fc024",
+                  "resolvable": false,
+                  "notes": {
+                    "nodes": [
+                      {
+                        "id": "gid://gitlab/Note/190",
+                        "body": "comment 2, plain"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Discussion/025beb2519522232e8b4ae954b257fd47423a8c6",
+                  "resolvable": true,
+                  "notes": {
+                    "nodes": [
+                      {
+                        "id": "gid://gitlab/DiffNote/191",
+                        "body": "inline comment 3"
+                      },
+                      {
+                        "id": "gid://gitlab/DiffNote/193",
+                        "body": "reply 5 to inline comment 3"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Discussion/620e42d56c2363cdbdd20e146979ec8628d6bc1f",
+                  "resolvable": false,
+                  "notes": {
+                    "nodes": [
+                      {
+                        "id": "gid://gitlab/Note/194",
+                        "body": "marked this merge request as **draft**"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Discussion/ba496833a59fb266b8868a791118917bc55aef94",
+                  "resolvable": false,
+                  "notes": {
+                    "nodes": [
+                      {
+                        "id": "gid://gitlab/Note/195",
+                        "body": "comment 6, plain, after a label change and a draft toggle"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Discussion/e54632cd7dd4f1f5ea2e30a9ff9b24d2c04dd284",
+                  "resolvable": false,
+                  "notes": {
+                    "nodes": [
+                      {
+                        "id": "gid://gitlab/Note/196",
+                        "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003efd117982 - probe second.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=319\u0026start_sha=3363b97a742e3c8189da15484db3add2594a0fa3)"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:06:35.195371244Z"
+  },
+  "filter_activity": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X799PMPWQBH6SRDWDWNP9N\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "notes": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "hasPreviousPage": false,
+                "startCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoxNS4xMDkxNDAwMDAgKzAwMDAiLCJpZCI6IjE4OCJ9",
+                "endCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoyNS4yNDk1NTEwMDAgKzAwMDAiLCJpZCI6IjE5NiJ9"
+              },
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Note/188",
+                  "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003e3363b97a - probe item4-160614.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=317\u0026start_sha=af52064148398514e1fcaff2dab0158d24353a0d)",
+                  "createdAt": "2026-12-15T16:06:15Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "commit"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/a6bb84369d01fe9015bac63466c88b1c193d62d2"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/Note/194",
+                  "body": "marked this merge request as **draft**",
+                  "createdAt": "2026-12-15T16:06:22Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "root"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "title"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/620e42d56c2363cdbdd20e146979ec8628d6bc1f"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/Note/196",
+                  "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003efd117982 - probe second.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=319\u0026start_sha=3363b97a742e3c8189da15484db3add2594a0fa3)",
+                  "createdAt": "2026-12-15T16:06:25Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "commit"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/e54632cd7dd4f1f5ea2e30a9ff9b24d2c04dd284"
+                  },
+                  "resolvable": false
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:06:35.020134235Z"
+  },
+  "filter_all_notes": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X799RC4JHHTGZYSZV67ZT2\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "notes": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "hasPreviousPage": false,
+                "startCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoxNS4xMDkxNDAwMDAgKzAwMDAiLCJpZCI6IjE4OCJ9",
+                "endCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoyNS4yNDk1NTEwMDAgKzAwMDAiLCJpZCI6IjE5NiJ9"
+              },
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Note/188",
+                  "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003e3363b97a - probe item4-160614.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=317\u0026start_sha=af52064148398514e1fcaff2dab0158d24353a0d)",
+                  "createdAt": "2026-12-15T16:06:15Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "commit"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/a6bb84369d01fe9015bac63466c88b1c193d62d2"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/DiscussionNote/189",
+                  "body": "comment 1, a thread",
+                  "createdAt": "2026-12-15T16:06:15Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/446edc257675fd324e2618ead87f518d9f7146d8"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/Note/190",
+                  "body": "comment 2, plain",
+                  "createdAt": "2026-12-15T16:06:16Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/83b15a404f6915524b96f2ab8501b33b221fc024"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/DiffNote/191",
+                  "body": "inline comment 3",
+                  "createdAt": "2026-12-15T16:06:18Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": {
+                    "positionType": "text",
+                    "newPath": "item4-160614.txt",
+                    "newLine": 1
+                  },
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/025beb2519522232e8b4ae954b257fd47423a8c6"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/DiscussionNote/192",
+                  "body": "reply 4 to comment 1",
+                  "createdAt": "2026-12-15T16:06:19Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "carol"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/446edc257675fd324e2618ead87f518d9f7146d8"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/DiffNote/193",
+                  "body": "reply 5 to inline comment 3",
+                  "createdAt": "2026-12-15T16:06:20Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": {
+                    "positionType": "text",
+                    "newPath": "item4-160614.txt",
+                    "newLine": 1
+                  },
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/025beb2519522232e8b4ae954b257fd47423a8c6"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/Note/194",
+                  "body": "marked this merge request as **draft**",
+                  "createdAt": "2026-12-15T16:06:22Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "root"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "title"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/620e42d56c2363cdbdd20e146979ec8628d6bc1f"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/Note/195",
+                  "body": "comment 6, plain, after a label change and a draft toggle",
+                  "createdAt": "2026-12-15T16:06:23Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/ba496833a59fb266b8868a791118917bc55aef94"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/Note/196",
+                  "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003efd117982 - probe second.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=319\u0026start_sha=3363b97a742e3c8189da15484db3add2594a0fa3)",
+                  "createdAt": "2026-12-15T16:06:25Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "commit"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/e54632cd7dd4f1f5ea2e30a9ff9b24d2c04dd284"
+                  },
+                  "resolvable": false
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:06:35.100544141Z"
+  },
+  "filter_comments": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X799MV52CKRPP7RHQ8V1C8\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "notes": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "hasPreviousPage": false,
+                "startCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoxNS44NTMzODQwMDAgKzAwMDAiLCJpZCI6IjE4OSJ9",
+                "endCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoyMy41MDQ0ODcwMDAgKzAwMDAiLCJpZCI6IjE5NSJ9"
+              },
+              "nodes": [
+                {
+                  "id": "gid://gitlab/DiscussionNote/189",
+                  "body": "comment 1, a thread",
+                  "createdAt": "2026-12-15T16:06:15Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/446edc257675fd324e2618ead87f518d9f7146d8"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/Note/190",
+                  "body": "comment 2, plain",
+                  "createdAt": "2026-12-15T16:06:16Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/83b15a404f6915524b96f2ab8501b33b221fc024"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/DiffNote/191",
+                  "body": "inline comment 3",
+                  "createdAt": "2026-12-15T16:06:18Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": {
+                    "positionType": "text",
+                    "newPath": "item4-160614.txt",
+                    "newLine": 1
+                  },
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/025beb2519522232e8b4ae954b257fd47423a8c6"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/DiscussionNote/192",
+                  "body": "reply 4 to comment 1",
+                  "createdAt": "2026-12-15T16:06:19Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "carol"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/446edc257675fd324e2618ead87f518d9f7146d8"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/DiffNote/193",
+                  "body": "reply 5 to inline comment 3",
+                  "createdAt": "2026-12-15T16:06:20Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": {
+                    "positionType": "text",
+                    "newPath": "item4-160614.txt",
+                    "newLine": 1
+                  },
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/025beb2519522232e8b4ae954b257fd47423a8c6"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/Note/195",
+                  "body": "comment 6, plain, after a label change and a draft toggle",
+                  "createdAt": "2026-12-15T16:06:23Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/ba496833a59fb266b8868a791118917bc55aef94"
+                  },
+                  "resolvable": false
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:06:34.96474167Z"
+  },
+  "first_100": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X799GGW2MFM799DGYHWDEC\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "notes": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "hasPreviousPage": false,
+                "startCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoxNS4xMDkxNDAwMDAgKzAwMDAiLCJpZCI6IjE4OCJ9",
+                "endCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoyNS4yNDk1NTEwMDAgKzAwMDAiLCJpZCI6IjE5NiJ9"
+              },
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Note/188",
+                  "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003e3363b97a - probe item4-160614.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=317\u0026start_sha=af52064148398514e1fcaff2dab0158d24353a0d)",
+                  "createdAt": "2026-12-15T16:06:15Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "commit"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/a6bb84369d01fe9015bac63466c88b1c193d62d2"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/DiscussionNote/189",
+                  "body": "comment 1, a thread",
+                  "createdAt": "2026-12-15T16:06:15Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/446edc257675fd324e2618ead87f518d9f7146d8"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/Note/190",
+                  "body": "comment 2, plain",
+                  "createdAt": "2026-12-15T16:06:16Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/83b15a404f6915524b96f2ab8501b33b221fc024"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/DiffNote/191",
+                  "body": "inline comment 3",
+                  "createdAt": "2026-12-15T16:06:18Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": {
+                    "positionType": "text",
+                    "newPath": "item4-160614.txt",
+                    "newLine": 1
+                  },
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/025beb2519522232e8b4ae954b257fd47423a8c6"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/DiscussionNote/192",
+                  "body": "reply 4 to comment 1",
+                  "createdAt": "2026-12-15T16:06:19Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "carol"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/446edc257675fd324e2618ead87f518d9f7146d8"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/DiffNote/193",
+                  "body": "reply 5 to inline comment 3",
+                  "createdAt": "2026-12-15T16:06:20Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": {
+                    "positionType": "text",
+                    "newPath": "item4-160614.txt",
+                    "newLine": 1
+                  },
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/025beb2519522232e8b4ae954b257fd47423a8c6"
+                  },
+                  "resolvable": true
+                },
+                {
+                  "id": "gid://gitlab/Note/194",
+                  "body": "marked this merge request as **draft**",
+                  "createdAt": "2026-12-15T16:06:22Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "root"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "title"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/620e42d56c2363cdbdd20e146979ec8628d6bc1f"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/Note/195",
+                  "body": "comment 6, plain, after a label change and a draft toggle",
+                  "createdAt": "2026-12-15T16:06:23Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/ba496833a59fb266b8868a791118917bc55aef94"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/Note/196",
+                  "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003efd117982 - probe second.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=319\u0026start_sha=3363b97a742e3c8189da15484db3add2594a0fa3)",
+                  "createdAt": "2026-12-15T16:06:25Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "commit"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/e54632cd7dd4f1f5ea2e30a9ff9b24d2c04dd284"
+                  },
+                  "resolvable": false
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:06:34.849979822Z"
+  },
+  "item": 4,
+  "last_3": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X799K2PMR93558R7PWF4AK\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "notes": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "hasPreviousPage": true,
+                "startCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoyMi40NDE2OTEwMDAgKzAwMDAiLCJpZCI6IjE5NCJ9",
+                "endCursor": "eyJjcmVhdGVkX2F0IjoiMjAyNi0xMi0xNSAxNjowNjoyNS4yNDk1NTEwMDAgKzAwMDAiLCJpZCI6IjE5NiJ9"
+              },
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Note/194",
+                  "body": "marked this merge request as **draft**",
+                  "createdAt": "2026-12-15T16:06:22Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "root"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "title"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/620e42d56c2363cdbdd20e146979ec8628d6bc1f"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/Note/195",
+                  "body": "comment 6, plain, after a label change and a draft toggle",
+                  "createdAt": "2026-12-15T16:06:23Z",
+                  "system": false,
+                  "internal": false,
+                  "author": {
+                    "username": "bob"
+                  },
+                  "systemNoteMetadata": null,
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/ba496833a59fb266b8868a791118917bc55aef94"
+                  },
+                  "resolvable": false
+                },
+                {
+                  "id": "gid://gitlab/Note/196",
+                  "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003efd117982 - probe second.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=319\u0026start_sha=3363b97a742e3c8189da15484db3add2594a0fa3)",
+                  "createdAt": "2026-12-15T16:06:25Z",
+                  "system": true,
+                  "internal": false,
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "action": "commit"
+                  },
+                  "position": null,
+                  "discussion": {
+                    "id": "gid://gitlab/Discussion/e54632cd7dd4f1f5ea2e30a9ff9b24d2c04dd284"
+                  },
+                  "resolvable": false
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:06:34.90720269Z"
+  },
+  "made": [
+    "comment 1 (a thread)",
+    "comment 2",
+    "inline comment 3 (diff note)",
+    "reply 4 to comment 1",
+    "reply 5 to inline comment 3",
+    "label added",
+    "marked draft (system note)",
+    "comment 6",
+    "a push (system note)"
+  ],
+  "rest_notes_default_order": {
+    "method": "GET",
+    "path": "/api/v4/projects/3/merge_requests/58/notes?per_page=100",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/58/notes?activity_filter=all_notes\u0026id=3\u0026noteable_id=58\u0026order_by=created_at\u0026page=1\u0026per_page=100\u0026sort=desc\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/3/merge_requests/58/notes?activity_filter=all_notes\u0026id=3\u0026noteable_id=58\u0026order_by=created_at\u0026page=1\u0026per_page=100\u0026sort=desc\u003e; rel=\"last\"",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X799XVPHS8DWH43XG8J00X\",\"version\":\"1\"}",
+      "X-Page": "1",
+      "X-Per-Page": "100",
+      "X-Total": "9",
+      "X-Total-Pages": "1"
+    },
+    "body": [
+      {
+        "id": 196,
+        "type": null,
+        "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003efd117982 - probe second.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=319\u0026start_sha=3363b97a742e3c8189da15484db3add2594a0fa3)",
+        "attachment": null,
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "created_at": "2026-12-15T16:06:25.249Z",
+        "updated_at": "2026-12-15T16:06:25.251Z",
+        "system": true,
+        "noteable_id": 81,
+        "noteable_type": "MergeRequest",
+        "project_id": 3,
+        "resolvable": false,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 58,
+        "commands_changes": {}
+      },
+      {
+        "id": 195,
+        "type": null,
+        "body": "comment 6, plain, after a label change and a draft toggle",
+        "attachment": null,
+        "author": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob"
+        },
+        "created_at": "2026-12-15T16:06:23.504Z",
+        "updated_at": "2026-12-15T16:06:23.504Z",
+        "system": false,
+        "noteable_id": 81,
+        "noteable_type": "MergeRequest",
+        "project_id": 3,
+        "resolvable": false,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 58,
+        "commands_changes": {}
+      },
+      {
+        "id": 194,
+        "type": null,
+        "body": "marked this merge request as **draft**",
+        "attachment": null,
+        "author": {
+          "id": 1,
+          "username": "root",
+          "name": "Administrator",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/root"
+        },
+        "created_at": "2026-12-15T16:06:22.441Z",
+        "updated_at": "2026-12-15T16:06:22.443Z",
+        "system": true,
+        "noteable_id": 81,
+        "noteable_type": "MergeRequest",
+        "project_id": 3,
+        "resolvable": false,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 58,
+        "commands_changes": {}
+      },
+      {
+        "id": 193,
+        "type": "DiffNote",
+        "body": "reply 5 to inline comment 3",
+        "attachment": null,
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "created_at": "2026-12-15T16:06:20.244Z",
+        "updated_at": "2026-12-15T16:06:20.244Z",
+        "system": false,
+        "noteable_id": 81,
+        "noteable_type": "MergeRequest",
+        "project_id": 3,
+        "commit_id": null,
+        "position": {
+          "base_sha": "af52064148398514e1fcaff2dab0158d24353a0d",
+          "start_sha": "af52064148398514e1fcaff2dab0158d24353a0d",
+          "head_sha": "fd117982d817d6d1dc0dcf1cd6cdd2e68ed7a8b4",
+          "old_path": "item4-160614.txt",
+          "new_path": "item4-160614.txt",
+          "position_type": "text",
+          "old_line": null,
+          "new_line": 1,
+          "line_range": null
+        },
+        "resolvable": true,
+        "resolved": false,
+        "resolved_by": null,
+        "resolved_at": null,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 58,
+        "commands_changes": {}
+      },
+      {
+        "id": 192,
+        "type": "DiscussionNote",
+        "body": "reply 4 to comment 1",
+        "attachment": null,
+        "author": {
+          "id": 5,
+          "username": "carol",
+          "name": "carol",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/carol"
+        },
+        "created_at": "2026-12-15T16:06:19.162Z",
+        "updated_at": "2026-12-15T16:06:19.162Z",
+        "system": false,
+        "noteable_id": 81,
+        "noteable_type": "MergeRequest",
+        "project_id": 3,
+        "resolvable": true,
+        "resolved": false,
+        "resolved_by": null,
+        "resolved_at": null,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 58,
+        "commands_changes": {}
+      },
+      {
+        "id": 191,
+        "type": "DiffNote",
+        "body": "inline comment 3",
+        "attachment": null,
+        "author": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob"
+        },
+        "created_at": "2026-12-15T16:06:18.007Z",
+        "updated_at": "2026-12-15T16:06:18.007Z",
+        "system": false,
+        "noteable_id": 81,
+        "noteable_type": "MergeRequest",
+        "project_id": 3,
+        "commit_id": null,
+        "position": {
+          "base_sha": "af52064148398514e1fcaff2dab0158d24353a0d",
+          "start_sha": "af52064148398514e1fcaff2dab0158d24353a0d",
+          "head_sha": "fd117982d817d6d1dc0dcf1cd6cdd2e68ed7a8b4",
+          "old_path": "item4-160614.txt",
+          "new_path": "item4-160614.txt",
+          "position_type": "text",
+          "old_line": null,
+          "new_line": 1,
+          "line_range": null
+        },
+        "resolvable": true,
+        "resolved": false,
+        "resolved_by": null,
+        "resolved_at": null,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 58,
+        "commands_changes": {}
+      },
+      {
+        "id": 190,
+        "type": null,
+        "body": "comment 2, plain",
+        "attachment": null,
+        "author": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob"
+        },
+        "created_at": "2026-12-15T16:06:16.915Z",
+        "updated_at": "2026-12-15T16:06:16.915Z",
+        "system": false,
+        "noteable_id": 81,
+        "noteable_type": "MergeRequest",
+        "project_id": 3,
+        "resolvable": false,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 58,
+        "commands_changes": {}
+      },
+      {
+        "id": 189,
+        "type": "DiscussionNote",
+        "body": "comment 1, a thread",
+        "attachment": null,
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "created_at": "2026-12-15T16:06:15.853Z",
+        "updated_at": "2026-12-15T16:06:15.853Z",
+        "system": false,
+        "noteable_id": 81,
+        "noteable_type": "MergeRequest",
+        "project_id": 3,
+        "resolvable": true,
+        "resolved": false,
+        "resolved_by": null,
+        "resolved_at": null,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 58,
+        "commands_changes": {}
+      },
+      {
+        "id": 188,
+        "type": null,
+        "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003e3363b97a - probe item4-160614.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/58/diffs?diff_id=317\u0026start_sha=af52064148398514e1fcaff2dab0158d24353a0d)",
+        "attachment": null,
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "created_at": "2026-12-15T16:06:15.109Z",
+        "updated_at": "2026-12-15T16:06:15.366Z",
+        "system": true,
+        "noteable_id": 81,
+        "noteable_type": "MergeRequest",
+        "project_id": 3,
+        "resolvable": false,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 58,
+        "commands_changes": {}
+      }
+    ],
+    "at": "2026-12-15T16:06:35.246281766Z"
+  }
+}

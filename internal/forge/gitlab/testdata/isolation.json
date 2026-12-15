@@ -1,0 +1,71 @@
+{
+  "network_inspect": {
+    "name": "claude-notify-gitlab",
+    "driver": "bridge",
+    "internal": false,
+    "dns_enabled": false,
+    "options": {
+      "no_default_route": "true"
+    },
+    "subnets": [
+      {
+        "subnet": "10.89.1.0/24",
+        "gateway": "10.89.1.1"
+      }
+    ],
+    "labels": {
+      "io.github.jhoblitt.claude-notify.gitlab-instance.dir": "/WORKTREE"
+    }
+  },
+  "pod_port_bindings": {
+    "8943/tcp": [
+      {
+        "HostIp": "127.0.0.1",
+        "HostPort": "8943"
+      }
+    ]
+  },
+  "server_container_routes": [
+    "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT                                                       ",
+    "eth0\t0001590A\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0                                                                               "
+  ],
+  "server_container_resolv_conf": [
+    "nameserver 8.8.8.8",
+    "nameserver 8.8.4.4"
+  ],
+  "outbound_by_address": [
+    "curl: (7) Failed to connect to 1.1.1.1 port 443 after 0 ms: Couldn't connect to server",
+    "exit 7"
+  ],
+  "outbound_by_name": [
+    "curl: (6) Could not resolve host: version.gitlab.com",
+    "exit 6"
+  ],
+  "gitlab_omnibus_config": [
+    "external_url 'https://gitlab.instance.invalid:8943'",
+    "letsencrypt['enable'] = false",
+    "nginx['ssl_certificate'] = '/gitlab-live-tls/server.crt'",
+    "nginx['ssl_certificate_key'] = '/gitlab-live-tls/server.key'",
+    "gitlab_rails['monitoring_whitelist'] = ['0.0.0.0/0', '::/0']",
+    "gitlab_rails['usage_ping_enabled'] = false",
+    "gitlab_rails['seat_link_enabled'] = false",
+    "prometheus_monitoring['enable'] = false",
+    "gitlab_kas['enable'] = false",
+    "puma['worker_processes'] = 2"
+  ],
+  "application_settings": {
+    "version_check_enabled": false,
+    "usage_ping_enabled": false,
+    "gravatar_enabled": false,
+    "snowplow_enabled": false,
+    "update_runner_versions_enabled": false,
+    "signup_enabled": false,
+    "include_optional_metrics_in_service_ping": false,
+    "sentry_enabled": false
+  },
+  "internal_network_trial": [
+    "podman network create --internal, a pod on it publishing 127.0.0.1:8944, a listener in the pod:",
+    "from inside the pod: answered; from the host: curl: (28) Operation timed out after 3002 milliseconds",
+    "podman network create --opt no_default_route=1, the same pod: answered from inside and from the host"
+  ]
+}

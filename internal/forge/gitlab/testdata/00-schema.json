@@ -1,0 +1,771 @@
+{
+  "field_arguments": {
+    "mr": {
+      "approvedBy": [
+        {
+          "name": "after",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "before",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "first",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "last",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        }
+      ],
+      "diffHeadSha": [],
+      "discussions": [
+        {
+          "name": "after",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "before",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "first",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "last",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        }
+      ],
+      "draft": [],
+      "headPipeline": [],
+      "labels": [
+        {
+          "name": "after",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "before",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "first",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "last",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        }
+      ],
+      "notes": [
+        {
+          "name": "filter",
+          "type": {
+            "name": "NotesFilterType",
+            "kind": "ENUM",
+            "ofType": null
+          }
+        },
+        {
+          "name": "after",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "before",
+          "type": {
+            "name": "String",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "first",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        },
+        {
+          "name": "last",
+          "type": {
+            "name": "Int",
+            "kind": "SCALAR",
+            "ofType": null
+          }
+        }
+      ],
+      "userNotesCount": []
+    },
+    "pipeline": {
+      "jobs": [
+        {
+          "name": "securityReportTypes"
+        },
+        {
+          "name": "statuses"
+        },
+        {
+          "name": "retried"
+        },
+        {
+          "name": "whenExecuted"
+        },
+        {
+          "name": "jobKind"
+        },
+        {
+          "name": "after"
+        },
+        {
+          "name": "before"
+        },
+        {
+          "name": "first"
+        },
+        {
+          "name": "last"
+        }
+      ],
+      "mergeRequestEventType": [],
+      "sha": [
+        {
+          "name": "format"
+        }
+      ],
+      "status": []
+    },
+    "project": {
+      "mergeRequest": [
+        {
+          "name": "iid"
+        }
+      ],
+      "mergeRequests": [
+        {
+          "name": "iids"
+        },
+        {
+          "name": "sourceBranches"
+        },
+        {
+          "name": "targetBranches"
+        },
+        {
+          "name": "state"
+        },
+        {
+          "name": "draft"
+        },
+        {
+          "name": "approved"
+        },
+        {
+          "name": "createdAfter"
+        },
+        {
+          "name": "createdBefore"
+        },
+        {
+          "name": "updatedAfter"
+        },
+        {
+          "name": "updatedBefore"
+        },
+        {
+          "name": "labels"
+        },
+        {
+          "name": "mergedAfter"
+        },
+        {
+          "name": "mergedBefore"
+        },
+        {
+          "name": "milestoneTitle"
+        },
+        {
+          "name": "sort"
+        },
+        {
+          "name": "not"
+        },
+        {
+          "name": "assigneeUsername"
+        },
+        {
+          "name": "authorUsername"
+        },
+        {
+          "name": "reviewerUsername"
+        },
+        {
+          "name": "after"
+        },
+        {
+          "name": "before"
+        },
+        {
+          "name": "first"
+        },
+        {
+          "name": "last"
+        }
+      ],
+      "projectMembers": [
+        {
+          "name": "search"
+        },
+        {
+          "name": "sort"
+        },
+        {
+          "name": "relations"
+        },
+        {
+          "name": "after"
+        },
+        {
+          "name": "before"
+        },
+        {
+          "name": "first"
+        },
+        {
+          "name": "last"
+        }
+      ]
+    },
+    "query": {
+      "mergeRequest": [
+        {
+          "name": "id"
+        }
+      ],
+      "project": [
+        {
+          "name": "fullPath"
+        }
+      ],
+      "projects": [
+        {
+          "name": "membership"
+        },
+        {
+          "name": "search"
+        },
+        {
+          "name": "searchNamespaces"
+        },
+        {
+          "name": "topics"
+        },
+        {
+          "name": "personal"
+        },
+        {
+          "name": "ids"
+        },
+        {
+          "name": "fullPaths"
+        },
+        {
+          "name": "sort"
+        },
+        {
+          "name": "withIssuesEnabled"
+        },
+        {
+          "name": "withMergeRequestsEnabled"
+        },
+        {
+          "name": "after"
+        },
+        {
+          "name": "before"
+        },
+        {
+          "name": "first"
+        },
+        {
+          "name": "last"
+        }
+      ],
+      "queryComplexity": [],
+      "user": [
+        {
+          "name": "id"
+        },
+        {
+          "name": "username"
+        }
+      ]
+    }
+  },
+  "types": {
+    "AccessLevel": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R2CZV1E0XD7VYXM85MBN\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "AccessLevel",
+            "kind": "OBJECT",
+            "enumValues": null,
+            "fields": [
+              {
+                "name": "integerValue",
+                "type": {
+                  "name": "Int",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "stringValue",
+                "type": {
+                  "name": "AccessLevelEnum",
+                  "kind": "ENUM",
+                  "ofType": null
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:10.493124708Z"
+    },
+    "AccessLevelEnum": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R2EX7P2D3DQM2K4AYMEA\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "AccessLevelEnum",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "NO_ACCESS"
+              },
+              {
+                "name": "MINIMAL_ACCESS"
+              },
+              {
+                "name": "GUEST"
+              },
+              {
+                "name": "REPORTER"
+              },
+              {
+                "name": "DEVELOPER"
+              },
+              {
+                "name": "MAINTAINER"
+              },
+              {
+                "name": "OWNER"
+              },
+              {
+                "name": "ADMIN"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:10.555550628Z"
+    },
+    "CiJobStatus": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R24YY809TEKEQHE7Z3B5\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "CiJobStatus",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "CREATED"
+              },
+              {
+                "name": "WAITING_FOR_RESOURCE"
+              },
+              {
+                "name": "PREPARING"
+              },
+              {
+                "name": "WAITING_FOR_CALLBACK"
+              },
+              {
+                "name": "PENDING"
+              },
+              {
+                "name": "RUNNING"
+              },
+              {
+                "name": "SUCCESS"
+              },
+              {
+                "name": "FAILED"
+              },
+              {
+                "name": "CANCELING"
+              },
+              {
+                "name": "CANCELED"
+              },
+              {
+                "name": "SKIPPED"
+              },
+              {
+                "name": "MANUAL"
+              },
+              {
+                "name": "SCHEDULED"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:10.24030486Z"
+    },
+    "MergeRequestState": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R28ZJ59WWFCSNA6CYRAQ\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "MergeRequestState",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "merged"
+              },
+              {
+                "name": "opened"
+              },
+              {
+                "name": "closed"
+              },
+              {
+                "name": "locked"
+              },
+              {
+                "name": "all"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:10.368839388Z"
+    },
+    "NotesFilterType": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R1XZCVSZ3MFR4MJQARG7\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "NotesFilterType",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "ALL_NOTES"
+              },
+              {
+                "name": "ONLY_COMMENTS"
+              },
+              {
+                "name": "ONLY_ACTIVITY"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:10.046487418Z"
+    },
+    "PipelineMergeRequestEventType": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R20YRZYTC67V6FW8KY5F\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "PipelineMergeRequestEventType",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "MERGED_RESULT"
+              },
+              {
+                "name": "DETACHED"
+              },
+              {
+                "name": "MERGE_TRAIN"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:10.110005501Z"
+    },
+    "PipelineStatusEnum": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R270CAMEB3Y0FJRYRVGV\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "PipelineStatusEnum",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "CREATED"
+              },
+              {
+                "name": "WAITING_FOR_RESOURCE"
+              },
+              {
+                "name": "PREPARING"
+              },
+              {
+                "name": "WAITING_FOR_CALLBACK"
+              },
+              {
+                "name": "PENDING"
+              },
+              {
+                "name": "RUNNING"
+              },
+              {
+                "name": "FAILED"
+              },
+              {
+                "name": "SUCCESS"
+              },
+              {
+                "name": "CANCELING"
+              },
+              {
+                "name": "CANCELED"
+              },
+              {
+                "name": "SKIPPED"
+              },
+              {
+                "name": "MANUAL"
+              },
+              {
+                "name": "SCHEDULED"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:10.303610425Z"
+    },
+    "ProjectMemberRelation": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R22YHSCB4107ZW3TKV2K\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "ProjectMemberRelation",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "DIRECT"
+              },
+              {
+                "name": "INHERITED"
+              },
+              {
+                "name": "DESCENDANTS"
+              },
+              {
+                "name": "INVITED_GROUPS"
+              },
+              {
+                "name": "SHARED_INTO_ANCESTORS"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:10.174011176Z"
+    },
+    "SystemNoteMetadata": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R2B1BKSRSBFWVQH3JDD0\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "SystemNoteMetadata",
+            "kind": "OBJECT",
+            "enumValues": null,
+            "fields": [
+              {
+                "name": "action",
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "descriptionVersion",
+                "type": {
+                  "name": "DescriptionVersion",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "id",
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "SystemNoteMetadataID"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:10.43145893Z"
+    }
+  },
+  "version": {
+    "method": "GET",
+    "path": "/api/v4/version",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R2KKVRPPH1ST6NRXPK1X\",\"version\":\"1\"}"
+    },
+    "body": {
+      "version": "16.11.10-ee",
+      "revision": "f6896a3182a",
+      "kas": {
+        "enabled": false,
+        "externalUrl": null,
+        "version": null
+      },
+      "enterprise": true
+    },
+    "at": "2026-12-15T15:57:10.709125631Z"
+  }
+}

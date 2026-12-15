@@ -1,0 +1,172 @@
+{
+  "event_type_enum": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7NCYW6K77HV55NC7ER3KZ\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "__type": {
+          "enumValues": [
+            {
+              "name": "MERGED_RESULT",
+              "description": "Pipeline run on the changes from the source branch combined with the target branch."
+            },
+            {
+              "name": "DETACHED",
+              "description": "Pipeline run on the changes in the merge request source branch."
+            },
+            {
+              "name": "MERGE_TRAIN",
+              "description": "Pipeline ran as part of a merge train."
+            }
+          ]
+        }
+      }
+    },
+    "at": "2026-12-15T16:13:11.589816318Z"
+  },
+  "headPipeline_sha_caught_up": "2.099859569s",
+  "item": 7,
+  "merge_request_pipelines": {
+    "method": "GET",
+    "path": "/api/v4/projects/1/merge_requests/6/pipelines",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/1/merge_requests/6/pipelines?id=1\u0026merge_request_iid=6\u0026page=1\u0026per_page=15\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/1/merge_requests/6/pipelines?id=1\u0026merge_request_iid=6\u0026page=1\u0026per_page=15\u003e; rel=\"last\"",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7NCXWVC570XHC3YWNTT8Z\",\"version\":\"1\"}",
+      "X-Page": "1",
+      "X-Per-Page": "15",
+      "X-Total": "5",
+      "X-Total-Pages": "1"
+    },
+    "body": [
+      {
+        "id": 11,
+        "iid": 10,
+        "project_id": 1,
+        "sha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885",
+        "ref": "refs/merge-requests/6/head",
+        "status": "failed",
+        "source": "merge_request_event",
+        "created_at": "2026-12-15T16:12:40.524Z",
+        "updated_at": "2026-12-15T16:13:11.139Z",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/11"
+      },
+      {
+        "id": 10,
+        "iid": 9,
+        "project_id": 1,
+        "sha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885",
+        "ref": "refs/merge-requests/6/head",
+        "status": "failed",
+        "source": "merge_request_event",
+        "created_at": "2026-12-15T16:12:40.020Z",
+        "updated_at": "2026-12-15T16:12:59.124Z",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/10"
+      },
+      {
+        "id": 9,
+        "iid": 8,
+        "project_id": 1,
+        "sha": "6447d09982ebb6ac69cdf53073f54a418fe64ec6",
+        "ref": "refs/merge-requests/6/head",
+        "status": "canceled",
+        "source": "merge_request_event",
+        "created_at": "2026-12-15T16:12:39.558Z",
+        "updated_at": "2026-12-15T16:12:40.734Z",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/9"
+      },
+      {
+        "id": 8,
+        "iid": 7,
+        "project_id": 1,
+        "sha": "aa56adc20ded7b93947652315509ff0f85ef4d3b",
+        "ref": "refs/merge-requests/6/head",
+        "status": "canceled",
+        "source": "merge_request_event",
+        "created_at": "2026-12-15T16:12:38.682Z",
+        "updated_at": "2026-12-15T16:12:39.981Z",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/8"
+      },
+      {
+        "id": 7,
+        "iid": 6,
+        "project_id": 1,
+        "sha": "879c3e52eaf6a49f77e2db2bdf52a71afd917efc",
+        "ref": "refs/merge-requests/6/head",
+        "status": "failed",
+        "source": "merge_request_event",
+        "created_at": "2026-12-15T16:12:36.010Z",
+        "updated_at": "2026-12-15T16:12:47.101Z",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/7"
+      }
+    ],
+    "at": "2026-12-15T16:13:11.516022115Z"
+  },
+  "pushes": [
+    {
+      "at": "2026-12-15T16:12:38.24654883Z",
+      "sha": "aa56adc20ded7b93947652315509ff0f85ef4d3b"
+    },
+    {
+      "at": "2026-12-15T16:12:38.528051396Z",
+      "sha": "d92d34b3a4f33c97bc9b104c052d7dc6389531cd"
+    },
+    {
+      "at": "2026-12-15T16:12:38.778094541Z",
+      "sha": "6447d09982ebb6ac69cdf53073f54a418fe64ec6"
+    },
+    {
+      "at": "2026-12-15T16:12:39.029654343Z",
+      "sha": "a563d62a71b4abc6bb044e6edd21765977cada27"
+    },
+    {
+      "at": "2026-12-15T16:12:39.27896587Z",
+      "sha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885"
+    }
+  ],
+  "series": [
+    {
+      "after_last_push_s": 0.031147177,
+      "diffHeadSha": "6447d09982ebb6ac69cdf53073f54a418fe64ec6",
+      "headPipeline_sha": "",
+      "mergeRequestEventType": "",
+      "status": ""
+    },
+    {
+      "after_last_push_s": 1.065061467,
+      "diffHeadSha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885",
+      "headPipeline_sha": "",
+      "mergeRequestEventType": "",
+      "status": ""
+    },
+    {
+      "after_last_push_s": 2.099858127,
+      "diffHeadSha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885",
+      "headPipeline_sha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885",
+      "mergeRequestEventType": "DETACHED",
+      "status": "PENDING"
+    },
+    {
+      "after_last_push_s": 22.839395324,
+      "diffHeadSha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885",
+      "headPipeline_sha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885",
+      "mergeRequestEventType": "DETACHED",
+      "status": "RUNNING"
+    },
+    {
+      "after_last_push_s": 32.155420746,
+      "diffHeadSha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885",
+      "headPipeline_sha": "0689aaa072f7a7423ec5740a2c38cbc6214a3885",
+      "mergeRequestEventType": "DETACHED",
+      "status": "FAILED"
+    }
+  ]
+}

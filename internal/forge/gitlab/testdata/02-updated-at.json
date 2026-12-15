@@ -1,0 +1,454 @@
+{
+  "item": 2,
+  "pipeline": {
+    "note": "changes of headPipeline.status and updatedAt, polled every 2 s, nothing else done",
+    "series": [
+      {
+        "at": "2026-12-15T16:10:09.905072765Z",
+        "pipeline_status": "",
+        "updatedAt": "2026-12-15T16:10:09Z"
+      },
+      {
+        "at": "2026-12-15T16:10:11.942526572Z",
+        "pipeline_status": "RUNNING",
+        "updatedAt": "2026-12-15T16:10:10Z"
+      },
+      {
+        "at": "2026-12-15T16:10:20.093919091Z",
+        "pipeline_status": "FAILED",
+        "updatedAt": "2026-12-15T16:10:10Z"
+      }
+    ]
+  },
+  "project": "grp/bulk-a (no CI) for the steps; grp/sub/app for the pipeline",
+  "repeats": {
+    "note": "each step three times on another merge request of grp/bulk-a",
+    "steps": [
+      {
+        "acted_at": "2026-12-15T16:12:37Z",
+        "after": "2026-12-15T16:12:33Z",
+        "before": "2026-12-15T16:12:33Z",
+        "moved": false,
+        "round": 1,
+        "seen_moved_after": "",
+        "step": "note"
+      },
+      {
+        "acted_at": "2026-12-15T16:13:12Z",
+        "after": "2026-12-15T16:12:33Z",
+        "before": "2026-12-15T16:12:33Z",
+        "moved": false,
+        "round": 1,
+        "seen_moved_after": "",
+        "step": "note edit"
+      },
+      {
+        "acted_at": "2026-12-15T16:13:47Z",
+        "after": "2026-12-15T16:13:47Z",
+        "before": "2026-12-15T16:12:33Z",
+        "moved": true,
+        "round": 1,
+        "seen_moved_after": "1s",
+        "step": "approval"
+      },
+      {
+        "acted_at": "2026-12-15T16:13:53Z",
+        "after": "2026-12-15T16:13:47Z",
+        "before": "2026-12-15T16:13:47Z",
+        "moved": false,
+        "round": 1,
+        "seen_moved_after": "",
+        "step": "unapproval"
+      },
+      {
+        "acted_at": "2026-12-15T16:14:28Z",
+        "after": "2026-12-15T16:14:28Z",
+        "before": "2026-12-15T16:13:47Z",
+        "moved": true,
+        "round": 1,
+        "seen_moved_after": "1s",
+        "step": "label added"
+      },
+      {
+        "acted_at": "2026-12-15T16:14:34Z",
+        "after": "2026-12-15T16:14:28Z",
+        "before": "2026-12-15T16:14:28Z",
+        "moved": false,
+        "round": 1,
+        "seen_moved_after": "",
+        "step": "label removed"
+      },
+      {
+        "acted_at": "2026-12-15T16:15:09Z",
+        "after": "2026-12-15T16:14:28Z",
+        "before": "2026-12-15T16:14:28Z",
+        "moved": false,
+        "round": 1,
+        "seen_moved_after": "",
+        "step": "push"
+      },
+      {
+        "acted_at": "2026-12-15T16:16:44Z",
+        "after": "2026-12-15T16:16:44Z",
+        "before": "2026-12-15T16:14:28Z",
+        "moved": true,
+        "round": 2,
+        "seen_moved_after": "1s",
+        "step": "note"
+      },
+      {
+        "acted_at": "2026-12-15T16:16:50Z",
+        "after": "2026-12-15T16:16:44Z",
+        "before": "2026-12-15T16:16:44Z",
+        "moved": false,
+        "round": 2,
+        "seen_moved_after": "",
+        "step": "note edit"
+      },
+      {
+        "acted_at": "2026-12-15T16:17:24Z",
+        "after": "2026-12-15T16:16:44Z",
+        "before": "2026-12-15T16:16:44Z",
+        "moved": false,
+        "round": 2,
+        "seen_moved_after": "",
+        "step": "approval"
+      },
+      {
+        "acted_at": "2026-12-15T16:17:59Z",
+        "after": "2026-12-15T16:17:59Z",
+        "before": "2026-12-15T16:16:44Z",
+        "moved": true,
+        "round": 2,
+        "seen_moved_after": "1s",
+        "step": "unapproval"
+      },
+      {
+        "acted_at": "2026-12-15T16:18:05Z",
+        "after": "2026-12-15T16:17:59Z",
+        "before": "2026-12-15T16:17:59Z",
+        "moved": false,
+        "round": 2,
+        "seen_moved_after": "",
+        "step": "label added"
+      },
+      {
+        "acted_at": "2026-12-15T16:18:39Z",
+        "after": "2026-12-15T16:17:59Z",
+        "before": "2026-12-15T16:17:59Z",
+        "moved": false,
+        "round": 2,
+        "seen_moved_after": "",
+        "step": "label removed"
+      },
+      {
+        "acted_at": "2026-12-15T16:19:14Z",
+        "after": "2026-12-15T16:19:15Z",
+        "before": "2026-12-15T16:17:59Z",
+        "moved": true,
+        "round": 2,
+        "seen_moved_after": "2s",
+        "step": "push"
+      },
+      {
+        "acted_at": "2026-12-15T16:19:20Z",
+        "after": "2026-12-15T16:19:15Z",
+        "before": "2026-12-15T16:19:15Z",
+        "moved": false,
+        "round": 3,
+        "seen_moved_after": "",
+        "step": "note"
+      },
+      {
+        "acted_at": "2026-12-15T16:19:54Z",
+        "after": "2026-12-15T16:19:15Z",
+        "before": "2026-12-15T16:19:15Z",
+        "moved": false,
+        "round": 3,
+        "seen_moved_after": "",
+        "step": "note edit"
+      },
+      {
+        "acted_at": "2026-12-15T16:20:29Z",
+        "after": "2026-12-15T16:20:29Z",
+        "before": "2026-12-15T16:19:15Z",
+        "moved": true,
+        "round": 3,
+        "seen_moved_after": "1s",
+        "step": "approval"
+      },
+      {
+        "acted_at": "2026-12-15T16:20:35Z",
+        "after": "2026-12-15T16:20:29Z",
+        "before": "2026-12-15T16:20:29Z",
+        "moved": false,
+        "round": 3,
+        "seen_moved_after": "",
+        "step": "unapproval"
+      },
+      {
+        "acted_at": "2026-12-15T16:21:10Z",
+        "after": "2026-12-15T16:20:29Z",
+        "before": "2026-12-15T16:20:29Z",
+        "moved": false,
+        "round": 3,
+        "seen_moved_after": "",
+        "step": "label added"
+      },
+      {
+        "acted_at": "2026-12-15T16:21:46Z",
+        "after": "2026-12-15T16:21:46Z",
+        "before": "2026-12-15T16:20:29Z",
+        "moved": true,
+        "round": 3,
+        "seen_moved_after": "1s",
+        "step": "label removed"
+      },
+      {
+        "acted_at": "2026-12-15T16:21:51Z",
+        "after": "2026-12-15T16:21:46Z",
+        "before": "2026-12-15T16:21:46Z",
+        "moved": false,
+        "round": 3,
+        "seen_moved_after": "",
+        "step": "push"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "acted_at": "2026-12-15T16:04:15Z",
+      "after": "2026-12-15T16:04:10Z",
+      "before": "2026-12-15T16:04:10Z",
+      "moved": false,
+      "seen_moved_after": "",
+      "step": "note"
+    },
+    {
+      "acted_at": "2026-12-15T16:05:07Z",
+      "after": "2026-12-15T16:04:10Z",
+      "before": "2026-12-15T16:04:10Z",
+      "moved": false,
+      "seen_moved_after": "",
+      "step": "note edit"
+    },
+    {
+      "acted_at": "2026-12-15T16:05:59Z",
+      "after": "2026-12-15T16:05:59Z",
+      "before": "2026-12-15T16:04:10Z",
+      "moved": true,
+      "seen_moved_after": "1s",
+      "step": "description edit"
+    },
+    {
+      "acted_at": "2026-12-15T16:06:07Z",
+      "after": "2026-12-15T16:05:59Z",
+      "before": "2026-12-15T16:05:59Z",
+      "moved": false,
+      "seen_moved_after": "",
+      "step": "approval"
+    },
+    {
+      "acted_at": "2026-12-15T16:06:59Z",
+      "after": "2026-12-15T16:05:59Z",
+      "before": "2026-12-15T16:05:59Z",
+      "moved": false,
+      "seen_moved_after": "",
+      "step": "unapproval"
+    },
+    {
+      "acted_at": "2026-12-15T16:07:51Z",
+      "after": "2026-12-15T16:07:51Z",
+      "before": "2026-12-15T16:05:59Z",
+      "moved": true,
+      "seen_moved_after": "1s",
+      "step": "label added"
+    },
+    {
+      "acted_at": "2026-12-15T16:07:59Z",
+      "after": "2026-12-15T16:07:51Z",
+      "before": "2026-12-15T16:07:51Z",
+      "moved": false,
+      "seen_moved_after": "",
+      "step": "label removed"
+    },
+    {
+      "acted_at": "2026-12-15T16:08:51Z",
+      "after": "2026-12-15T16:08:51Z",
+      "before": "2026-12-15T16:07:51Z",
+      "moved": true,
+      "seen_moved_after": "1s",
+      "step": "draft on by title"
+    },
+    {
+      "acted_at": "2026-12-15T16:08:59Z",
+      "after": "2026-12-15T16:08:59Z",
+      "before": "2026-12-15T16:08:51Z",
+      "moved": true,
+      "seen_moved_after": "1s",
+      "step": "draft off by title"
+    },
+    {
+      "acted_at": "2026-12-15T16:09:07Z",
+      "after": "2026-12-15T16:09:07Z",
+      "before": "2026-12-15T16:08:59Z",
+      "moved": true,
+      "seen_moved_after": "1s",
+      "step": "draft on by mutation"
+    },
+    {
+      "acted_at": "2026-12-15T16:09:14Z",
+      "after": "2026-12-15T16:09:14Z",
+      "before": "2026-12-15T16:09:07Z",
+      "moved": true,
+      "seen_moved_after": "1s",
+      "step": "draft off by mutation"
+    },
+    {
+      "acted_at": "2026-12-15T16:09:22Z",
+      "after": "2026-12-15T16:09:14Z",
+      "before": "2026-12-15T16:09:14Z",
+      "moved": false,
+      "seen_moved_after": "",
+      "step": "push"
+    }
+  ],
+  "throttle_test": {
+    "actions": [
+      {
+        "acted_at": "2026-12-15T16:16:58Z",
+        "action": "note",
+        "after": "2026-12-15T16:16:58Z",
+        "before": "2026-12-15T16:15:53Z",
+        "moved": true,
+        "seen_moved_after": "1s",
+        "when": "over 65 s after the last move"
+      },
+      {
+        "acted_at": "2026-12-15T16:17:04Z",
+        "action": "note",
+        "after": "2026-12-15T16:16:58Z",
+        "before": "2026-12-15T16:16:58Z",
+        "moved": false,
+        "seen_moved_after": "",
+        "when": "again, seconds after"
+      },
+      {
+        "acted_at": "2026-12-15T16:18:03Z",
+        "action": "note edit",
+        "after": "2026-12-15T16:18:03Z",
+        "before": "2026-12-15T16:16:58Z",
+        "moved": true,
+        "seen_moved_after": "1s",
+        "when": "over 65 s after the last move"
+      },
+      {
+        "acted_at": "2026-12-15T16:18:09Z",
+        "action": "note edit",
+        "after": "2026-12-15T16:18:03Z",
+        "before": "2026-12-15T16:18:03Z",
+        "moved": false,
+        "seen_moved_after": "",
+        "when": "again, seconds after"
+      },
+      {
+        "acted_at": "2026-12-15T16:19:08Z",
+        "action": "approval",
+        "after": "2026-12-15T16:19:08Z",
+        "before": "2026-12-15T16:18:03Z",
+        "moved": true,
+        "seen_moved_after": "1s",
+        "when": "over 65 s after the last move"
+      },
+      {
+        "acted_at": "2026-12-15T16:20:13Z",
+        "action": "unapproval",
+        "after": "2026-12-15T16:20:13Z",
+        "before": "2026-12-15T16:19:08Z",
+        "moved": true,
+        "seen_moved_after": "1s",
+        "when": "over 65 s after the last move"
+      },
+      {
+        "acted_at": "2026-12-15T16:20:21Z",
+        "action": "unapproval",
+        "after": "2026-12-15T16:20:13Z",
+        "before": "2026-12-15T16:20:13Z",
+        "moved": false,
+        "seen_moved_after": "",
+        "when": "again, seconds after"
+      },
+      {
+        "acted_at": "2026-12-15T16:21:18Z",
+        "action": "label added",
+        "after": "2026-12-15T16:21:18Z",
+        "before": "2026-12-15T16:20:13Z",
+        "moved": true,
+        "seen_moved_after": "1s",
+        "when": "over 65 s after the last move"
+      },
+      {
+        "acted_at": "2026-12-15T16:22:23Z",
+        "action": "label removed",
+        "after": "2026-12-15T16:22:23Z",
+        "before": "2026-12-15T16:21:18Z",
+        "moved": true,
+        "seen_moved_after": "1s",
+        "when": "over 65 s after the last move"
+      },
+      {
+        "acted_at": "2026-12-15T16:22:31Z",
+        "action": "label removed",
+        "after": "2026-12-15T16:22:23Z",
+        "before": "2026-12-15T16:22:23Z",
+        "moved": false,
+        "seen_moved_after": "",
+        "when": "again, seconds after"
+      },
+      {
+        "acted_at": "2026-12-15T16:23:28Z",
+        "action": "push",
+        "after": "2026-12-15T16:23:28Z",
+        "before": "2026-12-15T16:22:23Z",
+        "moved": true,
+        "seen_moved_after": "1s",
+        "when": "over 65 s after the last move"
+      },
+      {
+        "acted_at": "2026-12-15T16:23:34Z",
+        "action": "push",
+        "after": "2026-12-15T16:23:28Z",
+        "before": "2026-12-15T16:23:28Z",
+        "moved": false,
+        "seen_moved_after": "",
+        "when": "again, seconds after"
+      }
+    ],
+    "note": "each action over 65 s after updatedAt last moved, then the same again seconds later; on a merge request of grp/bulk-a",
+    "slow_pipeline": {
+      "note": "a 100 s job in grp/ci-probe; nothing else done to the merge request",
+      "series": [
+        {
+          "at": "2026-12-15T16:24:06Z",
+          "pipeline_status": "",
+          "updatedAt": "2026-12-15T16:24:06Z"
+        },
+        {
+          "at": "2026-12-15T16:24:08Z",
+          "pipeline_status": "RUNNING",
+          "updatedAt": "2026-12-15T16:24:07Z"
+        },
+        {
+          "at": "2026-12-15T16:25:50Z",
+          "pipeline_status": "SUCCESS",
+          "updatedAt": "2026-12-15T16:24:07Z"
+        },
+        {
+          "at": "2026-12-15T16:26:10Z",
+          "pipeline_status": "SUCCESS",
+          "updatedAt": "2026-12-15T16:24:07Z"
+        }
+      ]
+    }
+  }
+}

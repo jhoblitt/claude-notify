@@ -1,0 +1,521 @@
+{
+  "item": 14,
+  "notes": {
+    "0": "a query over the complexity limit, as alice",
+    "1": "a syntax error",
+    "10": "REST admin endpoint with alice's token",
+    "11": "REST members of a public project as a non-member",
+    "12": "queryComplexity as root, an administrator",
+    "13": "queryComplexity as alice",
+    "2": "an unknown field",
+    "3": "a good alias beside one with a garbage cursor",
+    "4": "a global id of the wrong type",
+    "5": "a mutation with notify's read_api token",
+    "6": "GraphQL with an unknown token",
+    "7": "REST with an unknown token",
+    "8": "GraphQL with no token",
+    "9": "REST write with notify's read_api token"
+  },
+  "responses": [
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "alice",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SYV5D974Y5ZA4PZDMYEY\",\"version\":\"1\"}"
+      },
+      "body": {
+        "errors": [
+          {
+            "message": "Query has complexity of 720, which exceeds max complexity of 250"
+          }
+        ]
+      },
+      "at": "2026-12-15T15:58:12.355152083Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "alice",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SYW36Y9YJRPKH3TXB7R8\",\"version\":\"1\"}"
+      },
+      "body": {
+        "errors": [
+          {
+            "message": "Expected NAME, actual: (none) (\" \") at [1, 17]",
+            "locations": [
+              {
+                "line": 1,
+                "column": 17
+              }
+            ]
+          }
+        ]
+      },
+      "at": "2026-12-15T15:58:12.36631956Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "alice",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SYWE5X9YFQ64VPB19HVT\",\"version\":\"1\"}"
+      },
+      "body": {
+        "errors": [
+          {
+            "message": "Field 'nosuchfield' doesn't exist on type 'CurrentUser'",
+            "locations": [
+              {
+                "line": 1,
+                "column": 26
+              }
+            ],
+            "path": [
+              "query",
+              "currentUser",
+              "nosuchfield"
+            ],
+            "extensions": {
+              "code": "undefinedField",
+              "typeName": "CurrentUser",
+              "fieldName": "nosuchfield"
+            }
+          }
+        ]
+      },
+      "at": "2026-12-15T15:58:12.376852421Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "alice",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SYWS8E110M7D1QK2J17H\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "alice"
+          },
+          "a": {
+            "mergeRequests": {
+              "nodes": [
+                {
+                  "iid": "1"
+                }
+              ]
+            }
+          },
+          "b": {
+            "mergeRequests": {
+              "nodes": null
+            }
+          }
+        },
+        "errors": [
+          {
+            "message": "Invalid input: \"garbage\"",
+            "locations": [
+              {
+                "line": 2,
+                "column": 85
+              }
+            ],
+            "path": [
+              "b",
+              "mergeRequests",
+              "nodes"
+            ]
+          }
+        ]
+      },
+      "at": "2026-12-15T15:58:12.408425845Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "alice",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SYXRB6CP1SWF5JH35SBR\",\"version\":\"1\"}"
+      },
+      "body": {
+        "errors": [
+          {
+            "message": "\"gid://gitlab/Issue/1\" does not represent an instance of MergeRequest",
+            "locations": [
+              {
+                "line": 1,
+                "column": 28
+              }
+            ],
+            "path": [
+              "query",
+              "mergeRequest",
+              "id"
+            ],
+            "extensions": {
+              "code": "argumentLiteralsIncompatible",
+              "typeName": "CoercionError"
+            }
+          }
+        ]
+      },
+      "at": "2026-12-15T15:58:12.42085946Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SYY55M9PDNCAZ8W6N8VX\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "mergeRequestSetDraft": null
+        },
+        "errors": [
+          {
+            "message": "The resource that you are attempting to access does not exist or you don't have permission to perform this action",
+            "locations": [
+              {
+                "line": 1,
+                "column": 12
+              }
+            ],
+            "path": [
+              "mergeRequestSetDraft"
+            ]
+          }
+        ]
+      },
+      "at": "2026-12-15T15:58:12.432552351Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "literal:TOKEN_PLACEHOLDER",
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SYYG8KW61MSQN83PENMD\",\"version\":\"1\"}"
+      },
+      "body": {
+        "errors": [
+          {
+            "message": "Invalid token"
+          }
+        ]
+      },
+      "at": "2026-12-15T15:58:12.440566771Z"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v4/user",
+      "as": "literal:TOKEN_PLACEHOLDER",
+      "status": 401,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SYYR1GEP9QN1K4F6SENW\",\"version\":\"1\"}"
+      },
+      "body": {
+        "message": "401 Unauthorized"
+      },
+      "at": "2026-12-15T15:58:12.446241474Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SYYYD1M4C1RBYT8RRS5X\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": null
+        }
+      },
+      "at": "2026-12-15T15:58:12.454916781Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues",
+      "as": "notify",
+      "status": 403,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SZ0GPX580GDPY18X8XDR\",\"version\":\"1\"}"
+      },
+      "body": {
+        "error": "insufficient_scope",
+        "error_description": "The request requires higher privileges than provided by the access token.",
+        "scope": "api read_api"
+      },
+      "at": "2026-12-15T15:58:12.504443524Z"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v4/application/settings",
+      "as": "alice",
+      "status": 403,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SZ0RVRMV2D17PSQ6CEQ4\",\"version\":\"1\"}"
+      },
+      "body": {
+        "message": "403 Forbidden"
+      },
+      "at": "2026-12-15T15:58:12.512943192Z"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v4/projects/1/members/all",
+      "as": "dave",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/1/members/all?id=1\u0026page=1\u0026per_page=20\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/1/members/all?id=1\u0026page=1\u0026per_page=20\u003e; rel=\"last\"",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SZ2B42GA3FV34TYPEPQM\",\"version\":\"1\"}",
+        "X-Page": "1",
+        "X-Per-Page": "20",
+        "X-Total": "9",
+        "X-Total-Pages": "1"
+      },
+      "body": [
+        {
+          "id": 1,
+          "username": "root",
+          "name": "Administrator",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/root",
+          "access_level": 50,
+          "created_at": "2026-12-15T15:53:29.802Z",
+          "expires_at": null,
+          "membership_state": "active"
+        },
+        {
+          "id": 2,
+          "username": "notify",
+          "name": "notify",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/notify",
+          "access_level": 30,
+          "created_at": "2026-12-15T15:53:30.993Z",
+          "created_by": {
+            "id": 1,
+            "username": "root",
+            "name": "Administrator",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/root"
+          },
+          "expires_at": null,
+          "membership_state": "active"
+        },
+        {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice",
+          "access_level": 30,
+          "created_at": "2026-12-15T15:53:31.075Z",
+          "created_by": {
+            "id": 1,
+            "username": "root",
+            "name": "Administrator",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/root"
+          },
+          "expires_at": null,
+          "membership_state": "active"
+        },
+        {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob",
+          "access_level": 40,
+          "created_at": "2026-12-15T15:53:31.186Z",
+          "created_by": {
+            "id": 1,
+            "username": "root",
+            "name": "Administrator",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/root"
+          },
+          "expires_at": null,
+          "membership_state": "active"
+        },
+        {
+          "id": 5,
+          "username": "carol",
+          "name": "carol",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/carol",
+          "access_level": 20,
+          "created_at": "2026-12-15T15:53:31.254Z",
+          "created_by": {
+            "id": 1,
+            "username": "root",
+            "name": "Administrator",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/root"
+          },
+          "expires_at": null,
+          "membership_state": "active"
+        },
+        {
+          "id": 7,
+          "username": "project_1_bot_ed33d1981bda7030dba1dfa16ae68026",
+          "name": "bot",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/project_1_bot_ed33d1981bda7030dba1dfa16ae68026",
+          "access_level": 40,
+          "created_at": "2026-12-15T15:53:31.339Z",
+          "expires_at": "2027-01-14",
+          "membership_state": "active"
+        },
+        {
+          "id": 8,
+          "username": "olivia",
+          "name": "olivia",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/olivia",
+          "access_level": 50,
+          "created_at": "2026-12-15T15:57:06.643Z",
+          "created_by": {
+            "id": 1,
+            "username": "root",
+            "name": "Administrator",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/root"
+          },
+          "expires_at": null,
+          "membership_state": "active"
+        },
+        {
+          "id": 9,
+          "username": "gary",
+          "name": "gary",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/gary",
+          "access_level": 10,
+          "created_at": "2026-12-15T15:57:06.846Z",
+          "created_by": {
+            "id": 1,
+            "username": "root",
+            "name": "Administrator",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/root"
+          },
+          "expires_at": null,
+          "membership_state": "active"
+        },
+        {
+          "id": 11,
+          "username": "sharon",
+          "name": "sharon",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/sharon",
+          "access_level": 30,
+          "created_at": "2026-12-15T15:57:07.259Z",
+          "created_by": {
+            "id": 1,
+            "username": "root",
+            "name": "Administrator",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/root"
+          },
+          "expires_at": null,
+          "membership_state": "active"
+        }
+      ],
+      "at": "2026-12-15T15:58:12.634838733Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SZ4V8K9KCMF7MFK9R0FM\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "queryComplexity": {
+            "score": 3,
+            "limit": 300
+          }
+        }
+      },
+      "at": "2026-12-15T15:58:12.648844969Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "alice",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6SZ59N2APBXGGHM5TPFVD\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "queryComplexity": {
+            "score": 3,
+            "limit": 250
+          }
+        }
+      },
+      "at": "2026-12-15T15:58:12.660089972Z"
+    }
+  ]
+}

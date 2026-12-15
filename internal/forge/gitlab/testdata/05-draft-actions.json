@@ -1,0 +1,139 @@
+{
+  "item": 5,
+  "notes": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7AJNKD7SQS5ND1QNDWHKN\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "notes": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Note/198",
+                  "body": "marked this merge request as **draft**",
+                  "system": true,
+                  "createdAt": "2026-12-15T16:07:02Z",
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "id": "gid://gitlab/SystemNoteMetadata/170",
+                    "action": "title"
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Note/199",
+                  "body": "added 1 commit\n\n\u003cul\u003e\u003cli\u003e14bd6090 - probe item5-160701.txt\u003c/li\u003e\u003c/ul\u003e\n\n[Compare with previous version](/grp/bulk-a/-/merge_requests/59/diffs?diff_id=321\u0026start_sha=af52064148398514e1fcaff2dab0158d24353a0d)",
+                  "system": true,
+                  "createdAt": "2026-12-15T16:07:03Z",
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "id": "gid://gitlab/SystemNoteMetadata/171",
+                    "action": "commit"
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Note/200",
+                  "body": "marked this merge request as **ready**",
+                  "system": true,
+                  "createdAt": "2026-12-15T16:07:04Z",
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "id": "gid://gitlab/SystemNoteMetadata/172",
+                    "action": "title"
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Note/201",
+                  "body": "marked this merge request as **draft**",
+                  "system": true,
+                  "createdAt": "2026-12-15T16:07:06Z",
+                  "author": {
+                    "username": "root"
+                  },
+                  "systemNoteMetadata": {
+                    "id": "gid://gitlab/SystemNoteMetadata/173",
+                    "action": "title"
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Note/202",
+                  "body": "marked this merge request as **ready**",
+                  "system": true,
+                  "createdAt": "2026-12-15T16:07:08Z",
+                  "author": {
+                    "username": "root"
+                  },
+                  "systemNoteMetadata": {
+                    "id": "gid://gitlab/SystemNoteMetadata/174",
+                    "action": "title"
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Note/203",
+                  "body": "marked this merge request as **draft**",
+                  "system": true,
+                  "createdAt": "2026-12-15T16:07:10Z",
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "id": "gid://gitlab/SystemNoteMetadata/175",
+                    "action": "title"
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Note/204",
+                  "body": "marked this merge request as **ready**",
+                  "system": true,
+                  "createdAt": "2026-12-15T16:07:12Z",
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "id": "gid://gitlab/SystemNoteMetadata/176",
+                    "action": "title"
+                  }
+                },
+                {
+                  "id": "gid://gitlab/Note/205",
+                  "body": "changed title from **item 5** to **item 5{+ renamed+}**",
+                  "system": true,
+                  "createdAt": "2026-12-15T16:07:14Z",
+                  "author": {
+                    "username": "alice"
+                  },
+                  "systemNoteMetadata": {
+                    "id": "gid://gitlab/SystemNoteMetadata/177",
+                    "action": "title"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:07:16.993941857Z"
+  },
+  "steps": [
+    "draft on: title prefix Draft:",
+    "draft off: title without prefix",
+    "draft on: mergeRequestSetDraft true",
+    "draft off: mergeRequestSetDraft false",
+    "draft on: title prefix [Draft]",
+    "draft off: title without prefix, again",
+    "an ordinary title edit"
+  ]
+}

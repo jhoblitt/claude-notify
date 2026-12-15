@@ -1,0 +1,1191 @@
+{
+  "as": "notify (read_api)",
+  "deleted_user_note": {
+    "notes": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2AYA8WK7WS0MCPVVKYW\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "mergeRequest": {
+              "notes": {
+                "nodes": [
+                  {
+                    "body": "a note by a user about to be deleted",
+                    "author": {
+                      "id": "gid://gitlab/User/14",
+                      "username": "ghost",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": null
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:05.772716726Z"
+    }
+  },
+  "item": 9,
+  "paged_by_3": [
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C33VC35D150ZSTYPR7XV\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": true,
+                "endCursor": "eyJpZCI6IjkifQ"
+              },
+              "nodes": [
+                {
+                  "__typename": "GroupMember",
+                  "id": "gid://gitlab/GroupMember/12",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/11",
+                    "username": "sharon",
+                    "bot": false,
+                    "state": "active"
+                  }
+                },
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/10",
+                  "accessLevel": {
+                    "integerValue": 10,
+                    "stringValue": "GUEST"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/9",
+                    "username": "gary",
+                    "bot": false,
+                    "state": "active"
+                  }
+                },
+                {
+                  "__typename": "GroupMember",
+                  "id": "gid://gitlab/GroupMember/9",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/8",
+                    "username": "olivia",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.57900515Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C35KS2SKM55ZF3NM68C7\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": true,
+                "endCursor": "eyJpZCI6IjYifQ"
+              },
+              "nodes": [
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/8",
+                  "accessLevel": {
+                    "integerValue": 40,
+                    "stringValue": "MAINTAINER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/7",
+                    "username": "project_1_bot_ed33d1981bda7030dba1dfa16ae68026",
+                    "bot": true,
+                    "state": "active"
+                  }
+                },
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/7",
+                  "accessLevel": {
+                    "integerValue": 20,
+                    "stringValue": "REPORTER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/5",
+                    "username": "carol",
+                    "bot": false,
+                    "state": "active"
+                  }
+                },
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/6",
+                  "accessLevel": {
+                    "integerValue": 40,
+                    "stringValue": "MAINTAINER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/4",
+                    "username": "bob",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.651731686Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C37VC7K37BSPYDT02CSV\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJpZCI6IjEifQ"
+              },
+              "nodes": [
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/5",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/3",
+                    "username": "alice",
+                    "bot": false,
+                    "state": "active"
+                  }
+                },
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/4",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/2",
+                    "username": "notify",
+                    "bot": false,
+                    "state": "active"
+                  }
+                },
+                {
+                  "__typename": "GroupMember",
+                  "id": "gid://gitlab/GroupMember/1",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/1",
+                    "username": "root",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.714047009Z"
+    }
+  ],
+  "per_relation": {
+    "DESCENDANTS": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3BP9FJZA0V1YYJFGH5B\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "nodes": [
+                {
+                  "__typename": "GroupMember",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "username": "olivia"
+                  }
+                },
+                {
+                  "__typename": "GroupMember",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "username": "root"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.805215809Z"
+    },
+    "DIRECT": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C39T7F5EZQ2Y6ZFXYWGR\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "nodes": [
+                {
+                  "__typename": "ProjectMember",
+                  "accessLevel": {
+                    "integerValue": 10,
+                    "stringValue": "GUEST"
+                  },
+                  "user": {
+                    "username": "gary"
+                  }
+                },
+                {
+                  "__typename": "ProjectMember",
+                  "accessLevel": {
+                    "integerValue": 40,
+                    "stringValue": "MAINTAINER"
+                  },
+                  "user": {
+                    "username": "project_1_bot_ed33d1981bda7030dba1dfa16ae68026"
+                  }
+                },
+                {
+                  "__typename": "ProjectMember",
+                  "accessLevel": {
+                    "integerValue": 20,
+                    "stringValue": "REPORTER"
+                  },
+                  "user": {
+                    "username": "carol"
+                  }
+                },
+                {
+                  "__typename": "ProjectMember",
+                  "accessLevel": {
+                    "integerValue": 40,
+                    "stringValue": "MAINTAINER"
+                  },
+                  "user": {
+                    "username": "bob"
+                  }
+                },
+                {
+                  "__typename": "ProjectMember",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "username": "alice"
+                  }
+                },
+                {
+                  "__typename": "ProjectMember",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "username": "notify"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.742777736Z"
+    },
+    "INHERITED": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3AQC51SKSF9GGB5GB9W\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "nodes": [
+                {
+                  "__typename": "GroupMember",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "username": "olivia"
+                  }
+                },
+                {
+                  "__typename": "GroupMember",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "username": "root"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.774765345Z"
+    },
+    "INVITED_GROUPS": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3CNM7G5A457W5VJYEZQ\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "nodes": [
+                {
+                  "__typename": "GroupMember",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "username": "sharon"
+                  }
+                },
+                {
+                  "__typename": "GroupMember",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "username": "olivia"
+                  }
+                },
+                {
+                  "__typename": "GroupMember",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "username": "root"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.847866802Z"
+    },
+    "SHARED_INTO_ANCESTORS": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3E05VJP27378RNHZB0F\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "nodes": [
+                {
+                  "__typename": "GroupMember",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "username": "olivia"
+                  }
+                },
+                {
+                  "__typename": "GroupMember",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "username": "root"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.896510264Z"
+    }
+  },
+  "relations": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7B3DVRENWXAMZ6XRWK3TC\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "__type": {
+          "enumValues": [
+            {
+              "name": "DIRECT"
+            },
+            {
+              "name": "INHERITED"
+            },
+            {
+              "name": "DESCENDANTS"
+            },
+            {
+              "name": "INVITED_GROUPS"
+            },
+            {
+              "name": "SHARED_INTO_ANCESTORS"
+            }
+          ]
+        }
+      }
+    },
+    "at": "2026-12-15T16:07:34.154339584Z"
+  },
+  "rest_members_all": {
+    "adam": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/members/all/10",
+      "as": "notify",
+      "status": 404,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3STWJYRGAP6N5BXA2P5\",\"version\":\"1\"}"
+      },
+      "body": {
+        "message": "404 Not found"
+      },
+      "at": "2026-12-15T16:08:07.28316282Z"
+    },
+    "alice": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/members/all/3",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3WF3PJTM0DMAG8X964S\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 3,
+        "username": "alice",
+        "name": "alice",
+        "state": "active",
+        "locked": false,
+        "avatar_url": null,
+        "web_url": "https://gitlab.instance.invalid:8943/alice",
+        "access_level": 30,
+        "created_at": "2026-12-15T15:53:31.075Z",
+        "created_by": {
+          "id": 1,
+          "username": "root",
+          "name": "Administrator",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/root"
+        },
+        "expires_at": null,
+        "membership_state": "active"
+      },
+      "at": "2026-12-15T16:08:07.36107764Z"
+    },
+    "dave": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/members/all/6",
+      "as": "notify",
+      "status": 404,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3J25R4BF9RTAB0SH5JS\",\"version\":\"1\"}"
+      },
+      "body": {
+        "message": "404 Not found"
+      },
+      "at": "2026-12-15T16:08:07.033614781Z"
+    },
+    "gone (deleted)": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/members/all/12",
+      "as": "notify",
+      "status": 404,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3Y1NWWPVGK2465WQ16W\",\"version\":\"1\"}"
+      },
+      "body": {
+        "message": "404 Not found"
+      },
+      "at": "2026-12-15T16:08:07.41274121Z"
+    },
+    "olivia": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/members/all/8",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3MGQVEWC8F9WNB6VEYY\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 8,
+        "username": "olivia",
+        "name": "olivia",
+        "state": "active",
+        "locked": false,
+        "avatar_url": null,
+        "web_url": "https://gitlab.instance.invalid:8943/olivia",
+        "access_level": 50,
+        "created_at": "2026-12-15T15:57:06.643Z",
+        "created_by": {
+          "id": 1,
+          "username": "root",
+          "name": "Administrator",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/root"
+        },
+        "expires_at": null,
+        "membership_state": "active"
+      },
+      "at": "2026-12-15T16:08:07.122242548Z"
+    },
+    "sharon": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/members/all/11",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3QD16SAKP90H82F8ESJ\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 11,
+        "username": "sharon",
+        "name": "sharon",
+        "state": "active",
+        "locked": false,
+        "avatar_url": null,
+        "web_url": "https://gitlab.instance.invalid:8943/sharon",
+        "access_level": 30,
+        "created_at": "2026-12-15T15:57:07.259Z",
+        "created_by": {
+          "id": 1,
+          "username": "root",
+          "name": "Administrator",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/root"
+        },
+        "expires_at": null,
+        "membership_state": "active"
+      },
+      "at": "2026-12-15T16:08:07.202482197Z"
+    }
+  },
+  "search": {
+    "ALICE": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2XYN04RA4KZSTBZZF5P\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJ1c2Vyc19tYXRjaF9wcmlvcml0eSI6IjEiLCJ1c2Vyc19uYW1lIjoiYWxpY2UiLCJ1c2Vyc19pZCI6IjMifQ"
+              },
+              "nodes": [
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/5",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/3",
+                    "username": "alice",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.412689456Z"
+    },
+    "Alice": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C321Y2RD0Y3YZ6E0DPVQ\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJ1c2Vyc19tYXRjaF9wcmlvcml0eSI6IjEiLCJ1c2Vyc19uYW1lIjoiYWxpY2UiLCJ1c2Vyc19pZCI6IjMifQ"
+              },
+              "nodes": [
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/5",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/3",
+                    "username": "alice",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.523227705Z"
+    },
+    "adam": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2KQMEGP75WN2NJ6HH7X\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              },
+              "nodes": []
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.061150366Z"
+    },
+    "ali": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2TFFE4F61DB24KCSXKM\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJ1c2Vyc19tYXRjaF9wcmlvcml0eSI6IjMiLCJ1c2Vyc19uYW1lIjoiYWxpY2UiLCJ1c2Vyc19pZCI6IjMifQ"
+              },
+              "nodes": [
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/5",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/3",
+                    "username": "alice",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.278117787Z"
+    },
+    "alice": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2DM5WQHJGR6MBASNMZ1\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJ1c2Vyc19tYXRjaF9wcmlvcml0eSI6IjEiLCJ1c2Vyc19uYW1lIjoiYWxpY2UiLCJ1c2Vyc19pZCI6IjMifQ"
+              },
+              "nodes": [
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/5",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/3",
+                    "username": "alice",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:05.880068575Z"
+    },
+    "alice@example.invalid": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C30C4EY27Q20M2G97AWR\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              },
+              "nodes": []
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.465373756Z"
+    },
+    "dave": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2Q2TFPC928RQG7YSD6C\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              },
+              "nodes": []
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.165365567Z"
+    },
+    "gone": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2NDE707PSFJZ78VG9FM\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              },
+              "nodes": []
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.113956193Z"
+    },
+    "lic": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2W6Q509YXDNDXEH8SSM\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJ1c2Vyc19tYXRjaF9wcmlvcml0eSI6IjMiLCJ1c2Vyc19uYW1lIjoiYWxpY2UiLCJ1c2Vyc19pZCI6IjMifQ"
+              },
+              "nodes": [
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/5",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/3",
+                    "username": "alice",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.334480346Z"
+    },
+    "olivia": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2FRF3BVQCW2P99EZCCG\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJ1c2Vyc19tYXRjaF9wcmlvcml0eSI6IjEiLCJ1c2Vyc19uYW1lIjoib2xpdmlhIiwidXNlcnNfaWQiOiI4In0"
+              },
+              "nodes": [
+                {
+                  "__typename": "GroupMember",
+                  "id": "gid://gitlab/GroupMember/9",
+                  "accessLevel": {
+                    "integerValue": 50,
+                    "stringValue": "OWNER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/8",
+                    "username": "olivia",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:05.945714858Z"
+    },
+    "project_1_bot_ed33d1981bda7030dba1dfa16ae68026": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2RNHP1MFPGFS8TPDP2C\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJ1c2Vyc19tYXRjaF9wcmlvcml0eSI6IjEiLCJ1c2Vyc19uYW1lIjoiYm90IiwidXNlcnNfaWQiOiI3In0"
+              },
+              "nodes": [
+                {
+                  "__typename": "ProjectMember",
+                  "id": "gid://gitlab/ProjectMember/8",
+                  "accessLevel": {
+                    "integerValue": 40,
+                    "stringValue": "MAINTAINER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/7",
+                    "username": "project_1_bot_ed33d1981bda7030dba1dfa16ae68026",
+                    "bot": true,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.223421113Z"
+    },
+    "sharon": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C2HSN1DBGRRKRW0P6FA1\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "projectMembers": {
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "eyJ1c2Vyc19tYXRjaF9wcmlvcml0eSI6IjEiLCJ1c2Vyc19uYW1lIjoic2hhcm9uIiwidXNlcnNfaWQiOiIxMSJ9"
+              },
+              "nodes": [
+                {
+                  "__typename": "GroupMember",
+                  "id": "gid://gitlab/GroupMember/12",
+                  "accessLevel": {
+                    "integerValue": 30,
+                    "stringValue": "DEVELOPER"
+                  },
+                  "user": {
+                    "id": "gid://gitlab/User/11",
+                    "username": "sharon",
+                    "bot": false,
+                    "state": "active"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.007509276Z"
+    }
+  },
+  "user_by_username": {
+    "adam": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3FXY16B9N9672BKC05N\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "user": {
+            "id": "gid://gitlab/User/10",
+            "username": "adam",
+            "bot": false,
+            "state": "active"
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.921839078Z"
+    },
+    "alice": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3FG7RK4FHP72B5ZQP8R\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "user": {
+            "id": "gid://gitlab/User/3",
+            "username": "alice",
+            "bot": false,
+            "state": "active"
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.909475283Z"
+    },
+    "gone": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3GAGJGBKPW04YSMY2D5\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "user": null
+        }
+      },
+      "at": "2026-12-15T16:08:06.933231977Z"
+    },
+    "nosuchuser": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3H0CPJ83J4MRREY1RK3\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "user": null
+        }
+      },
+      "at": "2026-12-15T16:08:06.9543576Z"
+    },
+    "project_1_bot_ed33d1981bda7030dba1dfa16ae68026": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7C3GNHRA23B7FES6PT0JP\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "user": {
+            "id": "gid://gitlab/User/7",
+            "username": "project_1_bot_ed33d1981bda7030dba1dfa16ae68026",
+            "bot": true,
+            "state": "active"
+          }
+        }
+      },
+      "at": "2026-12-15T16:08:06.943896384Z"
+    }
+  },
+  "who": {
+    "adam": "administrator, no membership",
+    "alice": "direct developer",
+    "dave": "no membership",
+    "gone": "deleted after writing a note",
+    "olivia": "owner of grp, inherited",
+    "project_1_bot_ed33d1981bda7030dba1dfa16ae68026": "the project access token's bot",
+    "sharon": "developer of partners, which grp/sub/app is shared with at developer"
+  }
+}

@@ -1,0 +1,285 @@
+{
+  "as_notify": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "notify",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6RBAT9MCP9Z6KRNAPCEPQ\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "notes": {
+              "nodes": [
+                {
+                  "body": "note by the owner of the group grp (inherited)",
+                  "system": false,
+                  "author": {
+                    "username": "olivia",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Owner"
+                },
+                {
+                  "body": "note by the maintainer",
+                  "system": false,
+                  "author": {
+                    "username": "bob",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Maintainer"
+                },
+                {
+                  "body": "note by the developer",
+                  "system": false,
+                  "author": {
+                    "username": "alice",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Developer"
+                },
+                {
+                  "body": "note by the reporter",
+                  "system": false,
+                  "author": {
+                    "username": "carol",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Reporter"
+                },
+                {
+                  "body": "note by the guest",
+                  "system": false,
+                  "author": {
+                    "username": "gary",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Guest"
+                },
+                {
+                  "body": "note by the no membership",
+                  "system": false,
+                  "author": {
+                    "username": "dave",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": null
+                },
+                {
+                  "body": "note by the administrator, no membership",
+                  "system": false,
+                  "author": {
+                    "username": "adam",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": null
+                },
+                {
+                  "body": "note by the administrator, owner of grp as its creator",
+                  "system": false,
+                  "author": {
+                    "username": "root",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Owner"
+                },
+                {
+                  "body": "note by the project access token's bot (maintainer)",
+                  "system": false,
+                  "author": {
+                    "username": "project_1_bot_ed33d1981bda7030dba1dfa16ae68026",
+                    "bot": true
+                  },
+                  "maxAccessLevelOfAuthor": "Maintainer"
+                },
+                {
+                  "body": "note by the developer through a group the project is shared with",
+                  "system": false,
+                  "author": {
+                    "username": "sharon",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Developer"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T15:57:19.635953212Z"
+  },
+  "grp/sub/app": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6RB72XGECGRRAGWQB6J15\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "notes": {
+              "nodes": [
+                {
+                  "body": "note by the owner of the group grp (inherited)",
+                  "system": false,
+                  "author": {
+                    "username": "olivia",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Owner"
+                },
+                {
+                  "body": "note by the maintainer",
+                  "system": false,
+                  "author": {
+                    "username": "bob",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Maintainer"
+                },
+                {
+                  "body": "note by the developer",
+                  "system": false,
+                  "author": {
+                    "username": "alice",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Developer"
+                },
+                {
+                  "body": "note by the reporter",
+                  "system": false,
+                  "author": {
+                    "username": "carol",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Reporter"
+                },
+                {
+                  "body": "note by the guest",
+                  "system": false,
+                  "author": {
+                    "username": "gary",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Guest"
+                },
+                {
+                  "body": "note by the no membership",
+                  "system": false,
+                  "author": {
+                    "username": "dave",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": null
+                },
+                {
+                  "body": "note by the administrator, no membership",
+                  "system": false,
+                  "author": {
+                    "username": "adam",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": null
+                },
+                {
+                  "body": "note by the administrator, owner of grp as its creator",
+                  "system": false,
+                  "author": {
+                    "username": "root",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Owner"
+                },
+                {
+                  "body": "note by the project access token's bot (maintainer)",
+                  "system": false,
+                  "author": {
+                    "username": "project_1_bot_ed33d1981bda7030dba1dfa16ae68026",
+                    "bot": true
+                  },
+                  "maxAccessLevelOfAuthor": "Maintainer"
+                },
+                {
+                  "body": "note by the developer through a group the project is shared with",
+                  "system": false,
+                  "author": {
+                    "username": "sharon",
+                    "bot": false
+                  },
+                  "maxAccessLevelOfAuthor": "Developer"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T15:57:19.534577361Z"
+  },
+  "item": 1,
+  "notify/own": {
+    "note": "notify owns the namespace notify; alice is no member",
+    "read": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6RB9EZKW4DW98QR98MSEE\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "mergeRequest": {
+              "notes": {
+                "nodes": [
+                  {
+                    "body": "note by the namespace's owner",
+                    "system": false,
+                    "author": {
+                      "username": "notify",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Owner"
+                  },
+                  {
+                    "body": "note by a non-member",
+                    "system": false,
+                    "author": {
+                      "username": "alice",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": null
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "at": "2026-12-15T15:57:19.57826334Z"
+    }
+  },
+  "roles": [
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {}
+  ]
+}
