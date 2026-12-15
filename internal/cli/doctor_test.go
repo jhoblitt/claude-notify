@@ -382,7 +382,7 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 		Expect(stdout.String()).To(HavePrefix(`ok   config: loaded
 ok   token: reads as octo-cat
 ok   token scopes: read-only
-ok   token (toy.test): reads as toy-me
+ok   token (toy.test): reads as toy-me; token from Toy's default source
 warn token scopes (toy.test): can write (steer-IGNORE); claude-notify only reads, a read-only token is enough
 fail token (bare.test): no bare token
 fail token scopes (bare.test): no token to check
@@ -403,9 +403,9 @@ ok   control socket: the daemon answered
 			[]string{"doctor"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
 
 		Expect(stdout.String()).To(ContainSubstring(
-			"warn token scopes (toy.test): not available: Toy reported no scopes (a fine-grained token?)\n"))
+			"warn token scopes (toy.test): not available: Toy reported no scopes\n"))
 		Expect(stdout.String()).To(ContainSubstring(
-			"warn token scopes (bare.test): not available: Bare reported no scopes (a fine-grained token?)\n"))
+			"warn token scopes (bare.test): not available: Bare reported no scopes\n"))
 	})
 })
 
@@ -461,5 +461,178 @@ ok   hooks: all three present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
 ok   daemon's live listing: the daemon sees 2 interactive sessions
 `))
+	})
+})
+
+var _ = Describe("doctor over a hosts block", func() {
+	const secret = "secret-token-value"
+
+	var (
+		gh       *fakeGitHub
+		edges    cli.TestEdges
+		settings string
+		stdout   *bytes.Buffer
+		// octocat is github.com and crew the paced toy host, as the daemon
+		// reports them.
+		octocat, crew daemon.HostStatus
+	)
+
+	BeforeEach(func() {
+		octocat = daemon.HostStatus{
+			Host: "github.com", Provider: "github", Account: "octo-cat", Available: true, Outcome: daemon.SweepOK,
+		}
+		crew = daemon.HostStatus{
+			Host: "toy.example.test", Provider: "toy", Account: "crew", Available: true, Outcome: daemon.SweepOK, Pace: 60,
+		}
+		p := toy.New()
+		p.Amend(func(d *forge.Declaration) { d.Unmetered = true })
+		p.Reader("toy.example.test").SetAccount("crew", nil)
+		reg, err := forge.NewRegistry(github.New(), p)
+		Expect(err).NotTo(HaveOccurred())
+		scopes := "read:org"
+		gh = newFakeGitHub(&scopes)
+		edges = cli.TestEdges{Run: fakeRunner(listing), GitHubAPI: gh.URL, Registry: reg}
+		settings = filepath.Join(home, ".claude", "settings.json")
+		writeSettingsFile(settings, allHooks)
+		stdout = &bytes.Buffer{}
+	})
+
+	// serve answers status with hosts, a budget read and a live listing of
+	// two sessions.
+	serve := func(hosts ...daemon.HostStatus) {
+		raw, err := json.Marshal(daemon.StatusResult{
+			Sweep: daemon.SweepStatus{
+				Outcome: daemon.SweepOK, BudgetRemaining: 4000, BudgetResetAt: time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC),
+			},
+			Live:  daemon.LiveStatus{Read: true, Interactive: 2},
+			Hosts: hosts,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		startDaemon(func(control.Request) control.Response {
+			return control.Response{OK: true, Outcome: daemon.OutcomeOK, Body: raw}
+		})
+	}
+
+	DescribeTable("names where each host's token comes from, never the token",
+		func(ctx SpecContext, entry func() string, source string) {
+			writeFile(configPath(), "hosts:\n  toy.example.test: {provider: toy"+entry()+"}\n")
+			serve(octocat, crew)
+
+			Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(ContainSubstring("\nok   token (toy.example.test): reads as crew; token from " +
+				strings.ReplaceAll(source, "$HOME", home) + "\n" +
+				"warn token scopes (toy.example.test): not available: Toy reported no scopes\n"))
+			Expect(stdout.String()).NotTo(ContainSubstring(secret))
+			Expect(stdout.String()).NotTo(ContainSubstring(toy.Token))
+		},
+		Entry("the default", func() string { return "" }, "Toy's default source"),
+		Entry("a variable", func() string {
+			GinkgoT().Setenv("TOY_TOKEN", secret)
+			return ", token-env: TOY_TOKEN"
+		}, "the variable TOY_TOKEN"),
+		Entry("a file", func() string {
+			return ", token-file: " + writeFile(filepath.Join(home, "toy-credential"), secret+"\n")
+		}, "the file $HOME/toy-credential"),
+	)
+
+	DescribeTable("fails a token it cannot use, naming its source and never the token",
+		func(ctx SpecContext, entry func() string, line string) {
+			writeFile(configPath(), "hosts:\n  toy.example.test: {provider: toy"+entry()+"}\n")
+			serve(octocat, crew)
+
+			Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &bytes.Buffer{})).
+				To(MatchError(ContainSubstring("some checks failed")))
+
+			Expect(stdout.String()).To(ContainSubstring("\nfail token (toy.example.test): " +
+				strings.ReplaceAll(line, "$HOME", home) + "\nfail token scopes (toy.example.test): no token to check\n"))
+			Expect(stdout.String()).NotTo(Or(ContainSubstring(secret), ContainSubstring(pastedToken)))
+		},
+		Entry("a variable", func() string {
+			GinkgoT().Setenv("TOY_TOKEN", secret+" "+secret)
+			return ", token-env: TOY_TOKEN"
+		}, "token from the variable TOY_TOKEN is not a token"),
+		Entry("a token pasted as the variable's name", func() string { return ", token-env: " + pastedToken },
+			"the variable token-env names is not set"),
+		Entry("a file", func() string {
+			return ", token-file: " + writeFile(filepath.Join(home, "toy-credential"), secret+"\t"+secret+"\n")
+		}, "token from the file $HOME/toy-credential is not a token"),
+	)
+
+	It("prints no line holding github.com's token from its default source", func(ctx SpecContext) {
+		run := fakeRunner(listing)
+		listed := run.OutputStub
+		run.OutputStub = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if name == "gh" {
+				return []byte(secret + "\n"), nil
+			}
+			return listed(ctx, name, args...)
+		}
+		edges.Run = run
+		serve(octocat)
+
+		Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &bytes.Buffer{})).
+			To(MatchError(ContainSubstring("some checks failed")))
+
+		Expect(stdout.String()).To(ContainSubstring(
+			"\nfail token: found, but reading the GitHub account: requesting /user: status 401 Unauthorized\n"))
+		Expect(stdout.String()).NotTo(ContainSubstring(secret))
+	})
+
+	DescribeTable("checks each available paced host's pace as the daemon reports it",
+		func(ctx SpecContext, change func(*daemon.HostStatus), line string) {
+			writeFile(configPath(), "hosts:\n  toy.example.test: {provider: toy}\n")
+			change(&crew)
+			serve(octocat, crew)
+
+			Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(Equal(`ok   config: loaded
+ok   token: reads as octo-cat
+ok   token scopes: read-only
+ok   token (toy.example.test): reads as crew; token from Toy's default source
+warn token scopes (toy.example.test): not available: Toy reported no scopes
+ok   control socket: the daemon answered
+ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
+` + line + `ok   hooks: all three present in ` + settings + `
+ok   live listing: parsed, 2 live sessions
+ok   daemon's live listing: the daemon sees 2 interactive sessions
+`))
+		},
+		Entry("at its pace", func(*daemon.HostStatus) {}, "ok   pace (toy.example.test): 60 requests a minute\n"),
+		Entry("held back", func(h *daemon.HostStatus) { h.HeldUntil = time.Date(2026, 12, 9, 10, 5, 0, 0, time.UTC) },
+			"warn pace (toy.example.test): held back by the host until 2026-12-09T10:05:00Z\n"),
+		Entry("from a daemon that predates the pace: no pace check", func(h *daemon.HostStatus) { h.Pace = 0 }, ""),
+	)
+
+	Context("with github.com switched off", func() {
+		BeforeEach(func() {
+			writeFile(configPath(), "hosts:\n  github.com: {enabled: false}\n  toy.example.test: {provider: toy}\n")
+		})
+
+		It("checks the other host alone and has no budget check", func(ctx SpecContext) {
+			serve(crew)
+
+			Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(Equal(`ok   config: loaded
+ok   token: reads as crew; token from Toy's default source
+warn token scopes: not available: Toy reported no scopes
+ok   control socket: the daemon answered
+ok   pace (toy.example.test): 60 requests a minute
+ok   hooks: all three present in ` + settings + `
+ok   live listing: parsed, 2 live sessions
+ok   daemon's live listing: the daemon sees 2 interactive sessions
+`))
+			Expect(gh.received()).To(BeEmpty())
+		})
+
+		It("has no budget check when the daemon is not reached", func(ctx SpecContext) {
+			Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &bytes.Buffer{})).
+				To(MatchError(ContainSubstring("some checks failed")))
+
+			Expect(stdout.String()).To(MatchRegexp(`(?m)^fail control socket: `))
+			Expect(stdout.String()).NotTo(ContainSubstring("budget"))
+		})
 	})
 })
