@@ -4,9 +4,10 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jhoblitt/claude-notify/badge)](https://scorecard.dev/viewer/?uri=github.com/jhoblitt/claude-notify)
 
 claude-notify tells your Claude Code sessions when something happens on the
-GitHub pull requests and issues they work on, so they never have to poll.
-When CI fails, a reviewer asks for changes or a pull request is merged, the
-session gets a *digest*, a short report in fixed words:
+GitHub pull requests and issues, and GitLab merge requests, they work on, so
+they never have to poll. When CI fails, a reviewer asks for changes or a
+pull request is merged, the session gets a *digest*, a short report in fixed
+words:
 
 ```text
 [claude-notify prr-3f9a-0042] Automated GitHub activity report, data as of 2026-12-09 18:41 UTC.
@@ -29,14 +30,18 @@ Full state: claude-notify status
 
 Two terms come up throughout:
 
-- A *thread* is a pull request or issue. Binding it to a session makes that
-  session its *owner*, the one woken, or a *watcher*, which is never woken.
-- A thread *your account opened* is one your GitHub account created, as in
-  "pull request you opened" above. CI results wake a session only on these.
+- A *thread* is a GitHub pull request or issue, or a GitLab merge request.
+  Binding it to a session makes that session its *owner*, the one woken, or
+  a *watcher*, which is never woken.
+- A thread *your account opened* is one your account on its host created,
+  as in "pull request you opened" above. CI results wake a session only on
+  these.
 
 How it works:
 
-- A daemon reads the bound threads from GitHub every minute. It only reads.
+- A daemon reads the bound threads from GitHub every minute, and merge
+  requests from any GitLab host you configure (see
+  [GitLab](docs/reference.md#gitlab)). It only reads.
 - Three Claude Code hooks tell it which sessions exist and when each one
   starts and ends a turn.
 - When something should wake a session, the daemon sends it a digest and
@@ -115,7 +120,9 @@ The daemon needs on its `PATH`:
 
 - `claude`, to list your sessions;
 - `git`, to recognise a session's own pushes, which otherwise can wake it;
-- `gh`, unless you set `CLAUDE_NOTIFY_GITHUB_TOKEN`.
+- `gh`, unless you set `CLAUDE_NOTIFY_GITHUB_TOKEN`;
+- `glab`, for a GitLab host with neither `token-env` nor `token-file`
+  configured.
 
 If your sessions use a `CLAUDE_CONFIG_DIR`, the daemon must run with the
 same one, or it sees none of them. Only one daemon runs at a time, so pick
@@ -134,7 +141,8 @@ installing it:
 
 - point `ExecStart` at your binary (it assumes `~/go/bin`, where `go
   install` puts it by default);
-- make sure its `PATH` reaches `claude`, `git` and `gh`;
+- make sure its `PATH` reaches `claude`, `git` and `gh`, and `glab` when a
+  GitLab host needs it;
 - uncomment `CLAUDE_CONFIG_DIR` only if your sessions use a directory other
   than `~/.claude`.
 
@@ -194,8 +202,9 @@ reach the daemon, so run these outside the sandbox. The full rules are in
 
 ### Checking status
 
-`claude-notify status` shows the last sweep, the GitHub budget, and each
-session with its bindings and what waits for it:
+`claude-notify status` shows the last sweep, the GitHub budget when it reads
+github.com, each GitLab host's pace, and each session with its bindings and
+what waits for it:
 
 ```text
 last sweep: 2026-12-09T10:00:00Z (ok)
@@ -265,6 +274,9 @@ pushes and your own label and draft changes, which are dropped. The exact
 lists are in [Who can wake a session](docs/reference.md#who-can-wake-a-session)
 and [What wakes and what is held](docs/reference.md#what-wakes-and-what-is-held).
 
+A GitLab host has its own `wake` list, of GitLab roles; see
+[Who can wake a session on GitLab](docs/reference.md#who-can-wake-a-session-on-gitlab).
+
 `ANY` means that anyone on GitHub who can comment on a thread a session is
 bound to can wake that session, within the budgets, by commenting or
 reviewing; the author of a thread someone else opened can also wake it by
@@ -275,11 +287,12 @@ tools, so their text reaches the session that way.
 ### Safety
 
 - **It never relays what anyone wrote.** A digest is fixed sentences; from
-  GitHub it carries only fixed values, such as a CI state, and names in
-  which any character outside `[A-Za-z0-9._/-]` becomes `-`, each cut to a
-  length. See
+  GitHub or GitLab it carries only fixed values, such as a CI state, and
+  names in which any character outside `[A-Za-z0-9._/-]` becomes `-`, each
+  cut to a length. See
   [Who is named in a digest](docs/reference.md#who-is-named-in-a-digest).
-- **It only reads GitHub.** It never comments, pushes or changes a thread.
+- **It only reads.** It never comments, pushes or changes a thread on GitHub
+  or GitLab.
 - **Wakes are budgeted**, by default 4 per thread per hour, 12 per session
   per hour and 60 per session per day. See
   [Budgets](docs/reference.md#budgets).

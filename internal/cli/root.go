@@ -64,8 +64,9 @@ func run(ctx context.Context, e edges, args []string, stdin io.Reader, stdout, s
 func newRootCmd(v *viper.Viper, e edges, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	setDefaults(v)
 	cmd := &cobra.Command{
-		Use:           "claude-notify",
-		Short:         "Routes GitHub pull request and issue activity to the Claude Code session that owns each thread",
+		Use: "claude-notify",
+		Short: "Routes GitHub pull request and issue activity, and GitLab merge request activity, " +
+			"to the Claude Code session that owns each thread",
 		Version:       version.String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,

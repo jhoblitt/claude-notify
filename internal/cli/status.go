@@ -30,8 +30,8 @@ var errNoSelect = errors.New("the daemon did not limit status to one session: it
 func newStatusCmd(v *viper.Viper, e edges) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Show bindings by session, the last sweep, the GitHub budget and delivery state",
-		Long: "Show bindings by session, the last sweep, the GitHub budget and delivery state. " +
+		Short: "Show bindings by session, the last sweep, the GitHub budget, each GitLab host's pace and delivery state",
+		Long: "Show bindings by session, the last sweep, the GitHub budget, each GitLab host's pace and delivery state. " +
 			"--pending adds, under each session with facts waiting or in flight, a preview of the digest its " +
 			"waiting facts would make now, as its next prompt hook would compose it, and of the facts each " +
 			"digest in flight carries; it changes nothing and delivers nothing. " +
@@ -93,7 +93,7 @@ func fetchStatus(ctx context.Context, v *viper.Viper, req daemon.StatusBody) (da
 		return daemon.StatusResult{}, fmt.Errorf("%w: more than one session's id begins with %s; give more of the id (%s)",
 			errRefused, reduced(req.Session), daemon.OutcomeAmbiguous)
 	default:
-		return daemon.StatusResult{}, fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome))
+		return daemon.StatusResult{}, fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome, ""))
 	}
 	var st daemon.StatusResult
 	if err := json.Unmarshal(resp.Body, &st); err != nil {

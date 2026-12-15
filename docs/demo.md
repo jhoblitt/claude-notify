@@ -2,7 +2,7 @@
 
 A walk through one daemon, one disposable Claude Code session and one pull
 request, from binding the thread to waking the session. It was run with
-Claude Code 2.1.341 and the Haiku model. claude-notify only reads GitHub;
+Claude Code 2.1.341 and the Haiku model. claude-notify only reads;
 every change to the pull request below is made by you, through the bot you
 arrange.
 

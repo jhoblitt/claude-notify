@@ -10,6 +10,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/gitlab"
 )
 
 // legacyHost is the host the top-level configuration keys configure, whose
@@ -17,12 +18,13 @@ import (
 // host takes.
 const legacyHost = github.DefaultHost
 
-// realRegistry returns the providers this build registers: GitHub alone.
+// realRegistry returns the providers this build registers: GitHub, then
+// GitLab.
 func realRegistry() *forge.Registry {
-	reg, err := forge.NewRegistry(github.New())
+	reg, err := forge.NewRegistry(github.New(), gitlab.New())
 	if err != nil {
-		// GitHub's declaration is fixed, and its own specs validate it.
-		panic(fmt.Sprintf("registering the GitHub provider: %v", err))
+		// The declarations are fixed, and each provider's specs validate it.
+		panic(fmt.Sprintf("registering the providers: %v", err))
 	}
 	return reg
 }

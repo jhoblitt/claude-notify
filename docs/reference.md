@@ -10,6 +10,7 @@ request, from binding the thread to waking the session.
 - [Delivery and receipts](#delivery-and-receipts)
 - [Configuration](#configuration)
 - [Binding threads](#binding-threads)
+- [GitLab](#gitlab)
 - [status](#status)
 - [doctor](#doctor)
 - [Who can wake a session](#who-can-wake-a-session)
@@ -29,7 +30,11 @@ newest commit, which may not be released yet.
 claude-notify reads GitHub with the token in `CLAUDE_NOTIFY_GITHUB_TOKEN`, or
 else the one `gh auth token` prints; with neither, log in with
 `gh auth login` or set the variable. It only reads, so a read-only token is
-enough.
+enough. The token is looked up at most once an `interval`, so `gh auth
+token` runs about once a minute. A token longer than 4096 bytes or holding
+whitespace or a control character fails every read with `token from
+GitHub's default source is not a token`, which quotes nothing of it. A
+GitLab host's token is described in [GitLab](#gitlab).
 
 The hook commands always exit 0 and finish within 2 seconds. When the daemon
 cannot be reached, or answers with a failure or with an answer the hook
@@ -68,7 +73,21 @@ holds its control socket at `$XDG_RUNTIME_DIR/claude-notify/control.sock`
 time), keeps bindings and state in `$XDG_STATE_HOME/claude-notify` (default
 `~/.local/state/claude-notify`; a second daemon cannot open a state
 directory one already holds), and stops cleanly on SIGINT or SIGTERM. It
-reads the token's account once at start and exits if it cannot.
+reads each host's account at start. A daemon of one host exits if it
+cannot. With several, a host whose account cannot be read, or whose client
+cannot be made (a `ca-file` that is missing or holds no certificate, say),
+is unavailable: the daemon logs `host unavailable; its threads are not read
+until its account can be read` and does not read its threads, and it reads
+the account again after an `interval`, then after twice the last wait, at
+most 30 minutes, until it can, when it logs `host available`. It exits only
+when it can read no host's account, with the first host's error.
+
+With more than one host, each host's reads in a sweep end at a deadline of
+`sweep-timeout` divided by twice the number of hosts, so one slow host costs
+the others none of their share; a host with reads due has its token looked
+up first, within the shorter of 30 seconds and `sweep-timeout` divided by
+four times the number of hosts, and when that fails its threads are not
+read that sweep and count as a failed read.
 
 Run the daemon with the `CLAUDE_CONFIG_DIR` your sessions use and with
 `claude` on its `PATH`. Before every socket digest it confirms the session
@@ -140,8 +159,9 @@ delivery:
 
 The daemon also reads `state-dir` (an absolute path; `~` is not expanded),
 `runtime-dir`, `sweep-timeout` (default twice the interval),
-`resolve-timeout` (how long a binding command may wait on GitHub; default
-8s, at most 9s, below the control connection's own 10s limit), `tick-interval`, `grace`, `fewer-checks-wait`, `fast-ci-window`,
+`resolve-timeout` (how long a binding command may wait on the thread's host;
+default 8s, at most 9s, below the control connection's own 10s limit),
+`tick-interval`, `grace`, `fewer-checks-wait`, `fast-ci-window`,
 `running-bound`, `slow-ci`, `content-window`, and under `delivery`,
 `idle-deadline`, `end-confirm` (more than 2s), `start-grace`,
 `ack-deadline`, `status-interval`, `send-timeout` and `list-timeout`; every
@@ -176,10 +196,109 @@ examples:
 - `wake-associations: [ANY, BOT]`: a comment or review by any account on a
   bound thread wakes its session, bots included; your own never does.
 
+### hosts
+
+The `hosts` block adds GitLab hosts and can switch github.com off. It is
+read only from a YAML configuration file, `.yaml` or `.yml`: no environment
+variable sets it, and a file of another format that holds it is an error.
+Each key is a host's name: a DNS name with no port, given once whatever its
+case. github.com needs no entry, since the top-level keys configure it; its
+entry may hold only `enabled`.
+
+```yaml
+hosts:
+  github.com: {enabled: false}       # read GitLab alone
+  gitlab.example.com:
+    provider: gitlab                 # required
+    token-file: /home/me/.config/claude-notify/gitlab-token
+    trusted: [my-group, other-group/project]
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `provider` | required | `gitlab` |
+| `enabled` | `true` | `false` switches the host off |
+| `token-env` | | the environment variable holding the token |
+| `token-file` | | an absolute path to a file holding the token, read whole and trimmed |
+| `web` | `https://<name>` | the web base; an instance on another port or under a path sets it, and `api` |
+| `api` | `<web>/api` | the API root |
+| `ca-file` | | an absolute path to PEM certificates trusted for this host besides the system's |
+| `requests-per-minute` | 60 | the host's pace, 1 to 600 |
+| `wake` | `[OWNER, MAINTAINER, DEVELOPER]` | who besides `wake-logins` may wake a session; see [GitLab](#gitlab) |
+| `wake-logins` | none | logins that may wake a session on any path of this host |
+| `bot-logins` | none | automation the host does not mark as a bot |
+| `trusted` | none | groups or projects whose merge requests are trusted |
+
+`web` and `api` are `https` only: a scheme, a host, an optional port and an
+optional path, with no trailing `/`, query or fragment. At most one of
+`token-env` and `token-file` may be set; with neither, `glab` is asked, as
+[GitLab](#gitlab) says. A list is a YAML list or words separated by spaces.
+`wake` entries match in any case. A `trusted` entry is one or more
+`/`-separated segments of `[A-Za-z0-9._-]`, none of them `.` or `..`; it
+covers that path and every path below it, compared whole segment by segment
+without regard to case, and the paths of your account's own namespace are
+always trusted. The top-level `trusted-repos`, `wake-logins`,
+`wake-associations` and `bot-logins` are github.com's and never apply to
+another host.
+
+Only one instance per DNS name can be configured: two GitLab instances on
+one name and different ports cannot both be read.
+
+A host switched off is not read. Its references are still recognised, after
+those of the hosts that are on: the daemon refuses `subscribe` and `watch`
+to one with `daemon refused the request: the thread is on another host
+(wrong_host)`, and `unsubscribe`, `mute`, `unmute` and `assign` still act on
+a binding already stored for it. While exactly one GitLab host is on, a
+switched-off GitLab host's thread is named by its URL: its `HOST/PATH!N`
+form is read as a path on the host that is on.
+
+Each error in the block is `invalid configuration: hosts: ` followed by the
+host's name, reduced as names are, a colon and one of these:
+
+- `not a host name`
+- `given twice`
+- `only enabled may be set; the top-level keys configure github.com`
+- `provider is required`
+- `provider "NAME" is not one of gitlab`
+- `unknown key "KEY"`
+- `enabled "VALUE" is not true or false`
+- `token-env and token-file are both set`
+- `token-env is not a variable name`
+- `token-file is not an absolute path`
+- `ca-file "PATH" is not an absolute path`
+- `web "VALUE" is not an https base URL`, and the same for `api`
+- `requests-per-minute "VALUE" is not in 1..600`
+- `wake: invalid wake association: "ENTRY" is not one of OWNER, MAINTAINER,
+  DEVELOPER, REPORTER, PLANNER, GUEST, NONE, ANY or BOT`
+- `wake-logins entry "LOGIN" is not a login`, and the same for `bot-logins`
+- `trusted entry "PATH" is not a path`
+- `not a map of settings`
+
+The two token errors quote nothing, since a token pasted there by mistake
+would be printed. For the block as a whole: `invalid configuration: hosts:
+every host is switched off`, `invalid configuration: hosts: not a map of
+host names to their settings` and `invalid configuration: hosts: only a YAML
+configuration file (.yaml or .yml) may hold hosts`. Every error is reported,
+each on its own line, beside the other keys' errors.
+
+Some errors appear only when the host is read: `reading ca-file PATH: ...`
+and `ca-file PATH holds no certificate`; and for the token, `the variable
+token-env names is not set` (naming no variable, since a token pasted into
+`token-env` would be printed), `token variable NAME is empty` for one set
+but blank, `reading token file PATH: ...`, `token file PATH is empty`,
+`token from the variable NAME is not a token`, `token from the file PATH is
+not a token`, and `no gitlab token: set token-env or token-file in the
+host's settings, or log in with glab`, followed by `: running glab: ...`
+when `glab` could not be run. At start, any of them makes the host
+unavailable, or stops a daemon that reads it alone (see
+[The daemon](#the-daemon)); later, a token that cannot be found fails that
+sweep's reads of the host, and is looked up again at the next.
+
 ## Binding threads
 
 A thread is named by its URL, `https://github.com/OWNER/REPO/pull/N` or
-`https://github.com/OWNER/REPO/issues/N`, or as `OWNER/REPO#N`.
+`https://github.com/OWNER/REPO/issues/N`, or as `OWNER/REPO#N`; a GitLab
+merge request as [Naming a merge request](#naming-a-merge-request) says.
 
 ```sh
 claude-notify subscribe OWNER/REPO#N     # this session owns the thread
@@ -391,20 +510,232 @@ recorded backport as `backport of your pull request #N`, and its next write
 of the bindings drops the records, so a downgrade followed by an upgrade
 loses them.
 
+## GitLab
+
+claude-notify reads GitLab merge requests on each GitLab host the
+[`hosts`](#hosts) block configures, alongside github.com or, with
+github.com switched off, alone. It was built and checked against GitLab
+16.11. On a GitLab host it only issues GraphQL queries and REST GETs, all to
+the host's API root.
+
+### Naming a merge request
+
+A merge request is named by:
+
+- its URL, `https://HOST/PATH/-/merge_requests/N` under the host's web base
+  (its `web`), with or without a page, query or fragment after the number;
+- `HOST/PATH!N`, HOST being the host's name in the `hosts` block, in any
+  case;
+- `PATH!N`, when exactly one GitLab host is configured, always on that
+  host. A first segment that is the name of a GitLab host that is on makes
+  it the `HOST/PATH!N` form; any other first segment is part of the path,
+  since a GitLab group's name may hold dots. With `gitlab.example.com` the
+  one GitLab host, `gitlab.example.com/grp/app!7` is `grp/app` on it, and
+  `gitlab.com/grp/app!7` is the path `gitlab.com/grp/app` on it.
+
+PATH is the project's full path, such as `group/subgroup/project`. `status`
+and the commands print a binding as `HOST/PATH!N`, and a digest heads its
+block `PATH!N (merge request you opened)` or `(merge request you did not
+open)` under a link to its page. With a GitLab host configured, a reference
+in none of the forms is refused with
+
+```text
+not a thread reference: use https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N; for a GitLab host, https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, or PATH!N when one GitLab host is configured
+```
+
+A state directory that holds a merge request is written in a format that
+releases up to v0.6.0 refuse to open, so their daemon does not start on it.
+
+### The token
+
+Each GitLab host's token comes from the variable its `token-env` names, else
+the file its `token-file` names, else `glab`:
+
+```sh
+env -i PATH=... HOME=... GLAB_SEND_TELEMETRY=false GLAB_CHECK_UPDATE=false glab config get token --host HOST
+```
+
+with HOST the web base's host and its port, if it has one, and with
+`XDG_CONFIG_HOME`, `GLAB_CONFIG_DIR`, `XDG_RUNTIME_DIR` and
+`DBUS_SESSION_BUS_ADDRESS` also passed when they are set, where `glab` finds
+its configuration and a keyring. The cleared environment keeps
+`GITLAB_TOKEN` and `GITLAB_HOST` from changing the token or the host, and
+the two switches keep `glab` from contacting anything but the host. The
+command is given 30 seconds. Whatever the source, the token is looked up at
+most once an `interval`; a lookup that fails is made again at the next read.
+
+A token with the `read_api` scope is enough; `doctor` calls the scopes
+`read_api`, `read_user`, `read_repository` and `read_registry` read-only.
+A `glab` login made through the browser holds an OAuth access token that
+lives two hours, and `glab config get token` does not refresh it: give the
+host a personal, project or group access token in `token-file` or
+`token-env`, or log `glab` in with one.
+
+### What is read
+
+Each sweep reads a snapshot of every bound merge request: its state
+(`opened`, `closed` or `merged`; a `locked` one reads `UNKNOWN`), whether it
+is a draft, its head commit, its comment count, its labels, its approvers
+and its head pipeline. GitLab's `updatedAt` does not move for every change:
+a comment, an approval, a label change or a push made within a minute of
+its last move leaves it where it was, and a pipeline's progress never moves
+it. So a merge request's comments are read again whenever the comment count,
+the approvers, the labels, the state, the draft flag or the head differ from
+the last read, and otherwise every 10 minutes. An edited comment changes
+none of them, so an edit is reported up to 10 minutes late.
+
+Comments and inline comments (diff notes) are read, the newest
+`content-window` of them. System notes, the lines GitLab writes itself such
+as "added 1 commit" or "marked this merge request as draft", are never read.
+Who closed, reopened or merged a merge request, and who added or removed a
+label, come from GitLab's state and label events, the newest 100 of each,
+read when the state or the labels changed, and once for a merge request the
+daemon has not read since it started.
+
+A merge request's facts read as on GitHub, in GitLab's words:
+
+- each approval is reported per person, `Approved by ...`, and
+  `Approval withdrawn by ...` once someone is gone from the approvers. A
+  withdrawal is reported only from a read of the whole list, and an approval
+  given again is reported again. GitLab has no review decision: the level
+  line shows none and no line reports one;
+- `Marked as draft.` and `Marked ready for review.` name nobody, since the
+  only record of who did it is a system note;
+- a new head reads `Head changed to 1a2b3c4.` and names nobody;
+- `Closed by ...`, `Reopened by ...` and `Merged by ...` name the actor of
+  the latest such event.
+
+### CI
+
+The checks of a merge request are the jobs of its head pipeline, and only
+when that pipeline ran on the merge request's head commit and is a branch or
+merge request pipeline: a merged-results or merge-train pipeline is not
+read, and nothing is reported of it. With no pipeline for the head, or one
+for an older head, the level reads `no checks have reported on this head`.
+Of a job run more than once, only the latest attempt counts. A pipeline of
+more than 100 jobs is not read whole: its failure adds `Not every check on
+this head was read.`, and it is never reported green.
+
+| Job | Counts as |
+|---|---|
+| succeeded | passing |
+| skipped, such as an `on_failure` job in a pipeline that did not fail | passing |
+| failed | failing; passing when the job is allowed to fail |
+| canceled | blocking green without failing; passing when allowed to fail |
+| manual and allowed to fail (the default for `when: manual`) | passing, never waited for |
+| manual and not allowed to fail | awaiting: `PASSED. 1 manual job waiting to be started.` once the rest passed |
+| created, pending, running, scheduled or another state of a job under way | running |
+
+A pipeline that was canceled or skipped as a whole reports nothing and wakes
+nobody, a failed job in it included; the level last judged stands. The
+failing names a digest shows, on your own merge requests on a trusted path,
+are the failed jobs not allowed to fail.
+
+### Who can wake a session on GitLab
+
+The host's `wake` list holds GitLab roles: `OWNER`, `MAINTAINER`,
+`DEVELOPER`, `REPORTER`, `PLANNER` (GitLab 17.7 and later), `GUEST` and
+`NONE`, no membership; and `ANY` and `BOT`, as in
+[wake-associations](#wake-associations). Its default is `[OWNER, MAINTAINER,
+DEVELOPER]`. GitHub's associations and lists never apply to a GitLab host:
+the rules of [Who can wake a session](#who-can-wake-a-session) apply with
+the host's own `wake`, `wake-logins` and `bot-logins`, and with a role in
+place of an association.
+
+A comment's author is placed by the highest role GitLab reports for them in
+the project: roles inherited from its groups and given through a group the
+project is shared with count, and being an administrator adds nothing.
+GitLab reports no role for an approver or for whoever closed, reopened,
+merged or labelled a merge request, so the daemon looks them up among the
+project's members, and reads whether they are a bot. A lookup costs 1 to 3
+requests and its answer is kept ten minutes; a host makes at most 30 in a
+sweep, and a merge request whose lookups are not made is decided at a later
+sweep, not on a guess. A lookup that fails counts as `NONE` for that sweep
+and is not kept; whether such an actor is a bot is then unknown, and an
+actor of unknown bot-ness wakes through `ANY` or a role only when the list
+also has `BOT`. GitLab marks a project access token's user as a bot; list
+any automation it does not mark in `bot-logins`.
+
+What wakes and what is held follows
+[What wakes and what is held](#what-wakes-and-what-is-held): an approval
+and its withdrawal count as reviews, and there is no review decision change.
+
+### Who is named on GitLab
+
+A login is shown for a `wake-logins` login, a `bot-logins` bot (as a bot),
+and, on a trusted path, an author who is not a bot and whose role is owner,
+maintainer or developer: `@bob (maintainer)`. Everyone else is described by
+role: `a member of the project (reporter)`, with the role's word; `another
+account`, for no membership; or `a bot`. Label names, and job names on your
+own merge requests, are shown only on trusted paths. A login is cut to 255
+bytes and a path to 1,024, so a digest's link is never cut; the commands
+print names cut to 200.
+
+### Pace
+
+GitLab reports no request budget, so a GitLab host is paced instead of
+being judged against `budget-floor`: at most `requests-per-minute` requests
+(default 60) start in any 60 seconds, and a request beyond them waits for a
+slot. When GitLab answers 429, every request to the host stops for the
+`Retry-After` it gives, 60 seconds when it gives none or one that cannot be
+read, at most an hour; `status` shows `held back until` and `doctor` warns.
+What the reads cost:
+
+- a sweep's snapshot: one request per two bound projects, whatever the
+  number of their merge requests, up to 50 of a project in each, and one
+  more per hundred labels or approvers of a merge request beyond its first
+  hundred;
+- its CI, when it is read: one request per three projects;
+- a merge request's comments: 1 request, or 3 to 7 when its state and label
+  events are read too;
+- a merge request the daemon has not read since it started: up to 7 more
+  requests once, at most 4 such merge requests a minute;
+- a member lookup: 1 to 3 requests, its answer kept ten minutes;
+- at most 1,000 labels and 1,000 approvers of a merge request are read.
+
+A read the pace, a hold or the host's share of the sweep refuses is skipped:
+it is made again at the next sweep, and on a paced host the threads read
+longest ago go first. `status` counts the threads whose reads the last sweep
+skipped. When a host's reads have been skipped in 5 sweeps in a row, the
+daemon logs once a run `reads were skipped for the host's pace or its share
+of the sweep in 5 sweeps in a row; raise its requests-per-minute, bind fewer
+threads, or check that it answers promptly`. A thread whose reads are
+skipped or put off 10 sweeps in a row is reported as one that could not be
+read.
+
 ## status
 
 `claude-notify status` shows the last sweep, the GitHub budget the daemon
-last saw, the interactive sessions the daemon's own live listing holds and
-the bound sessions missing from it, and each session that has bindings,
-waiting or in-flight facts, an open digest or a delivery held back, with
-those bindings and that delivery state; the other registered sessions are
-counted, and the ids of up to 20 of them, most recently registered first,
-are listed. With `--pending` it also shows the text of what waits for each
-session, and with `--session` it shows one session; both are described
-below. One line always gives the `wake-associations` list; with `ANY`
-it says that any account that can comment on a bound thread can wake its
-session, and with `BOT` that bots can too. Every name from GitHub is printed
-reduced to `[A-Za-z0-9._/-]`.
+last saw when it reads github.com, a line for each host (below), the
+interactive sessions the daemon's own live listing holds and the bound
+sessions missing from it, and each session that has bindings, waiting or
+in-flight facts, an open digest or a delivery held back, with those bindings
+and that delivery state; the other registered sessions are counted, and the
+ids of up to 20 of them, most recently registered first, are listed. With
+`--pending` it also shows the text of what waits for each session, and with
+`--session` it shows one session; both are described below. One line gives
+the `wake-associations` list; with `ANY` it says that any account that can
+comment on a bound thread can wake its session, and with `BOT` that bots can
+too. Every name from GitHub or GitLab is printed reduced to
+`[A-Za-z0-9._/-]`.
+
+The `github budget` and `wake-associations` lines are github.com's: a
+daemon that does not read github.com prints neither. A line follows for each
+host the daemon reads, unless github.com is its only host and is available:
+
+```text
+host github.com: reads as octocat; budget 4990 remaining, resets 2026-12-09T11:00:00Z
+host gitlab.example.com: reads as notify; pace 60 requests a minute
+host gitlab.example.com: reads as notify; last read detect_failed; pace 60 requests a minute; held back until 2026-12-09T10:05:00Z; due reads of 3 threads skipped
+host gitlab.example.com: unavailable since 2026-12-09T10:00:00Z; its threads are not read
+```
+
+A host's line gives its account, `last read` and the outcome of its last
+sweep when that was `partial`, `budget_floor` or `detect_failed`, then its
+budget (`budget not read yet` before the first read) or, for a paced host,
+its pace and, while GitLab holds it back after a 429, until when. It ends
+with how many threads the last sweep skipped due reads of, `due reads of 1
+thread skipped` for one, when there were any.
 
 ### Session names
 
@@ -474,6 +805,31 @@ the sessions doctor's does. Each check prints `ok`, `warn` or `fail`; doctor
 exits non-zero if any failed. It never edits the settings file and makes no
 request that changes anything.
 
+It checks the token of each host the configuration reads, the first host's
+as `token` and `token scopes` and any other's with its name after; its
+first lines with github.com and one GitLab host:
+
+```text
+ok   config: loaded
+ok   token: reads as octocat
+ok   token scopes: read-only
+ok   token (gitlab.example.com): reads as notify; token from the file /home/me/.config/claude-notify/gitlab-token
+ok   token scopes (gitlab.example.com): read-only
+ok   control socket: the daemon answered
+ok   budget: 4990 remaining, resets 2026-12-09T11:00:00Z
+ok   pace (gitlab.example.com): 60 requests a minute
+```
+
+A host other than github.com names where its token came from, `the
+variable NAME`, `the file PATH` or `GitLab's default source`, never the
+token; when it reports no scopes, its scopes line is `warn token scopes
+(HOST): not available: GitLab reported no scopes`. A host the daemon reads
+at a pace gets a `pace (HOST)` check, `warn pace (HOST): held back by the
+host until TIME` while GitLab holds it back, and a host the daemon reports
+unavailable `warn host HOST: the daemon has not read its account since
+TIME; its threads are not read`. There is no `budget` check when the daemon,
+or with no daemon to ask the configuration, does not read github.com.
+
 The hooks check reads that one settings file: its hooks, and whether its
 `enabledPlugins` has `"thread-notify@MARKETPLACE": true`, which is how a
 user-scope install of the thread-notify plugin is recorded. Any marketplace
@@ -492,6 +848,8 @@ name counts, so a fork or a mirror of this one is recognised too. It says:
 
 ## Who can wake a session
 
+This section is github.com's; a GitLab host's rules are in
+[Who can wake a session on GitLab](#who-can-wake-a-session-on-gitlab).
 Whether an author's comment or review on any thread, or their close, merge
 or reopen of a thread someone else opened, can wake a session is decided
 from what GitHub computes, never from text, the same way in every
@@ -529,9 +887,10 @@ A session is woken for:
 
 - on its own threads: the first CI failure on the current head, a later
   change to the failing set, all-green once per head and again after a later
-  failure on it (never while GitHub's rollup for the head is failing), a
-  review decision change it did not cause, and close, merge or reopen by
-  anyone, your own account included;
+  failure on it (never while GitHub's rollup for the head is failing, or,
+  on GitLab, the head pipeline's status), a review decision change it did
+  not cause, and close, merge or reopen by anyone, your own account
+  included;
 - on its own threads in trusted repositories: a head change it did not make;
 - on its own threads and others': a review or comment by an author who can
   wake it;
@@ -576,10 +935,13 @@ These are the `budgets` and `budget-floor` keys of the
 Every value under `budgets`, `exempt-window` included, must be more than
 zero. When a sweep finds less than `budget-floor` left, it makes no content
 or CI reads: `status` shows the last sweep as `budget_floor` and the daemon
-logs a warning, but no digest says so.
+logs a warning, but no digest says so. A GitLab host has no such budget: it
+is paced instead (see [Pace](#pace)).
 
 ## Who is named in a digest
 
+This section is github.com's; a GitLab host's rules are in
+[Who is named on GitLab](#who-is-named-on-gitlab).
 Who is named in a digest is decided apart from who can wake, so allowing an
 author to wake never makes their login appear. A login is shown only for a
 `wake-logins` login, a `bot-logins` bot (as a bot), or, in a trusted
@@ -595,14 +957,15 @@ Label names, and check names on your own threads, are shown only for trusted
 repositories.
 
 A digest's sentences are fixed, and it never relays text anyone wrote on
-GitHub. From GitHub it carries only numbers, values from closed
-vocabularies such as a CI state or a review decision, the first 7 hex
-digits of a commit, and names. In a name every character outside
-`[A-Za-z0-9._/-]` becomes `-`, and each kind is cut to a length: a login to
-39 bytes, a check name to 40, a label to 50, a session id to 64, a host to
-100 and a repository to 140. Logins, labels, check names and session ids
-also have runs of `-` collapsed to one and `-` trimmed from both ends. At
-most 5 check names and 10 labels are listed, and the rest counted.
+GitHub or GitLab. From either it carries only numbers, values from closed
+vocabularies such as a CI state or a review decision, the first 7 hex digits
+of a commit, and names. In a name every character outside `[A-Za-z0-9._/-]`
+becomes `-`, and each kind is cut to a length: a login to 39 bytes, a check
+name to 40, a label to 50, a session id to 64, a host to 100 and a
+repository to 140 (on a GitLab host, a login to 255 and a project's path to
+1,024). Logins, labels, check names and session ids also have runs of `-`
+collapsed to one and `-` trimmed from both ends. At most 5 check names and
+10 labels are listed, and the rest counted.
 
 ## Not yet
 
@@ -627,8 +990,8 @@ most 5 check names and 10 labels are listed, and the rest counted.
   made under.
 - A timed flush: a held fact waits for the session's next turn or its next
   wake.
-- Restarting itself: the daemon exits when it cannot read GitHub at start,
-  so a service manager or a person must start it again.
+- Restarting itself: the daemon exits when it can read no host's account at
+  start, so a service manager or a person must start it again.
 - Keeping state in memory across a restart: a restarted daemon forgets which
   digests were in flight, so their facts are sent again, and each session's
   permission mode until that session's next turn. Wake budgets start again
@@ -641,3 +1004,26 @@ most 5 check names and 10 labels are listed, and the rest counted.
   bindings under its old id: the daemon logs a warning, `status` shows that
   id as `not registered (bindings can be moved with assign)`, and
   `claude-notify assign` moves each thread to the new id.
+- On GitLab:
+  - merged-results and merge-train pipelines: CI from them is not reported;
+  - force-pushes: a force-push reads as any other head change;
+  - "request changes": a reviewer's requested changes are not read;
+  - who marked a merge request a draft or ready: system notes are not read,
+    so a draft change names nobody;
+  - approval resets: on a project whose settings reset approvals on a push,
+    each reset reads as each approver withdrawing their approval;
+  - more than 1,000 labels or 1,000 approvers on a merge request: at most
+    1,000 of each are read; while it has more labels no label change is
+    reported, and while it has more approvers no approval is reported
+    withdrawn;
+  - issues: only merge requests are read;
+  - owner inference: a merge request a session creates, with `glab mr
+    create` or otherwise, is not bound to it by itself;
+  - a service unit for a second daemon reading with another account under
+    its own `--config`;
+  - two instances on one DNS name: only one instance per name can be
+    configured.
+- Mixed versions: a `claude-notify` command from a release before GitLab
+  support, talking to a daemon that does not read github.com, prints `github
+  budget: not read yet` and `wake-associations: none; only the wake-logins
+  can wake a session`, which is false, until both are upgraded.

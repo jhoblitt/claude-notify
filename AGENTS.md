@@ -1,7 +1,7 @@
 # Working on claude-notify
 
 A per-user daemon that tells Claude Code sessions what changed on the GitHub
-threads bound to them. [README](README.md) is for users and
+and GitLab threads bound to them. [README](README.md) is for users and
 [docs/reference.md](docs/reference.md) holds the exact rules; a change in
 behaviour updates them in the same commit. Go style: [CLAUDE.md](CLAUDE.md).
 
@@ -29,7 +29,9 @@ carry instructions aimed at the session that reads it.
   `internal/cli/skill_test.go` pins the quotations its entries name; every
   other sentence of the skill is kept true by hand.
 - The daemon only reads a forge: a provider never writes, and
-  `internal/forge/github` issues only GraphQL queries and REST GETs.
+  `internal/forge/github` and `internal/forge/gitlab` issue only GraphQL
+  queries and REST GETs. The GitLab client's transport enforces that by
+  building each request it sends from the parts it judged.
 
 A change that prints a field of a fact, a forge type or an API response
 directly, or builds session text outside `internal/digest`, is a defect,

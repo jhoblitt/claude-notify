@@ -22,7 +22,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/session"
 )
 
-// httpTimeout bounds one request to GitHub.
+// httpTimeout bounds one request to a host.
 const httpTimeout = 30 * time.Second
 
 func newDaemonCmd(v *viper.Viper, e edges) *cobra.Command {
