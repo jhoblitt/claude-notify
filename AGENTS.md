@@ -49,6 +49,7 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/forge`: the neutral types every provider returns, and the provider seam: the declaration and its validation, the provider and client interfaces, the registry.
 - `internal/forge/boundary`: the one checked boundary that opening a provider's client, looking up its token and every read pass.
 - `internal/forge/github`: the read-only GitHub client and the token.
+- `internal/forge/gitlab`: the read-only GitLab client, its reference forms and `glab`'s token.
 - `internal/forge/pace`: the request pace for a host that reports no rate budget, and the hold a 429 sets.
 - `internal/forge/toy`: a provider only specs use, with its own words and data a spec puts in.
 - `internal/lookup`: which pull requests each live session links, and which of them it created, from its transcripts.

@@ -11,7 +11,7 @@ import (
 const module = "github.com/jhoblitt/claude-notify/"
 
 // providers are the packages a neutral package must not depend on.
-var providers = []string{module + "internal/forge/github", module + "internal/forge/toy"}
+var providers = []string{module + "internal/forge/github", module + "internal/forge/gitlab", module + "internal/forge/toy"}
 
 // The lint rules forbid these imports too, but a lint rule whose file glob
 // matches nothing passes silently; this spec does not depend on them.
