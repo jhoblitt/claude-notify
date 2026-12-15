@@ -43,15 +43,20 @@ const (
 	pState   = `(OPEN|CLOSED|MERGED|UNKNOWN)`
 	pDec     = `(APPROVED|CHANGES_REQUESTED|REVIEW_REQUIRED|none|UNKNOWN)`
 	pReview  = `(APPROVED|CHANGES_REQUESTED|COMMENTED|DISMISSED|PENDING|UNKNOWN)`
-	pCI      = `CI on (head ` + pOID + `|the head): (not read yet\.|PENDING\.|no checks have reported on this head\.|` +
-		`PASSED\.( ` + pN + ` checks? awaiting approval\.)?` +
-		`( Fewer checks ran than on the previous head; (not run: ` + pChecks + `|` + pN + ` checks? did not run)\.)?|` +
-		`FAILED\.( Failing so far: ` + pChecks + `\.| ` + pN + ` checks? failing so far\.| The failing checks could not be identified\.)?` +
-		`( ` + pN + ` in progress\.)?( Not every check on this head was read\.)?)`
-	pShort = `(state changes?|draft changes?|review decision changes?|review state changes?|` +
+	pShort   = `(state changes?|draft changes?|review decision changes?|review state changes?|` +
 		`new items?|edited items?|deleted items?|labels? added|labels? removed|head changes?|` +
 		`CI failure reports?|CI pass reports?|failed reads?|unexamined items?|binding changes?|unrecognized changes?)`
 )
+
+// ciPattern is a CI summary's pattern, awaiting the provider's phrase for
+// an awaiting check.
+func ciPattern(awaiting string) string {
+	return `CI on (head ` + pOID + `|the head): (not read yet\.|PENDING\.|no checks have reported on this head\.|` +
+		`PASSED\.( ` + pN + ` ` + awaiting + `\.)?` +
+		`( Fewer checks ran than on the previous head; (not run: ` + pChecks + `|` + pN + ` checks? did not run)\.)?|` +
+		`FAILED\.( Failing so far: ` + pChecks + `\.| ` + pN + ` checks? failing so far\.| The failing checks could not be identified\.)?` +
+		`( ` + pN + ` in progress\.)?( Not every check on this head was read\.)?)`
+}
 
 var healthLines = []string{
 	"The wake path is failing.",
@@ -64,6 +69,8 @@ var healthLines = []string{
 // and links.
 type vocabulary struct {
 	title, repo, sigil, actor, counted, noun, level, change, decision, lead, verdict, part, link string
+	// awaiting is the alternation of its words for an awaiting check.
+	awaiting string
 }
 
 var gitHubVocabulary = vocabulary{
@@ -72,7 +79,8 @@ var gitHubVocabulary = vocabulary{
 	part: `(pull request|issue|thread) you (opened|did not open)|pull request you committed to|` +
 		`backport of your pull request #[1-9][0-9]*|` +
 		`backport of pull request #[1-9][0-9]*, (which you committed to|assigned to you)`,
-	link: `https://` + pHost + `/` + pRepo + `/(pull|issues)/[1-9][0-9]*`,
+	link:     `https://` + pHost + `/` + pRepo + `/(pull|issues)/[1-9][0-9]*`,
+	awaiting: `checks? awaiting approval`,
 }
 
 var linePatterns = patternsFor(gitHubVocabulary)
@@ -81,8 +89,9 @@ var linePatterns = patternsFor(gitHubVocabulary)
 // hold.
 func patternsFor(v vocabulary) []*regexp.Regexp {
 	by := `( by ` + v.actor + `)?`
+	ci := ciPattern(v.awaiting)
 	facts := []string{
-		`Current level: ` + v.level + `(, draft)?\.( Review decision: ` + v.decision + `\.)?( ` + pCI + `)?`,
+		`Current level: ` + v.level + `(, draft)?\.( Review decision: ` + v.decision + `\.)?( ` + ci + `)?`,
 		v.change + by + `\.`,
 		`State is now UNKNOWN\.`,
 		`(Marked as draft|Marked ready for review|Draft status changed)` + by + `\.`,
@@ -95,7 +104,7 @@ func patternsFor(v vocabulary) []*regexp.Regexp {
 		pN + ` labels? (added|removed)` + by + `\.`,
 		`Head force-pushed( to ` + pOID + `)?` + by + `\.`,
 		`Head changed( to ` + pOID + `)?` + by + `\.`,
-		pCI,
+		ci,
 		`The thread could not be read\.`,
 		pN + ` more items? arrived than (was|were) examined\.`,
 		`This session's binding to the thread changed\.`,
@@ -192,6 +201,10 @@ func vocabularyOf(decl forge.Declaration, web string) vocabulary {
 		decisions = append(decisions, ds.None)
 		decisions = append(decisions, ds.Values...)
 	}
+	var awaiting []string
+	if ci := decl.CI; ci != nil && ci.Awaiting.One != "" {
+		awaiting = []string{ci.Awaiting.One, ci.Awaiting.Many}
+	}
 	return vocabulary{
 		title:    regexp.QuoteMeta(decl.Title),
 		repo:     repo,
@@ -204,6 +217,7 @@ func vocabularyOf(decl forge.Declaration, web string) vocabulary {
 		decision: alt(decisions...),
 		lead:     alt(leads...),
 		verdict:  alt(verdicts...),
+		awaiting: alt(awaiting...),
 		part:     strings.Join(parts, `|`),
 		link:     regexp.QuoteMeta(web) + `/` + repo + `/` + alt(links...) + `/[1-9][0-9]*`,
 	}

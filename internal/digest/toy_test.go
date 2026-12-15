@@ -102,6 +102,18 @@ var _ = Describe("Build with the toy's words", func() {
 		Expect(d.Text).To(Equal(string(want)))
 	})
 
+	It("counts awaiting checks in the toy's words", func() {
+		d := digest.Build([]digest.Entry{{Binding: toyBinding(forge.Change, "change", 12), Facts: []differ.Fact{
+			{Kind: differ.LevelStated, Value: "active", HeadOID: headOID, CI: differ.CIStateGreen, Count: 1},
+			{Kind: differ.CIPassed, HeadOID: headOID, Count: 2},
+		}}}, speaks(nobodyNamed(), toy.New().Declaration(), toyWebOf), token, options())
+
+		Expect(d.Text).To(SatisfyAll(
+			ContainSubstring("- Current level: ACTIVE. Review decision: undecided. CI on head 1a2b3c4: PASSED. 1 vessel still moored.\n"),
+			ContainSubstring("- CI on head 1a2b3c4: PASSED. 2 vessels still moored.\n"),
+		))
+	})
+
 	It("prints no derived words for a host whose declaration has none", func() {
 		decl := toy.New().Declaration()
 		decl.Derived = nil

@@ -2,6 +2,7 @@ package forge_test
 
 import (
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -20,6 +21,31 @@ var _ = Describe("Validate", func() {
 			Expect(d.Validate()).To(Succeed(), "declaration %s", d.Name)
 		}
 	})
+
+	It("accepts the toy amended with every part a forge unlike GitHub declares", func() {
+		d := amendedDecl()
+
+		Expect(d.Validate()).To(Succeed())
+	})
+
+	It("accepts CI with no awaiting status or conclusion and no words for an awaiting check", func() {
+		d := toy.New().Declaration()
+		d.CI.AwaitingStatuses, d.CI.Awaiting = nil, forge.Nouns{}
+
+		Expect(d.Validate()).To(Succeed())
+	})
+
+	DescribeTable("accepts a Reread of",
+		func(reread time.Duration) {
+			d := amendedDecl()
+			d.Reread = reread
+
+			Expect(d.Validate()).To(Succeed())
+		},
+		Entry("none", time.Duration(0)),
+		Entry("1 minute", time.Minute),
+		Entry("24 hours", 24*time.Hour),
+	)
 
 	// Each row breaks one rule in a declaration that is otherwise valid:
 	// the toy's, or GitHub's where only GitHub's has the part broken.
@@ -125,6 +151,15 @@ var _ = Describe("Validate", func() {
 			func(d *forge.Declaration) { d.CI.RunningStatuses = []string{"IGNORE"} }, `declaration "toy": CI.RunningStatuses[0]:`),
 		Entry("an awaiting status outside the statuses", toyDecl,
 			func(d *forge.Declaration) { d.CI.AwaitingStatuses = []string{"MOORED", "IGNORE"} }, `declaration "toy": CI.AwaitingStatuses[1]:`),
+		Entry("an awaiting status with no words for an awaiting check", toyDecl,
+			func(d *forge.Declaration) { d.CI.Awaiting = forge.Nouns{} }, `declaration "toy": CI.Awaiting: missing`),
+		Entry("an awaiting conclusion with no words for an awaiting check", githubDecl,
+			func(d *forge.Declaration) { d.CI.AwaitingStatuses, d.CI.Awaiting = nil, forge.Nouns{} },
+			`declaration "github": CI.Awaiting: missing`),
+		Entry("words for an awaiting check holding a newline", toyDecl,
+			func(d *forge.Declaration) { d.CI.Awaiting.Many = hostile }, `declaration "toy": CI.Awaiting.Many:`),
+		Entry("one word of two for an awaiting check", toyDecl,
+			func(d *forge.Declaration) { d.CI.Awaiting.One = "" }, `declaration "toy": CI.Awaiting: has one noun of two`),
 		Entry("a MaxLogin of 0", toyDecl,
 			func(d *forge.Declaration) { d.MaxLogin = 0 }, `declaration "toy": MaxLogin:`),
 		Entry("a MaxLogin of 256", toyDecl,
@@ -217,6 +252,51 @@ var _ = Describe("Validate", func() {
 		Entry("the other kind's link path of .. alone", toyDecl,
 			func(d *forge.Declaration) { d.OtherKind.LinkPath = ".." },
 			`declaration "toy": OtherKind.LinkPath: not a valid link path`),
+		Entry("a Reread under a minute", amendedDecl,
+			func(d *forge.Declaration) { d.Reread = time.Minute - time.Nanosecond },
+			`declaration "toy": Reread: not 0 or in 1m..24h`),
+		Entry("a Reread over 24 hours", amendedDecl,
+			func(d *forge.Declaration) { d.Reread = 24*time.Hour + time.Nanosecond },
+			`declaration "toy": Reread: not 0 or in 1m..24h`),
+		Entry("a negative Reread", amendedDecl,
+			func(d *forge.Declaration) { d.Reread = -time.Minute },
+			`declaration "toy": Reread: not 0 or in 1m..24h`),
+		Entry("a lookup whose none is no declared standing", amendedDecl,
+			func(d *forge.Declaration) { d.Lookup.None = "IGNORE" },
+			`declaration "toy": Lookup.None: names no declared standing`),
+		Entry("a lookup with no none", amendedDecl,
+			func(d *forge.Declaration) { d.Lookup.None = "" },
+			`declaration "toy": Lookup.None: names no declared standing`),
+		Entry("a withdrawal of nothing", amendedDecl,
+			func(d *forge.Declaration) { d.Withdrawal.Of = nil },
+			`declaration "toy": Withdrawal.Of: empty`),
+		Entry("a withdrawal of an undeclared verdict", amendedDecl,
+			func(d *forge.Declaration) { d.Withdrawal.Of[1] = "IGNORE" },
+			`declaration "toy": Withdrawal.Of[1]: names no declared verdict`),
+		Entry("a withdrawal of one verdict twice", amendedDecl,
+			func(d *forge.Declaration) { d.Withdrawal.Of[1] = "aye" },
+			`declaration "toy": Withdrawal.Of[1]: duplicate`),
+		Entry("a withdrawal as an undeclared verdict", amendedDecl,
+			func(d *forge.Declaration) { d.Withdrawal.As = "IGNORE" },
+			`declaration "toy": Withdrawal.As: names no declared verdict`),
+		Entry("a withdrawal as a verdict it withdraws", amendedDecl,
+			func(d *forge.Declaration) { d.Withdrawal.As = "nay" },
+			`declaration "toy": Withdrawal.As: among the verdicts withdrawn`),
+		Entry("a withdrawal as an unsubmitted verdict", amendedDecl,
+			func(d *forge.Declaration) { d.Withdrawal.As = "draft" },
+			`declaration "toy": Withdrawal.As: an unsubmitted verdict`),
+		Entry("a withdrawal with no kind that has reviews", amendedDecl,
+			func(d *forge.Declaration) { d.Kinds[1].Reviews = false },
+			`declaration "toy": Withdrawal: no kind has reviews`),
+		Entry("an empty neutral rollup", amendedDecl,
+			func(d *forge.Declaration) { d.CI.NeutralRollups[0] = "" },
+			`declaration "toy": CI.NeutralRollups[0]: not a valid value`),
+		Entry("a neutral rollup outside the rollups", amendedDecl,
+			func(d *forge.Declaration) { d.CI.NeutralRollups[0] = "IGNORE" },
+			`declaration "toy": CI.NeutralRollups[0]: not among the values it refines`),
+		Entry("a neutral rollup that is also failing", amendedDecl,
+			func(d *forge.Declaration) { d.CI.NeutralRollups = append(d.CI.NeutralRollups, "STORM") },
+			`declaration "toy": CI.NeutralRollups[1]: also a failing rollup`),
 	)
 
 	It("reports an exact duplicate standing once, as a duplicate", func() {
@@ -240,6 +320,22 @@ var _ = Describe("Validate", func() {
 
 func toyDecl() forge.Declaration    { return toy.New().Declaration() }
 func githubDecl() forge.Declaration { return github.Declaration() }
+
+// amendedDecl is the toy's declaration amended with every optional part a
+// forge unlike GitHub declares, each valid.
+func amendedDecl() forge.Declaration {
+	p := toy.New()
+	p.Amend(func(d *forge.Declaration) {
+		d.Unmetered = true
+		d.Reread = 10 * time.Minute
+		d.Lookup = &forge.MemberLookup{None: "none"}
+		d.Verdicts = append(d.Verdicts, forge.Verdict{Value: "recalled", Lead: "Vote", Word: "RECALLED"})
+		d.Withdrawal = &forge.Withdrawal{Of: []string{"aye", "nay"}, As: "recalled"}
+		d.CI.Rollups = append(d.CI.Rollups, "BECALMED")
+		d.CI.NeutralRollups = []string{"BECALMED"}
+	})
+	return p.Declaration()
+}
 
 var _ = Describe("Unconfigured", func() {
 	It("answers unknown", func() {

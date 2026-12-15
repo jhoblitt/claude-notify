@@ -37,6 +37,7 @@ type Forge interface {
 		forge.DerivedSearch, error)
 	CommitsBy(ctx context.Context, refs []forge.ThreadRef, login string) ([]forge.Commits, error)
 	OriginalBy(ctx context.Context, ref forge.ThreadRef, login string) (forge.Original, error)
+	Member(ctx context.Context, path, login string) (forge.Membership, error)
 }
 
 // Store holds the bindings and the observed records: *registry.Store. The

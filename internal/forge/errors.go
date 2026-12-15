@@ -11,4 +11,7 @@ var (
 	// as a whole, a transport or server failure that says nothing about
 	// the thread itself.
 	ErrBatchFailed = errors.New("batch request failed")
+	// ErrDeferred reports a read the provider did not make now; asked again
+	// later, it may.
+	ErrDeferred = errors.New("read deferred")
 )

@@ -58,6 +58,9 @@ type Client interface {
 	// credits to account. It is called only when Declaration.Commits is
 	// set.
 	CommitsBy(ctx context.Context, refs []ThreadRef, account string) ([]Commits, error)
+	// Member looks up login's standing on path and whether it is a bot. It
+	// is called only when Declaration.Lookup is set.
+	Member(ctx context.Context, path, login string) (Membership, error)
 }
 
 // Provider is one kind of forge: its declaration, how its references read,

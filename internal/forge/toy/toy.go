@@ -38,6 +38,7 @@ type Provider struct {
 	tokenErr   error
 	recognized [][]forge.Host
 	opened     []forge.HostConfig
+	amendments []func(*forge.Declaration)
 }
 
 var (
@@ -50,8 +51,29 @@ func New() *Provider {
 	return &Provider{readers: map[string]*Reader{}}
 }
 
-// Declaration returns the toy's declaration.
-func (*Provider) Declaration() forge.Declaration {
+// Declaration returns the toy's declaration, a fresh copy each call, with
+// every amendment Amend was given applied in order.
+func (p *Provider) Declaration() forge.Declaration {
+	p.mu.Lock()
+	amendments := slices.Clone(p.amendments)
+	p.mu.Unlock()
+	d := declaration()
+	for _, amend := range amendments {
+		amend(&d)
+	}
+	return d
+}
+
+// Amend makes every later Declaration apply f, after the amendments given
+// before it.
+func (p *Provider) Amend(f func(*forge.Declaration)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.amendments = append(p.amendments, f)
+}
+
+// declaration is the toy's declaration before any amendment.
+func declaration() forge.Declaration {
 	crew := forge.Nouns{One: "a crew member", Many: "crew members"}
 	return forge.Declaration{
 		Name:   "toy",
@@ -88,6 +110,7 @@ func (*Provider) Declaration() forge.Declaration {
 			Failing:          []string{"SUNK"},
 			RunningStatuses:  []string{"SAILING"},
 			AwaitingStatuses: []string{"MOORED"},
+			Awaiting:         forge.Nouns{One: "vessel still moored", Many: "vessels still moored"},
 		},
 		Items: []forge.ItemWords{
 			{Kind: forge.Comment, Noun: forge.Nouns{One: "note", Many: "notes"}},
@@ -272,6 +295,8 @@ type Reader struct {
 	leftOut    forge.DerivedSearch
 	originals  map[forge.ThreadRef]forge.Original
 	commits    map[forge.ThreadRef]forge.Commits
+	members    map[member]forge.Membership
+	memberErr  error
 	// answers are what the Answer methods stated, each set or nil.
 	answers answers
 }
@@ -294,7 +319,7 @@ func (r *Reader) record(call string) {
 // and the paths, for CommitsBy ":" and the refs, and for OriginalBy ":"
 // and the ref, comma-separated; Derived, CommitsBy and OriginalBy then add
 // "@" and the account they were given. A ref is written
-// <host>/<path><sigil><N>.
+// <host>/<path><sigil><N>. Member is written Member:<path>@<login>.
 func (r *Reader) Calls() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -440,6 +465,42 @@ func (r *Reader) PutCommits(c forge.Commits) {
 		r.commits = map[forge.ThreadRef]forge.Commits{}
 	}
 	r.commits[c.Ref] = c
+}
+
+// member is the path and login of one member lookup.
+type member struct{ path, login string }
+
+// PutMember makes Member answer m for exactly path and login.
+func (r *Reader) PutMember(path, login string, m forge.Membership) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.members == nil {
+		r.members = map[member]forge.Membership{}
+	}
+	r.members[member{path, login}] = m
+}
+
+// FailMember makes Member fail with err, whatever it is asked.
+func (r *Reader) FailMember(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.memberErr = err
+}
+
+// Member returns the error FailMember was given, else what was put for
+// path and login, or forge.ErrNotFound.
+func (r *Reader) Member(_ context.Context, path, login string) (forge.Membership, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.record("Member:" + path + "@" + login)
+	if r.memberErr != nil {
+		return forge.Membership{}, r.memberErr
+	}
+	m, ok := r.members[member{path, login}]
+	if !ok {
+		return forge.Membership{}, forge.ErrNotFound
+	}
+	return m, nil
 }
 
 // Account returns the account put, after waiting while BlockAccount holds

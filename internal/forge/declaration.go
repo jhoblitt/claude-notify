@@ -85,12 +85,18 @@ type Decisions struct {
 	None   string
 }
 
-// CI declares how a provider's checks and rollups classify. It has no
-// words: the summary the digest prints is the core's.
+// CI declares how a provider's checks and rollups classify, and its one
+// phrase; the rest of the summary the digest prints is the core's.
 type CI struct {
 	Rollups, FailingRollups, Statuses, Conclusions []string
 	Passing, Failing, AwaitingConclusions          []string // conclusions
 	RunningStatuses, AwaitingStatuses              []string // statuses of a check with no conclusion
+	// NeutralRollups are the rollups under which a head is neither green
+	// nor failing, whatever its checks say.
+	NeutralRollups []string
+	// Awaiting is the phrase that follows the number of awaiting checks in
+	// a passing summary; required when either awaiting set is not empty.
+	Awaiting Nouns
 }
 
 // CheckClass is where one check stands. The zero value is unknown.
@@ -173,6 +179,21 @@ type CommitReports struct {
 	Batch int
 }
 
+// MemberLookup declares that a provider may report an actor with no
+// standing, and answers Client.Member for one.
+type MemberLookup struct {
+	// None is the standing of an actor whose lookup was made and failed.
+	None string
+}
+
+// Withdrawal declares that a reviewer's verdict is withdrawn by its
+// absence: a review of a verdict in Of missing from a complete read of a
+// subject's reviews is reported as one of verdict As.
+type Withdrawal struct {
+	Of []string
+	As string
+}
+
 // Declaration is a provider's closed vocabularies and the fixed words the
 // program prints for them. Only a declaration that passes Validate is
 // registered, so every word printed from one is safe to print.
@@ -204,6 +225,17 @@ type Declaration struct {
 	Derived *DerivedWords
 	// Commits is nil for a provider that reports no commits.
 	Commits *CommitReports
+	// Unmetered is set for a provider that reports no request budget: its
+	// hosts are paced instead of judged against a budget floor.
+	Unmetered bool
+	// Reread is how long a subject's content may go unread while nothing
+	// shows it changed; 0 for no limit.
+	Reread time.Duration
+	// Lookup is nil for a provider that reports every actor's standing.
+	Lookup *MemberLookup
+	// Withdrawal is nil for a provider whose verdicts are withdrawn only by
+	// a later review.
+	Withdrawal *Withdrawal
 }
 
 // Unconfigured is the declaration of a host the program does not know: no
@@ -320,7 +352,48 @@ func (d *Declaration) Validate() error {
 			v.fail("Commits", "no kind forge.Change marked Change")
 		}
 	}
+	if d.Reread != 0 && (d.Reread < time.Minute || d.Reread > 24*time.Hour) {
+		v.fail("Reread", "not 0 or in 1m..24h")
+	}
+	if d.Lookup != nil {
+		if _, ok := d.StandingOf(d.Lookup.None); !ok {
+			v.fail("Lookup.None", "names no declared standing")
+		}
+	}
+	d.validateWithdrawal(v)
 	return errors.Join(v.errs...)
+}
+
+func (d *Declaration) validateWithdrawal(v *validator) {
+	w := d.Withdrawal
+	if w == nil {
+		return
+	}
+	declared := func(value string) bool {
+		return slices.ContainsFunc(d.Verdicts, func(x Verdict) bool { return x.Value == value })
+	}
+	if len(w.Of) == 0 {
+		v.fail("Withdrawal.Of", "empty")
+	}
+	for i, of := range w.Of {
+		switch {
+		case !declared(of):
+			v.fail(fmt.Sprintf("Withdrawal.Of[%d]", i), "names no declared verdict")
+		case slices.Contains(w.Of[:i], of):
+			v.fail(fmt.Sprintf("Withdrawal.Of[%d]", i), "duplicate")
+		}
+	}
+	switch {
+	case !declared(w.As):
+		v.fail("Withdrawal.As", "names no declared verdict")
+	case slices.Contains(w.Of, w.As):
+		v.fail("Withdrawal.As", "among the verdicts withdrawn")
+	case d.VerdictOf(w.As).Unsubmitted:
+		v.fail("Withdrawal.As", "an unsubmitted verdict")
+	}
+	if !d.OtherKind.Reviews && !slices.ContainsFunc(d.Kinds, func(k Kind) bool { return k.Reviews }) {
+		v.fail("Withdrawal", "no kind has reviews")
+	}
 }
 
 func (d *Declaration) validateSpaces(v *validator) {
@@ -460,6 +533,7 @@ func (c *CI) validate(v *validator) {
 		{"CI.AwaitingConclusions", c.AwaitingConclusions, c.Conclusions},
 		{"CI.RunningStatuses", c.RunningStatuses, c.Statuses},
 		{"CI.AwaitingStatuses", c.AwaitingStatuses, c.Statuses},
+		{"CI.NeutralRollups", c.NeutralRollups, c.Rollups},
 	} {
 		for i, s := range sub.set {
 			field := fmt.Sprintf("%s[%d]", sub.field, i)
@@ -470,6 +544,16 @@ func (c *CI) validate(v *validator) {
 				v.fail(field, "not among the values it refines")
 			}
 		}
+	}
+	for i, s := range c.NeutralRollups {
+		if c.FailingRollup(s) {
+			v.fail(fmt.Sprintf("CI.NeutralRollups[%d]", i), "also a failing rollup")
+		}
+	}
+	if (len(c.AwaitingStatuses) > 0 || len(c.AwaitingConclusions) > 0) && c.Awaiting == (Nouns{}) {
+		v.fail("CI.Awaiting", "missing, with an awaiting status or conclusion declared")
+	} else {
+		v.nouns("CI.Awaiting", c.Awaiting, true)
 	}
 }
 

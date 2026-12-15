@@ -464,6 +464,25 @@ func (c *client) OriginalBy(ctx context.Context, ref forge.ThreadRef, account st
 	return o, nil
 }
 
+// Member passes a declared standing and forge.Unknown, and replaces any
+// other standing with forge.Unknown. On a host whose declaration has no
+// member lookup the client is not called, and the answer is
+// forge.ErrNotFound.
+func (c *client) Member(ctx context.Context, path, login string) (forge.Membership, error) {
+	if c.decl.Lookup == nil {
+		return forge.Membership{}, forge.ErrNotFound
+	}
+	m, err := c.inner.Member(ctx, path, login)
+	if err != nil {
+		return forge.Membership{}, err
+	}
+	m.Standing = c.closed(ctx, "Membership.Standing", m.Standing, func(v string) bool {
+		_, ok := c.decl.StandingOf(v)
+		return ok || v == forge.Unknown
+	})
+	return m, nil
+}
+
 // CommitsBy refuses the whole read unless it answers each ref asked, in
 // order; it refuses an entry whose detection Resolve would refuse, and
 // keeps only the ids that are full commit ids, in lower case. On a host
