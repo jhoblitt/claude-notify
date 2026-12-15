@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -324,15 +323,18 @@ func (d *Daemon) boundFor(id string, resp control.Response) control.Response {
 	return reply(resp.Outcome, BindResult{NotRegistered: true})
 }
 
-// route returns the host body names, the first host when it names none, or
-// the outcome that refuses it: wrong_host for a host not in the table, and
-// bad_body for a space the host's declaration does not declare.
+// route returns the host body names, the legacy host when it names none, or
+// the outcome that refuses it: wrong_host for a host not in the table, or
+// for no host named on a daemon with no legacy host, and bad_body for a
+// space the host's declaration does not declare.
 func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
-	h = d.hosts[0]
-	if body.Host != "" {
-		if h = d.host(body.Host); h == nil {
-			return nil, OutcomeWrongHost
-		}
+	if body.Host == "" {
+		h = d.legacy()
+	} else {
+		h = d.host(body.Host)
+	}
+	if h == nil {
+		return nil, OutcomeWrongHost
 	}
 	if _, ok := h.decl.SpaceOf(body.Space); !ok {
 		return nil, OutcomeBadBody
@@ -340,11 +342,12 @@ func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
 	return h, ""
 }
 
-// resolve reads the thread body names through its host's reader within
-// ResolveTimeout; a host route refuses is not read, a failure, a timeout
-// included, is an outcome, and the provider's text goes only to the log. A
-// thread the reader answers on another host than the one read is
-// wrong_host, whether or not body named the host. A host that is
+// resolve reads the thread body names through its host's reader, under the
+// host's own name, within ResolveTimeout; a host route refuses is not read,
+// a failure, a timeout included, is an outcome, and the provider's text
+// goes only to the log. A thread the reader answers on another host than
+// the one read is wrong_host, whether or not body named the host, and one
+// in another number space than asked is unresolved. A host that is
 // unavailable is read all the same.
 func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detection, outcome string) {
 	h, outcome := d.route(body)
@@ -353,7 +356,8 @@ func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detect
 	}
 	ctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
 	defer cancel()
-	det, err := h.Reader.Resolve(ctx, forge.ThreadRef{Host: body.Host, Repo: body.Repo, Space: body.Space, Number: body.Number})
+	asked := forge.ThreadRef{Host: h.Name, Repo: body.Repo, Space: body.Space, Number: body.Number}
+	det, err := h.Reader.Resolve(ctx, asked)
 	if err != nil {
 		d.log.WarnContext(ctx, "resolving thread failed", slog.String("thread", body.String()), slog.Any("error", err))
 		if errors.Is(err, forge.ErrNotFound) {
@@ -363,6 +367,11 @@ func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detect
 	}
 	if !strings.EqualFold(h.Name, det.Ref.Host) {
 		return forge.Detection{}, OutcomeWrongHost
+	}
+	if det.Ref.Space != asked.Space {
+		d.log.WarnContext(ctx, "resolved thread is in another number space",
+			slog.String("host", h.Name), slog.String("thread", asked.String()))
+		return forge.Detection{}, OutcomeUnresolved
 	}
 	return det, ""
 }
@@ -389,15 +398,19 @@ func (d *Daemon) stored(ctx context.Context, err error) control.Response {
 }
 
 // nodeOf returns the host and node id of the thread body names, on the
-// first host when it names none: those of a binding stored under the name,
+// legacy host when it names none: those of a binding stored under the name,
 // comparing host and repository without case and space exactly, else the
 // ones its host resolves the name to, so a name typed after a rename finds
-// a binding stored under the old one.
+// a binding stored under the old one. A body naming no host on a daemon
+// with no legacy host matches no binding, and resolve refuses it.
 func (d *Daemon) nodeOf(ctx context.Context, body ThreadBody) (node nodeKey, outcome string) {
-	host := cmp.Or(body.Host, d.hosts[0].Name)
+	host := body.Host
+	if l := d.legacy(); host == "" && l != nil {
+		host = l.Name
+	}
 	for _, b := range d.deps.Store.Bindings() {
 		t := b.Thread
-		if t.Number == body.Number && t.Space == body.Space && strings.EqualFold(t.Repo, body.Repo) &&
+		if host != "" && t.Number == body.Number && t.Space == body.Space && strings.EqualFold(t.Repo, body.Repo) &&
 			strings.EqualFold(t.Host, host) {
 			return boundNode(&b), ""
 		}

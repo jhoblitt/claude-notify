@@ -326,6 +326,40 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 		outputs(ctx)
 	})
 
+	It("shows no review, CI or draft line for a ticket carrying a decision, a failing rollup, draft and a vote",
+		func(ctx SpecContext) {
+			ref := forge.ThreadRef{Host: host, Repo: path, Space: "issue", Number: 3}
+			ticket := forge.Detection{
+				Ref: ref, NodeID: "T_t3", RepoID: "R_fleet", Kind: forge.Issue, State: "active", UpdatedAt: t0, ViewerIsAuthor: true,
+			}
+			Expect(store.Bind(registry.Binding{
+				Thread: ref, NodeID: ticket.NodeID, RepoID: "R_fleet", Kind: forge.Issue, Own: true,
+				Session: sid, Role: registry.Owner, Explicit: true,
+			})).To(Succeed())
+			tr.Put(ticket, forge.Content{Totals: map[forge.ItemKind]int{}})
+			start(ctx, account)
+			Expect(d.Cycle(ctx)).To(Succeed(), "the baseline")
+
+			ticket.ReviewDecision, ticket.Rollup, ticket.Draft, ticket.UpdatedAt = "CARRIED", "STORM", true, t0.Add(time.Minute)
+			captain := forge.Actor{Login: "skipper", Standing: "captain"}
+			tr.Put(ticket, forge.Content{
+				Items: []forge.Item{
+					{ID: "n1", Kind: forge.Comment, Actor: captain, CreatedAt: t0.Add(time.Minute)},
+					{ID: "v1", Kind: forge.Review, Actor: captain, ReviewState: "aye", CreatedAt: t0.Add(time.Minute)},
+				},
+				Totals: map[forge.ItemKind]int{forge.Comment: 1, forge.Review: 1},
+			})
+			tr.PutChecks(ticket.NodeID, forge.HeadChecks{
+				HeadOID: head1, Checks: []forge.Check{{Name: "voyage", Status: "DOCKED", Conclusion: "SUNK"}},
+			})
+			Expect(d.Cycle(ctx)).To(Succeed())
+
+			Expect(sender.SendCallCount()).To(BeNumerically(">", 0), "the note was told")
+			shown := outputs(ctx)
+			Expect(shown).To(ContainSubstring("1 new note"))
+			Expect(shown).NotTo(MatchRegexp(`(?i)review decision|vote|CI on head|draft|CARRIED|STORM|AYE`))
+		})
+
 	Describe("owner inference", func() {
 		follow := func(n, of int) forge.Derived {
 			return forge.Derived{Ref: proposal(n), NodeID: node(n), RepoID: "R_fleet", Of: of}

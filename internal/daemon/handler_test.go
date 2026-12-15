@@ -18,6 +18,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -958,6 +959,103 @@ var _ = Describe("Handle", func() {
 			var got daemon.StatusResult
 			Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
 			Expect(got.Live).To(Equal(daemon.LiveStatus{}))
+		})
+	})
+
+	Describe("routing by host", func() {
+		var tr *toy.Reader
+
+		// withHosts makes the daemon read toyHost through tr, listed first,
+		// and, with legacy, github.com, the legacy host, listed second.
+		withHosts := func(legacy bool) {
+			GinkgoHelper()
+			h.addToy(tr, "toy-me")
+			deps := h.deps()
+			hosts := []daemon.Host{deps.Hosts[1]}
+			if legacy {
+				hosts = append(hosts, deps.Hosts[0])
+			}
+			deps.Hosts = hosts
+			d, err := daemon.New(deps, h.cfg)
+			Expect(err).NotTo(HaveOccurred())
+			h.d = d
+		}
+		toyBody := func(host string) daemon.ThreadBody {
+			return daemon.ThreadBody{Host: host, Repo: "octo/repo", Space: "change", Number: 1}
+		}
+
+		BeforeEach(func() {
+			tr = toy.New().Reader(toyHost)
+			h.regs[s1] = session.Registration{ID: s1, PID: 1}
+		})
+
+		It("routes a body naming no host to the legacy host, though it is listed second", func(ctx SpecContext) {
+			withHosts(true)
+			h.forge.ResolveReturns(detection(1), nil)
+
+			resp := h.d.Handle(ctx, request(control.OpBind, s1, daemon.ThreadBody{Repo: "octo/repo", Number: 1}))
+
+			Expect(resp.Outcome).To(Equal(daemon.OutcomeOK))
+			Expect(h.forge.ResolveCallCount()).To(Equal(1))
+			_, asked := h.forge.ResolveArgsForCall(0)
+			Expect(asked).To(Equal(ref(1)))
+			Expect(tr.Calls()).To(BeEmpty())
+		})
+
+		It("answers wrong_host to a body naming no host when there is no legacy host, reading and changing nothing",
+			func(ctx SpecContext) {
+				withHosts(false)
+				tr.Put(toyDetection(1), content())
+				h.bindings = append(h.bindings, toyOwner(s1, 1))
+
+				for _, op := range []string{control.OpBind, control.OpUnbind} {
+					Expect(h.d.Handle(ctx, request(op, s1, toyBody("")))).
+						To(Equal(control.Response{Outcome: daemon.OutcomeWrongHost}), op)
+				}
+
+				Expect(tr.Calls()).To(BeEmpty())
+				Expect(h.store.BindCallCount() + h.store.UnbindCallCount()).To(BeZero())
+			})
+
+		It("asks the host's reader under the host's own name, whatever case the body names it in", func(ctx SpecContext) {
+			withHosts(true)
+			tr.PutResolve(toyRef(1), toyDetection(1))
+
+			resp := h.d.Handle(ctx, request(control.OpBind, s1, toyBody("TOY.test")))
+
+			Expect(resp.Outcome).To(Equal(daemon.OutcomeOK))
+			Expect(h.store.BindArgsForCall(0)).To(HaveField("Thread", toyRef(1)))
+		})
+
+		It("answers unresolved, binding nothing, when the host answers in another number space than asked",
+			func(ctx SpecContext) {
+				withHosts(true)
+				det := toyDetection(1)
+				det.Ref.Space, det.Kind, det.HeadOID, det.Rollup = "issue", forge.Issue, "", ""
+				tr.PutResolve(toyRef(1), det)
+
+				resp := h.d.Handle(ctx, request(control.OpBind, s1, toyBody(toyHost)))
+
+				Expect(resp).To(Equal(control.Response{Outcome: daemon.OutcomeUnresolved}))
+				Expect(h.store.BindCallCount()).To(BeZero())
+				Expect(loudLogs(h.logs.String())).To(ContainElement(SatisfyAll(
+					ContainSubstring(`"level":"WARN"`),
+					ContainSubstring(`"msg":"resolved thread is in another number space"`),
+					ContainSubstring(`"host":"toy.test"`),
+					ContainSubstring(`"thread":"toy.test/octo/repo#1 (change)"`),
+				)))
+			})
+
+		It("answers unresolved, binding nothing, to a detection numbered 0", func(ctx SpecContext) {
+			withHosts(true)
+			det := toyDetection(1)
+			det.Ref.Number = 0
+			tr.PutResolve(toyRef(1), det)
+
+			resp := h.d.Handle(ctx, request(control.OpBind, s1, toyBody(toyHost)))
+
+			Expect(resp).To(Equal(control.Response{Outcome: daemon.OutcomeUnresolved}))
+			Expect(h.store.BindCallCount()).To(BeZero())
 		})
 	})
 })

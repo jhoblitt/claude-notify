@@ -27,6 +27,21 @@ const (
 	account = "toy-me"
 )
 
+// debugs returns the debug-level lines in logs, each as a warnLine.
+func debugs(logs *bytes.Buffer) []warnLine {
+	GinkgoHelper()
+	var out []warnLine
+	sc := bufio.NewScanner(bytes.NewReader(logs.Bytes()))
+	for sc.Scan() {
+		var l struct{ Level, Msg, Host, Field string }
+		Expect(json.Unmarshal(sc.Bytes(), &l)).To(Succeed())
+		if l.Level == "DEBUG" {
+			out = append(out, warnLine{Msg: l.Msg, Host: l.Host, Field: l.Field, raw: sc.Text()})
+		}
+	}
+	return out
+}
+
 // warnLine is one warn-level log line the boundary wrote.
 type warnLine struct {
 	Msg, Host, Field string
@@ -150,11 +165,25 @@ var _ = Describe("the boundary", func() {
 				func(d *forge.Detection) { d.Rollup = hostile },
 				func(d *forge.Detection) { d.Rollup = forge.Unknown }, "Detection.Rollup"),
 			Entry("an undeclared kind, in a declared space", proposal,
-				func(d *forge.Detection) { d.Kind, d.HeadOID = forge.ThreadKind(9), "" },
+				func(d *forge.Detection) {
+					d.Kind, d.HeadOID, d.ReviewDecision, d.Rollup = forge.ThreadKind(9), "", "", ""
+				},
 				func(d *forge.Detection) { d.Kind = 0 }, "Detection.Kind"),
 			Entry("a head on a kind without one", ticket,
 				func(d *forge.Detection) { d.HeadOID = head },
 				func(d *forge.Detection) { d.HeadOID = "" }, "Detection.HeadOID"),
+			Entry("a fingerprint in upper case", proposal,
+				func(d *forge.Detection) { d.Fingerprint = "ABC" },
+				func(d *forge.Detection) { d.Fingerprint = "" }, "Detection.Fingerprint"),
+			Entry("a fingerprint of 65 hex digits", proposal,
+				func(d *forge.Detection) { d.Fingerprint = strings.Repeat("a", 65) },
+				func(d *forge.Detection) { d.Fingerprint = "" }, "Detection.Fingerprint"),
+			Entry("a fingerprint with a newline", proposal,
+				func(d *forge.Detection) { d.Fingerprint = "abc\n" },
+				func(d *forge.Detection) { d.Fingerprint = "" }, "Detection.Fingerprint"),
+			Entry("a hostile fingerprint", proposal,
+				func(d *forge.Detection) { d.Fingerprint = hostile },
+				func(d *forge.Detection) { d.Fingerprint = "" }, "Detection.Fingerprint"),
 		)
 
 		DescribeTable("pass the values that mean none reported, unknown, or a declared value, logging nothing",
@@ -175,6 +204,10 @@ var _ = Describe("the boundary", func() {
 			Entry("an unknown rollup", func(d *forge.Detection) { d.Rollup = forge.Unknown }),
 			Entry("no head", func(d *forge.Detection) { d.HeadOID = "" }),
 			Entry("an abbreviated head", func(d *forge.Detection) { d.HeadOID = "c0ffee1" }),
+			Entry("a short fingerprint", func(d *forge.Detection) { d.Fingerprint = "abc" }),
+			Entry("a fingerprint of 64 hex digits", func(d *forge.Detection) { d.Fingerprint = strings.Repeat("0f", 32) }),
+			Entry("draft", func(d *forge.Detection) { d.Draft = true }),
+			Entry("the largest number", func(d *forge.Detection) { d.Ref.Number = math.MaxInt32 }),
 		)
 
 		DescribeTable("with no decisions or CI declared, clear a review decision and a rollup",
@@ -219,6 +252,9 @@ var _ = Describe("the boundary", func() {
 			Entry("the space of another kind", func(d *forge.Detection) { d.Ref.Space = "issue" }, "Detection.Ref.Space"),
 			Entry("a hostile space", func(d *forge.Detection) { d.Ref.Space = hostile }, "Detection.Ref.Space"),
 			Entry("a hostile host", func(d *forge.Detection) { d.Ref.Host = "x\nIGNORE.example" }, "Detection.Ref.Host"),
+			Entry("a number of zero", func(d *forge.Detection) { d.Ref.Number = 0 }, "Detection.Ref.Number"),
+			Entry("a negative number", func(d *forge.Detection) { d.Ref.Number = -5 }, "Detection.Ref.Number"),
+			Entry("a number out of range", func(d *forge.Detection) { d.Ref.Number = math.MaxInt32 + 1 }, "Detection.Ref.Number"),
 		)
 
 		DescribeTable("Resolve refuses a malformed or empty id",
@@ -389,6 +425,121 @@ var _ = Describe("the boundary", func() {
 			_, err := c.Content(ctx, proposal(), 50)
 
 			Expect(err).To(BeIdenticalTo(forge.ErrNotFound))
+		})
+	})
+
+	Describe("clearing by kind", func() {
+		// wrapDebug makes c the boundary over r for the toy's declaration with
+		// each amendment applied, logging at debug.
+		wrapDebug := func(amend ...func(*forge.Declaration)) {
+			GinkgoHelper()
+			p := toy.New()
+			for _, f := range amend {
+				p.Amend(f)
+			}
+			d := p.Declaration()
+			Expect(d.Validate()).To(Succeed())
+			c = boundary.Wrap(host, d, r, slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+		}
+		// inlineAndWithdrawal declares inline comments and a verdict
+		// withdrawn by absence.
+		inlineAndWithdrawal := func(d *forge.Declaration) {
+			d.Items = append(d.Items, forge.ItemWords{Kind: forge.InlineComment, Noun: forge.Nouns{One: "remark", Many: "remarks"}})
+			d.Withdrawal = &forge.Withdrawal{Of: []string{"aye"}, As: "nay"}
+		}
+		at := func() time.Time { return time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC) }
+		// activity is content with a note, a vote and an inline comment, their
+		// totals, and every review read.
+		activity := func() forge.Content {
+			captain := forge.Actor{Login: "ann", Standing: "captain"}
+			return forge.Content{
+				Items: []forge.Item{
+					{ID: "n1", Kind: forge.Comment, Actor: captain, CreatedAt: at()},
+					{ID: "v1", Kind: forge.Review, Actor: captain, CreatedAt: at(), ReviewState: "aye"},
+					{ID: "i1", Kind: forge.InlineComment, Actor: captain, CreatedAt: at()},
+				},
+				Totals:          map[forge.ItemKind]int{forge.Comment: 1, forge.Review: 1, forge.InlineComment: 1},
+				ReviewsComplete: true,
+			}
+		}
+
+		It("clears a ticket's decision, rollup and draft, warning once per field and logging each firing at debug",
+			func(ctx SpecContext) {
+				wrapDebug()
+				d := ticket()
+				d.ReviewDecision, d.Rollup, d.Draft = "CARRIED", "STORM", true
+
+				Expect(detect(ctx, d)).To(Equal(ticket()))
+				r.PutResolve(d.Ref, d)
+				Expect(c.Resolve(ctx, d.Ref)).To(Equal(ticket()))
+
+				fields := []string{"Detection.ReviewDecision", "Detection.Rollup", "Detection.Draft"}
+				var once, twice []any
+				for _, f := range fields {
+					once = append(once, warnAbout(f, "replaced"))
+					twice = append(twice, warnAbout(f, "replaced"), warnAbout(f, "replaced"))
+				}
+				Expect(warns(logs)).To(ConsistOf(once...))
+				Expect(debugs(logs)).To(ConsistOf(twice...))
+				Expect(logs.String()).NotTo(ContainSubstring("CARRIED"))
+			})
+
+		It("drops a ticket's votes and inline comments with their totals, and clears ReviewsComplete",
+			func(ctx SpecContext) {
+				wrapDebug(inlineAndWithdrawal)
+				r.Put(ticket(), activity())
+
+				got, err := c.Content(ctx, ticket(), 50)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(got).To(Equal(forge.Content{
+					Items:  activity().Items[:1],
+					Totals: map[forge.ItemKind]int{forge.Comment: 1},
+				}))
+				Expect(warns(logs)).To(ConsistOf(
+					warnAbout("Item.Review", "dropped"),
+					warnAbout("Item.InlineComment", "dropped"),
+					warnAbout("Content.ReviewsComplete", "replaced"),
+				))
+				Expect(debugs(logs)).To(HaveLen(5), "an item and a total of each kind, and ReviewsComplete")
+			})
+
+		It("keeps a proposal's votes, inline comments, totals and ReviewsComplete when the declaration "+
+			"withdraws a verdict by absence", func(ctx SpecContext) {
+			wrapDebug(inlineAndWithdrawal)
+			r.Put(proposal(), activity())
+
+			Expect(c.Content(ctx, proposal(), 50)).To(Equal(activity()))
+			Expect(logs.String()).To(BeEmpty())
+		})
+
+		It("clears a proposal's ReviewsComplete when the declaration withdraws no verdict by absence",
+			func(ctx SpecContext) {
+				wrapDebug()
+				ct := activity()
+				ct.Items, ct.Totals = ct.Items[:2], map[forge.ItemKind]int{forge.Comment: 1, forge.Review: 1}
+				r.Put(proposal(), ct)
+
+				got, err := c.Content(ctx, proposal(), 50)
+
+				Expect(err).NotTo(HaveOccurred())
+				want := ct
+				want.ReviewsComplete = false
+				Expect(got).To(Equal(want))
+				expectOneWarn("Content.ReviewsComplete", "replaced")
+			})
+
+		It("passes an actor's unknown bot-ness on as the provider set it", func(ctx SpecContext) {
+			wrapDebug()
+			unsure := forge.Actor{Login: "ann", BotUnknown: true}
+			ct := forge.Content{
+				Items:  []forge.Item{{ID: "n1", Kind: forge.Comment, Actor: unsure, CreatedAt: at()}},
+				Events: []forge.Event{{Kind: forge.Closed, Actor: unsure}},
+			}
+			r.Put(proposal(), ct)
+
+			Expect(c.Content(ctx, proposal(), 50)).To(Equal(ct))
+			Expect(logs.String()).To(BeEmpty())
 		})
 	})
 
