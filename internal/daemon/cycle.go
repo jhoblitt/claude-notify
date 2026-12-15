@@ -62,6 +62,9 @@ type thread struct {
 	contentDue, ciDue bool
 	content           *forge.Content
 	checks            *forge.HeadChecks // a CI read for det's head; nil when none
+	// members are the member lookups' answers for the actors of content,
+	// by login in lower case; nil when none was wanted.
+	members map[string]memberAnswer
 
 	// incomplete is set when a binding was skipped or its result was not
 	// kept, so the reads are made again next sweep.
@@ -120,6 +123,12 @@ type hostSweep struct {
 	// skipped and deferred count the threads whose due reads were skipped,
 	// or deferred.
 	skipped, deferred int
+	// lookups counts the member lookups made; failed holds those that were
+	// made and failed, each counted no membership for the rest of the sweep;
+	// notLookedUp counts the threads postponed for a lookup not made.
+	lookups     int
+	failed      map[memberKey]bool
+	notLookedUp int
 }
 
 // postponement judges a failed read of the host: skipped when the pace or a
@@ -200,6 +209,7 @@ func (d *Daemon) Cycle(ctx context.Context) error {
 func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 	now := d.deps.Clock.Now()
 	d.deps.Policy.Expire(now)
+	d.expireMembers(now)
 	d.retryMoves(sweepCtx)
 
 	threads := d.threads(d.deps.Store.Bindings())
@@ -279,7 +289,8 @@ func (d *Daemon) hostSweeps() map[*hostState]*hostSweep {
 // sweepHost makes the detection read of s's threads through h's reader,
 // matching each detection to its thread by node id, and the content and CI
 // reads that are due unless h's budget is below the floor, which an unmetered
-// host never is judged against. The reads run under h's read context
+// host never is judged against, each content read with the member lookups
+// its facts need (readContent). The reads run under h's read context
 // (readContext), after h is prepared (prepare); one that fails to prepare is
 // not read, its threads count a miss, and its error is returned. A detection
 // read that fails as a whole leaves every thread of h skipped, and is
@@ -400,16 +411,21 @@ func (d *Daemon) ordered(h *hostState) bool {
 }
 
 // inReadOrder returns threads in the order h's due reads take them: on a
-// host whose reads are ordered, least recently read first by last, a thread
-// never read (zero) first and ties in the order given; on any other, as
-// given.
-func (d *Daemon) inReadOrder(h *hostState, threads []*thread, last func(threadMemory) time.Time) []*thread {
+// host whose reads are ordered, least recently read first by the first of
+// lasts, ties broken by the next, a thread never read (zero) first and
+// remaining ties in the order given; on any other, as given.
+func (d *Daemon) inReadOrder(h *hostState, threads []*thread, lasts ...func(threadMemory) time.Time) []*thread {
 	if !d.ordered(h) {
 		return threads
 	}
 	out := slices.Clone(threads)
 	slices.SortStableFunc(out, func(a, b *thread) int {
-		return last(d.memory[a.key]).Compare(last(d.memory[b.key]))
+		for _, last := range lasts {
+			if c := last(d.memory[a.key]).Compare(last(d.memory[b.key])); c != 0 {
+				return c
+			}
+		}
+		return 0
 	})
 	return out
 }
@@ -534,9 +550,21 @@ func matchesBindings(det forge.Detection, bs []registry.Binding) bool {
 }
 
 // readContent makes the content reads due of s's threads not postponed, in
-// h's read order; once a read of h was skipped, the rest are skipped unmade.
+// h's read order, each followed by the member lookups its facts need
+// (lookUpMembers), so a thread whose content was read within the host's pace
+// has its lookups within it too or is the one postponed; once a read of h
+// was skipped, the rest are skipped unmade. Threads read equally recently
+// are taken least recently looked up first.
 func (d *Daemon) readContent(ctx context.Context, h *hostState, s *hostSweep, now time.Time) {
-	for _, t := range d.inReadOrder(h, s.threads, func(m threadMemory) time.Time { return m.contentReadAt }) {
+	var account string
+	if h.decl.Lookup != nil {
+		d.mu.Lock()
+		account = h.account
+		d.mu.Unlock()
+	}
+	order := d.inReadOrder(h, s.threads,
+		func(m threadMemory) time.Time { return m.contentReadAt }, func(m threadMemory) time.Time { return m.membersAt })
+	for _, t := range order {
 		if !t.readable || !t.contentDue || t.postponed != notPostponed {
 			continue
 		}
@@ -558,6 +586,13 @@ func (d *Daemon) readContent(ctx context.Context, h *hostState, s *hostSweep, no
 		m := d.memory[t.key]
 		m.contentReadAt = now
 		d.memory[t.key] = m
+		if h.decl.Lookup != nil {
+			d.lookUpMembers(ctx, h, s, t, account, now)
+		}
+	}
+	if s.notLookedUp > 0 {
+		d.log.DebugContext(ctx, "member lookups not made; their threads are read again next sweep",
+			slog.String("host", digest.Reduce(h.Name, maxNameLen)), slog.Int("threads", s.notLookedUp))
 	}
 }
 
@@ -721,8 +756,9 @@ func (d *Daemon) processBound(ctx context.Context, t *thread, b registry.Binding
 	d.process(ctx, t, cur, now)
 }
 
-// process diffs one binding, has its facts decided and offered, and then
-// stores its new record. A binding whose reads are missing is skipped and
+// process diffs one binding, fills its facts' actors from the thread's member
+// lookups (fillFacts), has its facts decided and offered, and then stores its
+// new record. A binding whose reads are missing is skipped and
 // its record left alone, until the thread is overdue: then a missing content
 // read, or a failed detection batch, is diffed as unreadable, and a baseline
 // missing only its CI read is made without it. A thread diffed as
@@ -756,6 +792,7 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 		}
 	}
 	facts, next := differ.Diff(in, d.cfg.Grace, d.cfg.FewerChecksWait)
+	fillFacts(t, facts)
 	if len(facts) > 0 {
 		// The deliverer and the budgets key facts by the binding's thread,
 		// whatever the provider now calls it.

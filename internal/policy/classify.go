@@ -48,8 +48,9 @@ type Decision struct {
 // bot, wake-eligible only with a login and when the host's wake list has
 // AnyBot; anyone else with a login wake-eligible when the list has
 // AnyAccount or a's declared standing, or, on a host that declares
-// forge.Access, has its WakesAs and a can push to path. On a host the
-// policy does not have, everyone is Other.
+// forge.Access, has its WakesAs and a can push to path, except that one
+// whose bot-ness is unknown needs AnyBot in the list too, since a bot could
+// not wake without it. On a host the policy does not have, everyone is Other.
 func (p *Policy) Class(a forge.Actor, host, path string) AuthorClass {
 	h := p.host(host)
 	if h == nil {
@@ -67,6 +68,9 @@ func (p *Policy) Class(a forge.Actor, host, path string) AuthorClass {
 		return Bot
 	case a.Login != "" && (h.allows(AnyAccount) || h.allowsStanding(a.Standing) ||
 		(h.Decl.Access != nil && h.allows(h.Decl.Access.WakesAs) && p.canPush(a, h, path))):
+		if a.BotUnknown && !h.allows(AnyBot) {
+			return Other
+		}
 		return WakeEligible
 	}
 	return Other

@@ -298,6 +298,8 @@ type Reader struct {
 	commits    map[forge.ThreadRef]forge.Commits
 	members    map[member]forge.Membership
 	memberErr  error
+	// memberBlocked, while open, makes Member wait for it to close.
+	memberBlocked chan struct{}
 	// answers are what the Answer methods stated, each set or nil.
 	answers answers
 }
@@ -398,6 +400,17 @@ func (r *Reader) BlockAccount() (release func()) {
 	blocked := make(chan struct{})
 	r.mu.Lock()
 	r.blocked = blocked
+	r.mu.Unlock()
+	var once sync.Once
+	return func() { once.Do(func() { close(blocked) }) }
+}
+
+// BlockMember makes Member wait, from now on, after the gate, until release
+// is called or the call's context ends. Calling release again does nothing.
+func (r *Reader) BlockMember() (release func()) {
+	blocked := make(chan struct{})
+	r.mu.Lock()
+	r.memberBlocked = blocked
 	r.mu.Unlock()
 	var once sync.Once
 	return func() { once.Do(func() { close(blocked) }) }
@@ -512,10 +525,21 @@ func (r *Reader) FailMember(err error) {
 }
 
 // Member returns the error FailMember was given, else what was put for
-// path and login, or forge.ErrNotFound.
+// path and login, or forge.ErrNotFound, after waiting while BlockMember
+// holds it.
 func (r *Reader) Member(ctx context.Context, path, login string) (forge.Membership, error) {
 	if err := r.enter(ctx, "Member:"+path+"@"+login, "Member", ""); err != nil {
 		return forge.Membership{}, err
+	}
+	r.mu.Lock()
+	blocked := r.memberBlocked
+	r.mu.Unlock()
+	if blocked != nil {
+		select {
+		case <-blocked:
+		case <-ctx.Done():
+			return forge.Membership{}, ctx.Err()
+		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

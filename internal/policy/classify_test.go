@@ -9,6 +9,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/policy/policyfakes"
 	"github.com/jhoblitt/claude-notify/internal/registry"
@@ -92,6 +93,44 @@ var _ = Describe("Class", func() {
 		Entry("a bot GitHub types but nobody listed", typedBot.Login, false),
 		Entry("a wake-eligible login", listed.Login, false),
 		Entry("an empty login", "", false),
+	)
+
+	DescribeTable("an actor whose bot-ness is unknown wakes through ANY or a standing only beside BOT, and every "+
+		"class of the same actor with it known is unchanged",
+		func(wake []string, a forge.Actor, known, unknown policy.AuthorClass) {
+			const host = "toy.test"
+			p = policy.New([]policy.Host{{
+				Name: host, Web: "https://toy.test", Decl: toy.New().Declaration(), WakeList: wake,
+				WakeLogins: []string{"pal"}, BotLogins: []string{"helper"},
+			}}, policy.Budgets{}, nil)
+			p.SetViewer(host, viewer)
+
+			Expect(p.Class(a, host, "fleet/boat")).To(Equal(known), "bot-ness known")
+			a.BotUnknown = true
+			Expect(p.Class(a, host, "fleet/boat")).To(Equal(unknown), "bot-ness unknown")
+		},
+		Entry("ANY", []string{policy.AnyAccount}, forge.Actor{Login: "ann", Standing: "none"},
+			policy.WakeEligible, policy.Other),
+		Entry("ANY and BOT", []string{policy.AnyAccount, policy.AnyBot}, forge.Actor{Login: "ann", Standing: "none"},
+			policy.WakeEligible, policy.WakeEligible),
+		Entry("a listed standing", []string{"captain"}, forge.Actor{Login: "ann", Standing: "captain"},
+			policy.WakeEligible, policy.Other),
+		Entry("a listed standing and BOT", []string{"captain", policy.AnyBot}, forge.Actor{Login: "ann", Standing: "captain"},
+			policy.WakeEligible, policy.WakeEligible),
+		Entry("a standing not listed", []string{"captain"}, forge.Actor{Login: "ann", Standing: "deckhand"},
+			policy.Other, policy.Other),
+		Entry("a wake-login", []string{policy.AnyAccount}, forge.Actor{Login: "pal", Standing: "none"},
+			policy.WakeEligible, policy.WakeEligible),
+		Entry("the account", []string{policy.AnyAccount}, forge.Actor{Login: viewer},
+			policy.Self, policy.Self),
+		Entry("a typed bot", []string{policy.AnyAccount}, forge.Actor{Login: "robo", IsBot: true},
+			policy.Bot, policy.Bot),
+		Entry("a typed bot beside BOT", []string{policy.AnyAccount, policy.AnyBot}, forge.Actor{Login: "robo", IsBot: true},
+			policy.WakeEligible, policy.WakeEligible),
+		Entry("a listed bot", []string{"captain"}, forge.Actor{Login: "helper", Standing: "captain"},
+			policy.Bot, policy.Bot),
+		Entry("no login", []string{policy.AnyAccount, policy.AnyBot}, forge.Actor{Standing: "captain"},
+			policy.Other, policy.Other),
 	)
 
 	Describe("remembered push access", func() {

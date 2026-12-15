@@ -247,6 +247,12 @@ type Config struct {
 	// may be skipped or deferred before its sessions are told it could not
 	// be read.
 	SkippedUnreadableAfter int
+	// MemberTTL is how long a member lookup's answer is used before the
+	// actor is looked up again.
+	MemberTTL time.Duration
+	// MaxMemberLookups bounds the member lookups one sweep makes of each
+	// host; a thread that needs one more is read again next sweep.
+	MaxMemberLookups int
 	// InferEvery is the longest time between owner inference rounds; a
 	// session's registration makes one due at the next sweep sooner.
 	InferEvery time.Duration
@@ -285,6 +291,9 @@ func Defaults() Config {
 		SkippedWarnAfter:       5,
 		SkippedUnreadableAfter: 10,
 
+		MemberTTL:        10 * time.Minute,
+		MaxMemberLookups: 30,
+
 		InferEvery:            2 * time.Minute,
 		MaxInferReads:         20,
 		MaxInferredPerSession: 20,
@@ -319,6 +328,7 @@ func (c Config) Validate() error {
 	positive("infer period", c.InferEvery)
 	positive("lookup timeout", c.LookupTimeout)
 	positive("account timeout", c.AccountTimeout)
+	positive("member ttl", c.MemberTTL)
 	if c.FewerChecksWait < c.Grace {
 		errs = append(errs, fmt.Errorf("fewer-checks wait %v is shorter than grace %v: %w",
 			c.FewerChecksWait, c.Grace, ErrInvalidConfig))
@@ -336,6 +346,9 @@ func (c Config) Validate() error {
 	if c.SkippedUnreadableAfter < 1 {
 		errs = append(errs, fmt.Errorf("skipped-unreadable-after %d is not positive: %w",
 			c.SkippedUnreadableAfter, ErrInvalidConfig))
+	}
+	if c.MaxMemberLookups < 1 {
+		errs = append(errs, fmt.Errorf("member lookups per sweep %d is not positive: %w", c.MaxMemberLookups, ErrInvalidConfig))
 	}
 	if c.MaxInferReads < 1 {
 		errs = append(errs, fmt.Errorf("inference reads per round %d is not positive: %w", c.MaxInferReads, ErrInvalidConfig))
@@ -364,10 +377,11 @@ type Daemon struct {
 	// after is time.After; specs replace it to drive the retry loops.
 	after func(time.Duration) <-chan time.Time
 
-	// cycleMu runs one Cycle at a time and guards memory and inf.
+	// cycleMu runs one Cycle at a time and guards memory, inf and members.
 	cycleMu sync.Mutex
 	memory  map[nodeKey]threadMemory
 	inf     inference
+	members map[memberKey]memberEntry
 
 	// bindMu orders binding changes against a cycle's writes, so a cycle
 	// never offers or stores for a binding a request has just changed.
@@ -421,6 +435,7 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 		hosts:      hosts,
 		after:      time.After,
 		memory:     map[nodeKey]threadMemory{},
+		members:    map[memberKey]memberEntry{},
 		inf:        newInference(),
 		registered: map[string]bool{},
 		sweep:      SweepStatus{Outcome: SweepNone},
