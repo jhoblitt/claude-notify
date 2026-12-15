@@ -7,29 +7,29 @@ behaviour updates them in the same commit. Go style: [CLAUDE.md](CLAUDE.md).
 
 ## The rule that must hold
 
-Text written on GitHub is untrusted: a comment, a label or a check name can
+Text written on a forge is untrusted: a comment, a label or a check name can
 carry instructions aimed at the session that reads it.
 
-- Nothing read from GitHub reaches a digest, a `status` reply, a command's
+- Nothing read from a forge reaches a digest, a `status` reply, a command's
   output, or a log line at info level or above, except as a value from a
   closed vocabulary or as a name passed through the digest's reduction
   (`digest.Reduce`: `[A-Za-z0-9._/-]` only, length-capped), in a fixed
   position of a fixed sentence.
 - A login is shown only when the policy names the author; everyone else is
   described by their association ("a contributor", "another account").
-- Text built from GitHub data reaches a session only through
+- Text built from a forge's data reaches a session only through
   `internal/digest`; the hook's fixed "unreachable" line
   (`internal/cli/hook.go`) and the plugin's skill
   (`plugins/thread-notify/skills/claude-notify/SKILL.md`) are the only
   other text a session is given.
 - The skill is held to the same rule as a digest's text: fixed words,
-  nothing from GitHub, and nothing asked of a session that receives a
+  nothing from a forge, and nothing asked of a session that receives a
   digest. Every sentence in it must stay true of the code, so a change in
   the behaviour it describes updates it in the same commit.
   `internal/cli/skill_test.go` pins the quotations its entries name; every
   other sentence of the skill is kept true by hand.
-- The daemon only reads GitHub: `internal/forge/github` issues GraphQL
-  queries and REST GETs, never a write.
+- The daemon only reads a forge: a provider never writes, and
+  `internal/forge/github` issues only GraphQL queries and REST GETs.
 
 A change that prints a field of a fact, a forge type or an API response
 directly, or builds session text outside `internal/digest`, is a defect,

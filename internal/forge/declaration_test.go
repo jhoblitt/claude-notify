@@ -172,6 +172,70 @@ var _ = Describe("Validate", func() {
 		Entry("commit reports with no Change kind", toyDecl,
 			func(d *forge.Declaration) { d.Derived, d.Kinds = nil, d.Kinds[:1] }, `declaration "toy": Commits:`),
 	)
+
+	DescribeTable("refuses, in exactly this line,",
+		func(base func() forge.Declaration, breakIt func(*forge.Declaration), want string) {
+			d := base()
+			breakIt(&d)
+
+			err := d.Validate()
+
+			Expect(err).To(HaveOccurred())
+			Expect(strings.Split(err.Error(), "\n")).To(ContainElement(want))
+			Expect(err.Error()).NotTo(ContainSubstring("IGNORE"))
+		},
+		Entry("a kind of the zero value", toyDecl,
+			func(d *forge.Declaration) { d.Kinds[0].Kind = forge.ThreadKind(0) },
+			`declaration "toy": Kinds[0].Kind: not a known kind`),
+		Entry("a kind past forge.Change", toyDecl,
+			func(d *forge.Declaration) { d.Kinds[0].Kind = forge.ThreadKind(3) },
+			`declaration "toy": Kinds[0].Kind: not a known kind`),
+		Entry("the other kind with a kind", toyDecl,
+			func(d *forge.Declaration) { d.OtherKind.Kind = forge.Issue },
+			`declaration "toy": OtherKind.Kind: the other kind has no kind`),
+		Entry("the other kind marked Change", toyDecl,
+			func(d *forge.Declaration) { d.OtherKind.Change = true },
+			`declaration "toy": OtherKind.Change: the other kind is never a change`),
+		Entry("a kind other than forge.Change marked Change, with no derived subjects", toyDecl,
+			func(d *forge.Declaration) { d.Derived, d.Kinds[0].Change = nil, true },
+			`declaration "toy": Kinds[0].Change: only forge.Change may be marked Change`),
+		Entry("a kind other than forge.Change marked Change, in GitHub's declaration", githubDecl,
+			func(d *forge.Declaration) { d.Kinds[1].Change = true },
+			`declaration "github": Kinds[1].Change: only forge.Change may be marked Change`),
+		Entry("standings equal but for case", toyDecl,
+			func(d *forge.Declaration) { d.Standings[1].Value = "CAPTAIN" },
+			`declaration "toy": Standings[1].Value: duplicate without regard to case`),
+		Entry("a standing in lower case beside its upper case", githubDecl,
+			func(d *forge.Declaration) { d.Standings[7].Value = "owner" },
+			`declaration "github": Standings[7].Value: duplicate without regard to case`),
+		Entry("a link path segment .", toyDecl,
+			func(d *forge.Declaration) { d.Kinds[0].LinkPath = "-/./tickets" },
+			`declaration "toy": Kinds[0].LinkPath: not a valid link path`),
+		Entry("a link path segment ..", toyDecl,
+			func(d *forge.Declaration) { d.Kinds[1].LinkPath = "../proposals" },
+			`declaration "toy": Kinds[1].LinkPath: not a valid link path`),
+		Entry("the other kind's link path of .. alone", toyDecl,
+			func(d *forge.Declaration) { d.OtherKind.LinkPath = ".." },
+			`declaration "toy": OtherKind.LinkPath: not a valid link path`),
+	)
+
+	It("reports an exact duplicate standing once, as a duplicate", func() {
+		d := toyDecl()
+		d.Standings[1].Value = "captain"
+
+		Expect(strings.Split(d.Validate().Error(), "\n")).To(HaveExactElements(
+			`declaration "toy": Standings[1].Value: duplicate`))
+	})
+
+	It("finds in forge.Unconfigured() only what it lacks because it is never registered", func() {
+		d := forge.Unconfigured()
+
+		Expect(strings.Split(d.Validate().Error(), "\n")).To(HaveExactElements(
+			"declaration: Name: not a valid name",
+			"declaration: Title: not a valid word",
+			"declaration: OtherKind.LinkPath: not a valid link path",
+		))
+	})
 })
 
 func toyDecl() forge.Declaration    { return toy.New().Declaration() }

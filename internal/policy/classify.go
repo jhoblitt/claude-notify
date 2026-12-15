@@ -221,10 +221,13 @@ func (p *Policy) hostNamed(name string) *hostRules {
 // on a foreign thread it wakes only beside a review by a wake-eligible
 // author. A recorded derived subject and a subject the account committed
 // to are decided as the account's own threads. The rules are those of the
-// binding's host.
+// binding's host; on a host the policy lacks, every fact holds.
 func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []Decision {
 	host, path := b.Thread.Host, b.Thread.Repo
 	h := p.host(host)
+	if h == nil {
+		return holdAll(facts)
+	}
 	decl := p.declOf(h)
 	trusted := p.Trusted(host, path)
 	ownHeads := make([]bool, len(facts))
@@ -258,6 +261,14 @@ func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.
 			d = table(f.Kind, own, trusted, class, c)
 		}
 		out[i] = Decision{Fact: *f, Disposition: d}
+	}
+	return out
+}
+
+func holdAll(facts []differ.Fact) []Decision {
+	out := make([]Decision, len(facts))
+	for i := range facts {
+		out[i] = Decision{Fact: facts[i], Disposition: Hold}
 	}
 	return out
 }

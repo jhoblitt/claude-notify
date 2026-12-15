@@ -60,6 +60,12 @@ func LoadConfig(ctx context.Context, args ...string) (Config, error) {
 	return got, loadErr
 }
 
+// RunDaemon runs the daemon command with cfg in place of the configuration
+// it would load, serving on socket.
+func RunDaemon(ctx context.Context, e TestEdges, cfg Config, socket string) error {
+	return runDaemon(ctx, e.edges(), cfg, socket)
+}
+
 // ParseRef reads s over the real provider table.
 func ParseRef(s string) (forge.ThreadRef, error) {
 	reg, hosts := providers()

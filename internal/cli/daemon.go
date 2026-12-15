@@ -26,9 +26,6 @@ import (
 // httpTimeout bounds one request to GitHub.
 const httpTimeout = 30 * time.Second
 
-// accountTimeout bounds the account read at start, the token included.
-const accountTimeout = 30 * time.Second
-
 func newDaemonCmd(v *viper.Viper, e edges) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "daemon",
@@ -67,7 +64,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	}()
 
 	reg, table := e.hosts()
-	hosts, unread, err := daemonHosts(ctx, e, reg, table)
+	hosts, unread, err := daemonHosts(ctx, e, reg, table, cfg.Daemon.AccountTimeout)
 	if ctx.Err() != nil {
 		// Interrupted while starting: a stop, not a failure.
 		return nil
@@ -153,11 +150,12 @@ type unread struct {
 }
 
 // daemonHosts opens a client for each host in table through the boundary
-// and reads its account, in order. A host whose account cannot be read is
-// passed unavailable, and listed in unread. With none read, it fails with
-// the first host's error unchanged, so a daemon of one host exits as it
-// always has; a provider or client that cannot be had fails it at once.
-func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forge.Host) (
+// and reads its account, in order, each read bounded by accountTimeout, the
+// token included. A host whose account cannot be read is passed
+// unavailable, and listed in unread. With none read, it fails with the
+// first host's error unchanged, so a daemon of one host exits as it always
+// has; a provider or client that cannot be had fails it at once.
+func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forge.Host, accountTimeout time.Duration) (
 	[]daemon.Host, []unread, error,
 ) {
 	out := make([]daemon.Host, 0, len(table))
@@ -172,7 +170,7 @@ func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forg
 			return nil, nil, err
 		}
 		dh := daemon.Host{Name: h.Name, Provider: p, Reader: client, Legacy: isLegacy(h.Name)}
-		account, err := readAccount(ctx, client)
+		account, err := readAccount(ctx, client, accountTimeout)
 		switch {
 		case err == nil:
 			dh.Account = account.Login
@@ -217,10 +215,8 @@ func hostConfig(e edges, h forge.Host, timeout time.Duration) forge.HostConfig {
 	return c
 }
 
-// readAccount reads the token's account within accountTimeout, getting the
-// token included.
-func readAccount(ctx context.Context, c forge.Client) (forge.Account, error) {
-	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
+func readAccount(ctx context.Context, c forge.Client, timeout time.Duration) (forge.Account, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return c.Account(ctx)
 }

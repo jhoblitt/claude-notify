@@ -340,20 +340,33 @@ func (d *Declaration) validateKinds(v *validator) {
 	v.unique("Kinds", len(d.Kinds), func(i int) any { return d.Kinds[i].Kind }, "Kind")
 	for i, k := range d.Kinds {
 		field := fmt.Sprintf("Kinds[%d]", i)
+		if k.Kind != Change && k.Kind != Issue {
+			v.fail(field+".Kind", "not a known kind")
+		}
 		if _, ok := d.SpaceOf(k.Space); !ok {
 			v.fail(field+".Space", "names no declared space")
 		}
+		if k.Change && k.Kind != Change {
+			v.fail(field+".Change", "only forge.Change may be marked Change")
+		}
 		d.validateKind(v, field, k)
 	}
-	if d.OtherKind.Space != "" {
+	o := d.OtherKind
+	if o.Kind != 0 {
+		v.fail("OtherKind.Kind", "the other kind has no kind")
+	}
+	if o.Space != "" {
 		v.fail("OtherKind.Space", "the other kind has no space")
 	}
-	d.validateKind(v, "OtherKind", d.OtherKind)
+	if o.Change {
+		v.fail("OtherKind.Change", "the other kind is never a change")
+	}
+	d.validateKind(v, "OtherKind", o)
 }
 
 func (d *Declaration) validateKind(v *validator, field string, k Kind) {
 	v.word(field+".Noun", k.Noun)
-	if !linkPathPattern.MatchString(k.LinkPath) {
+	if !validLinkPath(k.LinkPath) {
 		v.fail(field+".LinkPath", "not a valid link path")
 	}
 	if k.Head && d.CI == nil {
@@ -364,10 +377,22 @@ func (d *Declaration) validateKind(v *validator, field string, k Kind) {
 	}
 }
 
+// validLinkPath reports whether p matches the link path pattern with no
+// segment . or .., which would resolve a link away from its subject.
+func validLinkPath(p string) bool {
+	return linkPathPattern.MatchString(p) &&
+		!slices.ContainsFunc(strings.Split(p, "/"), func(seg string) bool { return seg == "." || seg == ".." })
+}
+
 func (d *Declaration) validateStandings(v *validator) {
 	v.values("Standings", "Value", len(d.Standings), func(i int) string { return d.Standings[i].Value }, false)
 	for i, s := range d.Standings {
 		field := fmt.Sprintf("Standings[%d]", i)
+		// A wake list matches a standing by upper case, so two that differ
+		// only in case could not be told apart there.
+		if foldsOntoEarlier(d.Standings[:i], s.Value) {
+			v.fail(field+".Value", "duplicate without regard to case")
+		}
 		if strings.EqualFold(s.Value, "ANY") || strings.EqualFold(s.Value, "BOT") {
 			v.fail(field+".Value", "reserved")
 		}
@@ -390,6 +415,20 @@ func (d *Declaration) validateStandings(v *validator) {
 		}
 		v.nouns("Access.Description", a.Description, false)
 	}
+}
+
+// foldsOntoEarlier reports whether value equals one of earlier without
+// regard to case but none exactly; an exact repeat is reported as a
+// duplicate. Values are ASCII, where folding and upper case agree.
+func foldsOntoEarlier(earlier []Standing, value string) bool {
+	folds := false
+	for _, e := range earlier {
+		if e.Value == value {
+			return false
+		}
+		folds = folds || strings.EqualFold(e.Value, value)
+	}
+	return folds
 }
 
 func (d *Declaration) validateVerdicts(v *validator) {
@@ -460,11 +499,6 @@ func (d *Declaration) validateDerived(v *validator) {
 	}
 	if !d.declaresChange() {
 		v.fail("Derived", "no kind forge.Change marked Change")
-	}
-	for i, k := range d.Kinds {
-		if k.Change && k.Kind != Change {
-			v.fail(fmt.Sprintf("Kinds[%d].Change", i), "only forge.Change may be marked Change")
-		}
 	}
 }
 

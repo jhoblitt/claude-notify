@@ -355,6 +355,27 @@ var _ = Describe("DecideAll", func() {
 		Expect(p.DecideAll(ctx, nil, ownerBinding(trustedRepo, true), sessionDir)).To(BeEmpty())
 	})
 
+	It("holds every fact of an own binding on a host the policy lacks", func() {
+		b := ownerBinding(trustedRepo, true)
+		b.Thread.Host = "unknown.test"
+		facts := []differ.Fact{
+			fact(differ.CIFailing, trustedRepo, nobody),
+			withValue(fact(differ.StateChanged, trustedRepo, listed), "CLOSED"),
+			fact(differ.ThreadUnreadable, trustedRepo, nobody),
+		}
+		for i := range facts {
+			facts[i].Thread = b.Thread
+		}
+
+		got := p.DecideAll(ctx, facts, b, sessionDir)
+
+		Expect(got).To(Equal([]policy.Decision{
+			{Fact: facts[0], Disposition: policy.Hold},
+			{Fact: facts[1], Disposition: policy.Hold},
+			{Fact: facts[2], Disposition: policy.Hold},
+		}))
+	})
+
 	Describe("a recorded backport of the account's pull request", func() {
 		backport := func(repo string) registry.Binding {
 			b := ownerBinding(repo, false)

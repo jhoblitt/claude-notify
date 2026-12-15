@@ -99,10 +99,12 @@ func (h Host) WebBase() string {
 
 var webPattern = regexp.MustCompile(`^https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~-]+)*$`)
 
+const maxWeb = 512
+
 // ValidWeb reports whether base can be a web base: a scheme, a host, an
-// optional port and path prefix, and nothing else.
+// optional port and path prefix, and nothing else, in at most 512 bytes.
 func ValidWeb(base string) bool {
-	return webPattern.MatchString(base)
+	return len(base) <= maxWeb && webPattern.MatchString(base)
 }
 
 // Registry holds the providers by the name their declarations give.

@@ -37,3 +37,16 @@ var _ = DescribeTable("the neutral packages import no provider",
 	Entry(nil, "internal/session"),
 	Entry(nil, "internal/control"),
 )
+
+// The toy is for specs alone: no binary the module builds, the program and
+// its tools, may depend on it.
+var _ = DescribeTable("no binary depends on the toy",
+	func(ctx SpecContext, pattern string) {
+		out, err := exec.CommandContext(ctx, "go", "list", "-deps", module+pattern).Output()
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(strings.Fields(string(out))).NotTo(ContainElement(module+"internal/forge/toy"), "%s", pattern)
+	},
+	Entry(nil, "cmd/..."),
+	Entry(nil, "tools/..."),
+)

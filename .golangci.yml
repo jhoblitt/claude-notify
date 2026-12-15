@@ -153,6 +153,16 @@ linters:
               desc: "only internal/cli and cmd import a provider"
             - pkg: "github.com/jhoblitt/claude-notify/internal/forge/toy"
               desc: "only internal/cli and cmd import a provider"
+        # The toy is a provider only specs use; internal/forge's layout spec
+        # also checks that no binary depends on it.
+        toy-only-in-specs:
+          files:
+            - "$all"
+            - "!$test"
+            - "!**/internal/forge/toy/**"
+          deny:
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/toy"
+              desc: "only specs import the toy"
         provider-github:
           files:
             - "**/internal/forge/github/**"

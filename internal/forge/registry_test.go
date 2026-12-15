@@ -1,6 +1,8 @@
 package forge_test
 
 import (
+	"strings"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -107,6 +109,8 @@ var _ = DescribeTable("ValidWeb",
 	Entry("a trailing slash", "https://git.example.com/", false),
 	Entry("another scheme", "ftp://git.example.com", false),
 	Entry("no host", "https://", false),
+	Entry("a base of the most bytes allowed, 512", "https://h.test/"+strings.Repeat("a", 497), true),
+	Entry("a base of 513 bytes", "https://h.test/"+strings.Repeat("a", 498), false),
 )
 
 var _ = Describe("Host.WebBase", func() {
