@@ -143,6 +143,12 @@ func (c *CI) FailingRollup(v string) bool {
 	return slices.Contains(c.FailingRollups, v)
 }
 
+// NeutralRollup reports whether the provider counts a head with rollup v
+// as neither green nor failing.
+func (c *CI) NeutralRollup(v string) bool {
+	return slices.Contains(c.NeutralRollups, v)
+}
+
 // ItemWords are the words for one kind of item.
 type ItemWords struct {
 	Kind ItemKind

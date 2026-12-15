@@ -422,3 +422,14 @@ var _ = Describe("FailingRollup", func() {
 		Expect(ci.FailingRollup("")).To(BeFalse(), "empty")
 	})
 })
+
+var _ = Describe("NeutralRollup", func() {
+	It("reports only the declared neutral rollups", func() {
+		ci := forge.CI{NeutralRollups: []string{"BECALMED"}, FailingRollups: []string{"STORM"}}
+
+		Expect(ci.NeutralRollup("BECALMED")).To(BeTrue(), "BECALMED")
+		Expect(ci.NeutralRollup("STORM")).To(BeFalse(), "STORM")
+		Expect(ci.NeutralRollup("")).To(BeFalse(), "empty")
+		Expect(github.Declaration().CI.NeutralRollup("FAILURE")).To(BeFalse(), "GitHub declares none")
+	})
+})

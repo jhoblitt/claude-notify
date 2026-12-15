@@ -9,6 +9,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 )
 
 // addItems appends items to the read and its totals. An item with no
@@ -581,5 +582,89 @@ var _ = Describe("Diff", func() {
 		c.PrevHeadChecks[0] = "x"
 
 		Expect(orig).To(Equal(want))
+	})
+})
+
+var _ = Describe("Diff with a verdict withdrawn by absence", func() {
+	voter := func(login string) forge.Actor { return forge.Actor{Login: login, Standing: "deckhand"} }
+	// vote is login's review, made at no known time, as GitLab's approvals
+	// are.
+	vote := func(login, state string) forge.Item {
+		return forge.Item{ID: "v-" + login, Kind: forge.Review, Actor: voter(login), ReviewState: state}
+	}
+	// record makes the record hold each login's review state, its review
+	// already seen.
+	record := func(in *differ.Input, states map[string]string) {
+		in.Prev.ReviewStates = states
+		for login := range states {
+			in.Prev.SeenItems["v-"+login] = time.Time{}
+		}
+	}
+	// voted is a toy proposal, whose declaration withdraws an aye as a nay,
+	// recording ayes by alice and bob, and read completely with bob's aye
+	// alone and no review total, as GitLab reports none. mutate applies the
+	// change under test.
+	voted := func(mutate func(*differ.Input)) differ.Input {
+		return toyInput(func(in *differ.Input) {
+			amendToy(in, func(d *forge.Declaration) {
+				d.Withdrawal = &forge.Withdrawal{Of: []string{"aye"}, As: "nay"}
+			})
+			record(in, map[string]string{"alice": "aye", "bob": "aye"})
+			in.Content.Items = append(in.Content.Items, vote("bob", "aye"))
+			in.Content.ReviewsComplete = true
+			if mutate != nil {
+				mutate(in)
+			}
+		})
+	}
+	withdrawn := func(login string) differ.Fact {
+		return differ.Fact{Kind: differ.ReviewStateChanged, Thread: toyRef, Actor: forge.Actor{Login: login}, Value: "nay"}
+	}
+
+	DescribeTable("reports a missing reviewer's verdict withdrawn only from a complete read",
+		func(mutate func(*differ.Input), want []differ.Fact, wantStates map[string]string) {
+			got, next := diff(voted(mutate))
+
+			Expect(got).To(Equal(want))
+			Expect(next.ReviewStates).To(Equal(wantStates))
+		},
+		Entry("a missing aye, its reviewer named by login alone", nil,
+			[]differ.Fact{withdrawn("alice")},
+			map[string]string{"alice": "nay", "bob": "aye"}),
+		Entry("every missing aye, in order of login", func(in *differ.Input) {
+			record(in, map[string]string{"erin": "aye", "bob": "aye", "dave": "aye", "alice": "aye"})
+		},
+			[]differ.Fact{withdrawn("alice"), withdrawn("dave"), withdrawn("erin")},
+			map[string]string{"alice": "nay", "bob": "aye", "dave": "nay", "erin": "nay"}),
+		Entry("nothing from a read that may lack reviews", func(in *differ.Input) {
+			in.Content.ReviewsComplete = false
+		},
+			[]differ.Fact(nil),
+			map[string]string{"alice": "aye", "bob": "aye"}),
+		Entry("nothing for a missing verdict the declaration does not withdraw", func(in *differ.Input) {
+			record(in, map[string]string{"bob": "aye", "carol": "nay"})
+		},
+			[]differ.Fact(nil),
+			map[string]string{"bob": "aye", "carol": "nay"}),
+		Entry("nothing with the toy unamended", func(in *differ.Input) {
+			decl := toy.New().Declaration()
+			in.Decl = &decl
+		},
+			[]differ.Fact(nil),
+			map[string]string{"alice": "aye", "bob": "aye"}),
+	)
+
+	It("reports a verdict given again after its withdrawal as a review-state change, not an item", func() {
+		in := voted(nil)
+		got, next := diff(in)
+		Expect(got).To(Equal([]differ.Fact{withdrawn("alice")}))
+
+		in.Prev = next
+		in.Content.Items = append(in.Content.Items, vote("alice", "aye"))
+		got, _ = diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{
+			{Kind: differ.ReviewStateChanged, Thread: toyRef, Actor: voter("alice"), Value: "aye"},
+		}))
 	})
 })
