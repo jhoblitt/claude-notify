@@ -1,12 +1,15 @@
 package daemon_test
 
 import (
+	"context"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -136,6 +139,98 @@ var _ = Describe("read cadence", func() {
 		}),
 	)
 })
+
+var _ = Describe("content cadence a provider declares", func() {
+	var (
+		h  *harness
+		tr *toy.Reader
+	)
+
+	// withToy adds a toy host, its declaration amended by each of amend,
+	// with proposal 1 bound, detected as det makes it.
+	withToy := func(det func(*forge.Detection), amend ...func(*forge.Declaration)) {
+		var host daemon.Host
+		host, tr = toyAt(toyHost, amend...)
+		h.extra = []daemon.Host{host}
+		h.rebuild()
+		h.bindOn(tr, toyHost, s1, 1)
+		if det != nil {
+			redetect(tr, det)
+		}
+	}
+
+	// sweepEach sweeps once a minute for minutes, and returns how many
+	// content reads the toy host had after each sweep.
+	sweepEach := func(ctx context.Context, minutes int) []int {
+		GinkgoHelper()
+		out := make([]int, minutes)
+		for i := range out {
+			h.advance(time.Minute)
+			h.cycle(ctx)
+			out[i] = count(tr.Calls(), "Content")
+		}
+		return out
+	}
+
+	rereadEveryTen := func(d *forge.Declaration) { d.Reread = 10 * time.Minute }
+
+	BeforeEach(func() {
+		h = newHarness()
+	})
+
+	It("reads content at the first sweep, not nine minutes later, and again at ten with a Reread of ten minutes",
+		func(ctx SpecContext) {
+			withToy(nil, rereadEveryTen)
+			h.cycle(ctx)
+
+			Expect(sweepEach(ctx, 10)).To(Equal([]int{1, 1, 1, 1, 1, 1, 1, 1, 1, 2}))
+		})
+
+	It("never reads unchanged content again without a Reread", func(ctx SpecContext) {
+		withToy(nil)
+		h.cycle(ctx)
+
+		Expect(sweepEach(ctx, 10)).To(HaveEach(1))
+	})
+
+	DescribeTable("reads content again on a fingerprint",
+		func(ctx SpecContext, from, to string, again bool) {
+			withToy(func(d *forge.Detection) { d.Fingerprint = from }, rereadEveryTen)
+			h.cycle(ctx)
+			redetect(tr, func(d *forge.Detection) { d.Fingerprint = to })
+
+			h.advance(time.Minute)
+			h.cycle(ctx)
+
+			want := 1
+			if again {
+				want = 2
+			}
+			Expect(count(tr.Calls(), "Content")).To(Equal(want))
+		},
+		Entry("that moved, alone", "aa", "bb", true),
+		Entry("that appeared", "", "bb", true),
+		Entry("never when it is gone", "aa", "", false),
+		Entry("never when it stayed", "aa", "aa", false),
+	)
+
+	It("makes the reads of an unmetered host whatever budget it reports, and logs no floor", func(ctx SpecContext) {
+		withToy(nil, func(d *forge.Declaration) { d.Unmetered = true })
+		tr.SetBudget(forge.Budget{})
+
+		h.cycle(ctx)
+
+		Expect(tr.Calls()).To(ContainElements("Content", "Checks:"+toyNode(1)))
+		Expect(h.logs.String()).NotTo(ContainSubstring("below the floor"))
+	})
+})
+
+// redetect changes how r detects toy proposal 1.
+func redetect(r *toy.Reader, change func(*forge.Detection)) {
+	det := toyDetection(1)
+	change(&det)
+	r.Put(det, content())
+}
 
 func moveDetection(h *harness, change func(*forge.Detection)) {
 	d := h.dets[node(1)]

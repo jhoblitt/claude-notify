@@ -960,6 +960,38 @@ var _ = Describe("Handle", func() {
 			Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
 			Expect(got.Live).To(Equal(daemon.LiveStatus{}))
 		})
+
+		It("gives a paced host's pace, and its hold while the hold lasts", func(ctx SpecContext) {
+			pacer := &daemonfakes.FakePacer{}
+			pacer.PerMinuteReturns(60)
+			pacer.HeldUntilReturns(t0.Add(2 * time.Minute))
+			host, _ := toyAt(toyHost)
+			host.Pace = pacer
+			h.extra = []daemon.Host{host}
+			h.rebuild()
+
+			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
+			Expect(string(resp.Body)).To(ContainSubstring(`"pace":60,"held_until":"2026-12-09T12:02:00Z"`))
+			Expect(decodeStatus(resp).Hosts).To(HaveExactElements(
+				HaveField("Pace", 0), SatisfyAll(HaveField("Pace", 60), HaveField("HeldUntil", t0.Add(2*time.Minute)))))
+
+			pacer.HeldUntilReturns(t0.Add(-time.Minute))
+			resp = h.d.Handle(ctx, control.Request{Op: control.OpStatus})
+
+			Expect(string(resp.Body)).To(ContainSubstring(`"pace":60`))
+			Expect(string(resp.Body)).NotTo(ContainSubstring("held_until"))
+		})
+
+		It("has no pace, hold or skipped threads for a host with no pace and nothing skipped", func(ctx SpecContext) {
+			h.bind(s1, 1, registry.Owner)
+			h.cycle(ctx)
+
+			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
+
+			Expect(decodeStatus(resp).Hosts).To(HaveLen(1))
+			Expect(string(resp.Body)).NotTo(Or(
+				ContainSubstring(`"pace"`), ContainSubstring(`"held_until"`), ContainSubstring(`"skipped"`)))
+		})
 	})
 
 	Describe("routing by host", func() {

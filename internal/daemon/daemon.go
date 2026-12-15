@@ -136,6 +136,17 @@ type Listener interface {
 	Serve(ctx context.Context, h control.Handler) error
 }
 
+// Pacer is the request pace of a host that reports no budget:
+// *pace.Limiter.
+//
+//counterfeiter:generate . Pacer
+type Pacer interface {
+	// PerMinute is how many requests start in any minute.
+	PerMinute() int
+	// HeldUntil is when the hold a 429 set ends; zero when not held.
+	HeldUntil() time.Time
+}
+
 // Host is one host the daemon reads, through Reader.
 type Host struct {
 	// Name is compared without regard to case.
@@ -156,6 +167,16 @@ type Host struct {
 	// Legacy marks the host the top-level configuration keys configure; it
 	// supplies the status fields that predate hosts.
 	Legacy bool
+	// Pace is the pace the host's requests go through; nil for a host that
+	// is not paced. A paced host's reads are taken least recently read
+	// first, and status shows its pace and hold.
+	Pace Pacer
+	// Prepare, when set, readies the host's reads, looking its token up, in
+	// a daemon of more than one host: it runs once in each sweep that has
+	// reads of the host due, before them. When it fails, the host is not
+	// read that sweep and its threads count a miss. A daemon of one host
+	// never calls it.
+	Prepare func(ctx context.Context) error
 }
 
 // Deps are the daemon's collaborators. Hosts are the hosts it reads, in
@@ -218,6 +239,14 @@ type Config struct {
 	// a usable read, its detection batch or a due read failing, before its
 	// sessions are told it could not be read; until then it is skipped.
 	UnreadableAfter int
+	// SkippedWarnAfter is how many consecutive sweeps a host's due reads may
+	// be skipped, for its pace, a hold or its share of the sweep, before the
+	// daemon warns, once a run.
+	SkippedWarnAfter int
+	// SkippedUnreadableAfter is how many consecutive sweeps a thread's reads
+	// may be skipped or deferred before its sessions are told it could not
+	// be read.
+	SkippedUnreadableAfter int
 	// InferEvery is the longest time between owner inference rounds; a
 	// session's registration makes one due at the next sweep sooner.
 	InferEvery time.Duration
@@ -252,6 +281,9 @@ func Defaults() Config {
 		RunningBound:    2 * time.Hour,
 		SlowCI:          15 * time.Minute,
 		UnreadableAfter: 5,
+
+		SkippedWarnAfter:       5,
+		SkippedUnreadableAfter: 10,
 
 		InferEvery:            2 * time.Minute,
 		MaxInferReads:         20,
@@ -297,6 +329,13 @@ func (c Config) Validate() error {
 	}
 	if c.UnreadableAfter < 1 {
 		errs = append(errs, fmt.Errorf("unreadable-after %d is not positive: %w", c.UnreadableAfter, ErrInvalidConfig))
+	}
+	if c.SkippedWarnAfter < 1 {
+		errs = append(errs, fmt.Errorf("skipped-warn-after %d is not positive: %w", c.SkippedWarnAfter, ErrInvalidConfig))
+	}
+	if c.SkippedUnreadableAfter < 1 {
+		errs = append(errs, fmt.Errorf("skipped-unreadable-after %d is not positive: %w",
+			c.SkippedUnreadableAfter, ErrInvalidConfig))
 	}
 	if c.MaxInferReads < 1 {
 		errs = append(errs, fmt.Errorf("inference reads per round %d is not positive: %w", c.MaxInferReads, ErrInvalidConfig))

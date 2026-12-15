@@ -288,7 +288,8 @@ type Reader struct {
 	checks     map[string]forge.HeadChecks
 	account    forge.Account
 	accountErr error
-	gate       chan struct{} // while open, Account waits for it to close
+	blocked    chan struct{} // while open, Account waits for it to close
+	gate       func(ctx context.Context, method, nodeID string) error
 	budget     forge.Budget
 	detectErr  error
 	derived    []forge.Derived
@@ -312,6 +313,29 @@ type answers struct {
 
 func (r *Reader) record(call string) {
 	r.calls = append(r.calls, call)
+}
+
+// enter records call and then passes the gate, outside the lock so that the
+// gate may block, returning the error it answers.
+func (r *Reader) enter(ctx context.Context, call, method, nodeID string) error {
+	r.mu.Lock()
+	r.record(call)
+	gate := r.gate
+	r.mu.Unlock()
+	if gate == nil {
+		return nil
+	}
+	return gate(ctx, method, nodeID)
+}
+
+// Gate makes every later read call f first, with the method's name and the
+// thread's node id, empty for a read of several or of none, and fail with
+// the error f returns; nil lets the read go on. The call is recorded first.
+// f is called outside the reader's lock, so it may block.
+func (r *Reader) Gate(f func(ctx context.Context, method, nodeID string) error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.gate = f
 }
 
 // Calls returns one entry per call, in call order: the method's name, and
@@ -371,12 +395,12 @@ func (r *Reader) PutAccount(a forge.Account, err error) {
 // BlockAccount makes Account wait, from now on, until release is called
 // or the call's context ends. Calling release again does nothing.
 func (r *Reader) BlockAccount() (release func()) {
-	gate := make(chan struct{})
+	blocked := make(chan struct{})
 	r.mu.Lock()
-	r.gate = gate
+	r.blocked = blocked
 	r.mu.Unlock()
 	var once sync.Once
-	return func() { once.Do(func() { close(gate) }) }
+	return func() { once.Do(func() { close(blocked) }) }
 }
 
 // AnswerDetect makes Detect answer ds, exactly as given, whatever ids it is
@@ -489,10 +513,12 @@ func (r *Reader) FailMember(err error) {
 
 // Member returns the error FailMember was given, else what was put for
 // path and login, or forge.ErrNotFound.
-func (r *Reader) Member(_ context.Context, path, login string) (forge.Membership, error) {
+func (r *Reader) Member(ctx context.Context, path, login string) (forge.Membership, error) {
+	if err := r.enter(ctx, "Member:"+path+"@"+login, "Member", ""); err != nil {
+		return forge.Membership{}, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.record("Member:" + path + "@" + login)
 	if r.memberErr != nil {
 		return forge.Membership{}, r.memberErr
 	}
@@ -506,13 +532,15 @@ func (r *Reader) Member(_ context.Context, path, login string) (forge.Membership
 // Account returns the account put, after waiting while BlockAccount holds
 // it.
 func (r *Reader) Account(ctx context.Context) (forge.Account, error) {
+	if err := r.enter(ctx, "Account", "Account", ""); err != nil {
+		return forge.Account{}, err
+	}
 	r.mu.Lock()
-	r.record("Account")
-	gate := r.gate
+	blocked := r.blocked
 	r.mu.Unlock()
-	if gate != nil {
+	if blocked != nil {
 		select {
-		case <-gate:
+		case <-blocked:
 		case <-ctx.Done():
 			return forge.Account{}, ctx.Err()
 		}
@@ -528,10 +556,12 @@ func (r *Reader) Account(ctx context.Context) (forge.Account, error) {
 // Resolve returns what PutResolve stated for exactly t, else the detection put
 // whose reference has t's host and path, without regard to case, and t's
 // space and number; any other reference is forge.ErrNotFound.
-func (r *Reader) Resolve(_ context.Context, t forge.ThreadRef) (forge.Detection, error) {
+func (r *Reader) Resolve(ctx context.Context, t forge.ThreadRef) (forge.Detection, error) {
+	if err := r.enter(ctx, "Resolve", "Resolve", ""); err != nil {
+		return forge.Detection{}, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.record("Resolve")
 	if d, ok := r.resolved[t]; ok {
 		return d, nil
 	}
@@ -549,10 +579,12 @@ func sameRef(a, b forge.ThreadRef) bool {
 
 // Detect returns what AnswerDetect stated, else the detection put for each
 // id, in order, one not put carrying forge.ErrNotFound, with the budget set.
-func (r *Reader) Detect(_ context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
+func (r *Reader) Detect(ctx context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
+	if err := r.enter(ctx, "Detect:"+strings.Join(ids, ","), "Detect", ""); err != nil {
+		return nil, forge.Budget{}, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.record("Detect:" + strings.Join(ids, ","))
 	if r.detectErr != nil {
 		return nil, forge.Budget{}, r.detectErr
 	}
@@ -571,10 +603,12 @@ func (r *Reader) Detect(_ context.Context, ids []string) ([]forge.Detection, for
 }
 
 // Content returns the content put for d's node.
-func (r *Reader) Content(_ context.Context, d forge.Detection, _ int) (forge.Content, error) {
+func (r *Reader) Content(ctx context.Context, d forge.Detection, _ int) (forge.Content, error) {
+	if err := r.enter(ctx, "Content", "Content", d.NodeID); err != nil {
+		return forge.Content{}, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.record("Content")
 	c, ok := r.content[d.NodeID]
 	if !ok {
 		return forge.Content{}, forge.ErrNotFound
@@ -584,18 +618,22 @@ func (r *Reader) Content(_ context.Context, d forge.Detection, _ int) (forge.Con
 
 // Checks returns what AnswerChecks stated, else the head checks put for
 // each node asked, keyed by node id; a node with none put is left out.
-func (r *Reader) Checks(_ context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+func (r *Reader) Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error) {
 	ids := make([]string, len(ds))
-	out := map[string]forge.HeadChecks{}
 	for i := range ds {
 		ids[i] = ds[i].NodeID
-		if c, ok := r.checks[ids[i]]; ok {
-			out[ids[i]] = c
+	}
+	if err := r.enter(ctx, "Checks:"+strings.Join(ids, ","), "Checks", ""); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[string]forge.HeadChecks{}
+	for _, id := range ids {
+		if c, ok := r.checks[id]; ok {
+			out[id] = c
 		}
 	}
-	r.record("Checks:" + strings.Join(ids, ","))
 	if r.answers.checks != nil {
 		return maps.Clone(r.answers.checks), nil
 	}
@@ -606,11 +644,13 @@ func (r *Reader) Checks(_ context.Context, ds []forge.Detection) (map[string]for
 // derived subjects put on a path in groups and, with an account, every one
 // put with Assigned set. With no account it clears Assigned on what it
 // returns, as a search with no assignee knows nothing of assignment.
-func (r *Reader) Derived(_ context.Context, groups [][]string, account string, _ time.Duration) (forge.DerivedSearch, error) {
+func (r *Reader) Derived(ctx context.Context, groups [][]string, account string, _ time.Duration) (forge.DerivedSearch, error) {
+	paths := slices.Concat(groups...)
+	if err := r.enter(ctx, "Derived:"+strings.Join(paths, ",")+"@"+account, "Derived", ""); err != nil {
+		return forge.DerivedSearch{}, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	paths := slices.Concat(groups...)
-	r.record("Derived:" + strings.Join(paths, ",") + "@" + account)
 	if r.answers.derived != nil {
 		return *r.answers.derived, nil
 	}
@@ -634,10 +674,12 @@ func (r *Reader) Derived(_ context.Context, groups [][]string, account string, _
 }
 
 // OriginalBy returns what was put for ref, or forge.ErrNotFound.
-func (r *Reader) OriginalBy(_ context.Context, ref forge.ThreadRef, account string) (forge.Original, error) {
+func (r *Reader) OriginalBy(ctx context.Context, ref forge.ThreadRef, account string) (forge.Original, error) {
+	if err := r.enter(ctx, "OriginalBy:"+refName(ref)+"@"+account, "OriginalBy", ""); err != nil {
+		return forge.Original{}, err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.record("OriginalBy:" + refName(ref) + "@" + account)
 	o, ok := r.originals[ref]
 	if !ok {
 		return forge.Original{}, forge.ErrNotFound
@@ -647,20 +689,24 @@ func (r *Reader) OriginalBy(_ context.Context, ref forge.ThreadRef, account stri
 
 // CommitsBy answers what AnswerCommits stated, else each ref, in order,
 // with what was put for it, or with an entry whose Err is forge.ErrNotFound.
-func (r *Reader) CommitsBy(_ context.Context, refs []forge.ThreadRef, account string) ([]forge.Commits, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+func (r *Reader) CommitsBy(ctx context.Context, refs []forge.ThreadRef, account string) ([]forge.Commits, error) {
 	names := make([]string, len(refs))
-	out := make([]forge.Commits, len(refs))
 	for i, ref := range refs {
 		names[i] = refName(ref)
+	}
+	if err := r.enter(ctx, "CommitsBy:"+strings.Join(names, ",")+"@"+account, "CommitsBy", ""); err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]forge.Commits, len(refs))
+	for i, ref := range refs {
 		c, ok := r.commits[ref]
 		if !ok {
 			c = forge.Commits{Ref: ref, Err: forge.ErrNotFound}
 		}
 		out[i] = c
 	}
-	r.record("CommitsBy:" + strings.Join(names, ",") + "@" + account)
 	if r.answers.commits != nil {
 		return slices.Clone(r.answers.commits), nil
 	}

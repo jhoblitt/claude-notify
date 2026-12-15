@@ -151,7 +151,8 @@ func printHosts(w io.Writer, hosts []daemon.HostStatus) {
 	if len(hosts) == 1 && hosts[0].Available {
 		return
 	}
-	for _, h := range hosts {
+	for i := range hosts {
+		h := &hosts[i]
 		if !h.Available {
 			fmt.Fprintf(w, "host %s: unavailable since %s; its threads are not read\n", reduced(h.Host), when(h.Since))
 			continue

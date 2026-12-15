@@ -89,8 +89,8 @@ func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 	}
 	socketCheck, budgetCheck, st, reached := checkDaemon(ctx, v, cfg.Daemon.BudgetFloor)
 	checks = append(checks, socketCheck, budgetCheck)
-	for _, h := range st.Hosts {
-		if !h.Available {
+	for i := range st.Hosts {
+		if h := &st.Hosts[i]; !h.Available {
 			checks = append(checks, check{
 				"host " + reduced(h.Host), checkWarn,
 				"the daemon has not read its account since " + when(h.Since) + "; its threads are not read",

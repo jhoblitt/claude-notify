@@ -571,8 +571,9 @@ func (d *Daemon) status(ctx context.Context, req StatusBody) (st StatusResult, o
 	for i := range statuses {
 		delivery[statuses[i].Session] = statuses[i]
 	}
+	now := d.deps.Clock.Now()
 	d.mu.Lock()
-	out := StatusResult{Sweep: d.sweep, Recovery: d.started, Hosts: d.hostStatuses()}
+	out := StatusResult{Sweep: d.sweep, Recovery: d.started, Hosts: d.hostStatuses(now)}
 	ids := maps.Clone(d.registered)
 	l := d.legacy()
 	legacyRead := l != nil && !l.unavailable
@@ -820,8 +821,9 @@ func (d *Daemon) bindingStatus(b registry.Binding) BindingStatus {
 	return s
 }
 
-// hostStatuses lists every host as status shows it. d.mu must be held.
-func (d *Daemon) hostStatuses() []HostStatus {
+// hostStatuses lists every host as status shows it at now, a paced host's
+// hold only while it lasts. d.mu must be held.
+func (d *Daemon) hostStatuses(now time.Time) []HostStatus {
 	out := make([]HostStatus, len(d.hosts))
 	for i, h := range d.hosts {
 		outcome := h.outcome
@@ -836,9 +838,16 @@ func (d *Daemon) hostStatuses() []HostStatus {
 			Outcome:         outcome,
 			BudgetRemaining: h.budget.Remaining,
 			BudgetResetAt:   h.budget.ResetAt,
+			Skipped:         h.skipped,
 		}
 		if h.account != "" {
 			out[i].Account = digest.Reduce(h.account, h.decl.MaxLogin)
+		}
+		if h.pace != nil {
+			out[i].Pace = h.pace.PerMinute()
+			if held := h.pace.HeldUntil(); held.After(now) {
+				out[i].HeldUntil = held
+			}
 		}
 	}
 	return out

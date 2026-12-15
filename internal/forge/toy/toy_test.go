@@ -484,4 +484,66 @@ var _ = Describe("Reader", func() {
 			"OriginalBy:toy.test/a/a!1@deckhand",
 		}))
 	})
+
+	Describe("Gate", func() {
+		type passed struct{ method, nodeID string }
+
+		It("is passed by every later read, with its method and the thread's node id, after the call is recorded",
+			func(ctx SpecContext) {
+				r.Put(detA, forge.Content{})
+				var got []passed
+				r.Gate(func(gctx context.Context, method, nodeID string) error {
+					Expect(gctx).To(Equal(context.Context(ctx)), "the read's own context")
+					Expect(r.Calls()).NotTo(BeEmpty(), "recorded first")
+					got = append(got, passed{method, nodeID})
+					return nil
+				})
+
+				_, err := r.Account(ctx)
+				Expect(err).NotTo(HaveOccurred())
+				_, err = r.Resolve(ctx, refA)
+				Expect(err).NotTo(HaveOccurred())
+				_, _, err = r.Detect(ctx, []string{"A"})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(r.Content(ctx, detA, 10)).To(Equal(forge.Content{}))
+				_, err = r.Checks(ctx, []forge.Detection{detA})
+				Expect(err).NotTo(HaveOccurred())
+				_, err = r.Derived(ctx, nil, "", time.Second)
+				Expect(err).NotTo(HaveOccurred())
+				_, err = r.CommitsBy(ctx, nil, "")
+				Expect(err).NotTo(HaveOccurred())
+				_, err = r.OriginalBy(ctx, refA, "")
+				Expect(err).To(MatchError(forge.ErrNotFound))
+				_, err = r.Member(ctx, "a/a", "ann")
+				Expect(err).To(MatchError(forge.ErrNotFound))
+
+				Expect(got).To(Equal([]passed{
+					{"Account", ""},
+					{"Resolve", ""},
+					{"Detect", ""},
+					{"Content", "A"},
+					{"Checks", ""},
+					{"Derived", ""},
+					{"CommitsBy", ""},
+					{"OriginalBy", ""},
+					{"Member", ""},
+				}))
+			})
+
+		It("fails a read with the error it answers, and records the read", func(ctx SpecContext) {
+			r.Put(detA, forge.Content{})
+			r.Gate(func(_ context.Context, method, _ string) error {
+				if method == "Content" {
+					return boom
+				}
+				return nil
+			})
+
+			_, err := r.Content(ctx, detA, 10)
+			Expect(err).To(MatchError(boom))
+			_, _, err = r.Detect(ctx, []string{"A"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(r.Calls()).To(Equal([]string{"Content", "Detect:A"}))
+		})
+	})
 })
