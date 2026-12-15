@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "bindings": [
+    {
+      "thread": {
+        "host": "github.com",
+        "repo": "octo/repo",
+        "number": 1
+      },
+      "node_id": "PR_1",
+      "repo_id": "R_repo",
+      "kind": 1,
+      "own": true,
+      "session": "s1",
+      "role": "owner",
+      "explicit": true,
+      "muted": false
+    },
+    {
+      "thread": {
+        "host": "github.com",
+        "repo": "octo/repo",
+        "number": 2
+      },
+      "node_id": "PR_2",
+      "repo_id": "R_repo",
+      "kind": 1,
+      "own": false,
+      "session": "s1",
+      "role": "owner",
+      "explicit": false,
+      "muted": false,
+      "backport_of": 1
+    },
+    {
+      "thread": {
+        "host": "github.com",
+        "repo": "octo/repo",
+        "number": 4
+      },
+      "node_id": "PR_4",
+      "repo_id": "R_repo",
+      "kind": 1,
+      "own": false,
+      "session": "s1",
+      "role": "owner",
+      "explicit": false,
+      "muted": false,
+      "committed": true
+    },
+    {
+      "thread": {
+        "host": "github.com",
+        "repo": "octo/repo",
+        "number": 3
+      },
+      "node_id": "PR_3",
+      "repo_id": "R_repo",
+      "kind": 1,
+      "own": false,
+      "session": "s1",
+      "role": "owner",
+      "explicit": false,
+      "muted": false,
+      "backport_of": 4,
+      "backport_basis": "committed"
+    },
+    {
+      "thread": {
+        "host": "github.com",
+        "repo": "octo/repo",
+        "number": 5
+      },
+      "node_id": "PR_5",
+      "repo_id": "R_repo",
+      "kind": 1,
+      "own": false,
+      "session": "s2",
+      "role": "owner",
+      "explicit": false,
+      "muted": false,
+      "backport_of": 9,
+      "backport_basis": "assigned"
+    }
+  ],
+  "opt_outs": []
+}

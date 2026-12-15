@@ -29,7 +29,7 @@ var _ = Describe("Build", func() {
 					{Kind: differ.ReviewDecisionChanged, Value: "CHANGES_REQUESTED"},
 					{
 						Kind:  differ.ReviewStateChanged,
-						Actor: forge.Actor{Login: "maintainer1", Association: "MEMBER"},
+						Actor: forge.Actor{Login: "maintainer1", Standing: "MEMBER"},
 						Value: "CHANGES_REQUESTED", Count: 3,
 					},
 					{Kind: differ.ItemsAdded, Actor: forge.Actor{Login: "drive-by"}, Count: 1, ItemKind: forge.Comment},
@@ -327,11 +327,11 @@ var _ = Describe("Build", func() {
 		}, "Review by another account: COMMENTED, with 1 inline comment."),
 		Entry("new comments by a collaborator the policy names", true, differ.Fact{
 			Kind: differ.ItemsAdded, ItemKind: forge.Comment, Count: 2,
-			Actor: forge.Actor{Login: "maintainer1", Association: "COLLABORATOR"},
+			Actor: forge.Actor{Login: "maintainer1", Standing: "COLLABORATOR"},
 		}, "2 new comments from @maintainer1 (collaborator)."),
 		Entry("an association outside the vocabulary is not shown", true, differ.Fact{
 			Kind: differ.ItemsAdded, ItemKind: forge.Review, Count: 1,
-			Actor: forge.Actor{Login: "maintainer1", Association: "SUPREME LEADER"},
+			Actor: forge.Actor{Login: "maintainer1", Standing: "SUPREME LEADER"},
 		}, "1 new review from @maintainer1."),
 		Entry("new inline comments by the account", true, differ.Fact{
 			Kind: differ.ItemsAdded, ItemKind: forge.InlineComment, Count: 3, Actor: forge.Actor{Login: "me", IsViewer: true},
@@ -372,11 +372,11 @@ var _ = Describe("Build", func() {
 		}, "Current level: OPEN. Review decision: none. CI on head 1a2b3c4: FAILED. The failing checks could not be identified."),
 		Entry("a review state outside the vocabulary", true, differ.Fact{
 			Kind: differ.ReviewStateChanged, Value: forge.Unknown,
-			Actor: forge.Actor{Login: "maintainer1", Association: forge.Unknown},
+			Actor: forge.Actor{Login: "maintainer1", Standing: forge.Unknown},
 		}, "Review by @maintainer1: UNKNOWN."),
 		Entry("an association GitHub sent outside the vocabulary", true, differ.Fact{
 			Kind: differ.ItemsAdded, ItemKind: forge.Comment, Count: 1,
-			Actor: forge.Actor{Login: "maintainer1", Association: forge.Unknown},
+			Actor: forge.Actor{Login: "maintainer1", Standing: forge.Unknown},
 		}, "1 new comment from @maintainer1."),
 		Entry("failing checks counted on an untrusted thread", false, differ.Fact{
 			Kind: differ.CIFailing, Names: []string{"unit", "lint"}, HeadOID: headOID,
@@ -403,13 +403,13 @@ var _ = Describe("Build", func() {
 	)
 
 	It("tells a review in its state line and inline comments, not again as a new review", func() {
-		member := forge.Actor{Login: "maintainer1", Association: "MEMBER"}
+		member := forge.Actor{Login: "maintainer1", Standing: "MEMBER"}
 		e := digest.Entry{
 			Binding: ownPR("example-org/widget", 9),
 			Trusted: true,
 			Facts: []differ.Fact{
 				{Kind: differ.ReviewStateChanged, Value: "COMMENTED", Count: 2, Actor: member},
-				{Kind: differ.ItemsAdded, ItemKind: forge.Review, Count: 1, Actor: forge.Actor{Login: "MAINTAINER1", Association: "MEMBER"}},
+				{Kind: differ.ItemsAdded, ItemKind: forge.Review, Count: 1, Actor: forge.Actor{Login: "MAINTAINER1", Standing: "MEMBER"}},
 				{Kind: differ.ItemsAdded, ItemKind: forge.InlineComment, Count: 2, Actor: member},
 				{Kind: differ.ReviewStateChanged, Value: "APPROVED", Actor: forge.Actor{Login: "stranger1"}},
 				{Kind: differ.ItemsAdded, ItemKind: forge.Review, Count: 1, Actor: forge.Actor{Login: "stranger1"}},
@@ -528,7 +528,7 @@ var _ = Describe("Build", func() {
 		Expect(authors.IsViewerCallCount()).To(Equal(3))
 		Expect(authors.NamedCallCount()).To(Equal(3), "Named is asked once per fact")
 		for i, login := range []string{"a", "b", "c"} {
-			a, repo := authors.NamedArgsForCall(i)
+			a, _, repo := authors.NamedArgsForCall(i)
 			Expect([]string{a.Login, repo}).To(Equal([]string{login, "example-org/widget"}))
 		}
 	})

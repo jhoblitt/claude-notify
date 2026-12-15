@@ -272,7 +272,7 @@ var _ = Describe("Handle", func() {
 			_, asked := h.forge.ResolveArgsForCall(0)
 			Expect(asked).To(Equal(ref(1)))
 			Expect(h.store.BindArgsForCall(0)).To(Equal(registry.Binding{
-				Thread: resolved.Ref, NodeID: node(1), RepoID: "R_repo", Kind: forge.PullRequest,
+				Thread: resolved.Ref, NodeID: node(1), RepoID: "R_repo", Kind: forge.Change,
 				Own: true, Session: s1, Role: registry.Owner, Explicit: true,
 			}))
 		})
@@ -441,6 +441,39 @@ var _ = Describe("Handle", func() {
 			Expect([]any{sess, t}).To(Equal([]any{s1, ref(1)}))
 		})
 
+		DescribeTable("finds by name only the binding in the body's space",
+			func(ctx SpecContext, space string) {
+				for _, sp := range []string{"issue", "change"} {
+					b := binding(s1, 1, registry.Owner)
+					b.Thread.Space, b.NodeID = sp, "N_"+sp
+					h.bindings = append(h.bindings, b)
+				}
+				body := daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Space: space, Number: 1}
+
+				Expect(h.d.Handle(ctx, request(control.OpUnbind, s1, body))).
+					To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+				Expect(h.forge.ResolveCallCount()).To(BeZero(), "found by name")
+				_, t := h.store.UnbindArgsForCall(0)
+				want := ref(1)
+				want.Space = space
+				Expect(t).To(Equal(want))
+			},
+			Entry("the first space", "issue"),
+			Entry("the second space", "change"),
+		)
+
+		It("resolves, in its space, a body no binding names in that space", func(ctx SpecContext) {
+			h.addToy(h.forge, h.account)
+			body := daemon.ThreadBody{Host: toyHost, Repo: "octo/repo", Space: "change", Number: 1}
+
+			h.d.Handle(ctx, request(control.OpUnbind, s1, body))
+
+			Expect(h.forge.ResolveCallCount()).To(Equal(1), "no binding matched by name")
+			_, asked := h.forge.ResolveArgsForCall(0)
+			Expect(asked).To(Equal(onToy(ref(1), "change")))
+		})
+
 		It("keeps the waiting facts when the unbind was not stored", func(ctx SpecContext) {
 			h.store.UnbindReturns(errors.New("disk full"))
 			Expect(h.d.Handle(ctx, threadReq(control.OpUnbind, s1, 1))).To(Equal(control.Response{Outcome: daemon.OutcomeStoreFailed}))
@@ -524,6 +557,7 @@ var _ = Describe("Handle", func() {
 		})
 
 		It("moves nothing when the thread has no owner", func(ctx SpecContext) {
+			h.forge.ResolveReturns(detection(2), nil)
 			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 2, Target: s2})
 			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeNoOwner}))
 			Expect(h.store.RebindCallCount()).To(BeZero())

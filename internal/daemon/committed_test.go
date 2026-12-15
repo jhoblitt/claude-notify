@@ -12,6 +12,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	gh "github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -231,6 +232,57 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		Entry("when it is on another host", func(det *forge.Detection) { det.Ref.Host = "ghe.example.com" }),
 	)
 
+	It("leaves it unbound, and does not read it again, when it is in another space", func(ctx SpecContext) {
+		h.addToy(h.forge, h.account)
+		asked := onToy(ref(1), "change")
+		det := detection(1)
+		det.Ref, det.State, det.ViewerIsAuthor = onToy(ref(1), "issue"), "active", false
+		det.Kind, det.HeadOID, det.Rollup = forge.Issue, "", ""
+		github[1] = forge.Commits{Ref: asked, Detection: det, OIDs: []string{pushed}}
+		links[s1] = []lookup.Reference{{Ref: asked}}
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(BeEmpty())
+		Expect(readRounds()).To(Equal([][]int{{1}}))
+	})
+
+	It("keeps two linked references differing only in space apart, and settles one whose commit read comes back "+
+		"in another space", func(ctx SpecContext) {
+		h.addToy(h.forge, h.account)
+		spaced := func(space string) forge.ThreadRef { return onToy(ref(1), space) }
+		issue, change := spaced("issue"), spaced("change")
+		det := detection(1)
+		det.Ref, det.NodeID, det.State, det.ViewerIsAuthor = change, "N_change", "active", false
+		h.mu.Lock()
+		h.dets[det.NodeID] = det
+		h.checks[det.NodeID] = forge.HeadChecks{HeadOID: head1, Checks: green}
+		h.contents[det.NodeID] = content()
+		h.mu.Unlock()
+		h.forge.CommitsByStub = func(_ context.Context, refs []forge.ThreadRef, _ string) ([]forge.Commits, error) {
+			out := make([]forge.Commits, len(refs))
+			for i, r := range refs {
+				// Both come back as the change, so the issue's read is in
+				// another space than asked.
+				out[i] = forge.Commits{Ref: r, Detection: det, OIDs: []string{pushed}}
+			}
+			return out, nil
+		}
+		links[s1] = []lookup.Reference{{Ref: issue}, {Ref: change}}
+
+		round(ctx)
+		round(ctx)
+
+		Expect(h.forge.CommitsByCallCount()).To(Equal(1), "both settled in the first round")
+		_, refs, _ := h.forge.CommitsByArgsForCall(0)
+		Expect(refs).To(Equal([]forge.ThreadRef{change, issue}), "two candidates, in key order")
+		want := committedTo(s1, 1)
+		want.Thread, want.NodeID = change, det.NodeID
+		Expect(bindings()).To(ConsistOf(want))
+		Expect(h.logs.String()).To(ContainSubstring(`"reason":"another space"`))
+	})
+
 	It("does not read again one GitHub does not show", func(ctx SpecContext) {
 		link(s1, 1)
 
@@ -314,7 +366,7 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		got := readRounds()
 		Expect(got).To(HaveLen(4))
 		for _, batch := range got {
-			Expect(len(batch)).To(BeNumerically("<=", forge.CommitBatchSize))
+			Expect(len(batch)).To(BeNumerically("<=", gh.CommitBatchSize))
 		}
 		Expect(slices.Concat(got[0], got[1])).To(HaveLen(40), "the first round's two requests")
 		Expect(got[2][:5]).To(Equal([]int{41, 42, 43, 44, 45}), "those not read the first round come first the second")

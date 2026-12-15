@@ -40,14 +40,15 @@ func (m *threadMemory) see(det forge.Detection, now time.Time) {
 	m.seen, m.seenHead, m.seenRollup = true, det.HeadOID, det.Rollup
 }
 
-// readChecks notes a CI read of det's head made at now.
-func (m *threadMemory) readChecks(det forge.Detection, checks []forge.Check, now time.Time) {
+// readChecks notes a CI read of det's head made at now, its checks judged
+// running by decl; with no CI declared, none is running.
+func (m *threadMemory) readChecks(decl *forge.Declaration, det forge.Detection, checks []forge.Check, now time.Time) {
 	if det.HeadOID != m.ciHead {
 		m.runningSince = time.Time{}
 	}
 	m.ciRead, m.ciHead, m.ciRollup, m.ciAt = true, det.HeadOID, det.Rollup, now
 	switch {
-	case !slices.ContainsFunc(checks, differ.Running):
+	case decl.CI == nil || !slices.ContainsFunc(checks, decl.CI.Running):
 		m.runningSince = time.Time{}
 	case m.runningSince.IsZero():
 		m.runningSince = now
@@ -81,9 +82,9 @@ type records struct {
 // record waits for green to be reported; and otherwise every SlowCI, except
 // for a head every record reports green. updatedAt does not move on check
 // results, which is why CI has a cadence of its own.
-func (m *threadMemory) ciDue(det forge.Detection, r records, now time.Time, cfg Config) bool {
+func (m *threadMemory) ciDue(decl *forge.Declaration, det forge.Detection, r records, now time.Time, cfg Config) bool {
 	switch {
-	case !hasHead(det):
+	case !hasHead(decl, det):
 		return false
 	case r.baseline || !m.ciRead || det.HeadOID != m.ciHead || det.Rollup != m.ciRollup:
 		return true
@@ -124,10 +125,10 @@ func (r *records) note(rec differ.Delivered, ok bool, det forge.Detection, cfg C
 	}
 }
 
-// hasHead reports whether det is a pull request with a head commit, the only
-// kind of thread that has checks.
-func hasHead(det forge.Detection) bool {
-	return det.Kind == forge.PullRequest && det.HeadOID != ""
+// hasHead reports whether det is of a kind decl declares with a head, the
+// only kind of thread that has checks, and has a head commit.
+func hasHead(decl *forge.Declaration, det forge.Detection) bool {
+	return decl.KindOf(det.Kind).Head && det.HeadOID != ""
 }
 
 // needsBaseline: no record, or one that never stated a level because the

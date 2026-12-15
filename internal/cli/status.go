@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,13 +20,14 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/digest"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
 // errNoSelect reports a --session the daemon did not apply.
 var errNoSelect = errors.New("the daemon did not limit status to one session: it predates status --session; restart it")
 
-func newStatusCmd(v *viper.Viper) *cobra.Command {
+func newStatusCmd(v *viper.Viper, e edges) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show bindings by session, the last sweep, the GitHub budget and delivery state",
@@ -54,7 +56,8 @@ func newStatusCmd(v *viper.Viper) *cobra.Command {
 			if req.Session != "" && st.Session == "" {
 				return errNoSelect
 			}
-			printStatus(cmd.OutOrStdout(), st, req.Pending)
+			reg, hosts := e.hosts()
+			printStatus(cmd.OutOrStdout(), st, req.Pending, reg, hosts)
 			return nil
 		},
 	}
@@ -100,8 +103,9 @@ func fetchStatus(ctx context.Context, v *viper.Viper, req daemon.StatusBody) (da
 // pending asked for them. Every string in it is printed reduced, whatever
 // the daemon already did to it, and a session's name is quoted as well. The
 // one exception is a preview's text, which is digest text printed with only
-// its printable characters.
-func printStatus(w io.Writer, st daemon.StatusResult, pending bool) {
+// its printable characters. A binding's words are its host's declaration's,
+// as reg and hosts give it.
+func printStatus(w io.Writer, st daemon.StatusResult, pending bool, reg *forge.Registry, hosts []forge.Host) {
 	sw := st.Sweep
 	fmt.Fprintf(w, "last sweep: %s (%s)\n", when(sw.At), reduced(sw.Outcome))
 	if sw.BudgetResetAt.IsZero() {
@@ -109,6 +113,7 @@ func printStatus(w io.Writer, st daemon.StatusResult, pending bool) {
 	} else {
 		fmt.Fprintf(w, "github budget: %d remaining, resets %s\n", sw.BudgetRemaining, when(sw.BudgetResetAt))
 	}
+	printHosts(w, st.Hosts)
 	printWakeAssociations(w, st.WakeAssociations)
 	if st.Recovery.BindingsRestored {
 		fmt.Fprintln(w, "at start: bindings were restored from their backup")
@@ -124,7 +129,7 @@ func printStatus(w io.Writer, st daemon.StatusResult, pending bool) {
 		fmt.Fprintln(w, "no sessions with bindings or facts")
 	}
 	for i := range st.Sessions {
-		printSession(w, &st.Sessions[i])
+		printSession(w, &st.Sessions[i], reg, hosts)
 		if pending {
 			printPreview(w, &st.Sessions[i], st.Session != "")
 		}
@@ -137,6 +142,29 @@ func printStatus(w io.Writer, st daemon.StatusResult, pending bool) {
 	}
 	for _, o := range st.Orphaned {
 		fmt.Fprintf(w, "orphaned: session %s holds %d facts and no binding\n", reduced(o.Session), o.Facts)
+	}
+}
+
+// printHosts writes a line for each host, except for a daemon whose one
+// host is available, whose failures the last sweep line already shows.
+func printHosts(w io.Writer, hosts []daemon.HostStatus) {
+	if len(hosts) == 1 && hosts[0].Available {
+		return
+	}
+	for _, h := range hosts {
+		if !h.Available {
+			fmt.Fprintf(w, "host %s: unavailable since %s; its threads are not read\n", reduced(h.Host), when(h.Since))
+			continue
+		}
+		fmt.Fprintf(w, "host %s: reads as %s", reduced(h.Host), reduced(h.Account))
+		if h.Outcome != daemon.SweepOK && h.Outcome != daemon.SweepNone {
+			fmt.Fprintf(w, "; last read %s", reduced(h.Outcome))
+		}
+		if h.BudgetResetAt.IsZero() {
+			fmt.Fprintln(w, "; budget not read yet")
+		} else {
+			fmt.Fprintf(w, "; budget %d remaining, resets %s\n", h.BudgetRemaining, when(h.BudgetResetAt))
+		}
 	}
 }
 
@@ -205,7 +233,7 @@ func printLive(w io.Writer, l daemon.LiveStatus) {
 	fmt.Fprintln(w)
 }
 
-func printSession(w io.Writer, s *daemon.SessionStatus) {
+func printSession(w io.Writer, s *daemon.SessionStatus, reg *forge.Registry, hosts []forge.Host) {
 	fmt.Fprintf(w, "session %s%s", reduced(s.Session), sessionName(s.Name))
 	switch {
 	case s.Registered:
@@ -220,15 +248,22 @@ func printSession(w io.Writer, s *daemon.SessionStatus) {
 	}
 	fmt.Fprintln(w)
 	for _, b := range s.Bindings {
+		// A daemon names no host for a binding on the legacy host, and one
+		// that predates hosts names none for any.
+		decl := declarationOf(reg, hosts, cmp.Or(b.Host, legacyHost))
+		thread, sigil := threadName(b.Thread, sigils(&decl))
 		var flags []string
-		backport := b.BackportOf > 0 && b.BackportOf <= math.MaxInt32
+		derived := ""
+		if decl.Derived != nil && b.BackportOf > 0 && b.BackportOf <= math.MaxInt32 {
+			derived = decl.Derived.Status + " " + sigil + strconv.Itoa(b.BackportOf)
+		}
 		for _, f := range []struct {
 			on   bool
 			name string
 		}{
-			{backport, "backport of #" + strconv.Itoa(b.BackportOf)},
-			{b.Own && !backport, "own"},
-			{b.Committed && !b.Own && !backport, "committed to"},
+			{derived != "", derived},
+			{b.Own && derived == "", "own"},
+			{b.Committed && !b.Own && derived == "", "committed to"},
 			{b.Explicit, "explicit"},
 			{b.Role == daemon.RoleOwner && !b.Explicit, "inferred"},
 			{b.Muted, "muted"},
@@ -237,7 +272,7 @@ func printSession(w io.Writer, s *daemon.SessionStatus) {
 				flags = append(flags, f.name)
 			}
 		}
-		fmt.Fprintf(w, "  %s %s", reduced(b.Role), threadName(b.Thread))
+		fmt.Fprintf(w, "  %s %s", reduced(b.Role), thread)
 		if len(flags) > 0 {
 			fmt.Fprintf(w, " (%s)", strings.Join(flags, ", "))
 		}
@@ -333,14 +368,26 @@ func sessionName(name string) string {
 	return ` "` + name + `"`
 }
 
-// threadName reduces a thread name of the form HOST/OWNER/REPO#N, keeping
-// the number's '#'.
-func threadName(s string) string {
-	name, n, ok := strings.Cut(s, "#")
-	if !ok {
-		return reduced(s)
+// sigils are the sigils of decl's spaces, or '#' when it declares none, as
+// for a thread on a host the daemon does not read.
+func sigils(decl *forge.Declaration) string {
+	var b strings.Builder
+	for _, sp := range decl.Spaces {
+		b.WriteString(sp.Sigil)
 	}
-	return reduced(name) + "#" + reduced(n)
+	return cmp.Or(b.String(), "#")
+}
+
+// threadName reduces a thread name of the form HOST/PATH<sigil>N, keeping
+// the first of sigils in it, and returns that sigil; or '#' when there is
+// none.
+func threadName(s, sigils string) (name, sigil string) {
+	i := strings.IndexAny(s, sigils)
+	if i < 0 {
+		return reduced(s), "#"
+	}
+	sigil = s[i : i+1]
+	return reduced(s[:i]) + sigil + reduced(s[i+1:]), sigil
 }
 
 func when(t time.Time) string {

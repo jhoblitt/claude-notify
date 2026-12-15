@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +23,9 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -178,6 +182,86 @@ var _ = Describe("daemon", func() {
 		Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
 		Expect(state).NotTo(BeADirectory())
 		Expect(socket).NotTo(BeAnExistingFile())
+	})
+
+	Context("with a second host", func() {
+		var toyReader *toy.Reader
+
+		BeforeEach(func() {
+			p := toy.New()
+			toyReader = p.Reader("toy.test")
+			toyReader.SetAccount("toy-me", nil)
+			edges.Providers = func() (*forge.Registry, []forge.Host) {
+				reg, err := forge.NewRegistry(github.New(), p)
+				Expect(err).NotTo(HaveOccurred())
+				return reg, []forge.Host{
+					{Name: "github.com", Provider: "github", Web: "https://github.com"},
+					{Name: "toy.test", Provider: "toy", Web: "https://toy.test"},
+				}
+			}
+		})
+
+		// serve starts the daemon, waits until it answers, and returns its
+		// log; the daemon stops when the spec ends.
+		serve := func(ctx SpecContext) *syncBuffer {
+			runCtx, stop := context.WithCancel(ctx)
+			logs := &syncBuffer{}
+			done := make(chan error, 1)
+			go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, logs) }()
+			DeferCleanup(func() {
+				stop()
+				Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+			})
+			Eventually(func() error {
+				_, err := control.Call(ctx, socket, control.Request{Op: control.OpStatus})
+				return err
+			}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+			return logs
+		}
+
+		It("serves with the registry open while one host refuses its token, and status shows that host unavailable",
+			func(ctx SpecContext) {
+				toyReader.SetAccount("", errors.New("toy refused the token"))
+
+				logs := serve(ctx)
+				out := &syncBuffer{}
+				Expect(cli.RunWith(ctx, edges, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
+
+				Expect(state).To(BeADirectory())
+				Expect(out.String()).To(MatchRegexp(`\nhost toy\.test: unavailable since \S+; its threads are not read\n`))
+				Expect(out.String()).To(ContainSubstring("\nhost github.com: reads as octo-cat;"))
+				Expect(logs.String()).To(SatisfyAll(
+					ContainSubstring(`"level":"ERROR","msg":"host unavailable; its threads are not read until its account can be read",`+
+						`"host":"toy.test","error":"toy refused the token"`),
+					ContainSubstring(`"msg":"daemon started"`), ContainSubstring(`"account":"octo-cat"`)))
+				Expect(strings.Count(logs.String(), "host unavailable")).To(Equal(1))
+			})
+
+		It("serves while the legacy host refuses its token, and logs its start with no account", func(ctx SpecContext) {
+			gh.fail(http.StatusUnauthorized)
+
+			logs := serve(ctx)
+
+			Expect(logs.String()).To(SatisfyAll(
+				ContainSubstring(`"msg":"host unavailable; its threads are not read until its account can be read","host":"github.com"`),
+				MatchRegexp(`"msg":"daemon started".*"account":""`)))
+			Expect(toyReader.Calls()).To(Equal([]string{"Account"}))
+		})
+
+		It("exits with the first host's message, before opening the registry, when both refuse", func(ctx SpecContext) {
+			gh.fail(http.StatusUnauthorized)
+			toyReader.SetAccount("", errors.New("toy refused the token"))
+			stderr := &syncBuffer{}
+			done := make(chan error, 1)
+			go func() { done <- cli.RunWith(ctx, edges, []string{"daemon"}, nil, &syncBuffer{}, stderr) }()
+
+			var err error
+			Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(&err))
+
+			Expect(err).To(MatchError("reading the GitHub account: requesting /user: status 401 Unauthorized"))
+			Expect(state).NotTo(BeADirectory())
+			Expect(stderr.String()).NotTo(ContainSubstring("host unavailable"))
+		})
 	})
 
 	It("rejects its configuration before taking the socket", func(ctx SpecContext) {

@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/version"
 )
 
@@ -37,6 +38,9 @@ type edges struct {
 	run          CommandRunner
 	githubAPI    string
 	hookDeadline time.Duration
+	// providers replaces the provider registry and the host table; nil
+	// keeps the real ones.
+	providers func() (*forge.Registry, []forge.Host)
 }
 
 func realEdges() edges {
@@ -79,10 +83,10 @@ func newRootCmd(v *viper.Viper, e edges, stdin io.Reader, stdout, stderr io.Writ
 	cmd.AddCommand(
 		newDaemonCmd(v, e),
 		newHookCmd(v, e, stderr),
-		newStatusCmd(v),
+		newStatusCmd(v, e),
 		newDoctorCmd(v, e),
 	)
-	cmd.AddCommand(newThreadCmds(v)...)
+	cmd.AddCommand(newThreadCmds(v, e)...)
 	return cmd
 }
 

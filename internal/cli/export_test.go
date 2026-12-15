@@ -8,17 +8,24 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
-// TestEdges replaces the outside world a command reaches.
+// TestEdges replaces the outside world a command reaches. Providers, when
+// set, replaces the provider registry and the host table.
 type TestEdges struct {
 	Run          CommandRunner
 	GitHubAPI    string
 	HookDeadline time.Duration
+	Providers    func() (*forge.Registry, []forge.Host)
 }
 
 func (e TestEdges) edges() edges {
-	return edges{run: e.Run, githubAPI: e.GitHubAPI, hookDeadline: cmp.Or(e.HookDeadline, hookDeadline)}
+	return edges{
+		run: e.Run, githubAPI: e.GitHubAPI, hookDeadline: cmp.Or(e.HookDeadline, hookDeadline), providers: e.Providers,
+	}
 }
 
 // RunWith is Run with e in place of the real edges.
@@ -53,7 +60,22 @@ func LoadConfig(ctx context.Context, args ...string) (Config, error) {
 	return got, loadErr
 }
 
-var ParseRef = parseRef
+// ParseRef reads s over the real provider table.
+func ParseRef(s string) (forge.ThreadRef, error) {
+	reg, hosts := providers()
+	return parseRef(reg, hosts, s)
+}
+
+// PolicyHosts is the policy's rules for each host in table, as the daemon
+// command builds them with the default configuration.
+func PolicyHosts(reg *forge.Registry, table []forge.Host) []policy.Host {
+	return policyHosts(reg, table, defaultConfig().Policy)
+}
+
+var (
+	RefName   = refName
+	Providers = providers
+)
 
 const (
 	PluginName      = pluginName

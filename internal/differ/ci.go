@@ -8,28 +8,9 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
-// A check has a conclusion once it has completed. A completed check that
-// neither passed nor failed (STALE, say) blocks green without failing;
-// ACTION_REQUIRED waits for a person and blocks nothing.
-var (
-	passing = map[string]bool{"SUCCESS": true, "NEUTRAL": true, "SKIPPED": true}
-	failing = map[string]bool{
-		"FAILURE": true, "TIMED_OUT": true,
-		"CANCELLED":       true, //nolint:misspell // GitHub's CheckConclusionState spelling
-		"STARTUP_FAILURE": true, "ERROR": true,
-	}
-)
-
-// Running reports whether c is actually running: started and not finished.
-// A check queued, requested, pending or waiting for approval has not
-// started and can stay so indefinitely.
-func Running(c forge.Check) bool {
-	return c.Conclusion == "" && c.Status == "IN_PROGRESS"
-}
-
 // checkSet is one head's checks by name, the latest result for a name
 // winning. Two workflows with a job of the same name collapse into one
-// check here, so GitHub's rollup has the last word on failing (see
+// check here, so the provider's rollup has the last word on failing (see
 // failingRollup). Keying checks by workflow as well as name is left for
 // later: it needs the GraphQL shape checked against a real re-run.
 type checkSet map[string]forge.Check
@@ -44,32 +25,29 @@ type ciLevel struct {
 	passed     int
 	inProgress int
 	queued     int
-	// awaiting checks wait for a person: status WAITING, or concluded
-	// ACTION_REQUIRED. They can wait indefinitely and do not block green.
+	// awaiting checks wait for a person. They can wait indefinitely and do
+	// not block green.
 	awaiting int
-	// other checks completed neither passing nor failing.
+	// other checks completed neither passing nor failing; they block green
+	// without failing.
 	other int
 }
 
-func (cs checkSet) level() ciLevel {
+func (cs checkSet) level(ci *forge.CI) ciLevel {
 	var l ciLevel
 	for _, name := range cs.names() {
-		c := cs[name]
-		switch {
-		case passing[c.Conclusion]:
+		switch ci.Classify(cs[name]) {
+		case forge.CheckPassed:
 			l.passed++
-		case failing[c.Conclusion]:
+		case forge.CheckFailed:
 			l.failing = append(l.failing, name)
-		case c.Conclusion == "ACTION_REQUIRED":
+		case forge.CheckAwaiting:
 			l.awaiting++
-		case c.Conclusion != "":
+		case forge.CheckOther:
 			l.other++
-		case Running(c):
+		case forge.CheckRunning:
 			l.inProgress++
-		case c.Status == "WAITING":
-			l.awaiting++
 		default:
-			// QUEUED, REQUESTED and PENDING are all yet to start.
 			l.queued++
 		}
 	}
@@ -82,31 +60,29 @@ func (l ciLevel) settled() bool {
 	return len(l.failing) == 0 && l.other == 0 && l.inProgress == 0 && l.queued == 0
 }
 
-// failingRollups are the rollup states in which GitHub counts a head as
-// failing.
-var failingRollups = map[string]bool{"FAILURE": true, "ERROR": true}
-
-// failingRollup returns the current head's rollup state when it is failing,
-// and "" otherwise.
+// failingRollup returns the current head's rollup state when the provider
+// counts it failing, and "" otherwise.
 func (d *differ) failingRollup() string {
-	if failingRollups[d.in.Cur.Rollup] {
+	if d.decl.CI.FailingRollup(d.in.Cur.Rollup) {
 		return d.in.Cur.Rollup
 	}
 	return ""
 }
 
 // judged reports whether the head counts as settled, and as green, which
-// is settled with at least one check passed: l must be settled, GitHub's
-// rollup must not be failing, and every check must have been read.
+// is settled with at least one check passed: l must be settled, the
+// provider's rollup must not be failing, and every check must have been
+// read.
 func (d *differ) judged(l ciLevel) (settled, green bool) {
 	settled = l.settled() && d.failingRollup() == "" && !d.in.ChecksIncomplete
 	return settled, settled && l.passed > 0
 }
 
-// freshChecks returns the CI read's results when there was one and it was
-// for the current head.
+// freshChecks returns the CI read's results when the declaration has CI and
+// there was a read for the current head. Every use of the declaration's CI
+// is behind it.
 func (d *differ) freshChecks() (checkSet, bool) {
-	if d.in.Checks == nil || d.in.ChecksHeadOID != d.in.Cur.HeadOID {
+	if d.decl.CI == nil || d.in.Checks == nil || d.in.ChecksHeadOID != d.in.Cur.HeadOID {
 		return nil, false
 	}
 	cs := checkSet{}
@@ -131,7 +107,7 @@ func (d *differ) ci(grace, fewerChecksWait time.Duration) {
 	if !ok {
 		return
 	}
-	l := cs.level()
+	l := cs.level(d.decl.CI)
 	n := &d.next
 	n.HeadChecks = union(n.HeadChecks, cs.names())
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 func ciFailing(inProgress int, names ...string) differ.Fact {
@@ -388,7 +389,7 @@ var _ = Describe("Diff on CI results", func() {
 var _ = Describe("Running", func() {
 	DescribeTable("tells a check that has started and not finished",
 		func(c forge.Check, want bool) {
-			Expect(differ.Running(c)).To(Equal(want), "check %+v", c)
+			Expect(github.Declaration().CI.Running(c)).To(Equal(want), "check %+v", c)
 		},
 		Entry("in progress", forge.Check{Status: "IN_PROGRESS"}, true),
 		Entry("queued", forge.Check{Status: "QUEUED"}, false),

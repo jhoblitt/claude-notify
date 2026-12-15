@@ -1,7 +1,7 @@
 // Package daemon is claude-notify's sweep loop and control-socket handler: it
-// reads every bound thread from GitHub, diffs it against what was last
-// observed, has the policy decide each fact, hands the decisions to the
-// deliverer, and answers the hook and the human's commands.
+// reads every bound thread through its host's reader, diffs it against what
+// was last observed, has the policy decide each fact, hands the decisions to
+// the deliverer, and answers the hook and the human's commands.
 package daemon
 
 import (
@@ -24,16 +24,17 @@ import (
 
 //go:generate go tool counterfeiter -generate
 
-// Forge reads threads from GitHub: *forge.Client.
+// Forge reads the threads of one host: a forge.Client.
 //
 //counterfeiter:generate . Forge
 type Forge interface {
+	Account(ctx context.Context) (forge.Account, error)
 	Detect(ctx context.Context, nodeIDs []string) ([]forge.Detection, forge.Budget, error)
 	Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error)
 	Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error)
 	Resolve(ctx context.Context, ref forge.ThreadRef) (forge.Detection, error)
-	Backports(ctx context.Context, groups [][]string, assignee string, requestTimeout time.Duration) (
-		forge.BackportSearch, error)
+	Derived(ctx context.Context, groups [][]string, assignee string, requestTimeout time.Duration) (
+		forge.DerivedSearch, error)
 	CommitsBy(ctx context.Context, refs []forge.ThreadRef, login string) ([]forge.Commits, error)
 	OriginalBy(ctx context.Context, ref forge.ThreadRef, login string) (forge.Original, error)
 }
@@ -60,10 +61,12 @@ type Store interface {
 //counterfeiter:generate . Policy
 type Policy interface {
 	Expire(now time.Time)
-	RememberPush(repo, login string, canPush bool, now time.Time)
+	RememberPush(host, path, login string, canPush bool, now time.Time)
+	// SetViewer records login as the account on host.
+	SetViewer(host, login string)
 	DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []policy.Decision
-	// WakeAssociations returns the wake-associations list; status shows
-	// it.
+	// WakeAssociations returns the legacy host's wake-associations list;
+	// status shows it.
 	WakeAssociations() []string
 }
 
@@ -72,7 +75,7 @@ type Policy interface {
 //
 //counterfeiter:generate . Deliverer
 type Deliverer interface {
-	Swept(at time.Time)
+	Swept(host string, at time.Time)
 	Offer(ctx context.Context, sessionID string, decided []policy.Decision) error
 	Flush(ctx context.Context)
 	Tick(ctx context.Context)
@@ -132,14 +135,37 @@ type Listener interface {
 	Serve(ctx context.Context, h control.Handler) error
 }
 
-// Deps are the daemon's collaborators. A nil Clock reads the system clock; a
-// nil Logger is slog.Default(). Recovery is what registry.Open repaired.
-// Lister is the live listing status reads; with none, status reports it
-// unread. Lookup is what owner inference reads; with none, no owner is
-// inferred. Account is the token's account login; with none, or no Reflog,
-// no pull request is bound as one the account committed to.
+// Host is one host the daemon reads, through Reader.
+type Host struct {
+	// Name is compared without regard to case.
+	Name string
+	// Provider's declaration is read once, in New.
+	Provider forge.Provider
+	// Reader is read only through the boundary, which New puts it behind
+	// unless it already is.
+	Reader Forge
+	// Account is the login read at start, which the reads that name the
+	// account send; with none, this host makes none of them.
+	Account string
+	// Unavailable marks a host whose account could not be read at start:
+	// its Account is ignored, its threads are not read, and its account is
+	// read again apart from the sweep until it can be. An empty Account
+	// alone does not make a host unavailable.
+	Unavailable bool
+	// Legacy marks the host the top-level configuration keys configure; it
+	// supplies the status fields that predate hosts.
+	Legacy bool
+}
+
+// Deps are the daemon's collaborators. Hosts are the hosts it reads, in
+// order; the first is the one a control request naming no host means. A
+// nil Clock reads the system clock; a nil Logger is slog.Default().
+// Recovery is what registry.Open repaired. Lister is the live listing
+// status reads; with none, status reports it unread. Lookup is what owner
+// inference reads; with none, no owner is inferred. With no Reflog, no
+// subject is bound as one the account committed to.
 type Deps struct {
-	Forge     Forge
+	Hosts     []Host
 	Store     Store
 	Policy    Policy
 	Deliverer Deliverer
@@ -150,7 +176,6 @@ type Deps struct {
 	Clock     Clock
 	Logger    *slog.Logger
 	Recovery  registry.Recovery
-	Account   string
 }
 
 // Config is the daemon's cadence and limits.
@@ -160,9 +185,11 @@ type Config struct {
 	// SweepTimeout bounds one sweep, every read and command in it included;
 	// zero takes twice Interval.
 	SweepTimeout time.Duration
-	// ResolveTimeout bounds the GitHub read a control request makes to
-	// resolve a thread's name; it stays below the control connection's own
-	// deadline, so the request is answered.
+	// ResolveTimeout bounds each read of a host that is not part of the
+	// sweep: the one a control request makes, from whichever host it is
+	// routed to, to resolve a thread's name, and each of inference's reads
+	// and searches. It stays below the control connection's own deadline, so
+	// a request is answered.
 	ResolveTimeout time.Duration
 	// TickInterval is the time between the deliverer's ticks.
 	TickInterval time.Duration
@@ -173,8 +200,9 @@ type Config struct {
 	FewerChecksWait time.Duration
 	// ContentWindow is how many of each kind of item a content read takes.
 	ContentWindow int
-	// BudgetFloor is the GraphQL budget left for the sessions' own use:
-	// below it a sweep makes no content or CI reads.
+	// BudgetFloor is the budget left on each host for the sessions' own use,
+	// judged per host: a sweep makes no content or CI reads on a host whose
+	// budget is below it.
 	BudgetFloor int
 	// FastCIWindow is how long a pull request's checks are read every sweep
 	// after its head or rollup was seen to change.
@@ -192,18 +220,21 @@ type Config struct {
 	// InferEvery is the longest time between owner inference rounds; a
 	// session's registration makes one due at the next sweep sooner.
 	InferEvery time.Duration
-	// MaxInferReads bounds the GitHub reads one inference round makes.
+	// MaxInferReads bounds the reads one inference round makes, on every
+	// host together.
 	MaxInferReads int
 	// MaxInferredPerSession caps the owner bindings inference makes for one
 	// session; at the cap it makes no more for it.
 	MaxInferredPerSession int
-	// MaxReadsPerSession bounds the GitHub reads inference makes, in one
-	// daemon run, for the pull requests one session created; zero takes
-	// four times MaxInferredPerSession.
+	// MaxReadsPerSession bounds the reads inference makes, on every host
+	// together, in one daemon run, for the pull requests one session
+	// created; zero takes four times MaxInferredPerSession.
 	MaxReadsPerSession int
 	// LookupTimeout bounds one read of the sessions' transcripts; a round
 	// whose read runs out of time is skipped.
 	LookupTimeout time.Duration
+	// AccountTimeout bounds each read of an unavailable host's account.
+	AccountTimeout time.Duration
 }
 
 // Defaults returns the design's starting values.
@@ -225,6 +256,7 @@ func Defaults() Config {
 		MaxInferReads:         20,
 		MaxInferredPerSession: 20,
 		LookupTimeout:         10 * time.Second,
+		AccountTimeout:        30 * time.Second,
 	}
 }
 
@@ -253,6 +285,7 @@ func (c Config) Validate() error {
 	positive("slow CI period", c.SlowCI)
 	positive("infer period", c.InferEvery)
 	positive("lookup timeout", c.LookupTimeout)
+	positive("account timeout", c.AccountTimeout)
 	if c.FewerChecksWait < c.Grace {
 		errs = append(errs, fmt.Errorf("fewer-checks wait %v is shorter than grace %v: %w",
 			c.FewerChecksWait, c.Grace, ErrInvalidConfig))
@@ -286,9 +319,14 @@ type Daemon struct {
 	cfg  Config
 	log  *slog.Logger
 
+	// hosts are Deps.Hosts with their declarations, in order.
+	hosts []*hostState
+	// after is time.After; specs replace it to drive the retry loops.
+	after func(time.Duration) <-chan time.Time
+
 	// cycleMu runs one Cycle at a time and guards memory and inf.
 	cycleMu sync.Mutex
-	memory  map[string]threadMemory // by node id
+	memory  map[nodeKey]threadMemory
 	inf     inference
 
 	// bindMu orders binding changes against a cycle's writes, so a cycle
@@ -311,9 +349,23 @@ type Daemon struct {
 // move is one cleared session's move of records from one id to another.
 type move struct{ from, to string }
 
-// New returns a daemon over deps, or an error for a cfg that fails Validate.
+// New returns a daemon over deps, or an error for a cfg that fails Validate
+// or hosts it cannot read: none, one without a reader or a provider or
+// whose declaration fails Validate, two of one name, or more than one
+// legacy host, each ErrInvalidDeps.
 func New(deps Deps, cfg Config) (*Daemon, error) {
 	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	log := deps.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+	if deps.Clock == nil {
+		deps.Clock = SystemClock{}
+	}
+	hosts, err := newHosts(deps.Hosts, log, deps.Clock.Now())
+	if err != nil {
 		return nil, err
 	}
 	if cfg.SweepTimeout == 0 {
@@ -322,18 +374,13 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 	if cfg.MaxReadsPerSession == 0 {
 		cfg.MaxReadsPerSession = 4 * cfg.MaxInferredPerSession
 	}
-	if deps.Clock == nil {
-		deps.Clock = SystemClock{}
-	}
-	log := deps.Logger
-	if log == nil {
-		log = slog.Default()
-	}
 	return &Daemon{
 		deps:       deps,
 		cfg:        cfg,
 		log:        log,
-		memory:     map[string]threadMemory{},
+		hosts:      hosts,
+		after:      time.After,
+		memory:     map[nodeKey]threadMemory{},
 		inf:        newInference(),
 		registered: map[string]bool{},
 		sweep:      SweepStatus{Outcome: SweepNone},
@@ -343,7 +390,8 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 // Run serves the control socket l, which the caller took with
 // control.Listen before opening the store, so a second daemon fails there
 // having written nothing. It then logs what the registry repaired and runs
-// the sweep and the deliverer's ticks until ctx ends.
+// the sweep, the deliverer's ticks and the retries of each unavailable
+// host's account until ctx ends.
 func (d *Daemon) Run(ctx context.Context, l Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -355,6 +403,7 @@ func (d *Daemon) Run(ctx context.Context, l Listener) error {
 	var wg sync.WaitGroup
 	wg.Go(func() { d.every(ctx, d.cfg.Interval, d.sweepOnce) })
 	wg.Go(func() { d.every(ctx, d.cfg.TickInterval, d.deps.Deliverer.Tick) })
+	wg.Go(func() { d.retryUnavailable(ctx) })
 	err := <-served
 	cancel()
 	wg.Wait()

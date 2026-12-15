@@ -3,6 +3,7 @@ package registry
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -20,7 +21,7 @@ type deliveredKey struct {
 
 func encodeState(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) storedState {
 	doc := storedState{
-		Version:   formatVersion,
+		Version:   versionFor(stateThreads(delivered, pending)),
 		Delivered: make([]storedDeliveredRecord, 0, len(delivered)),
 		Pending:   make(map[string][]storedFact, len(pending)),
 	}
@@ -37,6 +38,7 @@ func encodeState(delivered map[deliveredKey]differ.Delivered, pending map[string
 			strings.Compare(a.Session, b.Session),
 			strings.Compare(a.Thread.Host, b.Thread.Host),
 			strings.Compare(a.Thread.Repo, b.Thread.Repo),
+			strings.Compare(a.Thread.Space, b.Thread.Space),
 			cmp.Compare(a.Thread.Number, b.Thread.Number),
 		)
 	})
@@ -44,6 +46,25 @@ func encodeState(delivered map[deliveredKey]differ.Delivered, pending map[string
 		doc.Pending[session] = storeFacts(facts)
 	}
 	return doc
+}
+
+// stateThreads yields the thread of every delivered record and pending
+// fact.
+func stateThreads(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) iter.Seq[forge.ThreadRef] {
+	return func(yield func(forge.ThreadRef) bool) {
+		for k := range delivered {
+			if !yield(k.Thread) {
+				return
+			}
+		}
+		for _, facts := range pending {
+			for i := range facts {
+				if !yield(facts[i].Thread) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Delivered returns what session was last told about t, and false when

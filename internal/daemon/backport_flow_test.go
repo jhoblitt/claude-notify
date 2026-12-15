@@ -15,6 +15,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/deliver/deliverfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -31,7 +32,7 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(store.Close)
 			Expect(store.Bind(registry.Binding{
-				Thread: originalRef, NodeID: "PR_19026", RepoID: "R_rook", Kind: forge.PullRequest,
+				Thread: originalRef, NodeID: "PR_19026", RepoID: "R_rook", Kind: forge.Change,
 				Own: true, Session: sid, Role: registry.Owner, Explicit: true,
 			})).To(Succeed())
 
@@ -44,13 +45,13 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 				own  bool
 			}{{originalRef, "PR_19026", true}, {backportRef, "PR_19028", false}} {
 				dets[t.node] = forge.Detection{
-					Ref: t.ref, NodeID: t.node, RepoID: "R_rook", Kind: forge.PullRequest, State: "OPEN",
+					Ref: t.ref, NodeID: t.node, RepoID: "R_rook", Kind: forge.Change, State: "OPEN",
 					UpdatedAt: time.Now().Add(-time.Hour), HeadOID: head1, Rollup: "SUCCESS", ViewerIsAuthor: t.own,
 				}
 				checks[t.node] = forge.HeadChecks{HeadOID: head1, Checks: green}
 			}
 			fg := &daemonfakes.FakeForge{}
-			fg.BackportsReturns(forge.BackportSearch{Backports: []forge.Backport{{
+			fg.DerivedReturns(forge.DerivedSearch{Found: []forge.Derived{{
 				Ref: backportRef, NodeID: "PR_19028", RepoID: "R_rook", Of: 19026,
 			}}}, nil)
 			fg.DetectStub = func(_ context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
@@ -84,13 +85,14 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 			lookup := &daemonfakes.FakeLookup{}
 			lookup.LinkedReturns(nil, nil)
 			logger := slog.New(slog.DiscardHandler)
-			pol := policy.New(policy.Config{WakeAssociations: policy.DefaultWakeAssociations()}, "me", nil)
+			pol := githubPolicy(policy.Config{WakeAssociations: github.Declaration().DefaultWake}, "me", nil)
 			dl := deliver.New(deliver.Deps{
 				Sender: sender, Lister: lister, Sessions: sessions, Budget: pol, Trust: pol, Store: store,
 				Authors: pol, Logger: logger,
 			}, deliver.DefaultOptions())
 			d, err := daemon.New(daemon.Deps{
-				Forge: fg, Store: store, Policy: pol, Deliverer: dl, Sessions: directory, Lookup: lookup,
+				Hosts: []daemon.Host{{Name: "github.com", Provider: github.New(), Reader: fg, Legacy: true}},
+				Store: store, Policy: pol, Deliverer: dl, Sessions: directory, Lookup: lookup,
 				Logger: logger, Recovery: rec,
 			}, daemon.Defaults())
 			Expect(err).NotTo(HaveOccurred())

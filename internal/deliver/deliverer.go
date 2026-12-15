@@ -58,11 +58,11 @@ type Budget interface {
 	CommitWake(session string, wakes []policy.ThreadWake, now time.Time)
 }
 
-// Trust says whether a repository is trusted: *policy.Policy.
+// Trust says whether a path on a host is trusted: *policy.Policy.
 //
 //counterfeiter:generate . Trust
 type Trust interface {
-	Trusted(repo string) bool
+	Trusted(host, path string) bool
 }
 
 // Store is the part of *registry.Store the deliverer uses. Delivered is
@@ -204,7 +204,9 @@ type Deliverer struct {
 
 	mu       sync.Mutex
 	sessions map[string]*sessionState
-	asOf     time.Time // the last successful sweep, from Swept
+	// asOf holds, by host in lower case, the time of the host's last
+	// successful detection read, from Swept.
+	asOf map[string]time.Time
 }
 
 // sessionState is one session's queue, open digests and socket state. In
@@ -243,7 +245,9 @@ func New(deps Deps, o Options) *Deliverer {
 	if log == nil {
 		log = slog.Default()
 	}
-	d := &Deliverer{deps: deps, o: o.withDefaults(), log: log, sessions: map[string]*sessionState{}}
+	d := &Deliverer{
+		deps: deps, o: o.withDefaults(), log: log, sessions: map[string]*sessionState{}, asOf: map[string]time.Time{},
+	}
 	for _, b := range deps.Store.Bindings() {
 		d.session(context.Background(), b.Session)
 	}
@@ -268,14 +272,36 @@ func (d *Deliverer) session(ctx context.Context, id string) *sessionState {
 	return s
 }
 
-// Swept records at as the time of the last successful detection read. It
-// is what every digest states as its data's time; nothing else moves it.
-// Until the first call, a digest says its data was read before the daemon
-// started.
-func (d *Deliverer) Swept(at time.Time) {
+// Swept records at as the time of host's last successful detection read.
+// A digest states as its data's time the oldest of those of its threads'
+// hosts, or of every host for a digest with no thread, that have been
+// swept; nothing else moves it. While none of them has been, a digest says
+// its data was read before the daemon started.
+func (d *Deliverer) Swept(host string, at time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.asOf = at
+	d.asOf[strings.ToLower(host)] = at
+}
+
+// sweptAt returns the oldest time Swept recorded for the hosts of gs'
+// threads, or for every host when gs is empty, and whether any of them has
+// been swept. d.mu must be held.
+func (d *Deliverer) sweptAt(gs []*group) (time.Time, bool) {
+	hosts := slices.Collect(maps.Keys(d.asOf))
+	if len(gs) > 0 {
+		hosts = hosts[:0]
+		for _, g := range gs {
+			hosts = append(hosts, strings.ToLower(g.key.Host))
+		}
+	}
+	var oldest time.Time
+	found := false
+	for _, h := range hosts {
+		if at, ok := d.asOf[h]; ok && (!found || at.Before(oldest)) {
+			oldest, found = at, true
+		}
+	}
+	return oldest, found
 }
 
 // Offer queues one binding's decided facts for session, folded into what
@@ -550,10 +576,11 @@ func (s *sessionState) bypass(reg session.Registration) bool {
 	return mode == ModeBypass
 }
 
-// sameThread compares thread references the way GitHub compares names:
-// host and repository case-insensitively.
+// sameThread compares thread references the way forges compare names: host
+// and path case-insensitively, space and number exactly.
 func sameThread(a, b forge.ThreadRef) bool {
-	return a.Number == b.Number && strings.EqualFold(a.Host, b.Host) && strings.EqualFold(a.Repo, b.Repo)
+	return a.Number == b.Number && a.Space == b.Space &&
+		strings.EqualFold(a.Host, b.Host) && strings.EqualFold(a.Repo, b.Repo)
 }
 
 // bindingOf returns session id's binding to t.
@@ -754,8 +781,9 @@ func (d *Deliverer) render(id string, gs []*group, bindings []registry.Binding, 
 	for _, g := range gs {
 		entries = append(entries, d.entry(g, bindings))
 	}
+	asOf, swept := d.sweptAt(gs)
 	return digest.Build(entries, d.deps.Authors, token, digest.Options{
-		AsOf: d.asOf, BeforeStart: d.asOf.IsZero(), MaxChars: d.o.MaxChars, Superseded: c.superseded,
+		AsOf: asOf, BeforeStart: !swept, MaxChars: d.o.MaxChars, Superseded: c.superseded,
 		BodyOnly: c.preview,
 	}), gs
 }
@@ -783,7 +811,7 @@ func (d *Deliverer) entry(g *group, bindings []registry.Binding) digest.Entry {
 	if !g.bound {
 		return digest.Entry{Binding: g.binding, Facts: g.facts, Unbound: true}
 	}
-	e := digest.Entry{Binding: g.binding, Facts: g.facts, Trusted: d.deps.Trust.Trusted(g.key.Repo)}
+	e := digest.Entry{Binding: g.binding, Facts: g.facts, Trusted: d.deps.Trust.Trusted(g.key.Host, g.key.Repo)}
 	if e.Binding.Role != registry.Owner {
 		for i := range bindings {
 			if bindings[i].Role == registry.Owner && sameThread(bindings[i].Thread, g.key) {

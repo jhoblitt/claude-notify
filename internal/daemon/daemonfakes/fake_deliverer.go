@@ -96,10 +96,11 @@ type FakeDeliverer struct {
 	statusPreviewingReturnsOnCall map[int]struct {
 		result1 []deliver.SessionStatus
 	}
-	SweptStub        func(time.Time)
+	SweptStub        func(string, time.Time)
 	sweptMutex       sync.RWMutex
 	sweptArgsForCall []struct {
-		arg1 time.Time
+		arg1 string
+		arg2 time.Time
 	}
 	TickStub        func(context.Context)
 	tickMutex       sync.RWMutex
@@ -545,16 +546,17 @@ func (fake *FakeDeliverer) StatusPreviewingReturnsOnCall(i int, result1 []delive
 	}{result1}
 }
 
-func (fake *FakeDeliverer) Swept(arg1 time.Time) {
+func (fake *FakeDeliverer) Swept(arg1 string, arg2 time.Time) {
 	fake.sweptMutex.Lock()
 	fake.sweptArgsForCall = append(fake.sweptArgsForCall, struct {
-		arg1 time.Time
-	}{arg1})
+		arg1 string
+		arg2 time.Time
+	}{arg1, arg2})
 	stub := fake.SweptStub
-	fake.recordInvocation("Swept", []interface{}{arg1})
+	fake.recordInvocation("Swept", []interface{}{arg1, arg2})
 	fake.sweptMutex.Unlock()
 	if stub != nil {
-		fake.SweptStub(arg1)
+		fake.SweptStub(arg1, arg2)
 	}
 }
 
@@ -564,17 +566,17 @@ func (fake *FakeDeliverer) SweptCallCount() int {
 	return len(fake.sweptArgsForCall)
 }
 
-func (fake *FakeDeliverer) SweptCalls(stub func(time.Time)) {
+func (fake *FakeDeliverer) SweptCalls(stub func(string, time.Time)) {
 	fake.sweptMutex.Lock()
 	defer fake.sweptMutex.Unlock()
 	fake.SweptStub = stub
 }
 
-func (fake *FakeDeliverer) SweptArgsForCall(i int) time.Time {
+func (fake *FakeDeliverer) SweptArgsForCall(i int) (string, time.Time) {
 	fake.sweptMutex.RLock()
 	defer fake.sweptMutex.RUnlock()
 	argsForCall := fake.sweptArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.arg1, argsForCall.arg2
 }
 
 func (fake *FakeDeliverer) Tick(arg1 context.Context) {

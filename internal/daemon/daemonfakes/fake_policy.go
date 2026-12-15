@@ -32,13 +32,20 @@ type FakePolicy struct {
 	expireArgsForCall []struct {
 		arg1 time.Time
 	}
-	RememberPushStub        func(string, string, bool, time.Time)
+	RememberPushStub        func(string, string, string, bool, time.Time)
 	rememberPushMutex       sync.RWMutex
 	rememberPushArgsForCall []struct {
 		arg1 string
 		arg2 string
-		arg3 bool
-		arg4 time.Time
+		arg3 string
+		arg4 bool
+		arg5 time.Time
+	}
+	SetViewerStub        func(string, string)
+	setViewerMutex       sync.RWMutex
+	setViewerArgsForCall []struct {
+		arg1 string
+		arg2 string
 	}
 	WakeAssociationsStub        func() []string
 	wakeAssociationsMutex       sync.RWMutex
@@ -155,19 +162,20 @@ func (fake *FakePolicy) ExpireArgsForCall(i int) time.Time {
 	return argsForCall.arg1
 }
 
-func (fake *FakePolicy) RememberPush(arg1 string, arg2 string, arg3 bool, arg4 time.Time) {
+func (fake *FakePolicy) RememberPush(arg1 string, arg2 string, arg3 string, arg4 bool, arg5 time.Time) {
 	fake.rememberPushMutex.Lock()
 	fake.rememberPushArgsForCall = append(fake.rememberPushArgsForCall, struct {
 		arg1 string
 		arg2 string
-		arg3 bool
-		arg4 time.Time
-	}{arg1, arg2, arg3, arg4})
+		arg3 string
+		arg4 bool
+		arg5 time.Time
+	}{arg1, arg2, arg3, arg4, arg5})
 	stub := fake.RememberPushStub
-	fake.recordInvocation("RememberPush", []interface{}{arg1, arg2, arg3, arg4})
+	fake.recordInvocation("RememberPush", []interface{}{arg1, arg2, arg3, arg4, arg5})
 	fake.rememberPushMutex.Unlock()
 	if stub != nil {
-		fake.RememberPushStub(arg1, arg2, arg3, arg4)
+		fake.RememberPushStub(arg1, arg2, arg3, arg4, arg5)
 	}
 }
 
@@ -177,17 +185,50 @@ func (fake *FakePolicy) RememberPushCallCount() int {
 	return len(fake.rememberPushArgsForCall)
 }
 
-func (fake *FakePolicy) RememberPushCalls(stub func(string, string, bool, time.Time)) {
+func (fake *FakePolicy) RememberPushCalls(stub func(string, string, string, bool, time.Time)) {
 	fake.rememberPushMutex.Lock()
 	defer fake.rememberPushMutex.Unlock()
 	fake.RememberPushStub = stub
 }
 
-func (fake *FakePolicy) RememberPushArgsForCall(i int) (string, string, bool, time.Time) {
+func (fake *FakePolicy) RememberPushArgsForCall(i int) (string, string, string, bool, time.Time) {
 	fake.rememberPushMutex.RLock()
 	defer fake.rememberPushMutex.RUnlock()
 	argsForCall := fake.rememberPushArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4, argsForCall.arg5
+}
+
+func (fake *FakePolicy) SetViewer(arg1 string, arg2 string) {
+	fake.setViewerMutex.Lock()
+	fake.setViewerArgsForCall = append(fake.setViewerArgsForCall, struct {
+		arg1 string
+		arg2 string
+	}{arg1, arg2})
+	stub := fake.SetViewerStub
+	fake.recordInvocation("SetViewer", []interface{}{arg1, arg2})
+	fake.setViewerMutex.Unlock()
+	if stub != nil {
+		fake.SetViewerStub(arg1, arg2)
+	}
+}
+
+func (fake *FakePolicy) SetViewerCallCount() int {
+	fake.setViewerMutex.RLock()
+	defer fake.setViewerMutex.RUnlock()
+	return len(fake.setViewerArgsForCall)
+}
+
+func (fake *FakePolicy) SetViewerCalls(stub func(string, string)) {
+	fake.setViewerMutex.Lock()
+	defer fake.setViewerMutex.Unlock()
+	fake.SetViewerStub = stub
+}
+
+func (fake *FakePolicy) SetViewerArgsForCall(i int) (string, string) {
+	fake.setViewerMutex.RLock()
+	defer fake.setViewerMutex.RUnlock()
+	argsForCall := fake.setViewerArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
 }
 
 func (fake *FakePolicy) WakeAssociations() []string {

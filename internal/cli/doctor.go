@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/http"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +19,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/boundary"
 )
 
 // Check results doctor reports.
@@ -80,23 +81,28 @@ func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 		cfgCheck = check{"config", checkFail, err.Error()}
 		cfg = defaultConfig()
 	}
-	tokenCheck, scopeCheck := checkToken(ctx, e)
+	checks := []check{cfgCheck}
+	reg, hosts := e.hosts()
+	for i, h := range hosts {
+		token, scopes := checkToken(ctx, e, reg, h, i == 0)
+		checks = append(checks, token, scopes)
+	}
 	socketCheck, budgetCheck, st, reached := checkDaemon(ctx, v, cfg.Daemon.BudgetFloor)
+	checks = append(checks, socketCheck, budgetCheck)
+	for _, h := range st.Hosts {
+		if !h.Available {
+			checks = append(checks, check{
+				"host " + reduced(h.Host), checkWarn,
+				"the daemon has not read its account since " + when(h.Since) + "; its threads are not read",
+			})
+		}
+	}
 	listingCheck, own, listed := checkListing(ctx, e)
 	daemonListing := check{"daemon's live listing", checkWarn, "not available: the daemon was not reached"}
 	if reached {
 		daemonListing = checkDaemonListing(st.Live, own, listed)
 	}
-	return []check{
-		cfgCheck,
-		tokenCheck,
-		scopeCheck,
-		socketCheck,
-		budgetCheck,
-		checkHooks(v),
-		listingCheck,
-		daemonListing,
-	}
+	return append(checks, checkHooks(v), listingCheck, daemonListing)
 }
 
 // staticToken is a token already found.
@@ -104,46 +110,57 @@ type staticToken string
 
 func (t staticToken) Token(context.Context) (string, error) { return string(t), nil }
 
-// checkToken finds the token once and reads the account with it, which
-// also gives the token's scopes; both within checkTimeout.
-func checkToken(ctx context.Context, e edges) (token, scopes check) {
+// checkToken finds h's token once and reads the account with it, which
+// also gives the token's scopes; both within checkTimeout, and both through
+// the boundary. The first host's
+// checks are named token and token scopes, any other's after its host.
+func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host, first bool) (token, scopes check) {
+	token.name, scopes.name = "token", "token scopes"
+	if !first {
+		suffix := " (" + reduced(h.Name) + ")"
+		token.name, scopes.name = token.name+suffix, scopes.name+suffix
+	}
+	fail := func(tokenDetail, scopesDetail string) (check, check) {
+		token.result, token.detail = checkFail, tokenDetail
+		scopes.result, scopes.detail = checkFail, scopesDetail
+		return token, scopes
+	}
+	p, err := hostProvider(reg, h)
+	if err != nil {
+		return fail(err.Error(), "no token to check")
+	}
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	tok, err := forge.GHTokenSource(e.run).Token(ctx)
+	tok, err := boundary.Token(ctx, p, forge.HostConfig{Name: h.Name, Run: e.run})
 	if err != nil {
-		return check{"token", checkFail, err.Error()},
-			check{"token scopes", checkFail, "no token to check"}
+		return fail(err.Error(), "no token to check")
 	}
-	fc := forge.NewClient(&http.Client{Timeout: checkTimeout}, e.githubAPI, staticToken(tok))
-	viewer, err := fc.Viewer(ctx)
+	cfg := hostConfig(e, h, checkTimeout)
+	cfg.Token = staticToken(tok)
+	client, err := boundary.Open(p, cfg, slog.Default())
 	if err != nil {
-		return check{"token", checkFail, "found, but " + err.Error()},
-			check{"token scopes", checkFail, "no account read"}
+		return fail("found, but "+err.Error(), "no account read")
 	}
-	token = check{"token", checkOK, "reads as " + reduced(viewer.Login)}
-	switch writes := writeScopes(viewer.Scopes); {
-	case !viewer.ScopesKnown:
-		scopes = check{"token scopes", checkWarn, "not available: GitHub reported no scopes (a fine-grained token?)"}
+	account, err := client.Account(ctx)
+	if err != nil {
+		return fail("found, but "+err.Error(), "no account read")
+	}
+	token.result, token.detail = checkOK, "reads as "+reduced(account.Login)
+	writes := make([]string, len(account.WriteScopes))
+	for i, s := range account.WriteScopes {
+		writes[i] = reduced(s)
+	}
+	switch {
+	case !account.ScopesKnown:
+		title := p.Declaration().Title
+		scopes.result, scopes.detail = checkWarn, "not available: "+title+" reported no scopes (a fine-grained token?)"
 	case len(writes) > 0:
-		scopes = check{
-			"token scopes", checkWarn,
-			"can write (" + strings.Join(writes, ", ") + "); claude-notify only reads, a read-only token is enough",
-		}
+		scopes.result, scopes.detail = checkWarn,
+			"can write ("+strings.Join(writes, ", ")+"); claude-notify only reads, a read-only token is enough"
 	default:
-		scopes = check{"token scopes", checkOK, "read-only"}
+		scopes.result, scopes.detail = checkOK, "read-only"
 	}
 	return token, scopes
-}
-
-// writeScopes returns, reduced, the scopes that grant more than reading.
-func writeScopes(scopes []string) []string {
-	var out []string
-	for _, s := range scopes {
-		if !strings.HasPrefix(s, "read:") && s != "user:email" {
-			out = append(out, reduced(s))
-		}
-	}
-	return out
 }
 
 // checkDaemon asks the daemon for its status, which also carries the

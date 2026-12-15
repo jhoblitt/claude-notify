@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	// maxCommitRequests bounds the requests one round makes to read linked
-	// pull requests' commits, each of up to forge.CommitBatchSize pull
-	// requests.
+	// maxCommitRequests bounds the requests one round makes on each host to
+	// read linked pull requests' commits, each of up to the host's declared
+	// batch.
 	maxCommitRequests = 2
 	// maxGitChecks bounds the reflog checks one round makes, each within the
 	// checker's own timeout, so a slow directory cannot hold a round for
@@ -37,46 +37,60 @@ const (
 // inferCommitted binds as owner each open pull request the account did not
 // open but committed to, in the working directory of a registered session
 // whose transcript links it, to that session, the one that registered most
-// recently when several qualify, and returns the round's reads with its own
-// added. It reads the linked pull requests no session owns in batches, at
-// most maxCommitRequests a round and none below the budget floor, those read
-// longest ago first, so a pull request still open and unbound is read again
-// on a later round: a session links a pull request before it pushes to it.
-// Commit ids and logins reach no log line; a pull request is named only by
-// its reduced thread name. d.cycleMu must be held.
-func (d *Daemon) inferCommitted(ctx context.Context, links map[string][]lookup.Reference, reads int) int {
-	if d.deps.Account == "" || d.deps.Reflog == nil {
-		return reads
+// recently when several qualify, counting its reads in rd. Each host whose
+// declaration has commit reports, which was available when the round began
+// and which has an account is read on its own, in host order, through its
+// reader and with its account. It reads the host's linked pull requests no
+// session owns in batches of the host's declared size, at most
+// maxCommitRequests a round and none below the host's budget floor, those
+// read longest ago first, so a pull request still open and unbound is read
+// again on a later round: a session links a pull request before it pushes
+// to it. Commit ids and logins reach no log line; a pull request is named
+// only by its reduced thread name. d.cycleMu must be held.
+func (d *Daemon) inferCommitted(ctx context.Context, links map[string][]lookup.Reference, rd *inferRound) {
+	if d.deps.Reflog == nil {
+		return
 	}
-	cands := d.linkedCandidates(ctx, links)
-	if len(cands) == 0 {
-		return reads
-	}
-	d.inf.gitChecks = 0
-	remaining, known := d.inferBudget()
-	cands = cands[:min(len(cands), maxCommitRequests*forge.CommitBatchSize)]
-	for batch := range slices.Chunk(cands, forge.CommitBatchSize) {
-		if ctx.Err() != nil {
-			return reads
+	for _, h := range d.hosts {
+		if h.decl.Commits == nil || rd.down[h] || rd.accounts[h] == "" {
+			continue
 		}
-		if known && remaining-reads < d.cfg.BudgetFloor {
-			d.log.DebugContext(ctx, "github budget below the floor; no commit reads this round",
-				slog.Int("remaining", remaining), slog.Int("floor", d.cfg.BudgetFloor))
-			return reads
+		if !d.inferCommittedOn(ctx, h, links, rd) {
+			return
 		}
-		reads++
-		d.readCommits(ctx, batch)
 	}
-	return reads
 }
 
-// linkedCandidates returns the valid github.com pull requests the
-// registered sessions' transcripts link that the committed rule has no
+// inferCommittedOn is inferCommitted on h; it reports false once ctx has
+// ended.
+func (d *Daemon) inferCommittedOn(ctx context.Context, h *hostState, links map[string][]lookup.Reference,
+	rd *inferRound,
+) bool {
+	cands := d.linkedCandidates(ctx, h, links)
+	size := h.decl.Commits.Batch
+	cands = cands[:min(len(cands), maxCommitRequests*size)]
+	for batch := range slices.Chunk(cands, size) {
+		if ctx.Err() != nil {
+			return false
+		}
+		if remaining, below := d.belowFloor(h, rd); below {
+			d.log.DebugContext(ctx, "github budget below the floor; no commit reads this round",
+				slog.Int("remaining", remaining), slog.Int("floor", d.cfg.BudgetFloor), slog.String("host", h.Name))
+			return true
+		}
+		rd.read(h)
+		d.readCommits(ctx, h, rd.accounts[h], batch)
+	}
+	return ctx.Err() == nil
+}
+
+// linkedCandidates returns the subjects on h, valid by its provider, that
+// the registered sessions' transcripts link and the committed rule has no
 // answer for, with the sessions that link them, those read longest ago
 // first. One a binding names as owned is settled on the way. Once the rule
-// remembers maxTouched pull requests, one it has not seen is left out until
-// the daemon restarts.
-func (d *Daemon) linkedCandidates(ctx context.Context, links map[string][]lookup.Reference) []*candidate {
+// remembers maxTouched subjects, on every host together, one it has not
+// seen is left out until the daemon restarts.
+func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[string][]lookup.Reference) []*candidate {
 	bs := d.deps.Store.Bindings()
 	byKey := map[refKey]*candidate{}
 	fresh, full := 0, false
@@ -88,7 +102,7 @@ func (d *Daemon) linkedCandidates(ctx context.Context, links map[string][]lookup
 		for _, l := range links[id] {
 			r := l.Ref
 			k := keyOf(r)
-			if !strings.EqualFold(r.Host, githubHost) || !forge.ValidRef(r.Repo, r.Number) || d.inf.touched[k].settled {
+			if !strings.EqualFold(r.Host, h.Name) || !h.Provider.ValidRef(r) || d.inf.touched[k].settled {
 				continue
 			}
 			c := byKey[k]
@@ -104,7 +118,7 @@ func (d *Daemon) linkedCandidates(ctx context.Context, links map[string][]lookup
 					d.settleTouched(k)
 					continue
 				}
-				c = &candidate{key: k, ref: r}
+				c = &candidate{key: k, ref: r, host: h}
 				byKey[k] = c
 			}
 			if !slices.ContainsFunc(c.claimants, func(cl claimant) bool { return cl.session == id }) {
@@ -112,7 +126,7 @@ func (d *Daemon) linkedCandidates(ctx context.Context, links map[string][]lookup
 			}
 		}
 	}
-	if full && d.warnOnce("touched full") {
+	if full && d.warnOnce("touched full "+h.key) {
 		d.log.WarnContext(ctx, "the committed rule remembers as many linked pull requests as allowed; "+
 			"new ones are not looked at until the daemon restarts", slog.Int("remembered", d.inf.touchedCap))
 	}
@@ -123,10 +137,10 @@ func (d *Daemon) linkedCandidates(ctx context.Context, links map[string][]lookup
 	return cands
 }
 
-// readCommits reads one batch's commits within Config.ResolveTimeout and
-// judges each pull request in it. A request that fails leaves the batch to
-// a later round.
-func (d *Daemon) readCommits(ctx context.Context, batch []*candidate) {
+// readCommits reads one batch's commits through h's reader, with h's
+// account, within Config.ResolveTimeout, and judges each pull request in
+// it. A request that fails leaves the batch to a later round.
+func (d *Daemon) readCommits(ctx context.Context, h *hostState, account string, batch []*candidate) {
 	refs := make([]forge.ThreadRef, len(batch))
 	for i, c := range batch {
 		refs[i] = c.ref
@@ -136,13 +150,13 @@ func (d *Daemon) readCommits(ctx context.Context, batch []*candidate) {
 	}
 	rctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
 	defer cancel()
-	res, err := d.deps.Forge.CommitsBy(rctx, refs, d.deps.Account)
+	res, err := h.Reader.CommitsBy(rctx, refs, account)
 	if err == nil && len(res) != len(batch) {
 		err = forge.ErrMalformed
 	}
 	if err != nil {
 		d.log.DebugContext(ctx, "reading commits of linked pull requests", slog.Any("error", err))
-		if d.warnOnce("commit read failed") {
+		if d.warnOnce("commit read failed " + h.key) {
 			d.log.WarnContext(ctx, commitReadFailedMsg, slog.Int("pull_requests", len(batch)))
 		} else {
 			d.log.DebugContext(ctx, commitReadFailedMsg, slog.Int("pull_requests", len(batch)))
@@ -157,9 +171,10 @@ func (d *Daemon) readCommits(ctx context.Context, batch []*candidate) {
 	}
 }
 
-// judgeCommits settles c when GitHub's answer rules it out for good: not
-// shown, not a pull request, on another host, opened by the account, or not
-// open. Otherwise, when the account committed to it, it binds c to the most
+// judgeCommits settles c when the provider's answer rules it out for good:
+// not shown, not of the kind its host's declaration marks a change, on
+// another host or in another space, opened by the account, or not open.
+// Otherwise, when the account committed to it, it binds c to the most
 // recently registered of its linking sessions whose working directory's
 // reflog shows one of those commits made there; with none, c is left to be
 // read again. The sessions are checked in a pass, most recently registered
@@ -168,7 +183,7 @@ func (d *Daemon) readCommits(ctx context.Context, batch []*candidate) {
 // with c keeping its place in line, so every linking session is checked
 // after ceil(sessions / maxChecksPerCandidate) rounds that give c checks.
 func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commits) {
-	thread := slog.String("thread", threadName(c.ref))
+	thread := slog.String("thread", d.threadName(c.ref))
 	if r.Err != nil {
 		d.log.DebugContext(ctx, "reading the commits of a linked pull request", thread, slog.Any("error", r.Err))
 		if errors.Is(r.Err, forge.ErrNotFound) {
@@ -181,11 +196,13 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 	switch {
 	case !strings.EqualFold(det.Ref.Host, c.ref.Host):
 		reason = "another host"
-	case det.Kind != forge.PullRequest:
+	case det.Ref.Space != c.ref.Space:
+		reason = "another space"
+	case !changeKind(&c.host.decl, det.Kind):
 		reason = "not a pull request"
 	case det.ViewerIsAuthor:
 		reason = "the account's own"
-	case det.State != "OPEN":
+	case !openState(&c.host.decl, det.State):
 		reason = "not open"
 	}
 	if reason != "" {
@@ -234,9 +251,9 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 }
 
 // bindCommitted binds session as det's owner, under the binding lock and
-// GitHub's name, recorded as a pull request the account committed to,
-// unless claimable says no, which settles c, or the session is at its cap.
-// d.cycleMu must be held.
+// the provider's name, recorded as a subject of its host's change kind the
+// account committed to, unless claimable says no, which settles c, or the
+// session is at its cap. d.cycleMu must be held.
 func (d *Daemon) bindCommitted(ctx context.Context, c *candidate, session string, det forge.Detection) {
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
@@ -248,12 +265,12 @@ func (d *Daemon) bindCommitted(ctx context.Context, c *candidate, session string
 	if d.atCap(ctx, bs, session) {
 		return
 	}
-	attrs := []any{slog.String("session", session), slog.String("thread", threadName(det.Ref))}
+	attrs := []any{slog.String("session", session), slog.String("thread", d.threadName(det.Ref))}
 	stored, final := d.storeInferred(ctx, registry.Binding{
 		Thread:    det.Ref,
 		NodeID:    det.NodeID,
 		RepoID:    det.RepoID,
-		Kind:      forge.PullRequest,
+		Kind:      changeKindOf(&c.host.decl),
 		Committed: true,
 		Session:   session,
 		Role:      registry.Owner,

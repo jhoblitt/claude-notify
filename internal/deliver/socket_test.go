@@ -18,6 +18,11 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/session"
 )
 
+// toyThread is a thread on a second host, toy.test.
+func toyThread() forge.ThreadRef {
+	return forge.ThreadRef{Host: "toy.test", Repo: "fleet/east/harbor", Space: "change", Number: 5}
+}
+
 var _ = Describe("socket digests", func() {
 	var h *harness
 
@@ -272,6 +277,29 @@ var _ = Describe("socket digests", func() {
 		Expect(t).To(Equal(ref(1)))
 		_, wakes, _ := h.budget.CommitWakeArgsForCall(0)
 		Expect(wakes[0].Thread).To(Equal(ref(1)))
+	})
+
+	It("forms two groups of the facts of two threads differing only in space", func() {
+		toy := func(space string) forge.ThreadRef {
+			return forge.ThreadRef{Host: "toy.test", Repo: "fleet/east/harbor", Space: space, Number: 5}
+		}
+		for _, space := range []string{"issue", "change"} {
+			b := ownerBinding(s1, 0)
+			b.Thread, b.NodeID = toy(space), "N_"+space
+			Expect(h.reg.Bind(b)).To(Succeed())
+		}
+		issue := differ.Fact{Kind: differ.StateChanged, Thread: toy("issue"), Actor: alice, Value: "CLOSED"}
+		change := differ.Fact{Kind: differ.StateChanged, Thread: toy("change"), Actor: alice, Value: "MERGED"}
+		h.offer(s1, wake(issue), wake(change))
+
+		h.flush()
+
+		Expect(h.budget.CheckWakeCallCount()).To(Equal(2), "one check per group")
+		_, wakes, _ := h.budget.CommitWakeArgsForCall(0)
+		Expect(wakes).To(Equal([]policy.ThreadWake{
+			{Thread: toy("issue"), Fact: woken(issue)},
+			{Thread: toy("change"), Fact: woken(change)},
+		}))
 	})
 
 	It("commits one wake for a digest that wakes three threads", func() {
@@ -571,13 +599,62 @@ var _ = Describe("socket digests", func() {
 	})
 
 	It("states the time of the last sweep as the data's time, which Offer does not move", func() {
-		h.d.Swept(t0.Add(-5 * time.Minute))
+		h.d.Swept("github.com", t0.Add(-5*time.Minute))
 		h.advance(time.Hour)
 		h.offer(s1, wake(state(1, "CLOSED")))
 
 		h.flush()
 
 		Expect(h.frame(0)).To(ContainSubstring("data as of 2026-12-09 11:55 UTC."))
+	})
+
+	Describe("the data's time across hosts", func() {
+		BeforeEach(func() {
+			b := ownerBinding(s1, 0)
+			b.Thread, b.NodeID = toyThread(), "N_toy"
+			Expect(h.reg.Bind(b)).To(Succeed())
+		})
+
+		DescribeTable("states, for the hosts of a digest's threads, the oldest sweep time since the start",
+			func(swept map[string]time.Time, threads []forge.ThreadRef, want string) {
+				for host, at := range swept {
+					h.d.Swept(host, at)
+				}
+				h.advance(time.Hour)
+				var decided []policy.Decision
+				for _, t := range threads {
+					decided = append(decided, wake(differ.Fact{Kind: differ.StateChanged, Thread: t, Actor: alice, Value: "CLOSED"}))
+				}
+				h.offer(s1, decided...)
+
+				h.flush()
+
+				Expect(h.frame(0)).To(ContainSubstring(want))
+			},
+			Entry("the older of two hosts' times",
+				map[string]time.Time{"github.com": t0.Add(-5 * time.Minute), "toy.test": t0.Add(-10 * time.Minute)},
+				[]forge.ThreadRef{ref(1), toyThread()}, "data as of 2026-12-09 11:50 UTC."),
+			Entry("the swept host's time beside a host never swept",
+				map[string]time.Time{"github.com": t0.Add(-5 * time.Minute)},
+				[]forge.ThreadRef{ref(1), toyThread()}, "data as of 2026-12-09 11:55 UTC."),
+			Entry("the before-start line when none of its hosts was swept",
+				map[string]time.Time{"other.test": t0.Add(-5 * time.Minute)},
+				[]forge.ThreadRef{ref(1), toyThread()}, "data read before the daemon last started; no sweep has completed since."),
+			Entry("the one host's time, with a host its threads are not on swept earlier",
+				map[string]time.Time{"github.com": t0.Add(-5 * time.Minute), "toy.test": t0.Add(-10 * time.Minute)},
+				[]forge.ThreadRef{ref(1)}, "data as of 2026-12-09 11:55 UTC."),
+		)
+
+		It("gives the time of a host's last sweep on one host, as before hosts", func() {
+			h.d.Swept("github.com", t0.Add(-10*time.Minute))
+			h.d.Swept("GitHub.com", t0.Add(-5*time.Minute))
+			h.advance(time.Hour)
+			h.offer(s1, wake(state(1, "CLOSED")))
+
+			h.flush()
+
+			Expect(h.frame(0)).To(ContainSubstring("data as of 2026-12-09 11:55 UTC."))
+		})
 	})
 
 	It("reports status with snake-case JSON names", func() {

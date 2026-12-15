@@ -50,3 +50,37 @@ var _ = Describe("HookBody", func() {
 		Expect(back).To(Equal(body()))
 	})
 })
+
+var _ = Describe("ThreadBody", func() {
+	It("encodes a GitHub reference as it always has, with no space key", func() {
+		raw, err := json.Marshal(daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Number: 7})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(raw)).To(Equal(`{"host":"github.com","repo":"octo/repo","number":7}`))
+	})
+
+	It("carries a space when there is one", func() {
+		b := daemon.ThreadBody{Host: "toy.test", Repo: "fleet/east/harbor", Space: "change", Number: 5}
+		raw, err := json.Marshal(b)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(raw)).To(ContainSubstring(`"space":"change"`))
+		var back daemon.ThreadBody
+		Expect(json.Unmarshal(raw, &back)).To(Succeed())
+		Expect(back).To(Equal(b))
+		Expect(b.String()).To(Equal("toy.test/fleet/east/harbor#5 (change)"))
+	})
+})
+
+var _ = Describe("StatusResult", func() {
+	It("encodes a legacy-host binding, and an answer listing no hosts, as before hosts", func() {
+		raw, err := json.Marshal(daemon.StatusResult{Sessions: []daemon.SessionStatus{{
+			Session: "s1", Bindings: []daemon.BindingStatus{{Thread: "github.com/octo/repo#1", Role: daemon.RoleOwner}},
+		}}})
+		Expect(err).NotTo(HaveOccurred())
+
+		var keys map[string]json.RawMessage
+		Expect(json.Unmarshal(raw, &keys)).To(Succeed())
+		Expect(keys).NotTo(HaveKey("hosts"))
+		Expect(string(raw)).To(ContainSubstring(
+			`"bindings":[{"thread":"github.com/octo/repo#1","role":"owner","own":false,"explicit":false,"muted":false}]`))
+	})
+})

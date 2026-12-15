@@ -1,26 +1,69 @@
-// Package forge reads pull requests and issues from GitHub. Its client
-// issues only GraphQL queries and REST GETs; it never writes.
+// Package forge holds the neutral types every provider returns: threads,
+// their items, events and checks, and the errors that classify a failed
+// read; and the seam a provider plugs into: its Declaration, the Provider
+// and Client interfaces, and the Registry of providers.
 package forge
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 )
 
 // Unknown is the value an item's, a review's or a check's enum field takes
-// when GitHub sent a value outside the field's vocabulary.
+// when the provider sent a value outside the set its declaration gives that
+// field.
 const Unknown = "UNKNOWN"
 
-// ThreadRef names one pull request or issue on one GitHub host.
+// MaxWindow is the largest window a content read takes: GitHub returns at
+// most 100 entries per GraphQL connection or REST page.
+const MaxWindow = 100
+
+// ThreadRef names one subject on one host. Two references name the same
+// subject when host and path match without regard to case, and space and
+// number match exactly.
 type ThreadRef struct {
-	Host   string
-	Repo   string // "owner/name"
+	Host string
+	Repo string // the subject's path on its host: two or more segments
+	// Space is the number space Number belongs to on its path, one the
+	// host's declaration names; GitHub has one, the empty space.
+	Space  string
 	Number int
 }
 
-// String renders the reference as host/owner/name#number.
+// String renders the reference as host/path#number, followed by the space
+// in parentheses when it is not empty.
 func (r ThreadRef) String() string {
-	return fmt.Sprintf("%s/%s#%d", r.Host, r.Repo, r.Number)
+	if r.Space == "" {
+		return fmt.Sprintf("%s/%s#%d", r.Host, r.Repo, r.Number)
+	}
+	return fmt.Sprintf("%s/%s#%d (%s)", r.Host, r.Repo, r.Number, r.Space)
+}
+
+// maxPath is the longest path ValidPath accepts, in bytes.
+const maxPath = 1024
+
+// pathSegment is one segment of a path.
+var pathSegment = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// ValidPath reports whether p is a subject's path: two or more
+// "/"-separated segments of letters, digits, ".", "_" and "-", none of them
+// "." or "..", at most 1024 bytes in all.
+func ValidPath(p string) bool {
+	if len(p) > maxPath {
+		return false
+	}
+	segments := strings.Split(p, "/")
+	if len(segments) < 2 {
+		return false
+	}
+	for _, s := range segments {
+		if !pathSegment.MatchString(s) || s == "." || s == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // ThreadKind tells a pull request from an issue. The zero value is unknown.
@@ -28,44 +71,41 @@ type ThreadKind int
 
 // The kinds of thread.
 const (
-	PullRequest ThreadKind = iota + 1
+	Change ThreadKind = iota + 1
 	Issue
 )
 
 // Detection is the cheap per-thread state the sweep compares between
-// cycles. State, ReviewDecision and Rollup hold only GitHub's enum values.
+// cycles. State, ReviewDecision and Rollup each hold a value the provider
+// declares or Unknown; ReviewDecision and Rollup are empty when there is
+// none.
 type Detection struct {
 	Ref            ThreadRef
 	NodeID, RepoID string
 	Kind           ThreadKind
-	State          string // OPEN, CLOSED, MERGED
+	State          string // GitHub's: OPEN, CLOSED, MERGED
 	Draft          bool
 	UpdatedAt      time.Time
 	HeadOID        string
-	ReviewDecision string // "", APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED
-	Rollup         string // "", SUCCESS, FAILURE, PENDING, ERROR, EXPECTED
+	ReviewDecision string // GitHub's: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED
+	Rollup         string // GitHub's: SUCCESS, FAILURE, PENDING, ERROR, EXPECTED
 	ViewerIsAuthor bool
-	Labels         []string // names as GitHub returns them, at most 20
+	Labels         []string // names as the provider returns them
 	// LabelsTruncated is set when the thread has more labels than Labels
 	// holds, so a label missing from Labels may still be on the thread.
 	LabelsTruncated bool
 	Err             error // set when this thread alone failed
 }
 
-// Associations is GitHub's closed vocabulary of author associations: an
-// item's Actor.Association is one of them, or Unknown outside it. It is
-// shared; never modify it.
-var Associations = []string{
-	"OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE",
-}
-
 // Actor is the author of an item or event.
 type Actor struct {
-	Login        string
-	IsViewer     bool
-	IsBot        bool
-	Association  string // OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, NONE, ..., or Unknown
-	CanPush      bool   // known only for review authors
+	Login    string
+	IsViewer bool
+	IsBot    bool
+	// Standing is a value of the provider's declared standing set, Unknown,
+	// or empty when none was reported.
+	Standing     string
+	CanPush      bool // known only for review authors
 	CanPushKnown bool
 }
 
@@ -126,11 +166,10 @@ type Content struct {
 	Overflow bool             // some kind has more items than Items holds
 }
 
-// Check is one CI check or commit status on a head commit. Status and
-// Conclusion hold GitHub's check-run vocabulary, with two additions: a
-// commit status is mapped onto that vocabulary, and its ERROR state becomes
-// the Conclusion ERROR, which no check run has; and a value outside the
-// vocabulary becomes Unknown.
+// Check is one CI check or commit status on a head commit. Status holds one
+// of the provider's declared statuses, and Conclusion one of its declared
+// conclusions or is empty while the check has none; a value outside the
+// declaration becomes Unknown.
 type Check struct{ Name, Status, Conclusion string }
 
 // HeadChecks is the checks of the commit that was a pull request's head
@@ -144,7 +183,7 @@ type HeadChecks struct {
 	Err        error // set when this pull request alone failed
 }
 
-// Budget is the GraphQL rate-limit state GitHub last reported.
+// Budget is the rate-limit state the provider last reported.
 type Budget struct {
 	Remaining int
 	ResetAt   time.Time

@@ -20,6 +20,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -41,8 +42,8 @@ const (
 
 var (
 	t0    = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	alice = forge.Actor{Login: "alice", Association: "MEMBER"}
-	bob   = forge.Actor{Login: "bob", Association: "NONE"}
+	alice = forge.Actor{Login: "alice", Standing: "MEMBER"}
+	bob   = forge.Actor{Login: "bob", Standing: "NONE"}
 )
 
 func ref(n int) forge.ThreadRef {
@@ -54,7 +55,7 @@ func ownerBinding(session string, n int) registry.Binding {
 		Thread:  ref(n),
 		NodeID:  "PR_node",
 		RepoID:  "R_repo",
-		Kind:    forge.PullRequest,
+		Kind:    forge.Change,
 		Own:     true,
 		Session: session,
 		Role:    registry.Owner,
@@ -134,7 +135,7 @@ func newHarness() *harness {
 		budget:   &deliverfakes.FakeBudget{},
 		trust:    &deliverfakes.FakeTrust{},
 		clock:    &deliverfakes.FakeClock{},
-		authors:  &digestfakes.FakeAuthors{},
+		authors:  gitHubAuthors(),
 		opts:     deliver.DefaultOptions(),
 		now:      t0,
 		live: []session.Live{
@@ -171,9 +172,18 @@ func newHarness() *harness {
 	}
 	h.budget.CheckWakeReturns(true)
 	h.trust.TrustedReturns(true)
-	h.authors.WakeLoginStub = func(login string) bool { return login != bob.Login }
-	h.authors.NamedStub = func(a forge.Actor, _ string) bool { return a.Login != bob.Login }
+	h.authors.WakeLoginStub = func(_, login string) bool { return login != bob.Login }
+	h.authors.NamedStub = func(a forge.Actor, _, _ string) bool { return a.Login != bob.Login }
 	return h
+}
+
+// gitHubAuthors is a fake digest.Authors that words every host as
+// github.com.
+func gitHubAuthors() *digestfakes.FakeAuthors {
+	a := &digestfakes.FakeAuthors{}
+	a.WordingReturns(github.Declaration(), "https://github.com", true)
+	a.ProvidersReturns([]forge.Declaration{github.Declaration()})
+	return a
 }
 
 func (h *harness) openStore() *registry.Store {

@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "delivered": [
+    {
+      "session": "s1",
+      "thread": {
+        "host": "github.com",
+        "repo": "octo/repo",
+        "number": 1
+      },
+      "delivered": {
+        "state": "OPEN",
+        "review_decision": "APPROVED",
+        "head_oid": "abc123",
+        "draft": true,
+        "seen_items": {
+          "IC_1": "2026-12-09T10:00:00Z",
+          "IC_2": "0001-01-01T00:00:00Z"
+        },
+        "totals": {
+          "1": 2,
+          "2": 1
+        },
+        "labels": [
+          "bug",
+          "ci"
+        ],
+        "failing_checks": [
+          "lint"
+        ],
+        "failing_rollup": "",
+        "green_reported": true,
+        "review_states": {
+          "alice": "APPROVED"
+        },
+        "unreadable": true,
+        "labels_unknown": true,
+        "newest_item_at": "2026-12-09T10:00:00Z",
+        "green_since": "2026-12-09T10:01:00Z",
+        "settled_since": "2026-12-09T10:02:00Z",
+        "head_checks": [
+          "lint",
+          "test"
+        ],
+        "prev_head_checks": [
+          "test"
+        ]
+      }
+    }
+  ],
+  "pending": {
+    "s1": [
+      {
+        "kind": 6,
+        "thread": {
+          "host": "github.com",
+          "repo": "octo/repo",
+          "number": 1
+        },
+        "actor": {
+          "login": "alice",
+          "is_viewer": false,
+          "is_bot": false,
+          "association": "MEMBER",
+          "can_push": true,
+          "can_push_known": true
+        },
+        "count": 2,
+        "names": null,
+        "value": "",
+        "head_oid": "",
+        "item_kind": 1,
+        "draft": false,
+        "review_decision": "",
+        "ci": "",
+        "wake": true
+      },
+      {
+        "kind": 1,
+        "thread": {
+          "host": "github.com",
+          "repo": "octo/repo",
+          "number": 1
+        },
+        "actor": {
+          "login": "",
+          "is_viewer": false,
+          "is_bot": false,
+          "association": "",
+          "can_push": false,
+          "can_push_known": false
+        },
+        "count": 0,
+        "names": [
+          "lint"
+        ],
+        "value": "OPEN",
+        "head_oid": "abc123",
+        "item_kind": 0,
+        "draft": true,
+        "review_decision": "REVIEW_REQUIRED",
+        "ci": "FAILING",
+        "wake": false
+      }
+    ]
+  }
+}

@@ -6,12 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
-	"net/url"
 	"os"
-	"regexp"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -22,9 +17,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
-
-// defaultHost is the only host a reference names.
-const defaultHost = "github.com"
 
 // callTimeout bounds a person's command on the control socket; a bind
 // waits on the daemon's GitHub read.
@@ -54,48 +46,14 @@ var (
 	errRefused = errors.New("daemon refused the request")
 )
 
-// maxRef caps a reference's length before it is parsed.
-const maxRef = 512
-
-var numberPattern = regexp.MustCompile(`^[1-9]\d{0,9}$`)
-
-// parseRef reads a thread reference: a GitHub pull request or issue URL,
-// with or without anything after the number, or OWNER/REPO#N. A URL is
-// judged on its path as written, so an escaped character is refused
-// rather than decoded into a different reference.
-func parseRef(s string) (forge.ThreadRef, error) {
-	if len(s) > maxRef {
+// parseRef reads s as a thread reference on one of hosts, as the registry's
+// providers recognize one.
+func parseRef(reg *forge.Registry, hosts []forge.Host, s string) (forge.ThreadRef, error) {
+	ref, ok := reg.Recognize(s, hosts)
+	if !ok {
 		return forge.ThreadRef{}, errBadRef
 	}
-	var owner, repo, number string
-	if strings.HasPrefix(s, "https://") {
-		u, err := url.Parse(s)
-		if err != nil || !strings.EqualFold(u.Host, defaultHost) || u.User != nil {
-			return forge.ThreadRef{}, errBadRef
-		}
-		parts := strings.Split(strings.TrimPrefix(u.EscapedPath(), "/"), "/")
-		if len(parts) < 4 || (parts[2] != "pull" && parts[2] != "issues") {
-			return forge.ThreadRef{}, errBadRef
-		}
-		owner, repo, number = parts[0], parts[1], parts[3]
-	} else {
-		name, n, ok := strings.Cut(s, "#")
-		if !ok {
-			return forge.ThreadRef{}, errBadRef
-		}
-		if owner, repo, ok = strings.Cut(name, "/"); !ok {
-			return forge.ThreadRef{}, errBadRef
-		}
-		number = n
-	}
-	if !forge.ValidOwner(owner) || !forge.ValidRepoName(repo) || !numberPattern.MatchString(number) {
-		return forge.ThreadRef{}, errBadRef
-	}
-	n, err := strconv.Atoi(number)
-	if err != nil || n > math.MaxInt32 {
-		return forge.ThreadRef{}, errBadRef
-	}
-	return forge.ThreadRef{Host: defaultHost, Repo: owner + "/" + repo, Number: n}, nil
+	return ref, nil
 }
 
 // threadOp is one of the commands that change a session's own binding.
@@ -111,7 +69,7 @@ var threadOps = []threadOp{
 	{"unmute", control.OpUnmute, "Let a muted thread wake its session again", "unmuted"},
 }
 
-func newThreadCmds(v *viper.Viper) []*cobra.Command {
+func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 	cmds := make([]*cobra.Command, 0, len(threadOps)+1)
 	for _, t := range threadOps {
 		cmd := &cobra.Command{
@@ -121,7 +79,8 @@ func newThreadCmds(v *viper.Viper) []*cobra.Command {
 				"The session is the calling one, $" + envSessionID + ", unless --session names another.",
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				ref, err := parseRef(args[0])
+				reg, hosts := e.hosts()
+				ref, err := parseRef(reg, hosts, args[0])
 				if err != nil {
 					return err
 				}
@@ -133,7 +92,7 @@ func newThreadCmds(v *viper.Viper) []*cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(ref), digest.Reduce(session, maxName))
+				fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(reg, hosts, ref), digest.Reduce(session, maxName))
 				noteUnregistered(cmd.OutOrStdout(), res, session)
 				return nil
 			},
@@ -154,7 +113,8 @@ func newThreadCmds(v *viper.Viper) []*cobra.Command {
 			if os.Getenv(envSessionID) != "" {
 				return errInSession
 			}
-			ref, err := parseRef(args[0])
+			reg, hosts := e.hosts()
+			ref, err := parseRef(reg, hosts, args[0])
 			if err != nil {
 				return err
 			}
@@ -166,11 +126,11 @@ func newThreadCmds(v *viper.Viper) []*cobra.Command {
 			switch {
 			case errors.Is(err, errNoticeFailed):
 				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s; the former owner could not be told\n",
-					refName(ref), digest.Reduce(target, maxName))
+					refName(reg, hosts, ref), digest.Reduce(target, maxName))
 			case err != nil:
 				return err
 			default:
-				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s\n", refName(ref), digest.Reduce(target, maxName))
+				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s\n", refName(reg, hosts, ref), digest.Reduce(target, maxName))
 			}
 			noteUnregistered(cmd.OutOrStdout(), res, target)
 			return nil
@@ -202,7 +162,7 @@ var errNoticeFailed = errors.New("binding changed; the former owner could not be
 // a binding it made. A refusal is an error naming the daemon's outcome.
 func callThread(ctx context.Context, v *viper.Viper, op, session string, ref forge.ThreadRef, target string,
 ) (daemon.BindResult, error) {
-	body, err := json.Marshal(daemon.ThreadBody{Host: ref.Host, Repo: ref.Repo, Number: ref.Number, Target: target})
+	body, err := json.Marshal(daemon.ThreadBody{Host: ref.Host, Repo: ref.Repo, Space: ref.Space, Number: ref.Number, Target: target})
 	if err != nil {
 		return daemon.BindResult{}, fmt.Errorf("encoding %s request: %w", op, err)
 	}
@@ -297,9 +257,4 @@ func describeOutcome(outcome string) string {
 		return text + " (" + word + ")"
 	}
 	return word
-}
-
-// refName prints ref as status does.
-func refName(ref forge.ThreadRef) string {
-	return digest.Reduce(ref.Host, maxName) + "/" + digest.Reduce(ref.Repo, maxName) + "#" + strconv.Itoa(ref.Number)
 }

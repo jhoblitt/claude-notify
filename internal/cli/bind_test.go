@@ -299,3 +299,78 @@ var _ = Describe("binding commands", func() {
 		})
 	})
 })
+
+var _ = Describe("binding commands over a provider table", func() {
+	var stdout bytes.Buffer
+
+	BeforeEach(func() { stdout.Reset() })
+
+	ok := func(control.Request) control.Response { return control.Response{OK: true, Outcome: daemon.OutcomeOK} }
+
+	DescribeTable("the registry decides a reference: a toy host's deep reference parses when TestEdges supplies the toy, "+
+		"and the GitHub table is unchanged",
+		func(ctx SpecContext, ref string, want daemon.ThreadBody, done string) {
+			table := newHostTable()
+			h := startDaemon(ok)
+
+			err := cli.RunWith(ctx, cli.TestEdges{Providers: table.providers},
+				[]string{"subscribe", ref, "--session", "sess-1"}, nil, &stdout, &bytes.Buffer{})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(requests(h)).To(HaveLen(1))
+			var got daemon.ThreadBody
+			Expect(json.Unmarshal(requests(h)[0].Body, &got)).To(Succeed())
+			Expect(got).To(Equal(want))
+			Expect(stdout.String()).To(Equal("subscribed " + done + " for session sess-1\n"))
+		},
+		Entry("a toy change, three segments deep", "toy.test/a/b/c!12",
+			daemon.ThreadBody{Host: "toy.test", Repo: "a/b/c", Space: "change", Number: 12}, "toy.test/a/b/c!12"),
+		Entry("a toy ticket by its URL under the host's web base", "https://toy.test/a/b/-/tickets/3",
+			daemon.ThreadBody{Host: "toy.test", Repo: "a/b", Space: "issue", Number: 3}, "toy.test/a/b#3"),
+		Entry("GitHub's short form", "o/r#5",
+			daemon.ThreadBody{Host: "github.com", Repo: "o/r", Number: 5}, "github.com/o/r#5"),
+		Entry("a GitHub URL", "https://github.com/o/r/pull/6",
+			daemon.ThreadBody{Host: "github.com", Repo: "o/r", Number: 6}, "github.com/o/r#6"),
+	)
+
+	It("asks each provider with its own hosts only", func(ctx SpecContext) {
+		table := newHostTable()
+		startDaemon(ok)
+
+		Expect(cli.RunWith(ctx, cli.TestEdges{Providers: table.providers},
+			[]string{"watch", "toy.test/a/b!7", "--session", "sess-1"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+		Expect(table.p.Recognized()).To(Equal([][]forge.Host{{{Name: "toy.test", Provider: "toy", Web: "https://toy.test"}}}))
+	})
+
+	It("refuses a toy reference with the real table, which has only github.com, before calling the daemon", func(ctx SpecContext) {
+		h := startDaemon(ok)
+
+		err := cli.Run(ctx, []string{"subscribe", "toy.test/a/b!12", "--session", "sess-1"}, nil, &stdout, &bytes.Buffer{})
+
+		Expect(err).To(MatchError(ContainSubstring("OWNER/REPO#N")))
+		Expect(h.HandleCallCount()).To(Equal(0))
+	})
+})
+
+var _ = DescribeTable("refName",
+	func(ref forge.ThreadRef, want string) {
+		reg, hosts := newHostTable().providers()
+
+		Expect(cli.RefName(reg, hosts, ref)).To(Equal(want))
+	},
+	Entry("a toy change is written with !", forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "change", Number: 12},
+		"toy.test/a/b!12"),
+	Entry("a toy ticket is written with #", forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "issue", Number: 12},
+		"toy.test/a/b#12"),
+	Entry("a host named in another case finds its provider",
+		forge.ThreadRef{Host: "TOY.test", Repo: "a/b", Space: "change", Number: 1}, "TOY.test/a/b!1"),
+	Entry("a GitHub thread is written as before", forge.ThreadRef{Host: "github.com", Repo: "o/r", Number: 5}, "github.com/o/r#5"),
+	Entry("a host with no provider uses #",
+		forge.ThreadRef{Host: "elsewhere.test", Repo: "a/b", Space: "change", Number: 12}, "elsewhere.test/a/b#12"),
+	Entry("a space the host does not declare uses #",
+		forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "other", Number: 2}, "toy.test/a/b#2"),
+	Entry("a hostile path is reduced", forge.ThreadRef{Host: "toy.test", Repo: "a/b\x1b[2J", Space: "change", Number: 3},
+		"toy.test/a/b-2J!3"),
+	Entry("a hostile host is reduced", forge.ThreadRef{Host: "evil\n\x1b.test", Repo: "a/b", Number: 3}, "evil-.test/a/b#3"),
+)

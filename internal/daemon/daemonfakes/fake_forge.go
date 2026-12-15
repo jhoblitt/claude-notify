@@ -11,20 +11,17 @@ import (
 )
 
 type FakeForge struct {
-	BackportsStub        func(context.Context, [][]string, string, time.Duration) (forge.BackportSearch, error)
-	backportsMutex       sync.RWMutex
-	backportsArgsForCall []struct {
+	AccountStub        func(context.Context) (forge.Account, error)
+	accountMutex       sync.RWMutex
+	accountArgsForCall []struct {
 		arg1 context.Context
-		arg2 [][]string
-		arg3 string
-		arg4 time.Duration
 	}
-	backportsReturns struct {
-		result1 forge.BackportSearch
+	accountReturns struct {
+		result1 forge.Account
 		result2 error
 	}
-	backportsReturnsOnCall map[int]struct {
-		result1 forge.BackportSearch
+	accountReturnsOnCall map[int]struct {
+		result1 forge.Account
 		result2 error
 	}
 	ChecksStub        func(context.Context, []forge.Detection) (map[string]forge.HeadChecks, error)
@@ -69,6 +66,22 @@ type FakeForge struct {
 	}
 	contentReturnsOnCall map[int]struct {
 		result1 forge.Content
+		result2 error
+	}
+	DerivedStub        func(context.Context, [][]string, string, time.Duration) (forge.DerivedSearch, error)
+	derivedMutex       sync.RWMutex
+	derivedArgsForCall []struct {
+		arg1 context.Context
+		arg2 [][]string
+		arg3 string
+		arg4 time.Duration
+	}
+	derivedReturns struct {
+		result1 forge.DerivedSearch
+		result2 error
+	}
+	derivedReturnsOnCall map[int]struct {
+		result1 forge.DerivedSearch
 		result2 error
 	}
 	DetectStub        func(context.Context, []string) ([]forge.Detection, forge.Budget, error)
@@ -120,26 +133,18 @@ type FakeForge struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *FakeForge) Backports(arg1 context.Context, arg2 [][]string, arg3 string, arg4 time.Duration) (forge.BackportSearch, error) {
-	var arg2Copy [][]string
-	if arg2 != nil {
-		arg2Copy = make([][]string, len(arg2))
-		copy(arg2Copy, arg2)
-	}
-	fake.backportsMutex.Lock()
-	ret, specificReturn := fake.backportsReturnsOnCall[len(fake.backportsArgsForCall)]
-	fake.backportsArgsForCall = append(fake.backportsArgsForCall, struct {
+func (fake *FakeForge) Account(arg1 context.Context) (forge.Account, error) {
+	fake.accountMutex.Lock()
+	ret, specificReturn := fake.accountReturnsOnCall[len(fake.accountArgsForCall)]
+	fake.accountArgsForCall = append(fake.accountArgsForCall, struct {
 		arg1 context.Context
-		arg2 [][]string
-		arg3 string
-		arg4 time.Duration
-	}{arg1, arg2Copy, arg3, arg4})
-	stub := fake.BackportsStub
-	fakeReturns := fake.backportsReturns
-	fake.recordInvocation("Backports", []interface{}{arg1, arg2Copy, arg3, arg4})
-	fake.backportsMutex.Unlock()
+	}{arg1})
+	stub := fake.AccountStub
+	fakeReturns := fake.accountReturns
+	fake.recordInvocation("Account", []interface{}{arg1})
+	fake.accountMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2, arg3, arg4)
+		return stub(arg1)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -147,47 +152,47 @@ func (fake *FakeForge) Backports(arg1 context.Context, arg2 [][]string, arg3 str
 	return fakeReturns.result1, fakeReturns.result2
 }
 
-func (fake *FakeForge) BackportsCallCount() int {
-	fake.backportsMutex.RLock()
-	defer fake.backportsMutex.RUnlock()
-	return len(fake.backportsArgsForCall)
+func (fake *FakeForge) AccountCallCount() int {
+	fake.accountMutex.RLock()
+	defer fake.accountMutex.RUnlock()
+	return len(fake.accountArgsForCall)
 }
 
-func (fake *FakeForge) BackportsCalls(stub func(context.Context, [][]string, string, time.Duration) (forge.BackportSearch, error)) {
-	fake.backportsMutex.Lock()
-	defer fake.backportsMutex.Unlock()
-	fake.BackportsStub = stub
+func (fake *FakeForge) AccountCalls(stub func(context.Context) (forge.Account, error)) {
+	fake.accountMutex.Lock()
+	defer fake.accountMutex.Unlock()
+	fake.AccountStub = stub
 }
 
-func (fake *FakeForge) BackportsArgsForCall(i int) (context.Context, [][]string, string, time.Duration) {
-	fake.backportsMutex.RLock()
-	defer fake.backportsMutex.RUnlock()
-	argsForCall := fake.backportsArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
+func (fake *FakeForge) AccountArgsForCall(i int) context.Context {
+	fake.accountMutex.RLock()
+	defer fake.accountMutex.RUnlock()
+	argsForCall := fake.accountArgsForCall[i]
+	return argsForCall.arg1
 }
 
-func (fake *FakeForge) BackportsReturns(result1 forge.BackportSearch, result2 error) {
-	fake.backportsMutex.Lock()
-	defer fake.backportsMutex.Unlock()
-	fake.BackportsStub = nil
-	fake.backportsReturns = struct {
-		result1 forge.BackportSearch
+func (fake *FakeForge) AccountReturns(result1 forge.Account, result2 error) {
+	fake.accountMutex.Lock()
+	defer fake.accountMutex.Unlock()
+	fake.AccountStub = nil
+	fake.accountReturns = struct {
+		result1 forge.Account
 		result2 error
 	}{result1, result2}
 }
 
-func (fake *FakeForge) BackportsReturnsOnCall(i int, result1 forge.BackportSearch, result2 error) {
-	fake.backportsMutex.Lock()
-	defer fake.backportsMutex.Unlock()
-	fake.BackportsStub = nil
-	if fake.backportsReturnsOnCall == nil {
-		fake.backportsReturnsOnCall = make(map[int]struct {
-			result1 forge.BackportSearch
+func (fake *FakeForge) AccountReturnsOnCall(i int, result1 forge.Account, result2 error) {
+	fake.accountMutex.Lock()
+	defer fake.accountMutex.Unlock()
+	fake.AccountStub = nil
+	if fake.accountReturnsOnCall == nil {
+		fake.accountReturnsOnCall = make(map[int]struct {
+			result1 forge.Account
 			result2 error
 		})
 	}
-	fake.backportsReturnsOnCall[i] = struct {
-		result1 forge.BackportSearch
+	fake.accountReturnsOnCall[i] = struct {
+		result1 forge.Account
 		result2 error
 	}{result1, result2}
 }
@@ -395,6 +400,78 @@ func (fake *FakeForge) ContentReturnsOnCall(i int, result1 forge.Content, result
 	}
 	fake.contentReturnsOnCall[i] = struct {
 		result1 forge.Content
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *FakeForge) Derived(arg1 context.Context, arg2 [][]string, arg3 string, arg4 time.Duration) (forge.DerivedSearch, error) {
+	var arg2Copy [][]string
+	if arg2 != nil {
+		arg2Copy = make([][]string, len(arg2))
+		copy(arg2Copy, arg2)
+	}
+	fake.derivedMutex.Lock()
+	ret, specificReturn := fake.derivedReturnsOnCall[len(fake.derivedArgsForCall)]
+	fake.derivedArgsForCall = append(fake.derivedArgsForCall, struct {
+		arg1 context.Context
+		arg2 [][]string
+		arg3 string
+		arg4 time.Duration
+	}{arg1, arg2Copy, arg3, arg4})
+	stub := fake.DerivedStub
+	fakeReturns := fake.derivedReturns
+	fake.recordInvocation("Derived", []interface{}{arg1, arg2Copy, arg3, arg4})
+	fake.derivedMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3, arg4)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *FakeForge) DerivedCallCount() int {
+	fake.derivedMutex.RLock()
+	defer fake.derivedMutex.RUnlock()
+	return len(fake.derivedArgsForCall)
+}
+
+func (fake *FakeForge) DerivedCalls(stub func(context.Context, [][]string, string, time.Duration) (forge.DerivedSearch, error)) {
+	fake.derivedMutex.Lock()
+	defer fake.derivedMutex.Unlock()
+	fake.DerivedStub = stub
+}
+
+func (fake *FakeForge) DerivedArgsForCall(i int) (context.Context, [][]string, string, time.Duration) {
+	fake.derivedMutex.RLock()
+	defer fake.derivedMutex.RUnlock()
+	argsForCall := fake.derivedArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
+}
+
+func (fake *FakeForge) DerivedReturns(result1 forge.DerivedSearch, result2 error) {
+	fake.derivedMutex.Lock()
+	defer fake.derivedMutex.Unlock()
+	fake.DerivedStub = nil
+	fake.derivedReturns = struct {
+		result1 forge.DerivedSearch
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *FakeForge) DerivedReturnsOnCall(i int, result1 forge.DerivedSearch, result2 error) {
+	fake.derivedMutex.Lock()
+	defer fake.derivedMutex.Unlock()
+	fake.DerivedStub = nil
+	if fake.derivedReturnsOnCall == nil {
+		fake.derivedReturnsOnCall = make(map[int]struct {
+			result1 forge.DerivedSearch
+			result2 error
+		})
+	}
+	fake.derivedReturnsOnCall[i] = struct {
+		result1 forge.DerivedSearch
 		result2 error
 	}{result1, result2}
 }

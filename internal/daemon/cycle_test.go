@@ -142,7 +142,7 @@ var _ = Describe("Cycle", func() {
 		})
 
 		It("remembers push access from reviews before the policy decides", func(ctx SpecContext) {
-			carol := forge.Actor{Login: "carol", Association: "NONE", CanPush: true, CanPushKnown: true}
+			carol := forge.Actor{Login: "carol", Standing: "NONE", CanPush: true, CanPushKnown: true}
 			h.contents[node(1)] = content(forge.Item{
 				ID: "r1", Kind: forge.Review, Actor: carol, CreatedAt: t0.Add(-time.Minute), ReviewState: "COMMENTED",
 			})
@@ -152,8 +152,8 @@ var _ = Describe("Cycle", func() {
 			calls := h.called()
 			Expect(indexOf(calls, "remember:carol")).To(BeNumerically(">=", 0), "calls %v", calls)
 			Expect(indexOf(calls, "remember:carol")).To(BeNumerically("<", indexOf(calls, "decide:s1")), "calls %v", calls)
-			repo, login, canPush, at := h.policy.RememberPushArgsForCall(0)
-			Expect([]any{repo, login, canPush, at}).To(Equal([]any{"octo/repo", "carol", true, t0}))
+			host, repo, login, canPush, at := h.policy.RememberPushArgsForCall(0)
+			Expect([]any{host, repo, login, canPush, at}).To(Equal([]any{"github.com", "octo/repo", "carol", true, t0}))
 			Expect(h.offered(s1)[0]).To(ContainElement(SatisfyAll(
 				HaveField("Fact.Kind", differ.ItemsAdded),
 				HaveField("Fact.Actor.Login", "carol"),
@@ -425,7 +425,8 @@ var _ = Describe("Cycle", func() {
 		h.observe(s1, 1)
 		h.cycle(ctx)
 		Expect(h.deliverer.SweptCallCount()).To(Equal(1))
-		Expect(h.deliverer.SweptArgsForCall(0)).To(Equal(t0))
+		host, at := h.deliverer.SweptArgsForCall(0)
+		Expect([]any{host, at}).To(Equal([]any{"github.com", t0}))
 		calls := h.called()
 		Expect(indexOf(calls, "swept")).To(BeNumerically(">", indexOf(calls, "detect")), "calls %v", calls)
 

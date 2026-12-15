@@ -28,8 +28,8 @@ carry instructions aimed at the session that reads it.
   the behaviour it describes updates it in the same commit.
   `internal/cli/skill_test.go` pins the quotations its entries name; every
   other sentence of the skill is kept true by hand.
-- The daemon only reads GitHub: `internal/forge` issues GraphQL queries and
-  REST GETs, never a write.
+- The daemon only reads GitHub: `internal/forge/github` issues GraphQL
+  queries and REST GETs, never a write.
 
 A change that prints a field of a fact, a forge type or an API response
 directly, or builds session text outside `internal/digest`, is a defect,
@@ -46,7 +46,10 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/deliver`: per-session fact queues, digests over the socket or hooks, receipts, previews.
 - `internal/differ`: last-told state against current state, as facts; no I/O, no clock.
 - `internal/digest`: facts into the text a session reads; `Reduce`.
-- `internal/forge`: the read-only GitHub client and the token.
+- `internal/forge`: the neutral types every provider returns, and the provider seam: the declaration and its validation, the provider and client interfaces, the registry.
+- `internal/forge/boundary`: the one checked boundary that opening a provider's client, looking up its token and every read pass.
+- `internal/forge/github`: the read-only GitHub client and the token.
+- `internal/forge/toy`: a provider only specs use, with its own words and data a spec puts in.
 - `internal/lookup`: which pull requests each live session links, and which of them it created, from its transcripts.
 - `internal/policy`: wake, hold or drop for each fact; wake budgets; who is named.
 - `internal/registry`: `bindings.json` and `state.json` in the state directory.
@@ -77,11 +80,10 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 ## Never against a real thread
 
 A change is never exercised against a real pull request or issue. Specs use
-fakes and a fake GitHub server (`internal/forge/fakegithub_test.go`).
+fakes and a fake GitHub server (`internal/forge/github/fakegithub_test.go`).
 `make test-integration` reads only the throwaway repository
 `jhoblitt/gh-event-spike-throwaway` that [docs/demo.md](docs/demo.md)
-names (the daemon's end-to-end spec skips and the forge specs fail for a
-token that cannot read it). The demo runs against a disposable repository.
+names. The demo runs against a disposable repository.
 
 ## Commits and releases
 

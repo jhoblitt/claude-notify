@@ -40,6 +40,9 @@ const (
 	SweepPartial      = "partial"
 	SweepBudgetFloor  = "budget_floor"
 	SweepDetectFailed = "detect_failed"
+	// HostUnavailable is the outcome of a host whose account has not been
+	// read, whose threads are therefore not read.
+	HostUnavailable = "unavailable"
 )
 
 // Roles as status shows them.
@@ -99,16 +102,22 @@ type HookResult struct {
 }
 
 // ThreadBody is the body of a bind, watch, unbind, mute, unmute or assign
-// request. Target is the session an assign moves the thread to.
+// request. Space is the number space of the thread's number, empty for
+// every GitHub thread. Target is the session an assign moves the thread to.
 type ThreadBody struct {
 	Host   string `json:"host,omitzero"`
 	Repo   string `json:"repo"`
+	Space  string `json:"space,omitzero"`
 	Number int    `json:"number"`
 	Target string `json:"target,omitzero"`
 }
 
 func (b ThreadBody) String() string {
-	return b.Host + "/" + b.Repo + "#" + strconv.Itoa(b.Number)
+	s := b.Host + "/" + b.Repo + "#" + strconv.Itoa(b.Number)
+	if b.Space != "" {
+		s += " (" + b.Space + ")"
+	}
+	return s
 }
 
 // BindResult is the body of a successful bind, watch or assign response.
@@ -163,7 +172,8 @@ type StatusResult struct {
 	Recovery RecoveryStatus `json:"recovery"`
 	// Orphaned is every session known now to hold facts with no binding.
 	Orphaned []OrphanedPending `json:"orphaned,omitzero"`
-	// WakeAssociations is the wake-associations list, never null.
+	// WakeAssociations is the legacy host's wake-associations list, never
+	// null, and empty while that host is unavailable.
 	WakeAssociations []string `json:"wake_associations"`
 	// Pending is set when the request asked for previews; a daemon that
 	// predates them never sets it.
@@ -171,6 +181,24 @@ type StatusResult struct {
 	// Session is the id of the one session the answer is limited to, when
 	// the request named one.
 	Session string `json:"session,omitzero"`
+	// Hosts lists every host the daemon reads, in order; a daemon that
+	// predates hosts never sets it.
+	Hosts []HostStatus `json:"hosts,omitzero"`
+}
+
+// HostStatus is one host the daemon reads. Account is the host's account
+// login, reduced as a digest reduces a name. Outcome is a sweep outcome,
+// that of the host's own reads in the last sweep, and the budget is the one
+// its last detection read reported.
+type HostStatus struct {
+	Host            string    `json:"host"`
+	Provider        string    `json:"provider"`
+	Account         string    `json:"account,omitzero"`
+	Available       bool      `json:"available"`
+	Since           time.Time `json:"since,omitzero"`
+	Outcome         string    `json:"outcome"`
+	BudgetRemaining int       `json:"budget_remaining,omitzero"`
+	BudgetResetAt   time.Time `json:"budget_reset_at,omitzero"`
 }
 
 // PendingPreview is a session's deliver.Preview: the thread sections of the
@@ -226,12 +254,15 @@ type SessionStatus struct {
 	PreviewLeftOut bool            `json:"preview_left_out,omitzero"`
 }
 
-// BindingStatus is one binding. BackportOf is the number of the pull
-// request a recorded backport backports; zero for any other binding.
-// Committed marks a pull request bound as one the account committed to; a
-// command that predates it shows such a binding as one the account did not
-// open.
+// BindingStatus is one binding. Host is the binding's host, empty for the
+// legacy host, so that a command can find the words to show it in; it is
+// compared, never shown. BackportOf is the number of the subject, on the
+// same host, path and space, that a recorded backport derives from; zero
+// for any other binding. Committed marks a subject of the Change kind bound
+// as one the account committed to; a command that predates it shows such a
+// binding as one the account did not open.
 type BindingStatus struct {
+	Host       string `json:"host,omitzero"`
 	Thread     string `json:"thread"`
 	Role       string `json:"role"`
 	Own        bool   `json:"own"`
@@ -265,8 +296,9 @@ type DigestStatus struct {
 	Since time.Time `json:"since"`
 }
 
-// SweepStatus is the last sweep: when it ran, how it ended, and the GraphQL
-// budget GitHub last reported.
+// SweepStatus is the last sweep: when it ran, how it ended, and a budget.
+// Outcome is the worst of every host's. The budget is the legacy host's,
+// from its last detection read, and zero while that host is unavailable.
 type SweepStatus struct {
 	At              time.Time `json:"at,omitzero"`
 	Outcome         string    `json:"outcome"`

@@ -10,6 +10,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
@@ -19,6 +20,15 @@ const (
 	untrustedRepo = "stranger/gadget"
 )
 
+// githubPolicy is a policy whose one host is github.com, configured by cfg
+// as the top-level keys configure it, for the account login.
+func githubPolicy(cfg policy.Config, login string, finder policy.CommitFinder) *policy.Policy {
+	p := policy.New([]policy.Host{policy.HostFromConfig("github.com", "https://github.com", github.Declaration(), cfg)},
+		cfg.Budgets, finder)
+	p.SetViewer("github.com", login)
+	return p
+}
+
 // factLines builds one own pull request in trustedRepo, or untrustedRepo,
 // with the real policy as the authors: "friend" on the wake-logins,
 // "ci-helper" on the bot list, any account allowed to wake, push access
@@ -26,16 +36,16 @@ const (
 // forgotten for "forgotten". It returns the fact lines.
 func factLines(trusted bool, facts ...differ.Fact) []string {
 	GinkgoHelper()
-	pol := policy.New(policy.Config{
+	pol := githubPolicy(policy.Config{
 		TrustedRepos:     []string{"trusted-org"},
 		WakeLogins:       []string{"friend"},
 		BotLogins:        []string{"ci-helper"},
 		WakeAssociations: []string{policy.AnyAccount, policy.AnyBot},
 	}, "me", nil)
 	for _, repo := range []string{trustedRepo, untrustedRepo} {
-		pol.RememberPush(repo, "remembered", true, asOf)
-		pol.RememberPush(repo, "forgotten", true, asOf)
-		pol.RememberPush(repo, "forgotten", false, asOf.Add(time.Minute))
+		pol.RememberPush("github.com", repo, "remembered", true, asOf)
+		pol.RememberPush("github.com", repo, "forgotten", true, asOf)
+		pol.RememberPush("github.com", repo, "forgotten", false, asOf.Add(time.Minute))
 	}
 	repo := untrustedRepo
 	if trusted {
@@ -57,7 +67,7 @@ func commentBy(a forge.Actor, n int) differ.Fact {
 }
 
 // pushReported is an author whose item reports push access.
-var pushReported = forge.Actor{Login: "pusher", Association: "NONE", CanPush: true, CanPushKnown: true}
+var pushReported = forge.Actor{Login: "pusher", Standing: "NONE", CanPush: true, CanPushKnown: true}
 
 var _ = Describe("how an author is shown", func() {
 	DescribeTable("in a comment, a review and a state line",
@@ -73,50 +83,50 @@ var _ = Describe("how an author is shown", func() {
 			}))
 		},
 		// Repository not trusted: every author but a listed one in fixed words.
-		Entry("an owner, not trusted", false, forge.Actor{Login: "boss", Association: "OWNER"},
+		Entry("an owner, not trusted", false, forge.Actor{Login: "boss", Standing: "OWNER"},
 			"a maintainer of the repository (owner)"),
-		Entry("a member, not trusted", false, forge.Actor{Login: "maint", Association: "MEMBER"},
+		Entry("a member, not trusted", false, forge.Actor{Login: "maint", Standing: "MEMBER"},
 			"a maintainer of the repository (member)"),
-		Entry("a collaborator, not trusted", false, forge.Actor{Login: "collab", Association: "COLLABORATOR"},
+		Entry("a collaborator, not trusted", false, forge.Actor{Login: "collab", Standing: "COLLABORATOR"},
 			"a maintainer of the repository (collaborator)"),
 		Entry("push reported on the item, not trusted", false, pushReported, "a maintainer of the repository"),
 		Entry("push remembered, not on the item, not trusted", false, forge.Actor{Login: "remembered"}, "another account"),
-		Entry("a contributor, not trusted", false, forge.Actor{Login: "contrib", Association: "CONTRIBUTOR"},
+		Entry("a contributor, not trusted", false, forge.Actor{Login: "contrib", Standing: "CONTRIBUTOR"},
 			"a contributor"),
 		Entry("a first-time contributor, not trusted", false,
-			forge.Actor{Login: "newbie", Association: "FIRST_TIME_CONTRIBUTOR"}, "a first-time contributor"),
-		Entry("a first-timer, not trusted", false, forge.Actor{Login: "newer", Association: "FIRST_TIMER"},
+			forge.Actor{Login: "newbie", Standing: "FIRST_TIME_CONTRIBUTOR"}, "a first-time contributor"),
+		Entry("a first-timer, not trusted", false, forge.Actor{Login: "newer", Standing: "FIRST_TIMER"},
 			"a first-time contributor"),
-		Entry("a mannequin", false, forge.Actor{Login: "imported", Association: "MANNEQUIN"}, "another account"),
-		Entry("an author with no association", false, forge.Actor{Login: "rando", Association: "NONE"}, "another account"),
-		Entry("an association outside the vocabulary", false, forge.Actor{Login: "odd", Association: forge.Unknown},
+		Entry("a mannequin", false, forge.Actor{Login: "imported", Standing: "MANNEQUIN"}, "another account"),
+		Entry("an author with no association", false, forge.Actor{Login: "rando", Standing: "NONE"}, "another account"),
+		Entry("an association outside the vocabulary", false, forge.Actor{Login: "odd", Standing: forge.Unknown},
 			"another account"),
 		Entry("an actor GitHub gave no association for", false, forge.Actor{Login: "closer"}, "another account"),
 		Entry("a bot nobody listed", false, forge.Actor{Login: "dependabot[bot]", IsBot: true}, "a bot"),
 		Entry("a listed bot, not trusted", false, forge.Actor{Login: "ci-helper"}, "@ci-helper (bot)"),
-		Entry("a wake-login, not trusted", false, forge.Actor{Login: "friend", Association: "MEMBER"}, "@friend (member)"),
-		Entry("the account", false, forge.Actor{Login: "me", IsViewer: true, Association: "OWNER"}, "you"),
+		Entry("a wake-login, not trusted", false, forge.Actor{Login: "friend", Standing: "MEMBER"}, "@friend (member)"),
+		Entry("the account", false, forge.Actor{Login: "me", IsViewer: true, Standing: "OWNER"}, "you"),
 
 		// Trusted repository: maintainers by the item's own fields are named.
-		Entry("an owner, trusted", true, forge.Actor{Login: "boss", Association: "OWNER"}, "@boss (owner)"),
-		Entry("a member, trusted", true, forge.Actor{Login: "maint", Association: "MEMBER"}, "@maint (member)"),
-		Entry("a collaborator, trusted", true, forge.Actor{Login: "collab", Association: "COLLABORATOR"},
+		Entry("an owner, trusted", true, forge.Actor{Login: "boss", Standing: "OWNER"}, "@boss (owner)"),
+		Entry("a member, trusted", true, forge.Actor{Login: "maint", Standing: "MEMBER"}, "@maint (member)"),
+		Entry("a collaborator, trusted", true, forge.Actor{Login: "collab", Standing: "COLLABORATOR"},
 			"@collab (collaborator)"),
 		Entry("push reported on the item, trusted", true, pushReported, "@pusher"),
 		Entry("push remembered, not on the item, trusted", true, forge.Actor{Login: "remembered"}, "@remembered"),
 		Entry("push remembered then forgotten, trusted", true, forge.Actor{Login: "forgotten"}, "another account"),
 		Entry("push remembered, but the item reports none, trusted", true,
-			forge.Actor{Login: "remembered", Association: "NONE", CanPushKnown: true}, "another account"),
+			forge.Actor{Login: "remembered", Standing: "NONE", CanPushKnown: true}, "another account"),
 		Entry("no push reported or remembered, trusted", true,
-			forge.Actor{Login: "pusher", Association: "NONE", CanPushKnown: true}, "another account"),
+			forge.Actor{Login: "pusher", Standing: "NONE", CanPushKnown: true}, "another account"),
 		Entry("a contributor, trusted, though allowed to wake", true,
-			forge.Actor{Login: "contrib", Association: "CONTRIBUTOR"}, "a contributor"),
+			forge.Actor{Login: "contrib", Standing: "CONTRIBUTOR"}, "a contributor"),
 		Entry("a first-time contributor, trusted", true,
-			forge.Actor{Login: "newbie", Association: "FIRST_TIME_CONTRIBUTOR"}, "a first-time contributor"),
-		Entry("an author with no association, trusted", true, forge.Actor{Login: "rando", Association: "NONE"},
+			forge.Actor{Login: "newbie", Standing: "FIRST_TIME_CONTRIBUTOR"}, "a first-time contributor"),
+		Entry("an author with no association, trusted", true, forge.Actor{Login: "rando", Standing: "NONE"},
 			"another account"),
 		Entry("a bot nobody listed that is a member, trusted", true,
-			forge.Actor{Login: "dependabot[bot]", IsBot: true, Association: "MEMBER"}, "a bot"),
+			forge.Actor{Login: "dependabot[bot]", IsBot: true, Standing: "MEMBER"}, "a bot"),
 		Entry("a wake-login, trusted", true, forge.Actor{Login: "friend"}, "@friend"),
 	)
 
@@ -132,16 +142,16 @@ var _ = Describe("how an author is shown", func() {
 
 	It("counts the authors described alike, and never merges different descriptions", func() {
 		Expect(factLines(false,
-			commentBy(forge.Actor{Login: "boss", Association: "OWNER"}, 1),
-			commentBy(forge.Actor{Login: "contrib", Association: "CONTRIBUTOR"}, 2),
-			commentBy(forge.Actor{Login: "rando", Association: "NONE"}, 1),
-			commentBy(forge.Actor{Login: "maint", Association: "MEMBER"}, 2),
-			commentBy(forge.Actor{Login: "newbie", Association: "FIRST_TIME_CONTRIBUTOR"}, 1),
-			commentBy(forge.Actor{Login: "newer", Association: "FIRST_TIMER"}, 1),
+			commentBy(forge.Actor{Login: "boss", Standing: "OWNER"}, 1),
+			commentBy(forge.Actor{Login: "contrib", Standing: "CONTRIBUTOR"}, 2),
+			commentBy(forge.Actor{Login: "rando", Standing: "NONE"}, 1),
+			commentBy(forge.Actor{Login: "maint", Standing: "MEMBER"}, 2),
+			commentBy(forge.Actor{Login: "newbie", Standing: "FIRST_TIME_CONTRIBUTOR"}, 1),
+			commentBy(forge.Actor{Login: "newer", Standing: "FIRST_TIMER"}, 1),
 			commentBy(forge.Actor{Login: "closer"}, 1),
 			commentBy(forge.Actor{Login: "dependabot[bot]", IsBot: true}, 1),
 			commentBy(forge.Actor{Login: "renovate[bot]", IsBot: true}, 3),
-			commentBy(forge.Actor{Login: "contrib", Association: "CONTRIBUTOR"}, 1),
+			commentBy(forge.Actor{Login: "contrib", Standing: "CONTRIBUTOR"}, 1),
 			commentBy(forge.Actor{Login: "friend"}, 1),
 		)).To(Equal([]string{
 			"3 new comments from 2 maintainers of the repository.",

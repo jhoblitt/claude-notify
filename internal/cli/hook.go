@@ -31,7 +31,7 @@ const maxHookInput = 8 << 20
 
 // unreachableLine is the context the two context events print when the
 // daemon cannot be reached or answers with a failure.
-const unreachableLine = "claude-notify is unreachable; GitHub thread state is unknown."
+const unreachableLine = "claude-notify is unreachable; the state of bound threads is unknown."
 
 // The session's variables, as Claude Code sets them for a hook.
 const (
