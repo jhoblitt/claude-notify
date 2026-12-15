@@ -52,6 +52,9 @@ type Client struct {
 	host  string
 	api   string
 	token forge.TokenSource
+	// now is the clock backfills are counted on.
+	now    func() time.Time
+	memory *memory
 }
 
 // NewClient returns a client for the API rooted at apiRoot, such as
@@ -74,7 +77,7 @@ func NewClient(httpClient *http.Client, host, apiRoot string, token forge.TokenS
 	}
 	hc.Transport = guard{root: root, next: next}
 	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{http: &hc, host: host, api: apiRoot, token: token}
+	return &Client{http: &hc, host: host, api: apiRoot, token: token, now: time.Now, memory: newMemory()}
 }
 
 // statusError is a response the client did not want, named by what was
@@ -105,8 +108,8 @@ func answered(err error) bool {
 }
 
 // get sends a GET of <api><path>?<query> and decodes the JSON response
-// into v, returning the response's header. path is escaped and starts
-// with /v4/; errors name it, never the query.
+// into v through decode, returning the response's header. path is escaped
+// and starts with /v4/; errors name it, never the query.
 func (c *Client) get(ctx context.Context, path string, query url.Values, v any) (http.Header, error) {
 	if !strings.HasPrefix(path, "/v4/") {
 		return nil, fmt.Errorf("%w: a REST path outside /v4", ErrRefused)
@@ -124,8 +127,10 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, v any) 
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(raw, v); err != nil {
-		// The decoder's text can quote the body.
+	if err := decode(raw, v); err != nil {
+		if errors.Is(err, errLeftOut) || errors.Is(err, errKeyTwice) || errors.Is(err, errUnwalkable) {
+			return nil, fmt.Errorf("decoding %s: %w", path, err)
+		}
 		return nil, fmt.Errorf("decoding %s: %w", path, forge.ErrMalformed)
 	}
 	return header, nil
@@ -156,6 +161,9 @@ func (c *Client) query(ctx context.Context, document string, variables map[strin
 	var out struct {
 		Data   json.RawMessage   `json:"data"`
 		Errors []json.RawMessage `json:"errors"`
+	}
+	if err := envelope(raw); err != nil {
+		return err
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return fmt.Errorf("decoding gitlab response: %w", forge.ErrMalformed)
@@ -421,42 +429,17 @@ func port(u *url.URL) string {
 	return ""
 }
 
-// Resolve is not supported yet.
-func (*Client) Resolve(context.Context, forge.ThreadRef) (forge.Detection, error) {
-	return forge.Detection{}, errors.ErrUnsupported
-}
-
-// Detect is not supported yet.
-func (*Client) Detect(context.Context, []string) ([]forge.Detection, forge.Budget, error) {
-	return nil, forge.Budget{}, errors.ErrUnsupported
-}
-
-// Content is not supported yet.
-func (*Client) Content(context.Context, forge.Detection, int) (forge.Content, error) {
-	return forge.Content{}, errors.ErrUnsupported
-}
-
-// Checks is not supported yet.
-func (*Client) Checks(context.Context, []forge.Detection) (map[string]forge.HeadChecks, error) {
-	return nil, errors.ErrUnsupported
-}
-
 // Derived is never called: GitLab declares no derived subjects.
 func (*Client) Derived(context.Context, [][]string, string, time.Duration) (forge.DerivedSearch, error) {
-	return forge.DerivedSearch{}, errors.ErrUnsupported
+	return forge.DerivedSearch{}, forge.ErrNotFound
 }
 
 // OriginalBy is never called: GitLab declares no derived subjects.
 func (*Client) OriginalBy(context.Context, forge.ThreadRef, string) (forge.Original, error) {
-	return forge.Original{}, errors.ErrUnsupported
+	return forge.Original{}, forge.ErrNotFound
 }
 
 // CommitsBy is never called: GitLab declares no commit reports.
 func (*Client) CommitsBy(context.Context, []forge.ThreadRef, string) ([]forge.Commits, error) {
-	return nil, errors.ErrUnsupported
-}
-
-// Member is not supported yet.
-func (*Client) Member(context.Context, string, string) (forge.Membership, error) {
-	return forge.Membership{}, errors.ErrUnsupported
+	return nil, forge.ErrNotFound
 }

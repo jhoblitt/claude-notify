@@ -65,6 +65,21 @@ var _ = Describe("Client.Account", func() {
 		Entry("a 403", answer{Status: http.StatusForbidden, Body: []byte(`{"message":"403 Forbidden"}`)}),
 		Entry("an undecodable body", answer{Status: http.StatusOK, Body: []byte(`{"scopes": IGNORE`)}),
 		Entry("no scopes", answer{Status: http.StatusOK, Body: []byte(`{"id": 2}`)}),
+		Entry("null scopes", answer{Status: http.StatusOK, Body: []byte(`{"id": 2, "scopes": null}`)}),
+	)
+
+	DescribeTable("refuses a user answer whose login is missing, null or answered twice",
+		func(ctx SpecContext, body string) {
+			server.on(http.MethodGet, userPath, answer{Status: http.StatusOK, Body: []byte(body)})
+
+			_, err := client.Account(ctx)
+
+			Expect(err).To(MatchError(forge.ErrMalformed))
+			Expect(server.seen()).To(HaveLen(1))
+		},
+		Entry("no username", `{"id": 2}`),
+		Entry("a null username", `{"id": 2, "username": null}`),
+		Entry("a username answered twice", `{"username": "mallory", "username": "carol"}`),
 	)
 
 	It("fails with the user read's error, holding nothing GitLab sent", func(ctx SpecContext) {

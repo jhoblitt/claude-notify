@@ -56,7 +56,9 @@ var _ = Describe("the client's request rules", func() {
 	}
 
 	It("sends a REST GET under the API root with the token as a bearer", func(ctx SpecContext) {
-		var user struct{ Username string }
+		var user struct {
+			Username string `json:"username"`
+		}
 
 		_, err := client.Get(ctx, "/v4/user", &user)
 
@@ -275,7 +277,9 @@ var _ = Describe("the client's request rules", func() {
 	)
 
 	It("sends exactly its own headers on a GET and a GraphQL query, and what Go's transport adds", func(ctx SpecContext) {
-		var user struct{ Username string }
+		var user struct {
+			Username string `json:"username"`
+		}
 		_, err := client.Get(ctx, "/v4/user", &user)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(client.Query(ctx, `query { currentUser { username } }`, &struct{}{})).To(Succeed())

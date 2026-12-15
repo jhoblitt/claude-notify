@@ -210,23 +210,18 @@ var _ = Describe("Provider", func() {
 	})
 })
 
-var _ = Describe("the read methods", func() {
-	It("are not supported yet and send nothing", func(ctx SpecContext) {
+var _ = Describe("the reads GitLab declares none of", func() {
+	It("find nothing and send nothing", func(ctx SpecContext) {
 		server := newFakeGitLab()
 		c := server.client()
 		ref := forge.ThreadRef{Host: "h", Repo: "g/a", Space: "merge_request", Number: 1}
 
-		_, err1 := c.Resolve(ctx, ref)
-		_, _, err2 := c.Detect(ctx, []string{"x"})
-		_, err3 := c.Content(ctx, forge.Detection{}, 10)
-		_, err4 := c.Checks(ctx, nil)
-		_, err5 := c.Derived(ctx, nil, "", 0)
-		_, err6 := c.OriginalBy(ctx, ref, "")
-		_, err7 := c.CommitsBy(ctx, nil, "")
-		_, err8 := c.Member(ctx, "g/a", "alice")
+		_, err1 := c.Derived(ctx, nil, "", 0)
+		_, err2 := c.OriginalBy(ctx, ref, "")
+		_, err3 := c.CommitsBy(ctx, nil, "")
 
-		for i, err := range []error{err1, err2, err3, err4, err5, err6, err7, err8} {
-			Expect(errors.Is(err, errors.ErrUnsupported)).To(BeTrue(), "read %d: %v", i+1, err)
+		for i, err := range []error{err1, err2, err3} {
+			Expect(errors.Is(err, forge.ErrNotFound)).To(BeTrue(), "read %d: %v", i+1, err)
 		}
 		Expect(server.seen()).To(BeEmpty())
 	})
