@@ -454,3 +454,16 @@ with `HOME` a fresh, empty `.gitlab-live/glab-alice/home`, in a clone of
 unavailable. Storing credentials as plaintext in the configuration file."
 and then hung on its own keyring daemon until killed, after storing the
 token.
+
+## 16. A merge request's createdAt
+
+Evidence: the live spec in `created_live_test.go`, which prints the time it
+read. A merge request created through the API as `notify` (root's token
+with `Sudo: notify`, since `notify`'s own token only reads) in
+`notify/own`, read back at once by `Resolve` with `notify`'s token:
+
+- `createdAt` selected beside the snapshot answered `2026-12-17T17:05:08Z`:
+  RFC 3339, in UTC with `Z`, to the second; the spec created the merge
+  request and read it back within half a second;
+- the same read answered the merge request `opened` and authored by the
+  viewer.
