@@ -27,6 +27,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/forge/toy"
+	"github.com/jhoblitt/claude-notify/internal/monitor"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -79,6 +80,21 @@ func startDaemon(answer func(control.Request) control.Response) *controlfakes.Fa
 	return h
 }
 
+// serveHandler serves h itself on the spec's control socket until the spec
+// ends, so a monitor request reaches a handler that streams.
+func serveHandler(h control.Handler) {
+	GinkgoHelper()
+	l, err := control.Listen(context.Background(), control.SocketPath(runtimeDir()))
+	Expect(err).NotTo(HaveOccurred())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- l.Serve(ctx, h) }()
+	DeferCleanup(func() {
+		cancel()
+		Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+	})
+}
+
 // requests returns every request h was given, in order.
 func requests(h *controlfakes.FakeHandler) []control.Request {
 	out := make([]control.Request, h.HandleCallCount())
@@ -91,7 +107,10 @@ func requests(h *controlfakes.FakeHandler) []control.Request {
 // rig is a real daemon, deliverer and policy over Hosts and Store, for
 // Sessions, each registered and idle in the live listing the deliverer
 // reads. Lookup, Reflog and Clock may be nil: no owner is then inferred, no
-// subject bound as committed to, and the system clock read.
+// subject bound as committed to, and the system clock read. Events, when
+// set, is the log the daemon and the deliverer share; Names gives the
+// sessions' names in both live listings, the daemon's own being empty with
+// none.
 type rig struct {
 	Hosts    []daemon.Host
 	Policy   *policy.Policy
@@ -103,11 +122,25 @@ type rig struct {
 	Clock    daemon.Clock
 	Logger   *slog.Logger
 	Config   daemon.Config
+	Events   *monitor.Log
+	Names    map[string]string
 }
 
 // serve makes the daemon and serves it on the spec's control socket until
 // the spec ends.
 func (r rig) serve(ctx context.Context) *daemon.Daemon {
+	GinkgoHelper()
+	d := r.build()
+	if r.Events != nil {
+		serveHandler(d)
+	} else {
+		startDaemon(func(req control.Request) control.Response { return d.Handle(ctx, req) })
+	}
+	return d
+}
+
+// build makes the daemon without serving it.
+func (r rig) build() *daemon.Daemon {
 	GinkgoHelper()
 	registered := func(id string) (session.Registration, bool) {
 		i := slices.IndexFunc(r.Sessions, func(s session.Registration) bool { return s.ID == id })
@@ -120,7 +153,7 @@ func (r rig) serve(ctx context.Context) *daemon.Daemon {
 	sessions.GetCalls(registered)
 	live := make([]session.Live, len(r.Sessions))
 	for i, s := range r.Sessions {
-		live[i] = session.Live{PID: s.PID, SessionID: s.ID, Status: session.StatusIdle}
+		live[i] = session.Live{PID: s.PID, SessionID: s.ID, Status: session.StatusIdle, Name: r.Names[s.ID]}
 	}
 	lister := &deliverfakes.FakeLister{}
 	lister.LiveReturns(live, nil)
@@ -128,18 +161,29 @@ func (r rig) serve(ctx context.Context) *daemon.Daemon {
 	if r.Clock != nil {
 		clock = r.Clock
 	}
-	dl := deliver.New(deliver.Deps{
+	deps := deliver.Deps{
 		Sender: r.Sender, Lister: lister, Sessions: sessions, Budget: r.Policy, Trust: r.Policy, Store: r.Store,
 		Clock: clock, Authors: r.Policy, Logger: r.Logger,
-	}, deliver.Options{})
+	}
+	if r.Events != nil {
+		deps.Events = r.Events
+	}
+	dl := deliver.New(deps, deliver.Options{})
 	directory := &daemonfakes.FakeDirectory{}
 	directory.GetCalls(registered)
+	named := &daemonfakes.FakeLister{}
+	if r.Names != nil {
+		var listed []session.Live
+		for _, s := range r.Sessions {
+			listed = append(listed, session.Live{PID: s.PID, SessionID: s.ID, Status: session.StatusIdle, Name: r.Names[s.ID]})
+		}
+		named.LiveReturns(listed, nil)
+	}
 	d, err := daemon.New(daemon.Deps{
 		Hosts: r.Hosts, Store: r.Store, Policy: r.Policy, Deliverer: dl, Sessions: directory,
-		Lister: &daemonfakes.FakeLister{}, Lookup: r.Lookup, Reflog: r.Reflog, Clock: r.Clock, Logger: r.Logger,
+		Lister: named, Lookup: r.Lookup, Reflog: r.Reflog, Clock: r.Clock, Logger: r.Logger, Events: r.Events,
 	}, r.Config)
 	Expect(err).NotTo(HaveOccurred())
-	startDaemon(func(req control.Request) control.Response { return d.Handle(ctx, req) })
 	return d
 }
 

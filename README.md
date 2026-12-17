@@ -233,7 +233,9 @@ orphaned: session gone holds 4 facts and no binding
 `own` marks a thread your account opened. `status --pending` also shows the
 text of what waits, and changes nothing. `status --session ID` shows one
 session; a unique start of its id is enough. See
-[status](docs/reference.md#status).
+[status](docs/reference.md#status). `claude-notify monitor` follows, live,
+what the daemon generates, decides, queues and delivers; see
+[monitor](docs/reference.md#monitor).
 
 ### Configuration
 

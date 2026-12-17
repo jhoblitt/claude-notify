@@ -44,6 +44,10 @@ type edges struct {
 	// registry replaces the provider registry alone, and the hosts block
 	// configures the table; nil keeps the real one.
 	registry *forge.Registry
+	// monitorRetry replaces the wait between monitor's attempts to reach
+	// the daemon, and terminal the test for a terminal; zero keeps each.
+	monitorRetry time.Duration
+	terminal     func(io.Writer) bool
 }
 
 func realEdges() edges {
@@ -89,6 +93,7 @@ func newRootCmd(v *viper.Viper, e edges, stdin io.Reader, stdout, stderr io.Writ
 		newHookCmd(v, e, stderr),
 		newStatusCmd(v, e),
 		newDoctorCmd(v, e),
+		newMonitorCmd(v, e),
 	)
 	cmd.AddCommand(newThreadCmds(v, e)...)
 	return cmd

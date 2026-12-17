@@ -154,7 +154,11 @@ func (f *feed) render(e *monitor.Event) []MonitorFrame {
 	switch e.Kind {
 	case monitor.Sweep:
 		fr.Kind = LineSweep
-		fr.Text = digest.Reduce(e.Outcome, maxNameLen) + ", " + count(e.Count, "thread", "threads") + " read"
+		outcome := e.Outcome
+		if _, ok := sweepRank[outcome]; !ok {
+			outcome = "unknown"
+		}
+		fr.Text = outcome + ", " + count(e.Count, "thread", "threads") + " read"
 	case monitor.Fact:
 		line, ok := d.factLine(e)
 		if !ok {
@@ -385,6 +389,14 @@ func (d *Daemon) noteUnavailable() {
 			d.noteHost(h, false)
 		}
 	}
+}
+
+// SweepOutcomes returns the outcomes a sweep ends with, best first: the
+// ones a monitor's sweep line shows.
+func SweepOutcomes() []string {
+	out := slices.Collect(maps.Keys(sweepRank))
+	slices.SortFunc(out, func(a, b string) int { return sweepRank[a] - sweepRank[b] })
+	return out
 }
 
 var _ control.Streamer = (*Daemon)(nil)

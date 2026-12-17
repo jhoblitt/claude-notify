@@ -27,12 +27,14 @@ type TestEdges struct {
 	HookDeadline time.Duration
 	Providers    func() (*forge.Registry, []forge.Host)
 	Registry     *forge.Registry
+	MonitorRetry time.Duration
+	Terminal     func(io.Writer) bool
 }
 
 func (e TestEdges) edges() edges {
 	return edges{
 		run: e.Run, githubAPI: e.GitHubAPI, hookDeadline: cmp.Or(e.HookDeadline, hookDeadline), providers: e.Providers,
-		registry: e.Registry,
+		registry: e.Registry, monitorRetry: e.MonitorRetry, terminal: e.Terminal,
 	}
 }
 
