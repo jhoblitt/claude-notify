@@ -157,7 +157,7 @@ func (c *candidate) byRecency() []claimant {
 // run, or Config.InferEvery has passed. A round runs within
 // Config.SweepTimeout. d.cycleMu must be held.
 func (d *Daemon) inferIfDue(ctx context.Context) {
-	if d.deps.Lookup == nil || !d.takeInferDue() {
+	if d.deps.Lookup == nil || d.cfg.InferOff || !d.takeInferDue() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, d.cfg.SweepTimeout)
@@ -447,13 +447,7 @@ func ownedByName(bs []registry.Binding, t forge.ThreadRef) bool {
 // owner bindings in bs, backports aside, logging it once each time the
 // session reaches the cap. d.cycleMu must be held.
 func (d *Daemon) atCap(ctx context.Context, bs []registry.Binding, session string) bool {
-	n := 0
-	for _, b := range bs {
-		if b.Session == session && b.Role == registry.Owner && !b.Explicit && !b.IsBackport() {
-			n++
-		}
-	}
-	if n < d.cfg.MaxInferredPerSession {
+	if inferredOwners(bs, session) < d.cfg.MaxInferredPerSession {
 		delete(d.inf.atCap, session)
 		return false
 	}
@@ -463,6 +457,19 @@ func (d *Daemon) atCap(ctx context.Context, bs []registry.Binding, session strin
 			slog.String("session", session), slog.Int("cap", d.cfg.MaxInferredPerSession))
 	}
 	return true
+}
+
+// inferredOwners counts the owner bindings inference made for session in bs,
+// backports aside, binding at creation's included: what
+// Config.MaxInferredPerSession caps.
+func inferredOwners(bs []registry.Binding, session string) int {
+	n := 0
+	for _, b := range bs {
+		if b.Session == session && b.Role == registry.Owner && !b.Explicit && !b.IsBackport() {
+			n++
+		}
+	}
+	return n
 }
 
 // atReadBound reports whether inference has made Config.MaxReadsPerSession

@@ -44,7 +44,7 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `cmd/claude-notify`: `main`; signal handling, then `internal/cli`.
 - `internal/cli`: the cobra command tree and viper configuration.
 - `internal/control`: the control socket; one JSON-line request and reply.
-- `internal/daemon`: the sweep loop, owner inference and the control handler.
+- `internal/daemon`: the sweep loop, owner inference, the judging of threads a tool's output nominated, and the control handler.
 - `internal/deliver`: per-session fact queues, digests over the socket or hooks, receipts, previews.
 - `internal/differ`: last-told state against current state, as facts; no I/O, no clock.
 - `internal/digest`: facts into the text a session reads; `Reduce`.
@@ -60,7 +60,7 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/session`: registered sessions, the live listing from `claude agents --json`, the socket writer.
 - `internal/version`: the version the toolchain stamped into the binary.
 - `plugins/thread-notify`: the Claude Code plugin that
-  `.claude-plugin/marketplace.json` lists: the three hooks and the
+  `.claude-plugin/marketplace.json` lists: the four hooks and the
   `claude-notify` skill. Its `version` is the plugin's own, not the
   binary's; change it in any pull request that changes the plugin, since
   Claude Code keeps an installed plugin under its version. The `plugin`

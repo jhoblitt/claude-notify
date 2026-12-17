@@ -40,20 +40,43 @@ The hook commands always exit 0 and finish within 2 seconds. When the daemon
 cannot be reached, or answers with a failure or with an answer the hook
 cannot read, `session-start` and `user-prompt-submit` give the session the
 line "claude-notify is unreachable; the state of bound threads is unknown.";
-`stop` never prints anything. Releases v0.1.0 to v0.6.0 word that line
-"claude-notify is unreachable; GitHub thread state is unknown." instead.
+`stop` and `post-tool-use` never print anything. Releases v0.1.0 to v0.6.0
+word that line "claude-notify is unreachable; GitHub thread state is
+unknown." instead.
 
 The thread-notify plugin, in
 [`plugins/thread-notify`](../plugins/thread-notify) and listed by the
 marketplace in
 [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json),
-declares the same three hook commands in
-[`hooks/hooks.json`](../plugins/thread-notify/hooks/hooks.json), each with a
-10-second timeout, run from the `PATH`. When `claude-notify` is not on that
+declares the same hook commands in
+[`hooks/hooks.json`](../plugins/thread-notify/hooks/hooks.json), run from
+the `PATH`: the three context hooks each with a 10-second timeout, and
+`claude-notify hook post-tool-use` under `PostToolUse`, with no matcher, in
+the background (`"async": true`), its output discarded so that a binary
+older than the subcommand prints its help to no one. The redirection
+discards the hook's own debug log too: to see it, run `claude-notify hook
+post-tool-use --log-level debug` by hand with an event on standard input. It
+has no timeout, since Claude Code applies none to a background hook; its
+own 2-second deadline bounds it. A provider's recognition of a reference
+that panics in it skips that reference, and the hook still prints nothing
+and exits 0. When `claude-notify` is not on that
 `PATH`, each of them exits 0 and prints nothing. Its skill,
 [`claude-notify`](../plugins/thread-notify/skills/claude-notify/SKILL.md),
 renders this reference's rules for a session that receives a digest: what
 a digest is and which commands exist.
+
+To wire the hooks by hand, a settings file's `hooks` holds:
+
+```json
+"SessionStart": [{"hooks": [{"type": "command", "command": "claude-notify hook session-start"}]}],
+"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "claude-notify hook user-prompt-submit"}]}],
+"Stop": [{"hooks": [{"type": "command", "command": "claude-notify hook stop"}]}],
+"PostToolUse": [{"hooks": [{"type": "command", "command": "claude-notify hook post-tool-use >/dev/null 2>&1 || exit 0", "async": true}]}]
+```
+
+The `PostToolUse` hook is optional; without it a thread is bound at
+creation only as [Owner inference](#owner-inference) reads it from the
+transcripts.
 
 The plugin and the hooks in a settings file are alternatives. With both,
 Claude Code runs each hook twice, at the same time: a doubled prompt or
@@ -118,7 +141,9 @@ be able to read both its `projects` directory, where the transcripts are,
 and its `sessions` directory, and must see the sessions' processes, which it
 needs to tell a running session from one that has exited. The directories
 are found when the daemon starts; with another configuration directory it
-infers no owners (see [Owner inference](#owner-inference)).
+infers no owners from the transcripts, though it still binds a pull request
+or merge request at creation through the `PostToolUse` hook (see
+[Owner inference](#owner-inference)).
 
 ## Delivery and receipts
 
@@ -181,7 +206,8 @@ default 8s, at most 9s, below the control connection's own 10s limit),
 `ack-deadline`, `status-interval`, `send-timeout` and `list-timeout`; every
 delivery value must be more than zero. Owner inference reads `infer`
 (default `true`), `infer-every` (default 2m) and `max-inferred-per-session`
-(default 1000); the last two must be more than zero. `--log-level` and
+(default 1000); the last two must be more than zero; what `infer: false`
+switches off is in [Owner inference](#owner-inference). `--log-level` and
 `--log-format` set the log's level and format.
 
 ### wake-associations
@@ -353,14 +379,63 @@ has registered through its hooks; when several did, the one that registered
 most recently gets it. Only running sessions claim: a session that created a
 pull request and exited is bound to it when it is resumed.
 
+A pull request or merge request is also bound to the session whose tool
+created it, when the tool returns, however it was made: `gh pr create`,
+`glab mr create`, a wrapper script, an MCP tool, or a tool a subagent ran,
+on GitHub or on a GitLab host. The `PostToolUse` hook reads each tool's
+result, never its input, and names to the daemon the threads on a
+configured host whose URLs it finds there: the first 10 distinct ones in the
+first MiB of the result. The daemon answers at once, then asks each
+thread's host about it, one thread at a time, and binds it, as owner and
+inferred, only when all of these hold:
+
+- `infer` is not `false`;
+- the session is one the daemon knows, registered through its hooks (a
+  subagent's tool binds to the session that ran the subagent);
+- the reference is valid on a configured host, and that host is available;
+- no session owns the thread and no `unsubscribe` opted out of it;
+- the host reports that your account opened it, that it is an open pull
+  request or merge request, and that it was created at most 10 minutes
+  before the daemon received the nomination, however long the nomination
+  then waited (a creation time up to 10 minutes after it also counts, for a
+  clock behind the host's).
+
+It is the ten minutes that keep a tool which lists your account's older open
+pull requests from binding them; a thread whose creation time the host does
+not report is not bound either. They are also its limit: a session whose
+tool merely prints the URL of a pull request or merge request your account
+opened in the last ten minutes, one you opened by hand in a terminal
+included, is bound to it. The first session to name a thread gets it, and
+whichever path binds a thread first owns it: the other finds it owned. At
+most 10 references are taken from one tool's result, so a single call that
+creates more binds the first 10.
+
+The daemon asks a thread's host about a nominated thread once a daemon run;
+a read that fails, or that finds no thread (one read just after its
+creation can be missing for a moment), is made once more 30 seconds later.
+It remembers the 10,000 threads it judged most recently; one it has
+forgotten is asked about again if named again. A thread its host still
+does not show at the second read is not remembered, so one a tool named
+before it existed is read again when named again. It reads nothing for a
+nomination, which can be named again later, while the session holds
+`max-inferred-per-session` inferred bindings, while its host is unavailable,
+while the session has had 60 nominated reads in the last hour, or while the
+host's budget, less the reads made for nominations since the last sweep
+observed it, is below `budget-floor`. At most 100 nominations wait to be
+asked about, at most 20 of them one session's; past either, a nomination is
+dropped and can be named again. Reading the transcripts, as the rest of this
+section describes, remains how a session without the hook, or a pull request
+created before the hook ran, is bound.
+
 Inference never moves or removes a binding: `unsubscribe` and `assign` treat
 an inferred binding like any other. After an `unsubscribe`, the pull request
 is not inferred again while the session's transcript or GitHub still names
 it as it was named then; after a rename of its repository it can be. Like
 any new binding, an inferred one starts at the pull request's current state.
 Closed and merged pull requests and issues are not inferred, a pull request
-a session only links is inferred only by the rule below, and `status` marks
-an inferred binding `inferred`.
+a session's transcript only links is inferred only by the rule below (but
+see the ten-minute limit above for one a tool's result prints), and `status`
+marks an inferred binding `inferred`.
 
 The daemon asks GitHub about each pull request once a run; a pull request
 that was closed when it first asked is not looked at again until the daemon
@@ -371,8 +446,9 @@ below `budget-floor`; one session's pull requests take at most four times
 `max-inferred-per-session` reads a run. A session is given at most
 `max-inferred-per-session` inferred bindings (explicit ones do not count);
 at that cap it is given no more, and a pull request it is the most recent
-claimant of is not offered to another session. `infer: false` turns
-inference off.
+claimant of is not offered to another session; inferred bindings made at
+creation count toward that cap. `infer: false` turns inference off, at
+creation as well.
 
 Inference also binds a pull request someone else opened that you committed
 to from a session. It is bound, as owner and inferred, to a running,
@@ -811,7 +887,7 @@ sets them.
 ## doctor
 
 `claude-notify doctor` checks the configuration, the token and whether it
-can write, the daemon's control socket, the budget, the three hooks or the
+can write, the daemon's control socket, the budget, the hooks or the
 plugin that supplies them in a Claude Code settings file (`--settings`,
 default `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`), that
 `claude agents --json` parses, and that the daemon's own live listing sees
@@ -851,12 +927,14 @@ name counts, so a fork or a mirror of this one is recognised too. It says:
 
 | The settings file has | Result |
 |---|---|
-| all three hooks, and not the plugin | `ok` |
+| all four hooks, and not the plugin | `ok`: all four present |
+| the three context hooks and not `PostToolUse`, and not the plugin | `warn`: without it, a pull request is bound to the session that created it only when that session's own `gh pr create` printed it, and a merge request never is; add `claude-notify hook post-tool-use >/dev/null 2>&1 || exit 0` under `PostToolUse`, with no matcher and `"async": true` |
+| all four hooks, `PostToolUse` under a matcher other than none, empty, `*` or `.*`, and not the plugin | `warn`: it runs only for the tools its matcher names, so a thread another tool creates is missed; remove the matcher |
 | the plugin, and none of the hooks | `ok` |
 | the plugin and some or all of the hooks | `warn`: those hooks run twice; remove them or the plugin |
-| neither | `warn`: doctor reads only this file, so a plugin enabled elsewhere, or hooks in another settings file, are not seen |
-| some of the hooks but not all, and not the plugin | `fail` |
-| nothing: no file at the default path | `warn`, as for neither |
+| none of the three context hooks, with or without `PostToolUse`, and not the plugin | `warn`: doctor reads only this file, so a plugin enabled elsewhere, or hooks in another settings file, are not seen |
+| some of the three context hooks but not all, and not the plugin | `fail` |
+| nothing: no file at the default path | `warn`, as for none of the hooks |
 | nothing: no file where `--settings` or `CLAUDE_NOTIFY_SETTINGS` points | `fail` |
 | a file it cannot read, or that is not a settings file | `fail` |
 
@@ -988,6 +1066,9 @@ collapsed to one and `-` trimmed from both ends. At most 5 check names and
 - Control from inside the sandbox: the binding commands need the control
   socket, which a sandboxed session cannot reach.
 - Retirement of bindings to closed threads and to sessions that are gone.
+- A tool that creates a thread without printing its URL: the `PostToolUse`
+  hook finds a thread only by a URL in the tool's result, so such a thread
+  is bound only as transcript inference finds it, or with `subscribe`.
 - Confirmation for threads in repositories that are not trusted: there is
   no step for a person to confirm such a thread before its foreign activity
   is relayed.
@@ -1031,8 +1112,8 @@ collapsed to one and `-` trimmed from both ends. At most 5 check names and
     reported, and while it has more approvers no approval is reported
     withdrawn;
   - issues: only merge requests are read;
-  - owner inference: a merge request a session creates, with `glab mr
-    create` or otherwise, is not bound to it by itself;
+  - owner inference from the transcripts: a merge request a session
+    creates is bound to it by itself only through the `PostToolUse` hook;
   - a service unit for a second daemon reading with another account under
     its own `--config`;
   - two instances on one DNS name: only one instance per name can be

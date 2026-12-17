@@ -35,8 +35,14 @@ fragment issueFields on Issue {
   labels(first: 20) { totalCount nodes { name } }
 }`
 
+// resolveQuery reads one thread by its name: the Detection fields, and when it
+// was created, which only a resolve asks for.
 const resolveQuery = `query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) ` + threadFields + ` }
+  repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) {
+    __typename ...pullRequestFields ...issueFields
+    ... on PullRequest { createdAt }
+    ... on Issue { createdAt }
+  } }
 }` + threadFragments
 
 // The closed vocabularies of GitHub's enums; anything else is malformed.
@@ -200,6 +206,7 @@ type threadNode struct {
 	State           string    `json:"state"`
 	IsDraft         bool      `json:"isDraft"`
 	UpdatedAt       time.Time `json:"updatedAt"`
+	CreatedAt       time.Time `json:"createdAt"`
 	HeadRefOid      string    `json:"headRefOid"`
 	ReviewDecision  string    `json:"reviewDecision"`
 	ViewerDidAuthor bool      `json:"viewerDidAuthor"`
@@ -243,6 +250,7 @@ func decodeThread(raw json.RawMessage) (forge.Detection, error) {
 		NodeID:         n.ID,
 		RepoID:         n.Repository.ID,
 		UpdatedAt:      n.UpdatedAt,
+		CreatedAt:      n.CreatedAt,
 		ViewerIsAuthor: n.ViewerDidAuthor,
 	}
 	for _, l := range n.Labels.Nodes {

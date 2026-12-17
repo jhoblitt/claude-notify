@@ -103,8 +103,10 @@ shell a binding command acts for that session.
   with no token, and changes nothing. `--session ID` shows one session, any
   session, by its id or a unique start of it.
 
-A pull request this session creates with `gh pr create` is usually bound to
-it as owner with no command; `status` marks such a binding `inferred`.
+A pull request or merge request this session's tools create is usually
+bound to it as owner with no command, whatever created it, once the forge
+confirms the account just created it; `status` marks such a binding
+`inferred`.
 Inside a session, `assign` is refused, and so is a binding command whose
 `--session` names another session: they are for a person.
 

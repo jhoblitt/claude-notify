@@ -62,6 +62,8 @@ func (d *Daemon) Handle(ctx context.Context, r control.Request) control.Response
 		return d.mute(ctx, r, false)
 	case control.OpAssign:
 		return d.assign(ctx, r)
+	case control.OpNominate:
+		return d.nominate(ctx, r)
 	case control.OpStatus:
 		var body StatusBody
 		if len(r.Body) > 0 && json.Unmarshal(r.Body, &body) != nil {

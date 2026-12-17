@@ -271,6 +271,12 @@ type Config struct {
 	LookupTimeout time.Duration
 	// AccountTimeout bounds each read of an unavailable host's account.
 	AccountTimeout time.Duration
+	// InferOff turns off binding a session without a command: owner
+	// inference, and binding at creation from what a tool's output names.
+	InferOff bool
+	// MaxNominatedReadsPerHour bounds the reads judging the threads one
+	// session's tools nominated makes in any hour; zero takes 60.
+	MaxNominatedReadsPerHour int
 }
 
 // Defaults returns the design's starting values.
@@ -299,6 +305,8 @@ func Defaults() Config {
 		MaxInferredPerSession: 1000,
 		LookupTimeout:         10 * time.Second,
 		AccountTimeout:        30 * time.Second,
+
+		MaxNominatedReadsPerHour: defaultNominatedReadsPerHour,
 	}
 }
 
@@ -360,6 +368,10 @@ func (c Config) Validate() error {
 	if c.MaxReadsPerSession < 0 {
 		errs = append(errs, fmt.Errorf("inference reads per session %d is negative: %w", c.MaxReadsPerSession, ErrInvalidConfig))
 	}
+	if c.MaxNominatedReadsPerHour < 0 {
+		errs = append(errs, fmt.Errorf("nominated reads per session an hour %d is negative: %w",
+			c.MaxNominatedReadsPerHour, ErrInvalidConfig))
+	}
 	if c.BudgetFloor < 0 {
 		errs = append(errs, fmt.Errorf("budget floor %d is negative: %w", c.BudgetFloor, ErrInvalidConfig))
 	}
@@ -386,6 +398,10 @@ type Daemon struct {
 	// bindMu orders binding changes against a cycle's writes, so a cycle
 	// never offers or stores for a binding a request has just changed.
 	bindMu sync.Mutex
+
+	// noms are the threads tools' output nominated, judged apart from the
+	// sweep.
+	noms *nominations
 
 	mu         sync.Mutex
 	registered map[string]bool
@@ -428,6 +444,9 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 	if cfg.MaxReadsPerSession == 0 {
 		cfg.MaxReadsPerSession = 4 * cfg.MaxInferredPerSession
 	}
+	if cfg.MaxNominatedReadsPerHour == 0 {
+		cfg.MaxNominatedReadsPerHour = defaultNominatedReadsPerHour
+	}
 	return &Daemon{
 		deps:       deps,
 		cfg:        cfg,
@@ -437,6 +456,7 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 		memory:     map[nodeKey]threadMemory{},
 		members:    map[memberKey]memberEntry{},
 		inf:        newInference(),
+		noms:       newNominations(),
 		registered: map[string]bool{},
 		sweep:      SweepStatus{Outcome: SweepNone},
 	}, nil
@@ -459,6 +479,7 @@ func (d *Daemon) Run(ctx context.Context, l Listener) error {
 	wg.Go(func() { d.every(ctx, d.cfg.Interval, d.sweepOnce) })
 	wg.Go(func() { d.every(ctx, d.cfg.TickInterval, d.deps.Deliverer.Tick) })
 	wg.Go(func() { d.retryUnavailable(ctx) })
+	wg.Go(func() { d.judgeNominations(ctx) })
 	err := <-served
 	cancel()
 	wg.Wait()

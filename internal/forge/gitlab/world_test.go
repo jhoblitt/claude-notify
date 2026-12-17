@@ -44,6 +44,8 @@ type mergeRequest struct {
 	State     string
 	Draft     bool
 	UpdatedAt string
+	// CreatedAt is what a resolve answers as the creation time.
+	CreatedAt string
 	Head      any // a commit id, or nil
 	Notes     int
 	Author    string
@@ -141,6 +143,9 @@ func (w *world) add(path string, mr *mergeRequest) string {
 	}
 	if mr.UpdatedAt == "" {
 		mr.UpdatedAt = "2026-12-15T16:00:00Z"
+	}
+	if mr.CreatedAt == "" {
+		mr.CreatedAt = "2026-12-15T15:00:00Z"
 	}
 	id := nodeID(mr.Project, mr.IID)
 	w.mrs[id] = mr
@@ -573,7 +578,9 @@ func (w *world) resolve(c call) *answer {
 		}
 		var mr any
 		if m := w.mrs[nodeID(project, iid)]; m != nil {
-			mr = w.snapshotNode(m)
+			node := w.snapshotNode(m)
+			node["createdAt"] = m.CreatedAt
+			mr = node
 		}
 		return data(map[string]any{"currentUser": w.currentUser(), "project": map[string]any{
 			"id": gid(project), "fullPath": p, "mergeRequest": mr,

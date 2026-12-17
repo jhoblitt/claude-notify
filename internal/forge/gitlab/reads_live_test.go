@@ -31,6 +31,8 @@ type actor struct {
 	http  *http.Client
 	api   string
 	token string
+	// sudo, when set, is the account root's token acts as.
+	sudo string
 }
 
 func newActor(env map[string]string, who string) actor {
@@ -53,6 +55,9 @@ func (a actor) do(ctx context.Context, method, path string, body, out any) {
 	Expect(err).NotTo(HaveOccurred())
 	req.Header.Set("Authorization", "Bearer "+a.token)
 	req.Header.Set("Content-Type", "application/json")
+	if a.sudo != "" {
+		req.Header.Set("Sudo", a.sudo)
+	}
 	resp, err := a.http.Do(req)
 	Expect(err).NotTo(HaveOccurred())
 	defer func() { Expect(resp.Body.Close()).To(Succeed()) }()
@@ -241,6 +246,8 @@ var _ = Describe("reading merge requests on the disposable GitLab", Ordered, Lab
 		Eventually(func(g Gomega) {
 			r, err := c.Resolve(ctx, ref)
 			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(r.CreatedAt).NotTo(BeZero())
+			r.CreatedAt = time.Time{}
 			ds, _, err := c.Detect(ctx, []string{node})
 			g.Expect(err).NotTo(HaveOccurred())
 			g.Expect(ds[0]).To(Equal(r))

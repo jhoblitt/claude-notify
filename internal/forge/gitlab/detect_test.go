@@ -67,7 +67,7 @@ var _ = Describe("Resolve", func() {
 	It("reads a merge request by its project's path and number, field by field", func(ctx SpecContext) {
 		sha, pipeline := recordedPipeline()
 		w.add("grp/sub/app", &mergeRequest{
-			Project: 1, IID: 2, Draft: true, UpdatedAt: "2026-12-15T16:24:07Z", Head: sha, Notes: 3, Author: "NOTIFY",
+			Project: 1, IID: 2, Draft: true, UpdatedAt: "2026-12-15T16:24:07Z", CreatedAt: "2026-12-15T16:07:02Z", Head: sha, Notes: 3, Author: "NOTIFY",
 			Labels: []string{"b", "a"}, Approvers: approversOf(1), Pipeline: pipeline,
 		})
 
@@ -81,6 +81,7 @@ var _ = Describe("Resolve", func() {
 			NodeID: "gid://gitlab/Project/1/merge_requests/2", RepoID: "gid://gitlab/Project/1",
 			Kind: forge.Change, State: "opened", Draft: true, UpdatedAt: time.Date(2026, 12, 15, 16, 24, 7, 0, time.UTC),
 			HeadOID: sha, Rollup: "PENDING", ViewerIsAuthor: true, Labels: []string{"b", "a"},
+			CreatedAt: time.Date(2026, 12, 15, 16, 7, 2, 0, time.UTC),
 		}))
 		seen := w.seen()
 		Expect(seen).To(HaveLen(1))

@@ -42,7 +42,7 @@ const (
 
 var errDaemonFailed = errors.New("daemon answered with a failure")
 
-// hookEvent is one of the three hook subcommands.
+// hookEvent is one of the three context hook subcommands.
 type hookEvent struct {
 	use string // the subcommand, which is also the deliverer's event name
 	// harnessName is hookEventName in the harness's output; empty for an
@@ -102,6 +102,7 @@ func newHookCmd(v *viper.Viper, e edges, stderr io.Writer) *cobra.Command {
 			},
 		})
 	}
+	cmd.AddCommand(newPostToolUseCmd(v, e))
 	return cmd
 }
 

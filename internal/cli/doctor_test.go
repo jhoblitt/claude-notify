@@ -58,7 +58,17 @@ const allHooks = `{
       {"type": "command", "command": "other-tool"},
       {"type": "command", "command": "/home/u/go/bin/claude-notify hook user-prompt-submit"}
     ]}],
-    "Stop": [{"hooks": [{"type": "command", "command": "exec claude-notify hook stop 2>/dev/null"}]}]
+    "Stop": [{"hooks": [{"type": "command", "command": "exec claude-notify hook stop 2>/dev/null"}]}],
+    "PostToolUse": [{"hooks": [{"type": "command", "command": "claude-notify hook post-tool-use", "async": true}]}]
+  }
+}`
+
+// threeHooks is allHooks without the PostToolUse hook.
+const threeHooks = `{
+  "hooks": {
+    "SessionStart": [{"hooks": [{"type": "command", "command": "claude-notify hook session-start"}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "claude-notify hook user-prompt-submit"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "claude-notify hook stop"}]}]
   }
 }`
 
@@ -165,7 +175,7 @@ ok   token: reads as octo-cat
 ok   token scopes: read-only
 ok   control socket: the daemon answered
 ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
-ok   hooks: all three present in ` + settings + `
+ok   hooks: all four present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
 ok   daemon's live listing: the daemon sees 2 interactive sessions
 `))
@@ -215,7 +225,7 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 		Expect(err).NotTo(HaveOccurred(), "warnings do not fail doctor")
 		Expect(stdout.String()).To(ContainSubstring("warn token scopes: not available: GitHub reported no scopes"))
 		Expect(stdout.String()).To(ContainSubstring("warn budget: not read yet"))
-		Expect(stdout.String()).To(ContainSubstring("ok   hooks: all three present in " + settings))
+		Expect(stdout.String()).To(ContainSubstring("ok   hooks: all four present in " + settings))
 	})
 
 	DescribeTable("reports the hooks and the thread-notify plugin as the settings file it reads has them",
@@ -240,10 +250,10 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 			}
 			Expect(stdout.String()).To(ContainSubstring(want(settings) + "\n"))
 		},
-		Entry("all three hooks and no plugin: ok", false, writing(allHooks), false,
-			func(p string) string { return "ok   hooks: all three present in " + p }),
+		Entry("all four hooks and no plugin: ok", false, writing(allHooks), false,
+			func(p string) string { return "ok   hooks: all four present in " + p }),
 		Entry("the plugin's own hook commands in the file count as the hooks", false, pluginHooks, false,
-			func(p string) string { return "ok   hooks: all three present in " + p }),
+			func(p string) string { return "ok   hooks: all four present in " + p }),
 		Entry("the plugin enabled and no hooks: ok, naming the file", false, writing(pluginOnly), false,
 			func(p string) string { return "ok   hooks: the thread-notify plugin is enabled in " + p }),
 		Entry("the plugin from another marketplace, as a fork publishes it: ok", false,
@@ -257,10 +267,60 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 				return "fail hooks: " + p + " is not a settings file: json: cannot unmarshal array into " +
 					"Go struct field settingsDoc.enabledPlugins of type map[string]interface {}"
 			}),
-		Entry("the plugin and all three hooks: every hook runs twice", false, writing(pluginAndHooks), false,
+		Entry("the plugin and all four hooks: every hook runs twice", false, writing(pluginAndHooks), false,
+			func(p string) string {
+				return "warn hooks: all four are in " + p + " and the thread-notify plugin is enabled there, " +
+					"so every hook runs twice; remove the hooks or the plugin"
+			}),
+		Entry("the plugin and the three context hooks: every hook runs twice", false,
+			writing(strings.Replace(threeHooks, `"hooks": {`, `"enabledPlugins": {"thread-notify@claude-notify": true}, "hooks": {`, 1)),
+			false,
 			func(p string) string {
 				return "warn hooks: all three are in " + p + " and the thread-notify plugin is enabled there, " +
 					"so every hook runs twice; remove the hooks or the plugin"
+			}),
+		Entry("the three context hooks and not PostToolUse: warns, naming the hook to add", false, writing(threeHooks), false,
+			func(p string) string {
+				return "warn hooks: all three present in " + p + ", but not PostToolUse: without it, a pull request is " +
+					"bound to the session that created it only when that session's own `gh pr create` printed it, and a " +
+					"merge request never is; add `claude-notify hook post-tool-use >/dev/null 2>&1 || exit 0` under " +
+					"PostToolUse, with no matcher and \"async\": true"
+			}),
+		Entry("all four, PostToolUse under the matcher .*: ok", false,
+			writing(strings.Replace(threeHooks, `"Stop":`, `"PostToolUse": [{"matcher": ".*", "hooks": `+
+				`[{"type": "command", "command": "claude-notify hook post-tool-use"}]}], "Stop":`, 1)), false,
+			func(p string) string { return "ok   hooks: all four present in " + p }),
+		Entry("all four, PostToolUse's output discarded in its command: ok", false,
+			writing(strings.Replace(threeHooks, `"Stop":`, `"PostToolUse": [{"hooks": [{"type": "command", `+
+				`"command": "claude-notify hook post-tool-use >/dev/null 2>&1 || exit 0"}]}], "Stop":`, 1)), false,
+			func(p string) string { return "ok   hooks: all four present in " + p }),
+		Entry("all four, another hook under a matcher that is not a string: read as before, ok", false,
+			writing(strings.Replace(allHooks, `"matcher": ""`, `"matcher": 7`, 1)), false,
+			func(p string) string { return "ok   hooks: all four present in " + p }),
+		Entry("all four, PostToolUse under a matcher that is not a string: warns that tools are missed", false,
+			writing(strings.Replace(threeHooks, `"Stop":`, `"PostToolUse": [{"matcher": ["Bash"], "hooks": `+
+				`[{"type": "command", "command": "claude-notify hook post-tool-use"}]}], "Stop":`, 1)), false,
+			func(p string) string {
+				return "warn hooks: all four present in " + p + ", but PostToolUse runs `claude-notify hook post-tool-use` " +
+					"only for the tools its matcher names, so a thread another tool creates is missed; remove the matcher"
+			}),
+		Entry("all four, PostToolUse under a matcher that names some tools: warns that the others are missed", false,
+			writing(strings.Replace(threeHooks, `"Stop":`, `"PostToolUse": [{"matcher": "Bash", "hooks": `+
+				`[{"type": "command", "command": "claude-notify hook post-tool-use"}]}], "Stop":`, 1)), false,
+			func(p string) string {
+				return "warn hooks: all four present in " + p + ", but PostToolUse runs `claude-notify hook post-tool-use` " +
+					"only for the tools its matcher names, so a thread another tool creates is missed; remove the matcher"
+			}),
+		Entry("all four, PostToolUse under the matcher *: ok", false,
+			writing(strings.Replace(threeHooks, `"Stop":`, `"PostToolUse": [{"matcher": "*", "hooks": `+
+				`[{"type": "command", "command": "claude-notify hook post-tool-use"}]}], "Stop":`, 1)), false,
+			func(p string) string { return "ok   hooks: all four present in " + p }),
+		Entry("the plugin and PostToolUse alone: it runs twice", false,
+			writing(`{"enabledPlugins": {"thread-notify@claude-notify": true}, "hooks": {"PostToolUse": [{"hooks": `+
+				`[{"type": "command", "command": "claude-notify hook post-tool-use"}]}]}}`), false,
+			func(p string) string {
+				return "warn hooks: PostToolUse in " + p + " and the thread-notify plugin is enabled there, " +
+					"so those run twice; remove them or the plugin"
 			}),
 		Entry("the plugin and some hooks: those run twice", false, writing(pluginAndStop), false,
 			func(p string) string {
@@ -385,7 +445,7 @@ ok   token scopes: read-only
 ok   control socket: the daemon answered
 ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
 warn host toy.test-2J: the daemon has not read its account since 2026-12-09T10:00:00Z; its threads are not read
-ok   hooks: all three present in ` + settings + `
+ok   hooks: all four present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
 ok   daemon's live listing: the daemon sees 2 interactive sessions
 `))
@@ -513,7 +573,7 @@ ok   control socket: the daemon answered
 warn budget: not read yet: no sweep has read a bound thread
 warn host toy.test: the daemon has not read its account since ` + st.Hosts[i].Since.Format(time.RFC3339) +
 			`; its threads are not read
-ok   hooks: all three present in ` + settings + `
+ok   hooks: all four present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
 ok   daemon's live listing: the daemon sees 2 interactive sessions
 `))
@@ -650,7 +710,7 @@ ok   token (toy.example.test): reads as crew; token from Toy's default source
 warn token scopes (toy.example.test): not available: Toy reported no scopes
 ok   control socket: the daemon answered
 ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
-` + line + `ok   hooks: all three present in ` + settings + `
+` + line + `ok   hooks: all four present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
 ok   daemon's live listing: the daemon sees 2 interactive sessions
 `))
@@ -676,7 +736,7 @@ ok   token: reads as crew; token from Toy's default source
 warn token scopes: not available: Toy reported no scopes
 ok   control socket: the daemon answered
 ok   pace (toy.example.test): 60 requests a minute
-ok   hooks: all three present in ` + settings + `
+ok   hooks: all four present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
 ok   daemon's live listing: the daemon sees 2 interactive sessions
 `))
