@@ -259,7 +259,7 @@ var _ = Describe("Bindings", func() {
 		})
 
 		It("leaves everything as it was when the bindings cannot be written", func() {
-			bak := filepath.Join(dir, "bindings.json.bak")
+			bak := filepath.Join(dir, "bindings.yaml.bak")
 			Expect(os.Remove(bak)).To(Succeed())
 			Expect(os.Mkdir(bak, 0o700)).To(Succeed())
 
@@ -287,13 +287,13 @@ var _ = Describe("Bindings", func() {
 			var bindingsBefore, stateBefore []byte
 
 			BeforeEach(func() {
-				bindingsBefore = readFile(filepath.Join(dir, "bindings.json"))
-				stateBefore = readFile(filepath.Join(dir, "state.json"))
+				bindingsBefore = readFile(filepath.Join(dir, "bindings.yaml"))
+				stateBefore = readFile(filepath.Join(dir, "state.yaml"))
 				Expect(s.MoveSession("old", "new")).To(Succeed())
 			})
 
 			It("completes a move whose bindings were written but whose state was not", func() {
-				Expect(os.WriteFile(filepath.Join(dir, "state.json"), stateBefore, 0o600)).To(Succeed())
+				Expect(os.WriteFile(filepath.Join(dir, "state.yaml"), stateBefore, 0o600)).To(Succeed())
 				r := open(dir)
 				Expect(r.Bindings()[0].Session).To(Equal("new"))
 				Expect(r.Pending("old")).To(Equal(facts()), "half-moved")
@@ -313,8 +313,8 @@ var _ = Describe("Bindings", func() {
 			})
 
 			It("completes a move of which nothing was written", func() {
-				Expect(os.WriteFile(filepath.Join(dir, "bindings.json"), bindingsBefore, 0o600)).To(Succeed())
-				Expect(os.WriteFile(filepath.Join(dir, "state.json"), stateBefore, 0o600)).To(Succeed())
+				Expect(os.WriteFile(filepath.Join(dir, "bindings.yaml"), bindingsBefore, 0o600)).To(Succeed())
+				Expect(os.WriteFile(filepath.Join(dir, "state.yaml"), stateBefore, 0o600)).To(Succeed())
 				r := open(dir)
 				Expect(r.Bindings()[0].Session).To(Equal("old"))
 

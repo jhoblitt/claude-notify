@@ -1,17 +1,19 @@
 // Package registry persists which sessions each thread is bound to, what
 // each session was last told about each thread, and the facts waiting to be
-// told. It keeps two files in one directory: bindings.json holds the
+// told. It keeps two YAML files in one directory, which a person can read
+// and, while no store holds the directory, edit: bindings.yaml holds the
 // bindings and opt-outs and is kept with a backup of its previous version;
-// state.json holds delivered state and pending facts, which can be rebuilt,
-// so a missing or corrupt state.json opens as empty. One process at a time
-// holds the directory, through a lock on its lock file.
+// state.yaml holds delivered state and pending facts, which can be rebuilt,
+// so a missing state.yaml opens as empty. A file that is present and does
+// not load is never replaced or emptied: Open fails, naming it. A
+// directory an earlier release left in JSON is converted at Open. One
+// process at a time holds the directory, through a lock on its lock file.
 package registry
 
 import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"strings"
 	"sync"
@@ -31,6 +33,8 @@ var (
 	ErrSessionInUse = errors.New("session already has records")
 	ErrOptedOut     = errors.New("thread has an opt-out")
 	ErrNewerFormat  = errors.New("file written by a newer version")
+	// ErrUnloadable marks a YAML file that is present and does not load.
+	ErrUnloadable = errors.New("does not load")
 	// ErrInUse reports a directory another open store holds.
 	ErrInUse = errors.New("in use by another claude-notify daemon")
 	// ErrNotDurable marks a write whose new content is in place and in use
@@ -49,34 +53,47 @@ type Store struct {
 
 	mu       sync.Mutex
 	bindings bindingsDoc
-	// savedBindings is bindings.json as last read or written, the content
+	// savedBindings is bindings.yaml as last read or written, the content
 	// the next write keeps as the backup. It is never re-read from disk, so
-	// a corrupt bindings.json cannot replace a good backup.
+	// a bindings.yaml changed since cannot replace a good backup.
 	savedBindings []byte
 	delivered     map[deliveredKey]differ.Delivered
 	pending       map[string][]differ.Fact
 }
 
-// Recovery is what Open had to repair. A first run, with no files yet, is
-// not a recovery.
+// Recovery is what Open had to repair or convert. A first run, with no
+// files yet, is not a recovery.
 type Recovery struct {
-	// BindingsRestored is set when bindings.json was missing or corrupt and
-	// the bindings were read from its backup.
+	// BindingsRestored is set when the bindings file was missing, or a JSON
+	// one corrupt, and the bindings were read from its backup.
 	BindingsRestored bool
-	// StateReset is set when state.json was corrupt, or missing although
-	// bindings had been saved, so delivered state and pending facts start
-	// empty and every binding must be baselined.
+	// StateReset is set when the state file was missing although bindings
+	// had been saved, or a JSON one corrupt, so delivered state and pending
+	// facts start empty and every binding must be baselined.
 	StateReset bool
+	// Migrated is set when the directory held the JSON files of an earlier
+	// release, which were converted to YAML and moved aside.
+	Migrated bool
+	// SetAside is set when JSON files beside the YAML ones were moved aside
+	// unread.
+	SetAside bool
 }
 
 // Open opens the registry in dir, creating the directory if it does not
 // exist and removing temporary files a failed write left behind. It takes
 // an exclusive lock on the directory's lock file, held until Close, and
 // fails with ErrInUse while another store, in this process or another,
-// holds it. A bindings.json that is missing or corrupt is restored from its
-// backup; any other error reading it, or a file written by a newer
-// version, fails Open. Delivered records left without a binding are
+// holds it. A bindings.yaml that is missing is restored from its backup. A
+// file that is present and does not load fails Open with an error wrapping
+// ErrUnloadable, and one written by a newer version with ErrNewerFormat;
+// nothing is written then. Delivered records left without a binding are
 // dropped.
+//
+// A directory holding the JSON files of an earlier release and no YAML
+// bindings is converted: the JSON files are read as that release read them,
+// written as YAML, and moved aside with the suffix .migrated, numbered when
+// that name is taken. JSON files beside YAML bindings are moved aside
+// unread.
 func Open(dir string) (*Store, Recovery, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, Recovery{}, fmt.Errorf("creating registry directory: %w", err)
@@ -91,39 +108,6 @@ func Open(dir string) (*Store, Recovery, error) {
 		return nil, Recovery{}, errors.Join(err, s.Close())
 	}
 	return s, rec, nil
-}
-
-// load reads the directory's files into s and repairs what it can.
-func (s *Store) load() (Recovery, error) {
-	var (
-		rec        Recovery
-		writeState bool
-	)
-	err := s.inRoot(func(root *os.Root) error {
-		if err := removeTemps(root); err != nil {
-			return err
-		}
-		existed, err := s.loadBindings(root, &rec)
-		if err != nil {
-			return err
-		}
-		writeState, err = s.loadState(root, existed, &rec)
-		if errors.Is(err, errCorrupt) {
-			rec.StateReset, writeState = true, true
-			return nil
-		}
-		return err
-	})
-	if err != nil {
-		return Recovery{}, err
-	}
-	if writeState {
-		// Once bindings are saved, a missing state.json means it was lost.
-		if written, err := s.saveState(s.delivered, s.pending); !written {
-			return Recovery{}, err
-		}
-	}
-	return rec, nil
 }
 
 // Close releases the directory for another store to open. The store must
@@ -186,7 +170,9 @@ func removeTemps(root *os.Root) error {
 		return fmt.Errorf("listing registry directory: %w", err)
 	}
 	for _, name := range names {
-		for _, base := range []string{current.bindings, current.backup, current.state} {
+		for _, base := range []string{
+			yamlFormat.bindings, yamlFormat.backup, yamlFormat.state, jsonFormat.bindings, jsonFormat.backup, jsonFormat.state,
+		} {
 			if strings.HasPrefix(name, base+tempInfix) {
 				if err := root.Remove(name); err != nil {
 					return fmt.Errorf("removing temporary file: %w", err)
@@ -197,80 +183,11 @@ func removeTemps(root *os.Root) error {
 	return nil
 }
 
-// loadBindings reads bindings.json, or its backup when it is missing or
-// corrupt, and reports whether either existed.
-func (s *Store) loadBindings(root *os.Root, rec *Recovery) (bool, error) {
-	raw, doc, err := readBindings(root, current.bindings)
-	if err == nil {
-		s.bindings, s.savedBindings = doc, raw
-		return true, nil
-	}
-	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errCorrupt) {
-		return false, fmt.Errorf("reading bindings: %w", err)
-	}
-	rawBak, docBak, errBak := readBindings(root, current.backup)
-	if errBak == nil {
-		s.bindings, s.savedBindings = docBak, rawBak
-		rec.BindingsRestored = true
-		return true, nil
-	}
-	if errors.Is(err, fs.ErrNotExist) && errors.Is(errBak, fs.ErrNotExist) {
-		return false, nil
-	}
-	return false, fmt.Errorf("reading bindings: %w", errors.Join(err, errBak))
-}
-
-func readBindings(root *os.Root, name string) ([]byte, bindingsDoc, error) {
-	raw, err := root.ReadFile(name)
-	if err != nil {
-		return nil, bindingsDoc{}, err
-	}
-	doc, err := current.decodeBindings(name, raw)
-	if err != nil {
-		return nil, bindingsDoc{}, err
-	}
-	return raw, doc, nil
-}
-
-// loadState reads state.json, starting empty when it is missing, and
-// reports whether an empty state.json must be written. A corrupt file is
-// an error wrapping errCorrupt, which Open recovers from; any other error
-// fails Open, so a file this build cannot read is never overwritten.
-func (s *Store) loadState(root *os.Root, bindingsExisted bool, rec *Recovery) (bool, error) {
-	s.delivered = map[deliveredKey]differ.Delivered{}
-	s.pending = map[string][]differ.Fact{}
-	raw, err := root.ReadFile(current.state)
-	if errors.Is(err, fs.ErrNotExist) {
-		rec.StateReset = bindingsExisted
-		return true, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("reading state: %w", err)
-	}
-	stored, err := current.decodeState(current.state, raw)
-	if err != nil {
-		return false, err
-	}
-	for i := range stored.Delivered {
-		r := &stored.Delivered[i]
-		t := r.Thread.ref()
-		if s.bindings.find(r.Session, t) >= 0 {
-			s.delivered[deliveredKey{r.Session, t}] = r.Delivered.delivered()
-		}
-	}
-	for session, facts := range stored.Pending {
-		if len(facts) > 0 {
-			s.pending[session] = loadFacts(facts)
-		}
-	}
-	return false, nil
-}
-
 // saveBindings writes doc, keeping the previous version as the backup. It
-// reports whether doc reached bindings.json; if so, doc is now the store's
+// reports whether doc reached bindings.yaml; if so, doc is now the store's
 // bindings, even when an error is also returned.
 func (s *Store) saveBindings(doc bindingsDoc) (bool, error) {
-	raw, err := current.encodeBindings(doc)
+	raw, err := yamlFormat.encodeBindings(doc)
 	if err != nil {
 		return false, fmt.Errorf("encoding bindings: %w", err)
 	}
@@ -278,14 +195,14 @@ func (s *Store) saveBindings(doc bindingsDoc) (bool, error) {
 	err = s.inRoot(func(root *os.Root) error {
 		var errs []error
 		if s.savedBindings != nil {
-			if werr := writeAtomic(root, current.backup, s.savedBindings); werr != nil {
+			if werr := writeAtomic(root, yamlFormat.backup, s.savedBindings); werr != nil {
 				if !errors.Is(werr, ErrNotDurable) {
 					return fmt.Errorf("writing bindings backup: %w", werr)
 				}
 				errs = append(errs, fmt.Errorf("writing bindings backup: %w", werr))
 			}
 		}
-		werr := writeAtomic(root, current.bindings, raw)
+		werr := writeAtomic(root, yamlFormat.bindings, raw)
 		written = werr == nil || errors.Is(werr, ErrNotDurable)
 		if werr == nil {
 			// The main write's directory sync made the backup durable too.
@@ -300,16 +217,16 @@ func (s *Store) saveBindings(doc bindingsDoc) (bool, error) {
 }
 
 // saveState writes delivered and pending. It reports whether they reached
-// state.json; if so, they are now the store's state, even when an error is
+// state.yaml; if so, they are now the store's state, even when an error is
 // also returned.
 func (s *Store) saveState(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) (bool, error) {
-	raw, err := current.encodeState(encodeState(delivered, pending))
+	raw, err := yamlFormat.encodeState(encodeState(delivered, pending))
 	if err != nil {
 		return false, fmt.Errorf("encoding state: %w", err)
 	}
 	written := false
 	err = s.inRoot(func(root *os.Root) error {
-		werr := writeAtomic(root, current.state, raw)
+		werr := writeAtomic(root, yamlFormat.state, raw)
 		written = werr == nil || errors.Is(werr, ErrNotDurable)
 		if werr != nil {
 			return fmt.Errorf("writing state: %w", werr)
@@ -350,7 +267,7 @@ func writeAtomic(root *os.Root, name string, data []byte) error {
 	if err = writeSynced(f, data); err != nil {
 		return errors.Join(err, root.Remove(tmp))
 	}
-	if err = root.Rename(tmp, name); err != nil {
+	if err = rename(root, tmp, name); err != nil {
 		return errors.Join(err, root.Remove(tmp))
 	}
 	if err = syncDir(root); err != nil {
@@ -366,6 +283,10 @@ func writeSynced(f *os.File, data []byte) error {
 	}
 	return errors.Join(err, f.Close())
 }
+
+// rename puts a written temporary file in place. Tests replace it to
+// simulate a write that fails.
+var rename = func(root *os.Root, from, to string) error { return root.Rename(from, to) }
 
 // syncDir makes a rename in root durable. Tests replace it to simulate a
 // failed directory sync.

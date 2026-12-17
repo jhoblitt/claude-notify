@@ -17,25 +17,17 @@ type format struct {
 	decodeState    func(name string, raw []byte) (storedState, error)
 }
 
-// current is the format the store reads and writes.
-var current = &jsonFormat
-
-// jsonFormat is the files as JSON. A file that does not decode, has no
-// version or breaks the bindings' invariants is an error wrapping
-// errCorrupt.
+// jsonFormat is the files releases before YAML wrote. It is only read, to
+// convert a state directory to YAML, so it has no encoders. A file that
+// does not decode, has no version or breaks the bindings' invariants is an
+// error wrapping errCorrupt.
 var jsonFormat = format{
 	bindings: "bindings.json",
 	backup:   "bindings.json.bak",
 	state:    "state.json",
 
-	encodeBindings: func(doc bindingsDoc) ([]byte, error) {
-		return json.MarshalIndent(encodeBindings(doc), "", "  ")
-	},
 	decodeBindings: decodeBindingsJSON,
-	encodeState: func(st storedState) ([]byte, error) {
-		return json.MarshalIndent(st, "", "  ")
-	},
-	decodeState: decodeStateJSON,
+	decodeState:    decodeStateJSON,
 }
 
 func decodeBindingsJSON(name string, raw []byte) (bindingsDoc, error) {
@@ -47,8 +39,8 @@ func decodeBindingsJSON(name string, raw []byte) (bindingsDoc, error) {
 		return bindingsDoc{}, fmt.Errorf("reading %s: %w", name, err)
 	}
 	doc := stored.doc()
-	if err := doc.validate(); err != nil {
-		return bindingsDoc{}, fmt.Errorf("checking %s: %w: %w", name, errCorrupt, err)
+	if i, reason := doc.validate(); i >= 0 {
+		return bindingsDoc{}, fmt.Errorf("checking %s: %w: binding %d: %s", name, errCorrupt, i+1, reason)
 	}
 	return doc, nil
 }

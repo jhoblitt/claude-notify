@@ -59,7 +59,7 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/monitor`: the daemon's bounded log of recent events, in memory
   only, and the monitors attached to it.
 - `internal/policy`: wake, hold or drop for each fact; wake budgets; who is named.
-- `internal/registry`: `bindings.json` and `state.json` in the state directory.
+- `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, and their conversion from the JSON files of earlier releases.
 - `internal/session`: registered sessions, the live listing from `claude agents --json`, the socket writer.
 - `internal/version`: the version the toolchain stamped into the binary.
 - `plugins/thread-notify`: the Claude Code plugin that

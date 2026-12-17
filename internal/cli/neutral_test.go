@@ -249,7 +249,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			Expect(cli.RunWith(ctx, edges, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
 			return out.String()
 		}
-		bindingsFile := func() string { return filepath.Join(stateDir, "bindings.json") }
+		bindingsFile := func() string { return filepath.Join(stateDir, "bindings.yaml") }
 
 		It("Two subjects on toy.test with path fleet/east/harbor and number 5 are bound to one session as owner: "+
 			"an issue (space issue) and a change (space change). They have two bindings, two delivered records, "+
@@ -294,7 +294,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 
 			sweep(ctx)
 
-			state := filepath.Join(stateDir, "state.json")
+			state := filepath.Join(stateDir, "state.yaml")
 			for file, list := range map[string]string{state: "delivered", bindingsFile(): "bindings"} {
 				Expect(storedEntry(file, list, ticket(5))).To(ContainSubstring(
 					`"thread":{"host":"toy.test","repo":"fleet/east/harbor","space":"issue","number":5}`), file)
@@ -507,15 +507,13 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			Expect(bound()).To(ConsistOf(proposal(5)))
 			raw, err := os.ReadFile(bindingsFile())
 			Expect(err).NotTo(HaveOccurred())
-			var flat bytes.Buffer
-			Expect(json.Compact(&flat, raw)).To(Succeed())
-			Expect(flat.String()).To(ContainSubstring(
+			Expect(flatYAML(raw)).To(ContainSubstring(
 				`"opt_outs":[{"host":"toy.test","repo":"fleet/east/harbor","space":"issue","number":5}]`))
 		})
 
 		It("A derived subject in the toy's own words (D18). The change fleet/east/harbor!5, bound as owner and opened "+
 			"by the account, has a follow-up !14 the toy reports (PutDerived, Of 5), authored by someone else. The "+
-			`inference round binds !14 to the same session as owner, inferred, with "backport_of":5 in bindings.json, `+
+			`inference round binds !14 to the same session as owner, inferred, with "backport_of":5 in bindings.yaml, `+
 			"and does not count it toward the session's inferred cap.", func(ctx SpecContext) {
 			inferCap = 1
 			dock := at("fleet/west/dock", "change", 3)
@@ -583,7 +581,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 		It("A proposal the account committed to, in the toy's own words (D19). The proposal fleet/east/harbor!7, "+
 			"opened by someone else and only linked by the session, on which the toy reports an id by the toy account "+
 			"(PutCommits) that the Reflog fake says was made in the session's working directory, binds to the session "+
-			`as owner, inferred, with "committed":true in bindings.json, and counts toward the session's inferred cap.`,
+			`as owner, inferred, with "committed":true in bindings.yaml, and counts toward the session's inferred cap.`,
 			func(ctx SpecContext) {
 				inferCap = 1
 				seven := detection(proposal(7), false)
@@ -655,7 +653,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 		It("A follow-up assigned to the account, in the toy's own words (D18). The toy reports a follow-up !18 of !9, "+
 			"marked Assigned, from its whole-host search; !9 is bound to no session, the session's transcript links it, "+
 			"and the toy's OriginalBy reports the account approved it. !18 binds to the session as owner, inferred, "+
-			`with "backport_of":9,"backport_basis":"assigned" in bindings.json; its header reads `+
+			`with "backport_of":9,"backport_basis":"assigned" in bindings.yaml; its header reads `+
 			"fleet/east/harbor!18 (follow-up of proposal !9, assigned to you), and status shows (follow-up of !9, "+
 			"inferred). A second session that links github.com's #9 on the same path is never chosen, and the GitHub "+
 			"fake is never asked for the original (Review Focus 6).", func(ctx SpecContext) {

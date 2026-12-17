@@ -29,11 +29,11 @@ var _ = Describe("a backport record", func() {
 		s := open(dir)
 		Expect(s.Bind(backport())).To(Succeed())
 
-		Expect(string(readFile(filepath.Join(dir, "bindings.json")))).To(ContainSubstring(`"backport_of": 19026`))
+		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).To(ContainSubstring("\n    backport_of: 19026\n"))
 		Expect(open(dir).Bindings()).To(Equal([]registry.Binding{backport()}))
 	})
 
-	It("is absent from a file v0.3.0 wrote, which loads unchanged", func() {
+	It("is absent from a file v0.3.0 wrote, which converts unchanged", func() {
 		Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
 		golden := readFile(filepath.Join("testdata", "bindings.json.golden"))
 		Expect(golden).NotTo(ContainSubstring("backport_of"))
@@ -41,7 +41,7 @@ var _ = Describe("a backport record", func() {
 
 		s, rec := openRec(dir)
 
-		Expect(rec.BindingsRestored).To(BeFalse())
+		Expect(rec).To(Equal(registry.Recovery{Migrated: true, StateReset: true}), "the directory held no state.json")
 		owner := binding("s1", 1, registry.Owner)
 		owner.Explicit = true
 		watcher := binding("s2", 1, registry.Watcher)
@@ -49,35 +49,36 @@ var _ = Describe("a backport record", func() {
 		Expect(s.Bindings()).To(Equal([]registry.Binding{owner, watcher}))
 	})
 
-	DescribeTable("makes a stored file unreadable, so the backup is used",
-		func(from, to string) {
-			first := binding("s1", 1, registry.Owner)
+	DescribeTable("makes a stored file fail to open, naming the binding's line and what it breaks, "+
+		"and leaving the file and its backup as they were",
+		func(from, to, reason string) {
 			s := open(dir)
-			Expect(s.Bind(first)).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 			Expect(s.Bind(backport())).To(Succeed())
-			path := filepath.Join(dir, "bindings.json")
+			path := filepath.Join(dir, "bindings.yaml")
+			bak := readFile(path + ".bak")
 			raw := readFile(path)
 			edited := bytes.Replace(raw, []byte(from), []byte(to), 1)
 			Expect(edited).NotTo(Equal(raw))
 			Expect(os.WriteFile(path, edited, 0o600)).To(Succeed())
 
-			r, rec := openRec(dir)
+			release()
+			_, _, err := registry.Open(dir)
 
-			Expect(rec.BindingsRestored).To(BeTrue())
-			Expect(r.Bindings()).To(Equal([]registry.Binding{first}))
+			Expect(err).To(MatchError(path + " does not load: line 17: " + reason +
+				"; fix that line, or copy bindings.yaml.bak over the file"))
+			Expect(readFile(path)).To(Equal(edited))
+			Expect(readFile(path + ".bak")).To(Equal(bak))
 		},
-		Entry("when it is negative", `"backport_of": 19026`, `"backport_of": -19026`),
-		Entry("when it is past the thread-number range", `"backport_of": 19026`, `"backport_of": 2147483648`),
-		Entry("when it is set on an issue", `"kind": 1,
-      "own": false`, `"kind": 2,
-      "own": false`),
-		Entry("when it is set on a watcher binding", `"role": "owner",
-      "explicit": false,
-      "muted": false,
-      "backport_of"`, `"role": "watcher",
-      "explicit": false,
-      "muted": false,
-      "backport_of"`),
+		Entry("when it is negative", "backport_of: 19026", "backport_of: -19026",
+			"backport_of is outside the thread-number range"),
+		Entry("when it is past the thread-number range", "backport_of: 19026", "backport_of: 2147483648",
+			"backport_of is outside the thread-number range"),
+		Entry("when it is set on an issue", "kind: 1\n    own: false", "kind: 2\n    own: false",
+			"backport_of is set on a thread that is not a change"),
+		Entry("when it is set on a watcher binding", "role: owner\n    explicit: false\n    muted: false\n    backport_of",
+			"role: watcher\n    explicit: false\n    muted: false\n    backport_of",
+			"backport_of is set on a watcher binding"),
 	)
 
 	It("treats the thread as the account's own, while Own says who opened it", func() {

@@ -3,7 +3,6 @@ package registry
 import (
 	"cmp"
 	"fmt"
-	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -21,7 +20,6 @@ type deliveredKey struct {
 
 func encodeState(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) storedState {
 	doc := storedState{
-		Version:   versionFor(stateThreads(delivered, pending)),
 		Delivered: make([]storedDeliveredRecord, 0, len(delivered)),
 		Pending:   make(map[string][]storedFact, len(pending)),
 	}
@@ -46,25 +44,6 @@ func encodeState(delivered map[deliveredKey]differ.Delivered, pending map[string
 		doc.Pending[session] = storeFacts(facts)
 	}
 	return doc
-}
-
-// stateThreads yields the thread of every delivered record and pending
-// fact.
-func stateThreads(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) iter.Seq[forge.ThreadRef] {
-	return func(yield func(forge.ThreadRef) bool) {
-		for k := range delivered {
-			if !yield(k.Thread) {
-				return
-			}
-		}
-		for _, facts := range pending {
-			for i := range facts {
-				if !yield(facts[i].Thread) {
-					return
-				}
-			}
-		}
-	}
 }
 
 // Delivered returns what session was last told about t, and false when

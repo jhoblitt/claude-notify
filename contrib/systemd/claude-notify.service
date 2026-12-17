@@ -26,12 +26,11 @@ Type=simple
 Environment=PATH=%h/.local/bin:%h/go/bin:/usr/local/bin:/usr/bin:/bin
 # Where `go install` puts the binary by default; change it if yours is elsewhere.
 ExecStart=%h/go/bin/claude-notify daemon
-# The daemon exits non-zero whenever it cannot start: no host configured, no
-# configured host whose account it can read, an invalid configuration, no
-# XDG_RUNTIME_DIR, a control socket or state directory another daemon holds
-# (docs/reference.md, "The daemon"). The log says why. A configuration
-# mistake therefore restarts it every RestartSec until fixed. A clean stop
-# exits 0.
+# The daemon exits non-zero whenever it cannot start, and the log says why;
+# docs/reference.md, "The daemon", "The state files" and "Configuration",
+# gives the cases. A cause a restart does not cure, such as a configuration
+# mistake or a state file that does not load, therefore restarts it every
+# RestartSec until someone fixes it. A clean stop exits 0.
 Restart=on-failure
 RestartSec=30
 

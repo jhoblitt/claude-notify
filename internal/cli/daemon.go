@@ -93,6 +93,14 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		return fmt.Errorf("opening the registry in %s: %w", cfg.StateDir, err)
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
+	if rec.Migrated {
+		slog.InfoContext(ctx, "state files converted from JSON to YAML; the JSON files are kept with the suffix .migrated",
+			slog.String("state_dir", cfg.StateDir))
+	}
+	if rec.SetAside {
+		slog.WarnContext(ctx, "state files in JSON beside the YAML ones were moved aside unread",
+			slog.String("state_dir", cfg.StateDir))
+	}
 	lister := deliver.LiveLister{Run: e.run}
 	pol := policy.New(policyHosts(reg, table, cfg), cfg.Policy.Budgets, daemon.GitCommitFinder{})
 	for _, h := range hosts {

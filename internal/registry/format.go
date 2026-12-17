@@ -3,31 +3,29 @@ package registry
 import (
 	"errors"
 	"fmt"
-	"iter"
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
-// formatVersion is the highest version of either file this code reads. A
-// file is written as baseVersion, which every release from v0.3.0 on reads,
-// unless it holds a thread in a non-empty number space; then it is written
-// as spacedVersion, which releases that know no spaces refuse rather than
-// merge two subjects that share a number.
+// jsonVersion is the highest version of a JSON file this code reads:
+// releases from v0.3.0 on wrote 1, and those that know number spaces wrote 2
+// for a file holding a thread in one. Every YAML file is yamlVersion, which
+// no release that wrote JSON reads.
 const (
-	baseVersion   = 1
-	spacedVersion = 2
-	formatVersion = spacedVersion
+	jsonVersion = 2
+	yamlVersion = 3
 )
 
 // errCorrupt marks a file that was read but cannot be used: it does not
 // decode, has no version, or breaks the bindings' invariants.
 var errCorrupt = errors.New("corrupt")
 
-// The stored types below are the on-disk format. They name every field
-// explicitly so that renaming a Go field in this package, forge or differ
-// does not silently change or orphan what is on disk.
+// The stored types below are the on-disk format, JSON or YAML: a field's
+// json name is its key in both. They name every field explicitly so that
+// renaming a Go field in this package, forge or differ does not silently
+// change or orphan what is on disk.
 
 type storedBindings struct {
 	Version  int             `json:"version"`
@@ -38,9 +36,7 @@ type storedBindings struct {
 type storedThread struct {
 	Host string `json:"host"`
 	Repo string `json:"repo"`
-	// Space is omitted when empty, as every GitHub thread's is, so a file
-	// of GitHub threads stays byte for byte the format earlier releases
-	// read and write.
+	// Space is omitted when empty, as every GitHub thread's is.
 	Space  string `json:"space,omitzero"`
 	Number int    `json:"number"`
 }
@@ -55,9 +51,8 @@ type storedBinding struct {
 	Role     string       `json:"role"`
 	Explicit bool         `json:"explicit"`
 	Muted    bool         `json:"muted"`
-	// BackportOf, Committed and BackportBasis are omitted when unset: a
-	// file with none of them stays byte for byte the format v0.3.0 reads
-	// and writes.
+	// BackportOf, Committed and BackportBasis are omitted when unset, as
+	// they are on most bindings.
 	BackportOf    int    `json:"backport_of,omitzero"`
 	Committed     bool   `json:"committed,omitzero"`
 	BackportBasis string `json:"backport_basis,omitzero"`
@@ -120,12 +115,12 @@ type storedFact struct {
 	Wake           bool         `json:"wake"`
 }
 
-// checkVersion refuses a file written by newer code, and treats one with
-// no version as corrupt.
+// checkVersion refuses a JSON file written by newer code, and treats one
+// with no version as corrupt.
 func checkVersion(v int) error {
 	switch {
-	case v > formatVersion:
-		return fmt.Errorf("format version %d, this build reads %d: %w", v, formatVersion, ErrNewerFormat)
+	case v > jsonVersion:
+		return fmt.Errorf("format version %d, this build reads %d: %w", v, jsonVersion, ErrNewerFormat)
 	case v < 1:
 		return fmt.Errorf("format version %d: %w", v, errCorrupt)
 	}
@@ -169,19 +164,8 @@ func (t storedThread) ref() forge.ThreadRef {
 	return forge.ThreadRef{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number}
 }
 
-// versionFor returns the version a file holding threads is written as.
-func versionFor(threads iter.Seq[forge.ThreadRef]) int {
-	for t := range threads {
-		if t.Space != "" {
-			return spacedVersion
-		}
-	}
-	return baseVersion
-}
-
 func encodeBindings(doc bindingsDoc) storedBindings {
 	out := storedBindings{
-		Version:  versionFor(doc.threads()),
 		Bindings: make([]storedBinding, 0, len(doc.Bindings)),
 		OptOuts:  make([]storedThread, 0, len(doc.OptOuts)),
 	}
