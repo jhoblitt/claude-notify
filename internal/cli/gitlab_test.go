@@ -26,13 +26,20 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 )
 
-// badRef is the bad-reference error with no GitLab host configured.
+// badRef is the bad-reference error with github.com configured and no
+// GitLab host.
 const badRef = "not a thread reference: use https://github.com/OWNER/REPO/pull/N, " +
 	"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"
 
-// badRefGitLab is the bad-reference error with a GitLab host configured.
+// badRefGitLab is the bad-reference error with github.com and a GitLab host
+// configured.
 const badRefGitLab = badRef + "; for a GitLab host, https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, " +
 	"or PATH!N when one GitLab host is configured"
+
+// badRefGitLabOnly is the bad-reference error with a GitLab host configured
+// and no entry for github.com.
+const badRefGitLabOnly = "not a thread reference: for a GitLab host, use https://HOST/PATH/-/merge_requests/N, " +
+	"HOST/PATH!N, or PATH!N when one GitLab host is configured"
 
 // gitLabThread is merge request 3 of grp/app on gitlab.example.test, as a
 // binding command sends it.
@@ -73,14 +80,14 @@ var _ = Describe("GitLab in the real registry", func() {
 		edges = cli.TestEdges{Run: run}
 	})
 
-	It("loads a configuration naming a GitLab host", func(ctx SpecContext) {
+	It("loads a configuration naming a GitLab host, and no other", func(ctx SpecContext) {
 		writeFile(configPath(), "hosts:\n  gitlab.example.test: {provider: gitlab}\n")
 
 		cfg, err := cli.LoadConfigWith(ctx, edges)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{
-			gitHubHost, {Name: "gitlab.example.test", Provider: "gitlab", Web: "https://gitlab.example.test"},
+			{Name: "gitlab.example.test", Provider: "gitlab", Web: "https://gitlab.example.test"},
 		}))
 	})
 
@@ -167,11 +174,20 @@ var _ = Describe("GitLab in the real registry", func() {
 
 			_, err := subscribe(ctx, "grp/app!3")
 
-			Expect(err).To(MatchError(badRefGitLab))
+			Expect(err).To(MatchError(badRefGitLabOnly))
 		})
 
-		It("names GitLab's forms for a reference no host reads", func(ctx SpecContext) {
+		It("names GitLab's forms alone for a reference no host reads, with no entry for github.com", func(ctx SpecContext) {
 			writeFile(configPath(), "hosts:\n  gitlab.example.test: {provider: gitlab}\n")
+
+			_, err := subscribe(ctx, "nowhere.test/grp/app#3")
+
+			Expect(err).To(MatchError(badRefGitLabOnly))
+		})
+
+		It("names github.com's and GitLab's forms with an entry for each, github.com's switched off", func(ctx SpecContext) {
+			writeFile(configPath(), "hosts:\n  github.com: {provider: github, enabled: false}\n"+
+				"  gitlab.example.test: {provider: gitlab}\n")
 
 			_, err := subscribe(ctx, "nowhere.test/grp/app#3")
 
@@ -224,7 +240,8 @@ var _ = Describe("GitLab in the real registry", func() {
 			"gitlab.example.test/grp/app!999", daemon.OutcomeNotFound, "GitLab does not show that thread (not_found)"),
 		Entry("a GitLab host, unresolved", "hosts:\n  gitlab.example.test: {provider: gitlab}\n",
 			"gitlab.example.test/grp/app!999", daemon.OutcomeUnresolved, "the thread could not be read from GitLab (unresolved)"),
-		Entry("a switched-off GitLab host", "hosts:\n  gitlab.example.test: {provider: gitlab, enabled: false}\n",
+		Entry("a switched-off GitLab host",
+			"hosts:\n  github.com: {provider: github}\n  gitlab.example.test: {provider: gitlab, enabled: false}\n",
 			"gitlab.example.test/grp/app!999", daemon.OutcomeNotFound, "GitLab does not show that thread (not_found)"),
 		Entry("a toy host", "hosts:\n  toy.test: {provider: toy}\n",
 			"toy.test/fleet/east!5", daemon.OutcomeUnresolved, "the thread could not be read from Toy (unresolved)"),
@@ -259,7 +276,7 @@ var _ = Describe("GitLab in the real registry", func() {
 			reg, err := forge.NewRegistry(github.New(), gitlab.New(), p)
 			Expect(err).NotTo(HaveOccurred())
 			edges.Registry = reg
-			writeFile(configPath(), "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy}\n"+
+			writeFile(configPath(), "hosts:\n  toy.test: {provider: toy}\n"+
 				"  gitlab.example.test: {provider: gitlab, ca-file: "+ca+"}\n")
 			runCtx, stop := context.WithCancel(ctx)
 			logs := &syncBuffer{}
@@ -287,7 +304,7 @@ var _ = Describe("GitLab in the real registry", func() {
 		})
 
 		It("fails the start of a daemon that reads it alone", func(ctx SpecContext) {
-			writeFile(configPath(), "hosts:\n  github.com: {enabled: false}\n  gitlab.example.test: {provider: gitlab, ca-file: "+
+			writeFile(configPath(), "hosts:\n  gitlab.example.test: {provider: gitlab, ca-file: "+
 				ca+"}\n")
 			done := make(chan error, 1)
 			go func() {

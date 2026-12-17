@@ -107,8 +107,8 @@ func fetchStatus(ctx context.Context, v *viper.Viper, req daemon.StatusBody) (da
 // the daemon already did to it, and a session's name is quoted as well. The
 // one exception is a preview's text, which is digest text printed with only
 // its printable characters. A binding's words are its host's declaration's,
-// as reg and hosts give it. The budget and wake-associations lines are the
-// legacy host's, left out when the daemon does not read it.
+// as reg and hosts give it. The budget and wake lines are the legacy host's,
+// left out when the daemon does not read it.
 func printStatus(w io.Writer, st daemon.StatusResult, pending bool, reg *forge.Registry, hosts []forge.Host) {
 	sw := st.Sweep
 	legacy := readsLegacy(st.Hosts)
@@ -122,7 +122,7 @@ func printStatus(w io.Writer, st daemon.StatusResult, pending bool, reg *forge.R
 	}
 	printHosts(w, st.Hosts)
 	if legacy {
-		printWakeAssociations(w, st.WakeAssociations)
+		printWake(w, st.WakeAssociations)
 	}
 	if st.Recovery.BindingsRestored {
 		fmt.Fprintln(w, "at start: bindings were restored from their backup")
@@ -200,23 +200,24 @@ func printHosts(w io.Writer, hosts []daemon.HostStatus) {
 	}
 }
 
-// printWakeAssociations writes the wake-associations list, and in words
-// what ANY and BOT in it let wake a session. A daemon that predates the
-// list sends none, which is not an empty list.
-func printWakeAssociations(w io.Writer, list []string) {
+// printWake writes the legacy host's wake list, and in words what ANY and
+// BOT in it let wake a session. A daemon that predates the list sends none,
+// which is not an empty list.
+func printWake(w io.Writer, list []string) {
+	const head = "wake (" + legacyHost + "): "
 	if list == nil {
-		fmt.Fprintln(w, "wake-associations: not reported by the daemon")
+		fmt.Fprintln(w, head+"not reported by the daemon")
 		return
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(w, "wake-associations: none; only the wake-logins can wake a session")
+		fmt.Fprintln(w, head+"none; only its wake-logins can wake a session")
 		return
 	}
 	names := make([]string, len(list))
 	for i, a := range list {
 		names[i] = reduced(a)
 	}
-	fmt.Fprintf(w, "wake-associations: %s", strings.Join(names, ", "))
+	fmt.Fprint(w, head+strings.Join(names, ", "))
 	anyAccount, bots := slices.Contains(list, policy.AnyAccount), slices.Contains(list, policy.AnyBot)
 	switch {
 	case anyAccount && bots:

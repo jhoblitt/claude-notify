@@ -9,6 +9,7 @@ and one pull request, from binding the thread to waking the session.
 - [The daemon](#the-daemon)
 - [Delivery and receipts](#delivery-and-receipts)
 - [Configuration](#configuration)
+  - [Moving from the top-level keys](#moving-from-the-top-level-keys)
 - [Binding threads](#binding-threads)
 - [GitLab](#gitlab)
 - [status](#status)
@@ -27,6 +28,19 @@ a linux/amd64 and a linux/arm64 archive with `claude-notify` at its root, a
 
 `go install …@latest` resolves to the newest release; `@main` builds the
 newest commit, which may not be released yet.
+
+The daemon reads only the hosts its configuration file names, github.com
+included, so a fresh install writes `~/.config/claude-notify/config.yaml`
+before the daemon first starts. To read github.com it holds at least:
+
+```yaml
+hosts:
+  github.com:
+    provider: github
+```
+
+What each command and hook does with no host configured is in
+[hosts](#hosts).
 
 claude-notify reads GitHub with the token in `CLAUDE_NOTIFY_GITHUB_TOKEN`, or
 else the one `gh auth token` prints; with neither, log in with
@@ -136,15 +150,15 @@ session's next turn. `claude-notify status` shows what the daemon's listing
 holds, and `claude-notify doctor` fails when the daemon sees no session
 while doctor's own listing sees some.
 
-The daemon also finds the pull requests your sessions created or link from
-that configuration directory (`~/.claude` with no `CLAUDE_CONFIG_DIR`): it must
-be able to read both its `projects` directory, where the transcripts are,
-and its `sessions` directory, and must see the sessions' processes, which it
-needs to tell a running session from one that has exited. The directories
-are found when the daemon starts; with another configuration directory it
-infers no owners from the transcripts, though it still binds a pull request
-or merge request at creation through the `PostToolUse` hook (see
-[Owner inference](#owner-inference)).
+When it reads github.com, the daemon also finds the pull requests your
+sessions created or link from that configuration directory (`~/.claude` with
+no `CLAUDE_CONFIG_DIR`): it must be able to read both its `projects`
+directory, where the transcripts are, and its `sessions` directory, and must
+see the sessions' processes, which it needs to tell a running session from
+one that has exited. The directories are found when the daemon starts; with
+another configuration directory it infers no owners from the transcripts,
+though it still binds a pull request or merge request at creation through
+the `PostToolUse` hook (see [Owner inference](#owner-inference)).
 
 ## Delivery and receipts
 
@@ -174,16 +188,23 @@ Values come from flags, then `CLAUDE_NOTIFY_*` environment variables, then
 `~/.config/claude-notify/config.yaml`, or the file `--config` names), then the
 defaults below. An environment variable is the key in upper case with `-` and
 `.` as `_`: `budgets.thread-per-hour` is
-`CLAUDE_NOTIFY_BUDGETS_THREAD_PER_HOUR`; lists there are space-separated.
+`CLAUDE_NOTIFY_BUDGETS_THREAD_PER_HOUR`.
 A key the file has that no setting reads, a value of the wrong kind, and a
 listed repository or login GitHub could never name are errors.
 
+A daemon needs a YAML configuration file, `.yaml` or `.yml`: the
+[`hosts`](#hosts) block names every host it reads, and is read only from
+such a file.
+
 ```yaml
 interval: 1m                    # between sweeps
-trusted-repos: [jhoblitt, rook/rook]   # owners or owner/name; your own are always trusted
-wake-logins: [alice]            # may wake a session in any repository
-wake-associations: [OWNER, MEMBER, COLLABORATOR]   # who else may wake a session; see below
-bot-logins: [renovate-bot]      # automation GitHub does not mark as a bot
+hosts:                          # every host the daemon reads; see below
+  github.com:
+    provider: github
+    trusted: [jhoblitt, rook/rook]   # owners or owner/name; your own are always trusted
+    wake-logins: [alice]        # may wake a session in any repository
+    wake: [OWNER, MEMBER, COLLABORATOR]   # who else may wake a session; see below
+    bot-logins: [renovate-bot]  # automation GitHub does not mark as a bot
 budget-floor: 2000              # GraphQL points left for the sessions' own use
 budgets:                        # wakes; zero or negative is rejected
   thread-per-hour: 4
@@ -211,53 +232,61 @@ delivery value must be more than zero. Owner inference reads `infer`
 switches off is in [Owner inference](#owner-inference). `--log-level` and
 `--log-format` set the log's level and format.
 
-### wake-associations
+### github.com's wake list
 
-`wake-associations` (default `[OWNER, MEMBER, COLLABORATOR]`) lists who,
-besides the `wake-logins`, may wake a session, in every repository;
+github.com's `wake` (default `[OWNER, MEMBER, COLLABORATOR]`) lists who,
+besides its `wake-logins`, may wake a session, in every repository;
 [Who can wake a session](#who-can-wake-a-session) says exactly what each
 entry allows. Its entries are
 GitHub's author associations, `OWNER`, `MEMBER`, `COLLABORATOR`,
 `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN` and
 `NONE`, and two more: `ANY`, every account that is not a bot and not your
 own, and `BOT`, bots. Entries match in any case; any other entry is an
-error, and a repeated entry counts once. An empty list leaves only the
-`wake-logins` able to wake a session; set it in the file as
-`wake-associations: []`, since an empty `CLAUDE_NOTIFY_WAKE_ASSOCIATIONS`
-is ignored and the file or the default applies. The daemon logs the list at start and `status` prints it. Three
-examples:
+error, and a repeated entry counts once. An empty list, `wake: []`, leaves
+only the `wake-logins` able to wake a session. The daemon logs the list at
+start, as `"github.com":{"wake":[...]}`, and `status` prints it. Three
+examples, each under `hosts.github.com`:
 
-- `wake-associations: [OWNER, MEMBER, COLLABORATOR]`, the default: a
+- `wake: [OWNER, MEMBER, COLLABORATOR]`, the default: a
   repository's owner, the members of the organisation that owns it, and its
   collaborators wake a session, and so does anyone GitHub reported able to
   push to it; a drive-by commenter and a bot do not.
-- `wake-associations: [ANY]`: any account that comments on or reviews a
+- `wake: [ANY]`: any account that comments on or reviews a
   bound thread wakes its session, but a bot does not, unless it is on
   `wake-logins`.
-- `wake-associations: [ANY, BOT]`: a comment or review by any account on a
+- `wake: [ANY, BOT]`: a comment or review by any account on a
   bound thread wakes its session, bots included; your own never does.
 
 ### hosts
 
-The `hosts` block adds GitLab hosts and can switch github.com off. It is
-read only from a YAML configuration file, `.yaml` or `.yml`: no environment
-variable sets it, and a file of another format that holds it is an error.
-Each key is a host's name: a DNS name with no port, given once whatever its
-case. github.com needs no entry, since the top-level keys configure it; its
-entry may hold only `enabled`.
+The `hosts` block names every host the daemon reads: a host with no entry
+is not read, github.com included. It is read only from a YAML configuration
+file, `.yaml` or `.yml`: no environment variable sets it, and a file of
+another format that holds it is an error. Each key is a host's name: a DNS
+name with no port, given once whatever its case.
 
 ```yaml
 hosts:
-  github.com: {enabled: false}       # read GitLab alone
+  github.com:
+    provider: github                 # required, as for every host
+    wake: [OWNER, MEMBER, COLLABORATOR]
+    trusted: [jhoblitt, rook/rook]
+    wake-logins: [alice]
+    bot-logins: [renovate-bot]
   gitlab.example.com:
-    provider: gitlab                 # required
+    provider: gitlab
     token-file: /home/me/.config/claude-notify/gitlab-token
     trusted: [my-group, other-group/project]
 ```
 
+To read GitLab alone, switch github.com off with `github.com: {provider:
+github, enabled: false}`, which keeps the bindings already stored for it
+manageable by reference, or leave its entry out when nothing is bound
+there.
+
 | Key | Default | Meaning |
 |---|---|---|
-| `provider` | required | `gitlab` |
+| `provider` | required | `github`, for github.com alone, or `gitlab` |
 | `enabled` | `true` | `false` switches the host off |
 | `token-env` | | the environment variable holding the token |
 | `token-file` | | an absolute path to a file holding the token, read whole and trimmed |
@@ -265,42 +294,64 @@ hosts:
 | `api` | `<web>/api` | the API root |
 | `ca-file` | | an absolute path to PEM certificates trusted for this host besides the system's |
 | `requests-per-minute` | 60 | the host's pace, 1 to 600 |
-| `wake` | `[OWNER, MAINTAINER, DEVELOPER]` | who besides `wake-logins` may wake a session; see [GitLab](#gitlab) |
+| `wake` | GitHub: `[OWNER, MEMBER, COLLABORATOR]`; GitLab: `[OWNER, MAINTAINER, DEVELOPER]` | who besides `wake-logins` may wake a session; see [github.com's wake list](#githubcoms-wake-list) and [GitLab](#gitlab) |
 | `wake-logins` | none | logins that may wake a session on any path of this host |
 | `bot-logins` | none | automation the host does not mark as a bot |
-| `trusted` | none | groups or projects whose merge requests are trusted |
+| `trusted` | none | on github.com, owners or owner/name repositories whose threads are trusted; on GitLab, groups or projects whose merge requests are |
+
+github.com's entry, `provider: github`, takes `provider`, `enabled`, `wake`,
+`trusted`, `wake-logins` and `bot-logins`. The other keys do not apply to
+it: its token comes from `gh` or `CLAUDE_NOTIFY_GITHUB_TOKEN` (see
+[Install details](#install-details)), its address is fixed, and its pace is
+GitHub's own budget. Its `trusted` entries are an owner or `owner/name`, and
+its `wake-logins` and `bot-logins` entries GitHub logins; the repositories
+of your own account are always trusted. GitHub Enterprise is not supported.
 
 `web` and `api` are `https` only: a scheme, a host, an optional port and an
 optional path, with no trailing `/`, query or fragment. At most one of
 `token-env` and `token-file` may be set; with neither, `glab` is asked, as
 [GitLab](#gitlab) says. A list is a YAML list or words separated by spaces.
-`wake` entries match in any case. A `trusted` entry is one or more
-`/`-separated segments of `[A-Za-z0-9._-]`, none of them `.` or `..`; it
-covers that path and every path below it, compared whole segment by segment
-without regard to case, and the paths of your account's own namespace are
-always trusted. The top-level `trusted-repos`, `wake-logins`,
-`wake-associations` and `bot-logins` are github.com's and never apply to
-another host.
+`wake` entries match in any case. A GitLab host's `trusted` entry is one or
+more `/`-separated segments of `[A-Za-z0-9._-]`, none of them `.` or `..`;
+it covers that path and every path below it, compared whole segment by
+segment without regard to case, and the paths of your account's own
+namespace are always trusted. A host's lists never apply to another host.
 
 Only one instance per DNS name can be configured: two GitLab instances on
 one name and different ports cannot both be read.
 
-A host switched off is not read. Its references are still recognised, after
-those of the hosts that are on: the daemon refuses `subscribe` and `watch`
-to one with `daemon refused the request: the thread is on another host
-(wrong_host)`, and `unsubscribe`, `mute`, `unmute` and `assign` still act on
-a binding already stored for it. While exactly one GitLab host is on, a
-switched-off GitLab host's thread is named by its URL: its `HOST/PATH!N`
-form is read as a path on the host that is on.
+A host with no entry is not read, and its references are not recognised:
+with no entry for github.com, `subscribe OWNER/REPO#N` is refused as `not a
+thread reference`, and the threads of bindings already stored for it are not
+read: the daemon logs `bound threads on a host that is not configured are
+not read` once a run for the host. A host switched off is not read either,
+but its references are still recognised, after those of the hosts that are
+on: the daemon refuses `subscribe` and `watch` to one with `daemon refused
+the request: the thread is on another host (wrong_host)`, and `unsubscribe`,
+`mute`, `unmute` and `assign` still act on a binding already stored for it.
+While exactly one GitLab host is on, a switched-off GitLab host's thread is
+named by its URL: its `HOST/PATH!N` form is read as a path on the host that
+is on.
 
 Each error in the block is `invalid configuration: hosts: ` followed by the
 host's name, reduced as names are, a colon and one of these:
 
 - `not a host name`
 - `given twice`
-- `only enabled may be set; the top-level keys configure github.com`
-- `provider is required`
-- `provider "NAME" is not one of gitlab`
+- `provider is required; to keep a switched-off host's bindings manageable,
+  add its provider (github for github.com), or delete the entry when nothing
+  is bound there: a host with no entry is not read and its references are
+  not recognized`
+- `provider "NAME" is not one of github, gitlab`
+- `provider "github" reads only github.com; GitHub Enterprise is not
+  supported`
+- `provider "NAME" cannot read github.com; its provider is github`
+- `KEY does not apply to github.com: REASON`, for `token-env` and
+  `token-file` (`its token comes from gh, or from
+  CLAUDE_NOTIFY_GITHUB_TOKEN`), `web` and `api` (`its address is fixed, and
+  GitHub Enterprise is not supported`), `ca-file` (`it is reached with the
+  system's certificates`) and `requests-per-minute` (`its pace is GitHub's
+  own budget`)
 - `unknown key "KEY"`
 - `enabled "VALUE" is not true or false`
 - `token-env and token-file are both set`
@@ -310,17 +361,44 @@ host's name, reduced as names are, a colon and one of these:
 - `web "VALUE" is not an https base URL`, and the same for `api`
 - `requests-per-minute "VALUE" is not in 1..600`
 - `wake: invalid wake association: "ENTRY" is not one of OWNER, MAINTAINER,
-  DEVELOPER, REPORTER, PLANNER, GUEST, NONE, ANY or BOT`
-- `wake-logins entry "LOGIN" is not a login`, and the same for `bot-logins`
-- `trusted entry "PATH" is not a path`
+  DEVELOPER, REPORTER, PLANNER, GUEST, NONE, ANY or BOT`, on github.com
+  `... is not one of OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR,
+  FIRST_TIME_CONTRIBUTOR, FIRST_TIMER, MANNEQUIN, NONE, ANY or BOT`
+- `wake-logins entry "LOGIN" is not a login`, and the same for `bot-logins`;
+  on github.com `... is not a GitHub login`
+- `trusted entry "PATH" is not a path`; on github.com `trusted entry "PATH"
+  is not an owner or owner/name`
 - `not a map of settings`
 
 The two token errors quote nothing, since a token pasted there by mistake
 would be printed. For the block as a whole: `invalid configuration: hosts:
-every host is switched off`, `invalid configuration: hosts: not a map of
-host names to their settings` and `invalid configuration: hosts: only a YAML
-configuration file (.yaml or .yml) may hold hosts`. Every error is reported,
-each on its own line, beside the other keys' errors.
+not a map of host names to their settings` and `invalid configuration:
+hosts: only a YAML configuration file (.yaml or .yml) may hold hosts`.
+Every error is reported, each on its own line, beside the other keys'
+errors.
+
+With no host on, because there is no `hosts` block, it is empty, or every
+entry in it is `enabled: false`, `claude-notify daemon` refuses to start,
+`doctor` shows it as its failed `config` check and runs the rest, and
+`subscribe`, `watch`, `unsubscribe`, `mute`, `unmute` and `assign` fail
+before they reach the daemon, each with the file the configuration was read
+from, or the default one when there is none:
+
+```text
+no host is configured; add to /home/me/.config/claude-notify/config.yaml:
+hosts:
+  github.com:
+    provider: github
+```
+
+When that file is not YAML, the first line says `no host is configured, and
+only a YAML configuration file (.yaml or .yml) may hold hosts; move the
+configuration in FILE to a YAML file and add to it:`. `status` does not
+check. The hooks print this error nowhere and otherwise behave as always:
+they exit 0, `session-start` and `user-prompt-submit` give the session the
+unreachable line when the daemon cannot be reached, and the `PostToolUse`
+hook, which names to the daemon only threads on hosts that are on, names
+nothing.
 
 Some errors appear only when the host is read: `reading ca-file PATH: ...`
 and `ca-file PATH holds no certificate`; and for the token, `the variable
@@ -335,10 +413,106 @@ unavailable, or stops a daemon that reads it alone (see
 [The daemon](#the-daemon)); later, a token that cannot be found fails that
 sweep's reads of the host, and is looked up again at the next.
 
+### Moving from the top-level keys
+
+Earlier releases read github.com with no configuration at all, and
+configured it with four top-level keys. They are gone, and github.com is
+read only when the `hosts` block names it.
+
+No configuration file gives an earlier release and this one the same hosts.
+Releases v0.1.0 to v0.7.0 refuse a `hosts` key as an unknown key; releases
+from v0.8.0 until this one refuse any key but `enabled` in github.com's
+entry (`only enabled may be set; the top-level keys configure github.com`),
+so they refuse `provider: github`; and this release refuses the four keys. A
+file that holds a GitLab host, no github.com entry and none of the four keys
+loads from v0.8.0 on and in this release, but this release no longer reads
+github.com from it. Upgrade in this order:
+install the new binary; rewrite the file (when it holds any of the four
+keys, the new binary's error on start prints what to write, below); then
+restart the daemon.
+
+| Before | Now |
+|---|---|
+| `wake-associations` | `hosts.github.com.wake` |
+| `trusted-repos` | `hosts.github.com.trusted` |
+| `wake-logins` | `hosts.github.com.wake-logins` |
+| `bot-logins` | `hosts.github.com.bot-logins` |
+| no `hosts` block | `hosts.github.com.provider: github` |
+| `hosts.github.com: {enabled: false}` | `hosts.github.com: {provider: github, enabled: false}`, which keeps the bindings stored for it manageable by reference; or no entry, when nothing is bound there |
+
+Each value keeps its meaning, default and checks, so this file before:
+
+```yaml
+interval: 1m
+wake-associations: [OWNER, MEMBER, COLLABORATOR, BOT]
+trusted-repos: [jhoblitt, rook/rook]
+wake-logins: [alice]
+bot-logins: [renovate-bot]
+```
+
+reads the same as this file now:
+
+```yaml
+interval: 1m
+hosts:
+  github.com:
+    provider: github
+    wake: [OWNER, MEMBER, COLLABORATOR, BOT]
+    trusted: [jhoblitt, rook/rook]
+    wake-logins: [alice]
+    bot-logins: [renovate-bot]
+```
+
+A file that still holds any of the four keys is refused by every command
+but the hooks with one error. It names each key's new place, then prints
+github.com's complete entry as it must end up, built from the file's own
+values. For a YAML file with no github.com entry under `hosts`, whatever
+`hosts` is:
+
+```text
+invalid configuration: in /home/me/.config/claude-notify/config.yaml, wake-associations is now hosts.github.com.wake, trusted-repos is now hosts.github.com.trusted; github.com is read only when the hosts block names it
+these keys moved under hosts.github.com; remove them, and put this entry under the file's hosts: key, indented as the file's other hosts are, written as a block, one host a line (add hosts: if the file has none, and write hosts as a block first if it is written another way):
+  github.com:
+    provider: github
+    wake: [OWNER, MEMBER, COLLABORATOR, BOT]
+    trusted: [jhoblitt, rook/rook]
+```
+
+For a file whose `hosts` has a github.com entry, in any case or style, the
+second line says `remove them, and replace the file's github.com entry under
+hosts: with this one, at the indentation of the entry it replaces, written
+as a block, one key a line (write hosts as a block first if it is written
+another way):`. The entry printed then holds `provider: github`, the entry's
+`enabled` when it is true or false, and for each of the four keys the
+entry's own value when it sets one that is valid, else the old key's; so
+replacing the entry keeps them (a list of more than 200 entries is cut, with
+a note). An old key
+the entry also sets is named on a line of its own: `wake-associations is
+dropped, as the github.com entry already sets wake, whose value the entry
+keeps`; and an entry's value that is not valid: `the github.com entry's wake
+holds a value that is not valid, so the entry leaves it out`. For a file
+that is not YAML, the line says `and only a YAML configuration file (.yaml
+or .yml) may hold hosts; move the configuration in FILE to a YAML file,
+without them, and add to it:` and the whole `hosts:` block follows.
+
+A value is printed only when it passes its key's own checks. An old key
+whose value does not is named on a line of its own: `trusted-repos holds a
+value that is not valid, so the entry leaves it out: set
+hosts.github.com.trusted yourself`. A list longer than 200 entries is cut to
+its first 200, and a line says so: `wake-logins has more than 200 entries,
+so the entry holds its first 200: add the rest to
+hosts.github.com.wake-logins yourself`. The four keys' variables,
+`CLAUDE_NOTIFY_WAKE_ASSOCIATIONS`, `CLAUDE_NOTIFY_TRUSTED_REPOS`,
+`CLAUDE_NOTIFY_WAKE_LOGINS` and `CLAUDE_NOTIFY_BOT_LOGINS`, are no longer
+read, and one set to anything, empty included, is an error naming no
+value: `invalid configuration: CLAUDE_NOTIFY_WAKE_LOGINS is no longer read;
+set hosts.github.com.wake-logins in the configuration file`.
+
 ## Binding threads
 
-A thread is named by its URL, `https://github.com/OWNER/REPO/pull/N` or
-`https://github.com/OWNER/REPO/issues/N`, or as `OWNER/REPO#N`; a GitLab
+When the `hosts` block has an entry for github.com (see [hosts](#hosts)),
+a thread there is named by its URL, `https://github.com/OWNER/REPO/pull/N`
+or `https://github.com/OWNER/REPO/issues/N`, or as `OWNER/REPO#N`; a GitLab
 merge request as [Naming a merge request](#naming-a-merge-request) says.
 
 ```sh
@@ -370,9 +544,10 @@ never, if the id is wrong.
 
 ### Owner inference
 
-A session is also bound, as owner and with no command, to the pull requests
-it creates with `gh pr create`. Every `infer-every`, and at the next sweep
-after a session first registers or starts, the daemon reads which pull
+When the daemon reads github.com, a session is also bound, as owner and
+with no command, to the pull requests it creates with `gh pr create`. Every
+`infer-every`, and at the next sweep after a session first registers or
+starts, the daemon reads which pull
 requests the running sessions created and binds each one that is open, that
 GitHub reports your account authored, that no session owns, and that no
 `unsubscribe` opted out, to the session that created it, once that session
@@ -451,15 +626,15 @@ claimant of is not offered to another session; inferred bindings made at
 creation count toward that cap. `infer: false` turns inference off, at
 creation as well.
 
-Inference also binds a pull request someone else opened that you committed
-to from a session. It is bound, as owner and inferred, to a running,
-registered session when all of these hold: the session's transcript links
-it, whether or not the session created it; it is open, and your account did
-not open it; GitHub lists, among its 30 most recent commits, one whose
-committer is your account; and that commit was made in the session's own
-working directory. Made there means that the directory's HEAD reflog, among
-its newest 5000 entries, has an entry for the commit whose message git wrote
-as one of these:
+When the daemon reads github.com, inference also binds a pull request
+someone else opened that you committed to from a session. It is bound, as
+owner and inferred, to a running, registered session when all of these hold:
+the session's transcript links it, whether or not the session created it; it
+is open, and your account did not open it; GitHub lists, among its 30 most
+recent commits, one whose committer is your account; and that commit was
+made in the session's own working directory. Made there means that the
+directory's HEAD reflog, among its newest 5000 entries, has an entry for the
+commit whose message git wrote as one of these:
 
 - `commit: `, `commit (initial): `, `commit (amend): ` or `commit (merge): `
   and a subject: a commit, an amend, or a commit concluding a merge;
@@ -517,7 +692,8 @@ is not read again until the daemon restarts. The daemon remembers at most
 until it restarts, and it logs a warning once. The commit ids and the logins
 GitHub gives their committers are only compared, never shown or logged.
 
-Inference also binds the backports the Mergify app opens. Each round, once
+When the daemon reads github.com, inference also binds the backports the
+Mergify app opens. Each round, once
 and none below `budget-floor`, it searches every repository for the Mergify
 app's open pull requests assigned to your account, when a session has a
 binding or links a pull request, and then the github.com repositories where
@@ -604,8 +780,8 @@ loses them.
 ## GitLab
 
 claude-notify reads GitLab merge requests on each GitLab host the
-[`hosts`](#hosts) block configures, alongside github.com or, with
-github.com switched off, alone. It was built and checked against GitLab
+[`hosts`](#hosts) block configures, alongside github.com when the block
+has its entry, or alone. It was built and checked against GitLab
 16.11. On a GitLab host it only issues GraphQL queries and REST GETs, all to
 the host's API root.
 
@@ -627,12 +803,18 @@ A merge request is named by:
 PATH is the project's full path, such as `group/subgroup/project`. `status`
 and the commands print a binding as `HOST/PATH!N`, and a digest heads its
 block `PATH!N (merge request you opened)` or `(merge request you did not
-open)` under a link to its page. With a GitLab host configured, a reference
-in none of the forms is refused with
+open)` under a link to its page. A reference in none of the forms is
+refused with an error that names the forms of the hosts the configuration
+has entries for, switched off or not. With github.com and a GitLab host:
 
 ```text
 not a thread reference: use https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N; for a GitLab host, https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, or PATH!N when one GitLab host is configured
 ```
+
+With github.com alone it ends after `OWNER/REPO#N`, and with GitLab hosts
+alone it is `not a thread reference: for a GitLab host, use
+https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, or PATH!N when one GitLab
+host is configured`.
 
 A state directory that holds a merge request is written in a format that
 releases up to v0.6.0 refuse to open, so their daemon does not start on it.
@@ -726,8 +908,8 @@ are the failed jobs not allowed to fail.
 
 The host's `wake` list holds GitLab roles: `OWNER`, `MAINTAINER`,
 `DEVELOPER`, `REPORTER`, `PLANNER` (GitLab 17.7 and later), `GUEST` and
-`NONE`, no membership; and `ANY` and `BOT`, as in
-[wake-associations](#wake-associations). Its default is `[OWNER, MAINTAINER,
+`NONE`, no membership; and `ANY` and `BOT`, as in [github.com's wake
+list](#githubcoms-wake-list). Its default is `[OWNER, MAINTAINER,
 DEVELOPER]`. GitHub's associations and lists never apply to a GitLab host:
 the rules of [Who can wake a session](#who-can-wake-a-session) apply with
 the host's own `wake`, `wake-logins` and `bot-logins`, and with a role in
@@ -805,12 +987,14 @@ and that delivery state; the other registered sessions are counted, and the
 ids of up to 20 of them, most recently registered first, are listed. With
 `--pending` it also shows the text of what waits for each session, and with
 `--session` it shows one session; both are described below. One line gives
-the `wake-associations` list; with `ANY` it says that any account that can
-comment on a bound thread can wake its session, and with `BOT` that bots can
-too. Every name from GitHub or GitLab is printed reduced to
+github.com's `wake` list, as `wake (github.com): OWNER, MEMBER,
+COLLABORATOR`; with `ANY` it says that any account that can comment on a
+bound thread can wake its session, with `BOT` that bots can too, and an
+empty list reads `wake (github.com): none; only its wake-logins can wake a
+session`. Every name from GitHub or GitLab is printed reduced to
 `[A-Za-z0-9._/-]`.
 
-The `github budget` and `wake-associations` lines are github.com's: a
+The `github budget` and `wake (github.com)` lines are github.com's: a
 daemon that does not read github.com prints neither. A line follows for each
 host the daemon reads, unless github.com is its only host and is available:
 
@@ -1005,7 +1189,9 @@ default `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`), that
 `claude agents --json` parses, and that the daemon's own live listing sees
 the sessions doctor's does. Each check prints `ok`, `warn` or `fail`; doctor
 exits non-zero if any failed. It never edits the settings file and makes no
-request that changes anything.
+request that changes anything. A configuration that reads no host fails the
+`config` check with the error in [hosts](#hosts), and doctor checks no
+token but runs the other checks.
 
 It checks the token of each host the configuration reads, the first host's
 as `token` and `token scopes` and any other's with its name after; its
@@ -1057,13 +1243,14 @@ This section is github.com's; a GitLab host's rules are in
 Whether an author's comment or review on any thread, or their close, merge
 or reopen of a thread someone else opened, can wake a session is decided
 from what GitHub computes, never from text, the same way in every
-repository; the first rule that fits decides:
+repository. The lists are github.com's entry's in the [`hosts`](#hosts)
+block; the first rule that fits decides:
 
 1. your own account never can;
 2. a login on `wake-logins` always can;
 3. a bot, one GitHub marks as a bot or one on `bot-logins`, can only when
-   `wake-associations` has `BOT`;
-4. anyone else can when `wake-associations` has `ANY`, or has the
+   `wake` has `BOT`;
+4. anyone else can when `wake` has `ANY`, or has the
    association GitHub reports for their comment or review, or has
    `COLLABORATOR` and GitHub reported them able to push to the repository on
    a review within the last 90 days, unless the item itself reports that

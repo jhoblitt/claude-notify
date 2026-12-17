@@ -301,7 +301,7 @@ var _ = Describe("daemon", func() {
 		}
 
 		It("starts with github.com switched off, reading only the other host, and logs no account", func(ctx SpecContext) {
-			logs := serve(ctx, "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy}\n")
+			logs := serve(ctx, "hosts:\n  github.com: {provider: github, enabled: false}\n  toy.test: {provider: toy}\n")
 
 			Expect(logs.String()).To(MatchRegexp(`"msg":"daemon started".*"account":""`))
 			Expect(gh.received()).To(BeEmpty())
@@ -309,7 +309,7 @@ var _ = Describe("daemon", func() {
 		})
 
 		It("with github.com switched off, refuses a binding to a github.com thread as on another host", func(ctx SpecContext) {
-			serve(ctx, "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy}\n")
+			serve(ctx, "hosts:\n  github.com: {provider: github, enabled: false}\n  toy.test: {provider: toy}\n")
 
 			err := cli.RunWith(ctx, edges, []string{"subscribe", "octo/repo#1", "--session", "s1"},
 				nil, &syncBuffer{}, &syncBuffer{})
@@ -325,7 +325,7 @@ var _ = Describe("daemon", func() {
 				Thread: t, NodeID: "PR_1", RepoID: "R_1", Kind: forge.Change, Session: "s1", Role: registry.Owner, Explicit: true,
 			})).To(Succeed())
 			Expect(store.Close()).To(Succeed())
-			serve(ctx, "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy}\n")
+			serve(ctx, "hosts:\n  github.com: {provider: github, enabled: false}\n  toy.test: {provider: toy}\n")
 			out := &syncBuffer{}
 
 			Expect(cli.RunWith(ctx, edges, []string{"unsubscribe", "octo/repo#1", "--session", "s1"},
@@ -342,7 +342,7 @@ var _ = Describe("daemon", func() {
 		It("reads github.com while a host whose client cannot be opened is unavailable", func(ctx SpecContext) {
 			p.FailClient(errors.New("toy cannot open"))
 
-			logs := serve(ctx, "hosts:\n  toy.test: {provider: toy}\n")
+			logs := serve(ctx, "hosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy}\n")
 			out := &syncBuffer{}
 			Expect(cli.RunWith(ctx, edges, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
 
@@ -357,7 +357,7 @@ var _ = Describe("daemon", func() {
 		It("exits with the client's error, before opening the registry, when that host is the only one",
 			func(ctx SpecContext) {
 				p.FailClient(errors.New("toy cannot open"))
-				writeFile(configPath(), "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy}\n")
+				writeFile(configPath(), "hosts:\n  github.com: {provider: github, enabled: false}\n  toy.test: {provider: toy}\n")
 
 				var err error
 				Eventually(start(ctx)).WithTimeout(timeout).WithPolling(polling).Should(Receive(&err))
@@ -369,7 +369,7 @@ var _ = Describe("daemon", func() {
 		It("makes a host whose ca-file is missing unavailable, naming the file", func(ctx SpecContext) {
 			ca := filepath.Join(home, "missing-ca.pem")
 
-			logs := serve(ctx, "hosts:\n  toy.test: {provider: toy, ca-file: "+ca+"}\n")
+			logs := serve(ctx, "hosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy, ca-file: "+ca+"}\n")
 
 			Expect(logs.String()).To(ContainSubstring(`"msg":"host unavailable; its threads are not read until its account ` +
 				`can be read","host":"toy.test","error":"reading ca-file ` + ca + ": open " + ca + `: no such file or directory"`))
@@ -385,7 +385,7 @@ var _ = Describe("daemon", func() {
 					Ref: t, NodeID: "T_5", RepoID: "R_fleet", Kind: forge.Change, State: "active",
 				}, forge.Content{})
 
-				logs := serve(ctx, "hosts:\n  toy.test: {provider: toy, token-file: "+tokenFile+"}\n")
+				logs := serve(ctx, "hosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy, token-file: "+tokenFile+"}\n")
 				Expect(cli.RunWith(ctx, edges, []string{"subscribe", "toy.test/fleet/east!5", "--session", "s1"},
 					nil, &syncBuffer{}, &syncBuffer{})).To(Succeed())
 
@@ -405,7 +405,7 @@ var _ = Describe("daemon", func() {
 					Ref: t, NodeID: "T_5", RepoID: "R_fleet", Kind: forge.Change, State: "active",
 				}, forge.Content{})
 
-				logs := serve(ctx, "hosts:\n  toy.test: {provider: toy, token-env: "+pastedToken+"}\n")
+				logs := serve(ctx, "hosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy, token-env: "+pastedToken+"}\n")
 				Expect(cli.RunWith(ctx, edges, []string{"subscribe", "toy.test/fleet/east!5", "--session", "s1"},
 					nil, &syncBuffer{}, &syncBuffer{})).To(Succeed())
 
@@ -491,10 +491,10 @@ var _ = Describe("daemon", func() {
 		})
 	})
 
-	DescribeTable("logs at start, and status shows, the wake-associations list the policy holds",
+	DescribeTable("logs at start, and status shows, github.com's wake list the policy holds",
 		func(ctx SpecContext, value, logged, line string) {
 			if value != "" {
-				GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_ASSOCIATIONS", value)
+				writeFile(configPath(), "hosts:\n  github.com: {provider: github, wake: "+value+"}\n")
 			}
 			runCtx, stop := context.WithCancel(ctx)
 			logs := &syncBuffer{}
@@ -512,12 +512,12 @@ var _ = Describe("daemon", func() {
 			out := &syncBuffer{}
 			Expect(cli.Run(ctx, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
 
-			Expect(logs.String()).To(ContainSubstring(`"wake_associations":` + logged))
+			Expect(logs.String()).To(ContainSubstring(`"github.com":{"wake":` + logged + `}`))
 			Expect(out.String()).To(ContainSubstring("\n" + line + "\n"))
 		},
-		Entry("by default", "", `["OWNER","MEMBER","COLLABORATOR"]`, "wake-associations: OWNER, MEMBER, COLLABORATOR"),
-		Entry("any account and bots", "any bot", `["ANY","BOT"]`,
-			"wake-associations: ANY, BOT; any account that can comment on a bound thread can wake its session, and bots can too"),
+		Entry("by default", "", `["OWNER","MEMBER","COLLABORATOR"]`, "wake (github.com): OWNER, MEMBER, COLLABORATOR"),
+		Entry("any account and bots", "[any, bot]", `["ANY","BOT"]`,
+			"wake (github.com): ANY, BOT; any account that can comment on a bound thread can wake its session, and bots can too"),
 	)
 
 	It("shows a session's listed name in status and nowhere else", func(ctx SpecContext) {

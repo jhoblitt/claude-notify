@@ -631,7 +631,7 @@ var _ = Describe("doctor over a hosts block", func() {
 
 	DescribeTable("names where each host's token comes from, never the token",
 		func(ctx SpecContext, entry func() string, source string) {
-			writeFile(configPath(), "hosts:\n  toy.example.test: {provider: toy"+entry()+"}\n")
+			writeFile(configPath(), "hosts:\n  github.com: {provider: github}\n  toy.example.test: {provider: toy"+entry()+"}\n")
 			serve(octocat, crew)
 
 			Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &bytes.Buffer{})).To(Succeed())
@@ -654,7 +654,7 @@ var _ = Describe("doctor over a hosts block", func() {
 
 	DescribeTable("fails a token it cannot use, naming its source and never the token",
 		func(ctx SpecContext, entry func() string, line string) {
-			writeFile(configPath(), "hosts:\n  toy.example.test: {provider: toy"+entry()+"}\n")
+			writeFile(configPath(), "hosts:\n  github.com: {provider: github}\n  toy.example.test: {provider: toy"+entry()+"}\n")
 			serve(octocat, crew)
 
 			Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &bytes.Buffer{})).
@@ -697,7 +697,7 @@ var _ = Describe("doctor over a hosts block", func() {
 
 	DescribeTable("checks each available paced host's pace as the daemon reports it",
 		func(ctx SpecContext, change func(*daemon.HostStatus), line string) {
-			writeFile(configPath(), "hosts:\n  toy.example.test: {provider: toy}\n")
+			writeFile(configPath(), "hosts:\n  github.com: {provider: github}\n  toy.example.test: {provider: toy}\n")
 			change(&crew)
 			serve(octocat, crew)
 
@@ -721,9 +721,9 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 		Entry("from a daemon that predates the pace: no pace check", func(h *daemon.HostStatus) { h.Pace = 0 }, ""),
 	)
 
-	Context("with github.com switched off", func() {
+	Context("with no entry for github.com", func() {
 		BeforeEach(func() {
-			writeFile(configPath(), "hosts:\n  github.com: {enabled: false}\n  toy.example.test: {provider: toy}\n")
+			writeFile(configPath(), "hosts:\n  toy.example.test: {provider: toy}\n")
 		})
 
 		It("checks the other host alone and has no budget check", func(ctx SpecContext) {

@@ -13,9 +13,9 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge/gitlab"
 )
 
-// legacyHost is the host the top-level configuration keys configure, whose
-// status the daemon's legacy fields carry and whose words a binding with no
-// host takes.
+// legacyHost is github.com, read by GitHub: the host whose status the
+// daemon's legacy fields carry and whose words a binding with no host
+// takes.
 const legacyHost = github.DefaultHost
 
 // realRegistry returns the providers this build registers: GitHub, then
@@ -30,10 +30,9 @@ func realRegistry() *forge.Registry {
 }
 
 // providers returns the real registry and the host table of a configuration
-// with no hosts block: github.com alone, read by GitHub, with its web base
-// resolved.
+// whose one host is github.com, read by GitHub, with its web base resolved.
 func providers() (*forge.Registry, []forge.Host) {
-	return realRegistry(), hostTable(nil)
+	return realRegistry(), []forge.Host{legacyTableHost()}
 }
 
 // providerRegistry returns the registry a hosts block is checked against:

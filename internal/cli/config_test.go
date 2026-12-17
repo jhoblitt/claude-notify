@@ -16,6 +16,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control/controlfakes"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
@@ -31,12 +32,11 @@ var _ = Describe("configuration", func() {
 		got, err := cli.LoadConfig(ctx)
 
 		Expect(err).NotTo(HaveOccurred())
+		Expect(cli.HostTable(got)).To(Equal([]forge.Host{gitHubHost}), "the default file's one host")
+		got.Hosts = nil
 		Expect(got).To(Equal(cli.Config{
-			Daemon: daemon.Defaults(),
-			Policy: policy.Config{
-				Budgets: policy.DefaultBudgets(), TrustedRepos: []string{}, WakeLogins: []string{}, BotLogins: []string{},
-				WakeAssociations: []string{"OWNER", "MEMBER", "COLLABORATOR"},
-			},
+			Daemon:   daemon.Defaults(),
+			Policy:   policy.Config{Budgets: policy.DefaultBudgets()},
 			Delivery: deliver.DefaultOptions(),
 			StateDir: filepath.Join(home, "state", "claude-notify"),
 			Infer:    true,
@@ -55,9 +55,12 @@ var _ = Describe("configuration", func() {
 	It("reads the default config file", func(ctx SpecContext) {
 		writeConfig(defaultFile(), `
 interval: 3m
-trusted-repos: [jhoblitt, rook/rook]
-wake-logins: [alice]
-bot-logins: [renovate-bot]
+hosts:
+  github.com:
+    provider: github
+    trusted: [jhoblitt, rook/rook]
+    wake-logins: [alice]
+    bot-logins: [renovate-bot]
 budgets:
   thread-per-hour: 2
   exempt-window: 1h
@@ -71,9 +74,10 @@ state-dir: /srv/claude-notify
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.Daemon.Interval).To(Equal(3 * time.Minute))
-		Expect(got.Policy.TrustedRepos).To(Equal([]string{"jhoblitt", "rook/rook"}))
-		Expect(got.Policy.WakeLogins).To(Equal([]string{"alice"}))
-		Expect(got.Policy.BotLogins).To(Equal([]string{"renovate-bot"}))
+		gitHub := cli.ConfiguredPolicyHosts(cli.TestEdges{}, got)[0]
+		Expect(gitHub.TrustedPaths).To(Equal([]string{"jhoblitt", "rook/rook"}))
+		Expect(gitHub.WakeLogins).To(Equal([]string{"alice"}))
+		Expect(gitHub.BotLogins).To(Equal([]string{"renovate-bot"}))
 		Expect(got.Policy.Budgets).To(Equal(policy.Budgets{
 			ThreadPerHour: 2, SessionPerHour: 12, SessionPerDay: 60, ExemptWindow: time.Hour,
 		}))
@@ -103,14 +107,12 @@ state-dir: /srv/claude-notify
 		GinkgoT().Setenv("CLAUDE_NOTIFY_INTERVAL", "5m")
 		GinkgoT().Setenv("CLAUDE_NOTIFY_BUDGETS_SESSION_PER_DAY", "20")
 		GinkgoT().Setenv("CLAUDE_NOTIFY_STATE_DIR", "/from/env")
-		GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_LOGINS", "bob carol")
 
 		got, err := cli.LoadConfig(ctx, "--state-dir", "/from/flag")
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.Daemon.Interval).To(Equal(5 * time.Minute))
 		Expect(got.Policy.Budgets.SessionPerDay).To(Equal(20))
-		Expect(got.Policy.WakeLogins).To(Equal([]string{"bob", "carol"}))
 		Expect(got.StateDir).To(Equal("/from/flag"))
 	})
 
@@ -140,72 +142,11 @@ state-dir: /srv/claude-notify
 		Entry("a zero resolve timeout", "CLAUDE_NOTIFY_RESOLVE_TIMEOUT", "0s", daemon.ErrInvalidConfig, "resolve timeout 0s is not positive"),
 		Entry("a resolve timeout the control connection would cut", "CLAUDE_NOTIFY_RESOLVE_TIMEOUT", "10s",
 			nil, "resolve-timeout 10s is more than 9s"),
-		Entry("a trusted repository that is not owner or owner/name", "CLAUDE_NOTIFY_TRUSTED_REPOS", "ok o/r/x",
-			nil, `trusted-repos entry "o/r/x" is not an owner or owner/name`),
-		Entry("a trusted owner that is not a login", "CLAUDE_NOTIFY_TRUSTED_REPOS", "-o", nil, `trusted-repos entry "-o"`),
-		Entry("a wake login that is not a login", "CLAUDE_NOTIFY_WAKE_LOGINS", "alice bob@example.com",
-			nil, `wake-logins entry "bob@example.com" is not a GitHub login`),
 		Entry("an infer setting that is not true or false", "CLAUDE_NOTIFY_INFER", "maybe", nil, `infer "maybe" is not true or false`),
 		Entry("a zero infer period", "CLAUDE_NOTIFY_INFER_EVERY", "0s", daemon.ErrInvalidConfig, "infer period 0s is not positive"),
 		Entry("a zero inferred-binding cap", "CLAUDE_NOTIFY_MAX_INFERRED_PER_SESSION", "0",
 			daemon.ErrInvalidConfig, "inferred bindings per session 0 is not positive"),
-		Entry("a bot login that is not a login", "CLAUDE_NOTIFY_BOT_LOGINS", "renovate[bot] a--b", nil, `bot-logins entry "a--b"`),
 	)
-
-	Describe("wake-associations", func() {
-		It("defaults to the owner, members and collaborators", func(ctx SpecContext) {
-			got, err := cli.LoadConfig(ctx)
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(got.Policy.WakeAssociations).To(Equal([]string{"OWNER", "MEMBER", "COLLABORATOR"}))
-		})
-
-		It("is read from the file, in any case, and stored in upper case", func(ctx SpecContext) {
-			writeConfig(defaultFile(), "wake-associations: [any, Bot, first_time_contributor]\n")
-
-			got, err := cli.LoadConfig(ctx)
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(got.Policy.WakeAssociations).To(Equal([]string{"ANY", "BOT", "FIRST_TIME_CONTRIBUTOR"}))
-		})
-
-		It("is read from the environment over the file", func(ctx SpecContext) {
-			writeConfig(defaultFile(), "wake-associations: [OWNER]\n")
-			GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_ASSOCIATIONS", "contributor none")
-
-			got, err := cli.LoadConfig(ctx)
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(got.Policy.WakeAssociations).To(Equal([]string{"CONTRIBUTOR", "NONE"}))
-		})
-
-		It("drops a repeated entry, keeping the first order", func(ctx SpecContext) {
-			writeConfig(defaultFile(), "wake-associations: [member, ANY, MEMBER, any]\n")
-
-			got, err := cli.LoadConfig(ctx)
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(got.Policy.WakeAssociations).To(Equal([]string{"MEMBER", "ANY"}))
-		})
-
-		It("accepts an empty list", func(ctx SpecContext) {
-			writeConfig(defaultFile(), "wake-associations: []\n")
-
-			got, err := cli.LoadConfig(ctx)
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(got.Policy.WakeAssociations).To(BeEmpty())
-		})
-
-		It("rejects an unknown entry, naming it", func(ctx SpecContext) {
-			GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_ASSOCIATIONS", "OWNER maintainer")
-
-			_, err := cli.LoadConfig(ctx)
-
-			Expect(err).To(MatchError(policy.ErrInvalidAssociation))
-			Expect(err).To(MatchError(ContainSubstring(`wake-associations: invalid wake association: "maintainer"`)))
-		})
-	})
 
 	It("caps owner inference at 1000 bindings a session when the configuration does not set it", func(ctx SpecContext) {
 		got, err := cli.LoadConfig(ctx)
@@ -303,7 +244,7 @@ state-dir: /srv/claude-notify
 			writeConfig(defaultFile(), "runtime-dir: "+filepath.Join(home, "run-first")+"\nstate-dir: "+
 				filepath.Join(home, "state-first")+"\n")
 			other := writeConfig(filepath.Join(home, "second.yaml"), "runtime-dir: "+filepath.Join(home, "run-second")+
-				"\nstate-dir: "+filepath.Join(home, "state-second")+"\n")
+				"\nstate-dir: "+filepath.Join(home, "state-second")+"\n"+gitHubOnly)
 			e := cli.TestEdges{Run: fakeRunner("")}
 
 			Expect(cli.RunWith(ctx, e, []string{"status", "--config", other}, nil, &syncBuffer{}, &syncBuffer{})).
@@ -337,10 +278,13 @@ budget-floor: 2000
 infer: true
 infer-every: 2m
 max-inferred-per-session: 20
-trusted-repos: [jhoblitt, rook/rook]
-wake-logins: [alice]
-wake-associations: [OWNER, MEMBER, COLLABORATOR]
-bot-logins: ["renovate[bot]"]
+hosts:
+  github.com:
+    provider: github
+    trusted: [jhoblitt, rook/rook]
+    wake-logins: [alice]
+    wake: [OWNER, MEMBER, COLLABORATOR]
+    bot-logins: ["renovate[bot]"]
 budgets: {thread-per-hour: 4, session-per-hour: 12, session-per-day: 60, exempt-window: 6h}
 delivery: {idle-deadline: 10s, retry-gap: 1h, end-confirm: 10s, start-grace: 2m, ack-deadline: 5s,
   status-interval: 5s, send-timeout: 5s, list-timeout: 10s, max-chars: 8000}

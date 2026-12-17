@@ -42,9 +42,14 @@ const (
 // commands look in by default is under it.
 var home string
 
+// gitHubOnly is the hosts block of a configuration whose one host is
+// github.com.
+const gitHubOnly = "hosts:\n  github.com: {provider: github}\n"
+
 // Every spec runs with a fresh home and XDG directories, and with no
 // variable from the session or the configuration of whoever runs the suite,
 // so nothing reads or writes the real ~/.claude, ~/.config or runtime dir.
+// Its default config file has github.com read, as a user's must.
 var _ = BeforeEach(func() {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
@@ -58,6 +63,7 @@ var _ = BeforeEach(func() {
 	GinkgoT().Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	GinkgoT().Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
 	GinkgoT().Setenv("XDG_RUNTIME_DIR", filepath.Join(home, "run"))
+	writeFile(configPath(), gitHubOnly)
 })
 
 // runtimeDir is the spec's $XDG_RUNTIME_DIR.

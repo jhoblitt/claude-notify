@@ -89,21 +89,22 @@ var _ = Describe("the hosts block", func() {
 	}
 
 	Describe("the host table", func() {
-		It("is github.com alone with no block, with or without a file", func(ctx SpecContext) {
+		It("is empty with no block, with or without a file", func(ctx SpecContext) {
+			Expect(os.Remove(configPath())).To(Succeed())
 			cfg, err := load(ctx)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Hosts).To(BeNil())
-			Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{gitHubHost}))
+			Expect(cli.HostTable(cfg)).To(BeEmpty())
 
 			cfg = mustLoad(ctx, "interval: 2m\n")
 			Expect(cfg.Hosts).To(BeNil())
-			Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{gitHubHost}))
+			Expect(cli.HostTable(cfg)).To(BeEmpty())
 		})
 
-		It("is github.com alone with a block left empty", func(ctx SpecContext) {
+		It("is empty with a block left empty", func(ctx SpecContext) {
 			cfg := mustLoad(ctx, "hosts:\n  # toy.test: {provider: toy}\n")
 
-			Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{gitHubHost}))
+			Expect(cli.HostTable(cfg)).To(BeEmpty())
 		})
 
 		It("puts github.com first, then each enabled host by name, with its web base", func(ctx SpecContext) {
@@ -118,6 +119,8 @@ hosts:
   off.toy.test:
     provider: toy
     enabled: false
+  github.com:
+    provider: github
 `)
 
 			Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{
@@ -128,7 +131,7 @@ hosts:
 		})
 
 		It("leaves github.com out when its entry switches it off", func(ctx SpecContext) {
-			cfg := mustLoad(ctx, "hosts:\n  GitHub.com: {enabled: false}\n  toy.test: {provider: toy}\n")
+			cfg := mustLoad(ctx, "hosts:\n  GitHub.com: {provider: github, enabled: false}\n  toy.test: {provider: toy}\n")
 
 			Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{{Name: "toy.test", Provider: "toy", Web: "https://toy.test"}}))
 		})
@@ -139,7 +142,7 @@ hosts:
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{gitHubHost}))
 
-			cfg = mustLoad(ctx, "hosts:\n  toy.test: {provider: toy}\n")
+			cfg = mustLoad(ctx, "hosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy}\n")
 			Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{
 				gitHubHost, {Name: "toy.test", Provider: "toy", Web: "https://toy.test"},
 			}))
@@ -149,6 +152,8 @@ hosts:
 	It("gives a host's policy its own lists, compared without case, and no other host's", func(ctx SpecContext) {
 		cfg := mustLoad(ctx, `
 hosts:
+  github.com:
+    provider: github
   toy.example.test:
     provider: toy
     web: https://boats.example.test/toy
@@ -178,7 +183,7 @@ hosts:
 		Expect(pol.WakeLogin("plain.toy.test", "alice")).To(BeFalse(), "another host's wake-login")
 		Expect(pol.ListedBot("plain.toy.test", "renovate-bot")).To(BeFalse(), "another host's bot")
 		Expect(pol.Trusted("plain.toy.test", "fleet/east")).To(BeFalse(), "another host's trusted path")
-		Expect(pol.WakeLogin("github.com", "alice")).To(BeFalse(), "github.com's wake-logins are the top-level key's")
+		Expect(pol.WakeLogin("github.com", "alice")).To(BeFalse(), "github.com's wake-logins are its own entry's")
 	})
 
 	Describe("its errors", func() {
@@ -196,15 +201,14 @@ hosts:
 			Entry("a name with a port", "  'toy.test:8443': {provider: toy}\n", "toy.test-8443: not a host name"),
 			Entry("a name given twice, in another case", "  Toy.Example.test: {provider: toy}\n  toy.example.test: {provider: toy}\n",
 				"toy.example.test: given twice"),
-			Entry("github.com with more than enabled", "  github.com: {enabled: true, provider: github}\n",
-				"github.com: only enabled may be set; the top-level keys configure github.com"),
-			Entry("no provider", "  toy.test: {enabled: true}\n", "toy.test: provider is required"),
-			Entry("an entry left empty", "  toy.test:\n", "toy.test: provider is required"),
-			Entry("a provider not registered", "  toy.test: {provider: gitlab}\n", `toy.test: provider "gitlab" is not one of toy`),
-			Entry("the github provider", "  toy.test: {provider: github}\n", `toy.test: provider "github" is not one of toy`),
+			Entry("no provider", "  toy.test: {enabled: true}\n", "toy.test: "+noProvider),
+			Entry("an entry left empty", "  toy.test:\n", "toy.test: "+noProvider),
+			Entry("a provider not registered", "  toy.test: {provider: gitlab}\n", `toy.test: provider "gitlab" is not one of github, toy`),
+			Entry("the github provider", "  toy.test: {provider: github}\n",
+				`toy.test: provider "github" reads only github.com; GitHub Enterprise is not supported`),
 			Entry("enabled not a boolean", "  toy.test: {provider: toy, enabled: maybe}\n",
 				`toy.test: enabled "maybe" is not true or false`),
-			Entry("github.com's enabled not a boolean", "  github.com: {enabled: maybe}\n",
+			Entry("github.com's enabled not a boolean", "  github.com: {provider: github, enabled: maybe}\n",
 				`github.com: enabled "maybe" is not true or false`),
 			Entry("both token sources", "  toy.test: {provider: toy, token-env: TOY_TOKEN, token-file: /run/toy}\n",
 				"toy.test: token-env and token-file are both set"),
@@ -238,9 +242,6 @@ hosts:
 				`toy.test: trusted entry "fleet//east" is not a path`),
 			Entry("a trusted path with a space", "  toy.test: {provider: toy, trusted: ['fleet east']}\n",
 				`toy.test: trusted entry "fleet east" is not a path`),
-			Entry("every host switched off", "  github.com: {enabled: false}\n  toy.test: {provider: toy, enabled: false}\n",
-				"every host is switched off"),
-			Entry("github.com switched off alone", "  github.com: {enabled: false}\n", "every host is switched off"),
 			Entry("a block that is not a map", "  - toy.test\n", "not a map of host names to their settings"),
 			Entry("an entry that is not a map", "  toy.test: toy\n", "toy.test: not a map of settings"),
 		)
@@ -265,7 +266,7 @@ hosts:
 			Entry("600", "600", ""),
 		)
 
-		It("name every provider a host may use, sorted, github not among them", func(ctx SpecContext) {
+		It("name every provider a host may use, sorted, github among them", func(ctx SpecContext) {
 			reg, err := forge.NewRegistry(github.New(), p, bare{toy.New()})
 			Expect(err).NotTo(HaveOccurred())
 			edges.Registry = reg
@@ -273,10 +274,10 @@ hosts:
 
 			_, err = load(ctx)
 
-			Expect(err).To(MatchError(`invalid configuration: hosts: toy.test: provider "Toy" is not one of bare, toy`))
+			Expect(err).To(MatchError(`invalid configuration: hosts: toy.test: provider "Toy" is not one of bare, github, toy`))
 		})
 
-		It("say a provider is not in this build when only GitHub is", func(ctx SpecContext) {
+		It("name github alone when only GitHub is in this build", func(ctx SpecContext) {
 			reg, err := forge.NewRegistry(github.New())
 			Expect(err).NotTo(HaveOccurred())
 			edges.Registry = reg
@@ -284,7 +285,7 @@ hosts:
 
 			_, err = load(ctx)
 
-			Expect(err).To(MatchError(`invalid configuration: hosts: toy.test: provider "toy" is not available in this build`))
+			Expect(err).To(MatchError(`invalid configuration: hosts: toy.test: provider "toy" is not one of github`))
 		})
 
 		It("are all reported, each on its own line, beside the other keys' errors", func(ctx SpecContext) {
@@ -294,7 +295,7 @@ hosts:
 
 			Expect(err).To(MatchError(`invalid configuration: interval "soon" is not a duration` + "\n" +
 				`invalid configuration: hosts: a.test: unknown key "color"` + "\n" +
-				"invalid configuration: hosts: b.test: provider is required"))
+				"invalid configuration: hosts: b.test: " + noProvider))
 		})
 
 		It("reduce a hostile host name", func(ctx SpecContext) {
@@ -319,7 +320,7 @@ hosts:
 			}
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Daemon.Interval).To(Equal(2 * time.Minute))
-			Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{gitHubHost}))
+			Expect(cli.HostTable(cfg)).To(BeEmpty())
 		},
 		Entry("JSON holding hosts fails", "config.json", `{"hosts": {"toy.test": {"provider": "toy"}}}`, true),
 		Entry("TOML holding hosts fails", "config.toml", "[hosts.\"toy.test\"]\nprovider = \"toy\"\n", true),
@@ -368,19 +369,20 @@ hosts:
 			Expect(body).To(Equal(daemon.ThreadBody{Host: "off.test", Repo: "fleet/east", Space: "issue", Number: 5}))
 		})
 
-		DescribeTable("is not a thread reference on no configured host, enabled or not",
-			func(ctx SpecContext, file string) {
+		DescribeTable("is not a thread reference on no configured host, enabled or not, naming only configured forms",
+			func(ctx SpecContext, file, want string) {
 				if file != "" {
 					writeFile(configPath(), file)
 				}
 
 				_, err := subscribe(ctx, "nowhere.test/fleet/east#5")
 
-				Expect(err).To(MatchError("not a thread reference: use https://github.com/OWNER/REPO/pull/N, " +
-					"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"))
+				Expect(err).To(MatchError(want))
 			},
-			Entry("with no hosts block", ""),
-			Entry("with an enabled and a switched-off host", overlapping),
+			Entry("with github.com alone", "", "not a thread reference: use https://github.com/OWNER/REPO/pull/N, "+
+				"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"),
+			Entry("with an enabled and a switched-off host of another forge", overlapping,
+				"not a thread reference on a host the configuration has an entry for"),
 		)
 	})
 
@@ -390,7 +392,7 @@ hosts:
 		cfg, err := load(ctx, "--config", file)
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(cli.HostTable(cfg)).To(HaveLen(2))
+		Expect(cli.HostTable(cfg)).To(Equal([]forge.Host{{Name: "toy.test", Provider: "toy", Web: "https://toy.test"}}))
 	})
 
 	Describe("a host's connection", func() {
@@ -417,7 +419,7 @@ hosts:
 
 		It("keeps github.com's API root, request timeout and transport as before", func(ctx SpecContext) {
 			edges.GitHubAPI = "https://api.example.test"
-			cfg := mustLoad(ctx, "hosts:\n  toy.test: {provider: toy}\n")
+			cfg := mustLoad(ctx, "hosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy}\n")
 
 			hc, err := connect(cfg, "github.com").HostConfig()
 
@@ -487,7 +489,7 @@ hosts:
 				func(ctx SpecContext) {
 					gh := newFakeGitHub(nil)
 					edges.GitHubAPI = gh.URL
-					c := connect(mustLoad(ctx, "interval: 1m\n"), "github.com")
+					c := connect(mustLoad(ctx, "interval: 1m\n"+gitHubOnly), "github.com")
 					client, err := c.Open()
 					Expect(err).NotTo(HaveOccurred())
 
@@ -628,6 +630,7 @@ hosts:
 			edges.GitHubAPI = newFakeGitHub(nil).URL
 			cfg := mustLoad(ctx, `
 hosts:
+  github.com: {provider: github}
   paced.test: {provider: toy, requests-per-minute: 2}
   metered.test: {provider: bare}
 `)
@@ -675,7 +678,7 @@ hosts:
 		It("gives every host a Prepare that looks its cached token up", func(ctx SpecContext) {
 			p.Reader("toy.test").SetAccount("toy-me", nil)
 			edges.GitHubAPI = newFakeGitHub(nil).URL
-			cfg := mustLoad(ctx, "hosts:\n  toy.test: {provider: toy}\n")
+			cfg := mustLoad(ctx, "hosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy}\n")
 
 			hosts, err := cli.DaemonHosts(ctx, edges, cfg)
 			Expect(err).NotTo(HaveOccurred())
@@ -703,7 +706,7 @@ hosts:
 			r.Put(d, forge.Content{})
 			edges.GitHubAPI = newFakeGitHub(nil).URL
 			// After loading, which installs the logger the configuration names.
-			cfg := mustLoad(ctx, "hosts:\n  toy.test: {provider: toy}\n")
+			cfg := mustLoad(ctx, "hosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy}\n")
 			logs := &syncBuffer{}
 			previous := slog.Default()
 			DeferCleanup(func() { slog.SetDefault(previous) })

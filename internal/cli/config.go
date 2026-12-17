@@ -17,7 +17,6 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/forge"
-	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
@@ -105,7 +104,7 @@ func (c *config) keys() ([]durationKey, []intKey) {
 func defaultConfig() config {
 	return config{
 		Daemon:   daemon.Defaults(),
-		Policy:   policy.Config{Budgets: policy.DefaultBudgets(), WakeAssociations: github.Declaration().DefaultWake},
+		Policy:   policy.Config{Budgets: policy.DefaultBudgets()},
 		Delivery: deliver.DefaultOptions(),
 		Infer:    true,
 	}
@@ -122,11 +121,7 @@ func setDefaults(v *viper.Viper) {
 	for _, k := range ints {
 		v.SetDefault(k.key, strconv.Itoa(*k.dst))
 	}
-	for _, k := range []string{"trusted-repos", "wake-logins", "bot-logins"} {
-		v.SetDefault(k, []string{})
-	}
 	v.SetDefault("infer", strconv.FormatBool(c.Infer))
-	v.SetDefault("wake-associations", c.Policy.WakeAssociations)
 	v.SetDefault("state-dir", "")
 	v.SetDefault("runtime-dir", "")
 }
@@ -163,14 +158,6 @@ func loadConfig(v *viper.Viper, reg *forge.Registry) (config, error) {
 	} else {
 		errs = append(errs, fmt.Errorf("%w: infer %q is not true or false", errInvalidConfig, v.GetString("infer")))
 	}
-	if assocs, err := policy.ParseWakeList(github.Declaration(), v.GetStringSlice("wake-associations")); err == nil {
-		c.Policy.WakeAssociations = assocs
-	} else {
-		errs = append(errs, fmt.Errorf("%w: wake-associations: %w", errInvalidConfig, err))
-	}
-	c.Policy.TrustedRepos = v.GetStringSlice("trusted-repos")
-	c.Policy.WakeLogins = v.GetStringSlice("wake-logins")
-	c.Policy.BotLogins = v.GetStringSlice("bot-logins")
 	if hosts, err := loadHosts(v, reg); err == nil {
 		c.Hosts = hosts
 	} else {
@@ -180,7 +167,7 @@ func loadConfig(v *viper.Viper, reg *forge.Registry) (config, error) {
 		return config{}, err
 	}
 	errs = append(errs, c.Policy.Budgets.Validate(), positiveBudgets(c.Policy.Budgets),
-		c.Daemon.Validate(), validDelivery(c.Delivery), validLists(c.Policy))
+		c.Daemon.Validate(), validDelivery(c.Delivery))
 	if c.Daemon.ResolveTimeout > maxResolveTimeout {
 		errs = append(errs, fmt.Errorf("%w: resolve-timeout %v is more than %v, and the control connection would cut the reply",
 			errInvalidConfig, c.Daemon.ResolveTimeout, maxResolveTimeout))
@@ -247,31 +234,9 @@ func validDelivery(o deliver.Options) error {
 	return errors.Join(errs...)
 }
 
-// validLists rejects a listed repository or login that could never match
-// one GitHub names.
-func validLists(c policy.Config) error {
-	var errs []error
-	for _, r := range c.TrustedRepos {
-		owner, name, hasName := strings.Cut(r, "/")
-		if !github.ValidOwner(owner) || (hasName && !github.ValidRepoName(name)) {
-			errs = append(errs, fmt.Errorf("%w: trusted-repos entry %q is not an owner or owner/name", errInvalidConfig, r))
-		}
-	}
-	for _, l := range []struct {
-		key    string
-		logins []string
-	}{{"wake-logins", c.WakeLogins}, {"bot-logins", c.BotLogins}} {
-		for _, login := range l.logins {
-			if !github.ValidLogin(login) {
-				errs = append(errs, fmt.Errorf("%w: %s entry %q is not a GitHub login", errInvalidConfig, l.key, login))
-			}
-		}
-	}
-	return errors.Join(errs...)
-}
-
 // checkFileKeys fails on a key in the config file at name that no setting
-// reads, so a misspelled key is not silently ignored. A known section left
+// reads, so a misspelled key is not silently ignored, and on a key that
+// moved under hosts.github.com (movedKeysError). A known section left
 // null, its children all commented out, is accepted; viper does not list a
 // section written as an empty map at all. Every key under hosts is left to
 // loadHosts, which reads that block itself.
@@ -284,12 +249,12 @@ func checkFileKeys(name string) error {
 	known := viper.New()
 	setDefaults(known)
 	keys := append(known.AllKeys(), "log-level", "log-format")
-	var errs []error
+	errs := []error{movedKeysError(file, name)}
 	section := func(k string) bool {
 		return slices.ContainsFunc(keys, func(known string) bool { return strings.HasPrefix(known, k+".") })
 	}
 	for _, k := range file.AllKeys() {
-		if k == "hosts" || strings.HasPrefix(k, "hosts.") {
+		if k == "hosts" || strings.HasPrefix(k, "hosts.") || isMovedKey(k) {
 			continue
 		}
 		if !slices.Contains(keys, k) && (!section(k) || file.Get(k) != nil) {
@@ -305,15 +270,11 @@ func configFile(v *viper.Viper) (string, error) {
 	if name := v.GetString("config"); name != "" {
 		return name, nil
 	}
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", nil //nolint:nilerr // with no home there is no default file to read
-		}
-		base = filepath.Join(home, ".config")
+	name := defaultConfigFile()
+	if name == "" {
+		// With no home there is no default file to read.
+		return "", nil
 	}
-	name := filepath.Join(base, appDir, "config.yaml")
 	_, err := os.Stat(name) //nolint:gosec // the config file in the user's own XDG config directory
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -322,6 +283,20 @@ func configFile(v *viper.Viper) (string, error) {
 		return "", fmt.Errorf("checking config file %s: %w", name, err)
 	}
 	return name, nil
+}
+
+// defaultConfigFile is $XDG_CONFIG_HOME/claude-notify/config.yaml, else
+// ~/.config/claude-notify/config.yaml; empty with neither known.
+func defaultConfigFile() string {
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		base = filepath.Join(home, ".config")
+	}
+	return filepath.Join(base, appDir, "config.yaml")
 }
 
 // stateDir is state-dir, else $XDG_STATE_HOME/claude-notify, else

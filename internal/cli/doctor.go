@@ -77,12 +77,21 @@ func newDoctorCmd(v *viper.Viper, e edges) *cobra.Command {
 func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 	cfg, err := loadConfig(v, e.providerRegistry())
 	cfgCheck := check{"config", checkOK, "loaded"}
+	hostsKnown := true
 	if err != nil {
 		cfgCheck = check{"config", checkFail, err.Error()}
 		cfg = defaultConfig()
+		// The hosts' checks still run when only another key is wrong.
+		var hostsErr error
+		if cfg.Hosts, hostsErr = loadHosts(v, e.providerRegistry()); hostsErr != nil {
+			hostsKnown = false
+		}
+	}
+	reg, hosts := e.hosts(cfg.Hosts)
+	if hostsKnown && len(hosts) == 0 {
+		cfgCheck = check{"config", checkFail, errors.Join(err, noHost(v)).Error()}
 	}
 	checks := []check{cfgCheck}
-	reg, hosts := e.hosts(cfg.Hosts)
 	for i, h := range hosts {
 		token, scopes := checkToken(ctx, e, reg, h, cfg, i == 0)
 		checks = append(checks, token, scopes)

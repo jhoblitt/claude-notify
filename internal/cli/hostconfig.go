@@ -42,7 +42,7 @@ var (
 )
 
 // hostSettings is one entry of the hosts block, checked, with its defaults
-// filled in. github.com's entry holds only Name and Enabled.
+// filled in.
 type hostSettings struct {
 	Name, Provider                        string
 	Enabled                               bool
@@ -64,13 +64,14 @@ var hostKeys = []string{
 // decoder rather than viper, which splits keys on '.', lower-cases them and
 // would take the value from CLAUDE_NOTIFY_HOSTS. It returns nil with no block,
 // or an empty one; a file of another format may not hold one. Each host's
-// provider must be in reg.
+// provider must be in reg. A block that switches every host off is not an
+// error here: the commands that need a host refuse it (noHost).
 func loadHosts(v *viper.Viper, reg *forge.Registry) ([]hostSettings, error) {
 	name := v.ConfigFileUsed()
 	if name == "" {
 		return nil, nil
 	}
-	if ext := filepath.Ext(name); ext != ".yaml" && ext != ".yml" {
+	if !isYAML(name) {
 		if v.InConfig("hosts") {
 			return nil, fmt.Errorf("%w: hosts: only a YAML configuration file (.yaml or .yml) may hold hosts", errInvalidConfig)
 		}
@@ -187,9 +188,6 @@ func parseHosts(block *yaml.Node, reg *forge.Registry) ([]hostSettings, error) {
 			out = append(out, s)
 		}
 	}
-	if len(errs) == 0 && len(hostTable(out)) == 0 {
-		errs = append(errs, fmt.Errorf("%w: hosts: every host is switched off", errInvalidConfig))
-	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
@@ -224,14 +222,12 @@ func parseHost(name string, n *yaml.Node, reg *forge.Registry) (s hostSettings, 
 		}
 		s.Enabled = enabled
 	}
-	if isLegacy(name) {
-		s.Provider = github.Declaration().Name
-		if _, enabled := values["enabled"]; len(values) > 1 || (len(values) == 1 && !enabled) {
-			reasons = append(reasons, "only enabled may be set; the top-level keys configure github.com")
-		}
+	decl, reason := hostProviderOf(name, values["provider"], reg)
+	if reason == "" && decl.Name == github.Declaration().Name {
+		s.Provider = decl.Name
+		reasons = append(reasons, parseGitHubHost(&s, decl, values)...)
 		return s, reasons
 	}
-	decl, reason := hostProviderOf(values["provider"], reg)
 	if reason != "" {
 		reasons = append(reasons, reason)
 	} else {
@@ -316,23 +312,28 @@ func parseHost(name string, n *yaml.Node, reg *forge.Registry) (s hostSettings, 
 	return s, reasons
 }
 
-// hostProviderOf returns the declaration of the provider v names, or why a
-// host cannot be read by it: none named, or one not registered besides
-// GitHub, which reads github.com alone.
-func hostProviderOf(v *yaml.Node, reg *forge.Registry) (decl forge.Declaration, reason string) {
+// hostProviderOf returns the declaration of the provider v names for the
+// host named host, or why the host cannot be read by it: none named, one not
+// registered, GitHub for a host other than github.com, or another provider
+// for github.com.
+func hostProviderOf(host string, v *yaml.Node, reg *forge.Registry) (decl forge.Declaration, reason string) {
 	if v == nil {
-		return forge.Declaration{}, "provider is required"
+		return forge.Declaration{}, "provider is required; to keep a switched-off host's bindings manageable, " +
+			"add its provider (github for github.com), or delete the entry when nothing is bound there: " +
+			"a host with no entry is not read and its references are not recognized"
 	}
 	name := text(v)
 	gitHub := github.Declaration().Name
-	if p, ok := reg.Provider(name); ok && name != gitHub {
+	p, ok := reg.Provider(name)
+	switch {
+	case ok && name == gitHub && !isLegacy(host):
+		return forge.Declaration{}, fmt.Sprintf("provider %q reads only %s; GitHub Enterprise is not supported", name, legacyHost)
+	case ok && name != gitHub && isLegacy(host):
+		return forge.Declaration{}, fmt.Sprintf("provider %q cannot read %s; its provider is %s", name, legacyHost, gitHub)
+	case ok:
 		return p.Declaration(), ""
 	}
-	names := slices.DeleteFunc(reg.Names(), func(n string) bool { return n == gitHub })
-	if len(names) == 0 {
-		return forge.Declaration{}, fmt.Sprintf("provider %q is not available in this build", name)
-	}
-	return forge.Declaration{}, fmt.Sprintf("provider %q is not one of %s", name, strings.Join(names, ", "))
+	return forge.Declaration{}, fmt.Sprintf("provider %q is not one of %s", name, strings.Join(reg.Names(), ", "))
 }
 
 // validPath reports whether p is one or more segments of [A-Za-z0-9._-],
@@ -346,39 +347,37 @@ func validPath(p string) bool {
 	return true
 }
 
-// hostTable is the host table settings configure: github.com, read by
-// GitHub, unless its entry switches it off, then every other enabled host,
-// by name.
-func hostTable(settings []hostSettings) []forge.Host {
-	var out []forge.Host
-	if legacy := settingsOf(settings, legacyHost); legacy.Name == "" || legacy.Enabled {
-		out = append(out, legacyTableHost())
-	}
-	var others []forge.Host
-	for i := range settings {
-		if s := &settings[i]; s.Enabled && !isLegacy(s.Name) {
-			others = append(others, forge.Host{Name: s.Name, Provider: s.Provider, Web: s.Web})
-		}
-	}
-	slices.SortFunc(others, byName)
-	return append(out, others...)
-}
+// hostTable is the host table settings configure: each enabled host,
+// github.com first, then by name; empty when none is.
+func hostTable(settings []hostSettings) []forge.Host { return tableOf(settings, true) }
 
-// switchedOff is the hosts settings switch off, github.com first, then by
-// name, as hostTable would list them were they on.
-func switchedOff(settings []hostSettings) []forge.Host {
+// switchedOff is the hosts settings switch off, in hostTable's order.
+func switchedOff(settings []hostSettings) []forge.Host { return tableOf(settings, false) }
+
+// tableOf is the table of the hosts in settings whose Enabled is enabled:
+// github.com first, as legacyTableHost names it, then by name.
+func tableOf(settings []hostSettings, enabled bool) []forge.Host {
 	var out []forge.Host
-	if legacy := settingsOf(settings, legacyHost); legacy.Name != "" && !legacy.Enabled {
-		out = append(out, legacyTableHost())
-	}
-	var others []forge.Host
 	for i := range settings {
-		if s := &settings[i]; !s.Enabled && !isLegacy(s.Name) {
-			others = append(others, forge.Host{Name: s.Name, Provider: s.Provider, Web: s.Web})
+		s := &settings[i]
+		switch {
+		case s.Enabled != enabled:
+		case isLegacy(s.Name):
+			out = append(out, legacyTableHost())
+		default:
+			out = append(out, forge.Host{Name: s.Name, Provider: s.Provider, Web: s.Web})
 		}
 	}
-	slices.SortFunc(others, byName)
-	return append(out, others...)
+	slices.SortFunc(out, func(a, b forge.Host) int {
+		if la, lb := isLegacy(a.Name), isLegacy(b.Name); la != lb {
+			if la {
+				return -1
+			}
+			return 1
+		}
+		return byName(a, b)
+	})
+	return out
 }
 
 // legacyTableHost is github.com's entry in a host table: read by GitHub, at
