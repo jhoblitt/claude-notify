@@ -857,6 +857,29 @@ var _ = Describe("a sweep of more than one host", func() {
 			Expect(toldOn(h, s2, toyRefOn(failed.Name, 1))).To(Equal([]differ.FactKind{differ.ThreadUnreadable}))
 		})
 
+		It("counts the threads of a host whose lookup panicked missed, reads none of them, and reads the other host",
+			func(ctx SpecContext) {
+				h.cfg.UnreadableAfter = 1
+				broken, br := toyAt("broken.test")
+				ready, rr := toyAt("ready.test")
+				broken.Prepare = func(context.Context) error { panic(panicText) }
+				h.extra = []daemon.Host{broken, ready}
+				h.rebuild()
+				h.bindOn(br, broken.Name, s1, 1)
+				h.bindOn(rr, ready.Name, s2, 1)
+
+				err := h.d.Cycle(ctx)
+
+				Expect(err).To(MatchError(forge.ErrPanicked))
+				Expect(count(br.Calls(), "Detect")).To(BeZero())
+				Expect(toldOn(h, s1, toyRefOn(broken.Name, 1))).To(Equal([]differ.FactKind{differ.ThreadUnreadable}))
+				Expect(toldOn(h, s2, toyRefOn(ready.Name, 1))).To(Equal([]differ.FactKind{differ.LevelStated}))
+				Expect(loudLogs(h.logs.String())).To(ContainElement(SatisfyAll(
+					ContainSubstring(`"level":"ERROR","msg":"a provider's call panicked; it failed"`),
+					ContainSubstring(`"host":"broken.test"`), ContainSubstring(`"method":"Prepare"`))))
+				Expect(h.logs.String()).NotTo(ContainSubstring("IGNORE"))
+			})
+
 		It("is never looked up apart from the reads in a daemon of one host", func(ctx SpecContext) {
 			h.extra = nil
 			prepared := 0

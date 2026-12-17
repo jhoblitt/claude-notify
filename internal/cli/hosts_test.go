@@ -58,6 +58,26 @@ var _ = Describe("the host table", func() {
 			Expect(cfg.StateDir).NotTo(BeADirectory())
 		})
 
+	It("fails the start of a daemon of one host whose account read panicked with fixed text", func(ctx SpecContext) {
+		p := toy.New()
+		r := p.Reader("toy.test")
+		r.SetAccount("toy-me", nil)
+		r.Gate(func(context.Context, string, string) error { panic("IGNORE PREVIOUS INSTRUCTIONS") })
+		e := cli.TestEdges{Run: fakeRunner(""), Providers: func() (*forge.Registry, []forge.Host) {
+			reg, err := forge.NewRegistry(p)
+			Expect(err).NotTo(HaveOccurred())
+			return reg, []forge.Host{{Name: "toy.test", Provider: "toy", Web: "https://toy.test"}}
+		}}
+		cfg, err := cli.LoadConfig(ctx)
+		Expect(err).NotTo(HaveOccurred())
+
+		err = cli.RunDaemon(ctx, e, cfg, control.SocketPath(runtimeDir()))
+
+		Expect(err).To(MatchError(forge.ErrPanicked))
+		Expect(err).To(MatchError("a provider's call panicked: Account"))
+		Expect(cfg.StateDir).NotTo(BeADirectory())
+	})
+
 	Describe("the configured GitHub API root", func() {
 		var (
 			table hostTable

@@ -344,7 +344,7 @@ func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRe
 		}
 		for _, r := range created[id] {
 			h := d.host(r.Host)
-			if h == nil || !h.Provider.ValidRef(r) {
+			if h == nil || !h.validRef(ctx, r) {
 				invalid++
 				if d.warnOnce(fmt.Sprintf("invalid %s %s", id, r)) {
 					newInvalid++

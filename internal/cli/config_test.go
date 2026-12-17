@@ -207,6 +207,13 @@ state-dir: /srv/claude-notify
 		})
 	})
 
+	It("caps owner inference at 1000 bindings a session when the configuration does not set it", func(ctx SpecContext) {
+		got, err := cli.LoadConfig(ctx)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.Daemon.MaxInferredPerSession).To(Equal(1000))
+	})
+
 	It("reads owner inference's switch, period and cap", func(ctx SpecContext) {
 		writeConfig(defaultFile(), "infer: false\ninfer-every: 5m\nmax-inferred-per-session: 3\n")
 

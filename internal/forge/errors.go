@@ -14,4 +14,7 @@ var (
 	// ErrDeferred reports a read the provider did not make now; asked again
 	// later, it may.
 	ErrDeferred = errors.New("read deferred")
+	// ErrPanicked reports a call into a provider that panicked; the panic
+	// was recovered, and the call failed.
+	ErrPanicked = errors.New("a provider's call panicked")
 )

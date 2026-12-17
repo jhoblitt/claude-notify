@@ -103,7 +103,7 @@ func (d *Daemon) inferBackportsOn(ctx context.Context, h *hostState, links map[s
 	rd *inferRound,
 ) {
 	bs := d.deps.Store.Bindings()
-	repos := searchable(h, bs)
+	repos := searchable(ctx, h, bs)
 	assignee := ""
 	if len(bs) > 0 || len(links) > 0 {
 		assignee = rd.accounts[h]
@@ -116,7 +116,7 @@ func (d *Daemon) inferBackportsOn(ctx context.Context, h *hostState, links map[s
 			slog.Int("remaining", remaining), slog.Int("floor", d.cfg.BudgetFloor), slog.String("host", h.Name))
 		return
 	}
-	groups := slices.DeleteFunc(h.Provider.DerivedGroups(repos), func(g []string) bool {
+	groups := slices.DeleteFunc(h.derivedGroups(ctx, repos), func(g []string) bool {
 		return len(g) == 0 || slices.ContainsFunc(g, func(p string) bool { return !slices.Contains(repos, p) })
 	})
 	if len(groups) > 0 {
@@ -149,20 +149,20 @@ func (d *Daemon) inferBackportsOn(ctx context.Context, h *hostState, links map[s
 // h: an owner binding on h to a subject of the kind h's declaration marks a
 // change, that the account opened or is recorded as having committed to,
 // under a name h's provider could give it.
-func isOriginal(h *hostState, b *registry.Binding) bool {
+func isOriginal(ctx context.Context, h *hostState, b *registry.Binding) bool {
 	return b.Role == registry.Owner && changeKind(&h.decl, b.Kind) && (b.Own || b.IsCommitted()) &&
-		strings.EqualFold(b.Thread.Host, h.Name) && h.Provider.ValidRef(b.Thread)
+		strings.EqualFold(b.Thread.Host, h.Name) && h.validRef(ctx, b.Thread)
 }
 
 // searchable returns the repositories of the originals on h in bs, each
 // once, in order.
-func searchable(h *hostState, bs []registry.Binding) []string {
+func searchable(ctx context.Context, h *hostState, bs []registry.Binding) []string {
 	seen := map[string]bool{}
 	var repos []string
 	for i := range bs {
 		b := &bs[i]
 		k := strings.ToLower(b.Thread.Repo)
-		if isOriginal(h, b) && !seen[k] {
+		if isOriginal(ctx, h, b) && !seen[k] {
 			seen[k] = true
 			repos = append(repos, b.Thread.Repo)
 		}
@@ -230,7 +230,7 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backpor
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	bs := d.deps.Store.Bindings()
-	orig := ownedOriginal(h, bs, bp)
+	orig := ownedOriginal(ctx, h, bs, bp)
 	if orig == nil && bp.Assigned {
 		orig = boundOriginal(h, bs, bp)
 		if orig == nil {
@@ -335,10 +335,10 @@ func sameRepo(b *registry.Binding, bp forge.Derived) bool {
 
 // ownedOriginal returns bp's original when its binding in bs is an
 // original on h as isOriginal counts one, or nil.
-func ownedOriginal(h *hostState, bs []registry.Binding, bp forge.Derived) *original {
+func ownedOriginal(ctx context.Context, h *hostState, bs []registry.Binding, bp forge.Derived) *original {
 	for i := range bs {
 		b := &bs[i]
-		if isOriginal(h, b) && b.Thread.Number == bp.Of && sameRepo(b, bp) {
+		if isOriginal(ctx, h, b) && b.Thread.Number == bp.Of && sameRepo(b, bp) {
 			basis := registry.BasisOpened
 			if !b.Own {
 				basis = registry.BasisCommitted
@@ -389,7 +389,7 @@ func (d *Daemon) linkedOriginal(ctx context.Context, bp forge.Derived, rd *backp
 	orig *original, stop bool,
 ) {
 	bs := d.deps.Store.Bindings()
-	if rd.account == "" || ownedOriginal(rd.host, bs, bp) != nil || boundOriginal(rd.host, bs, bp) != nil {
+	if rd.account == "" || ownedOriginal(ctx, rd.host, bs, bp) != nil || boundOriginal(rd.host, bs, bp) != nil {
 		return nil, false
 	}
 	ref := forge.ThreadRef{Host: bp.Ref.Host, Repo: bp.Ref.Repo, Space: bp.Ref.Space, Number: bp.Of}

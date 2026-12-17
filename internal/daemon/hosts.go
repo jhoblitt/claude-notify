@@ -34,6 +34,8 @@ type hostState struct {
 	// pace and prepare are the Host's Pace and Prepare.
 	pace    Pacer
 	prepare func(ctx context.Context) error
+	// log takes the error line of a check of the provider's own that panics.
+	log *slog.Logger
 
 	// d.mu guards account, unavailable, since, outcome, budget and skipped.
 	// account is what the reads that name an account send; unavailable is
@@ -78,6 +80,7 @@ func newHosts(hs []Host, log *slog.Logger, now time.Time) ([]*hostState, error) 
 		s := &hostState{
 			Name: h.Name, Provider: h.Provider, Reader: boundary.Wrap(h.Name, decl, h.Reader, log), Legacy: h.Legacy,
 			key: key, decl: decl, pace: h.Pace, prepare: h.Prepare, account: h.Account, outcome: SweepNone,
+			log: log,
 		}
 		if h.Unavailable {
 			s.account, s.unavailable, s.since = "", true, now
