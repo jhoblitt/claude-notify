@@ -238,7 +238,21 @@ type settingsDoc struct {
 }
 
 type hookMatcher struct {
-	Hooks []hookEntry `json:"hooks"`
+	// Matcher names the tools a tool event's hooks run for. It is left
+	// undecoded, so one that is not a string makes the file no less a
+	// settings file; such a matcher names no tool doctor can vouch for.
+	Matcher json.RawMessage `json:"matcher"`
+	Hooks   []hookEntry     `json:"hooks"`
+}
+
+// everyTool reports whether m's hooks run for every tool: it has no
+// matcher, or one of "", "*" and ".*".
+func (m hookMatcher) everyTool() bool {
+	if len(m.Matcher) == 0 || string(m.Matcher) == "null" {
+		return true
+	}
+	var s string
+	return json.Unmarshal(m.Matcher, &s) == nil && (s == "" || s == "*" || s == ".*")
 }
 
 type hookEntry struct {
@@ -262,14 +276,33 @@ func pluginEnabled(plugins map[string]any) bool {
 	return false
 }
 
+// postToolUseEvent is the optional fourth hook's name in a settings file.
+const postToolUseEvent = "PostToolUse"
+
+// addPostToolUse ends the warning for a settings file with the three context
+// hooks and not the fourth.
+const addPostToolUse = ", but not PostToolUse: without it, a pull request is bound to the session that created " +
+	"it only when that session's own `gh pr create` printed it, and a merge request never is; add " +
+	"`" + postToolUseCommand + "` under PostToolUse, with no matcher and \"async\": true"
+
+// postToolUseCommand is the fourth hook's command, its output discarded, so
+// a binary that predates the subcommand prints its help to no one.
+const postToolUseCommand = "claude-notify hook post-tool-use >/dev/null 2>&1 || exit 0"
+
+// narrowPostToolUse ends the warning for a settings file whose PostToolUse
+// hook runs only for the tools a matcher names.
+const narrowPostToolUse = ", but PostToolUse runs `claude-notify hook post-tool-use` only for the tools its " +
+	"matcher names, so a thread another tool creates is missed; remove the matcher"
+
 // readsOneFile ends a warning about what the settings file lacks: doctor
 // reads only that file.
 const readsOneFile = "doctor reads only this file, so hooks from a plugin enabled elsewhere " +
 	"or from another settings file are not seen"
 
 // checkHooks reports whether the settings file runs the three hook
-// commands, enables the thread-notify plugin that runs them, or both. It
-// only reads the file, and claims nothing about any other.
+// commands, and the optional fourth, enables the thread-notify plugin that
+// runs them, or both. It only reads the file, and claims nothing about any
+// other.
 func checkHooks(v *viper.Viper) check {
 	name, err := settingsFile(v)
 	if err != nil {
@@ -286,31 +319,45 @@ func checkHooks(v *viper.Viper) check {
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return check{"hooks", checkFail, name + " is not a settings file: " + err.Error()}
 	}
-	var present, missing []string
-	for _, ev := range harnessEvents {
-		found := slices.ContainsFunc(doc.Hooks[ev.name], func(m hookMatcher) bool {
-			return slices.ContainsFunc(m.Hooks, func(h hookEntry) bool {
-				return h.Type == "command" && runsHook(h.Command, ev.sub)
+	runs := func(event, sub string, everyTool bool) bool {
+		return slices.ContainsFunc(doc.Hooks[event], func(m hookMatcher) bool {
+			return (!everyTool || m.everyTool()) && slices.ContainsFunc(m.Hooks, func(h hookEntry) bool {
+				return h.Type == "command" && runsHook(h.Command, sub)
 			})
 		})
-		if found {
+	}
+	var present, missing []string
+	for _, ev := range harnessEvents {
+		if runs(ev.name, ev.sub, false) {
 			present = append(present, ev.name)
 		} else {
 			missing = append(missing, ev.name)
 		}
 	}
+	fourth := runs(postToolUseEvent, postToolUse, false)
+	all := "all three"
+	if fourth {
+		all = "all four"
+	}
 	plugin := pluginEnabled(doc.EnabledPlugins)
 	switch {
 	case plugin && len(missing) == 0:
-		return check{"hooks", checkWarn, "all three are in " + name + " and the thread-notify plugin is enabled there, " +
+		return check{"hooks", checkWarn, all + " are in " + name + " and the thread-notify plugin is enabled there, " +
 			"so every hook runs twice; remove the hooks or the plugin"}
-	case plugin && len(present) > 0:
+	case plugin && (len(present) > 0 || fourth):
+		if fourth {
+			present = append(present, postToolUseEvent)
+		}
 		return check{"hooks", checkWarn, strings.Join(present, ", ") + " in " + name +
 			" and the thread-notify plugin is enabled there, so those run twice; remove them or the plugin"}
 	case plugin:
 		return check{"hooks", checkOK, "the thread-notify plugin is enabled in " + name}
+	case len(missing) == 0 && fourth && !runs(postToolUseEvent, postToolUse, true):
+		return check{"hooks", checkWarn, "all four present in " + name + narrowPostToolUse}
+	case len(missing) == 0 && fourth:
+		return check{"hooks", checkOK, "all four present in " + name}
 	case len(missing) == 0:
-		return check{"hooks", checkOK, "all three present in " + name}
+		return check{"hooks", checkWarn, "all three present in " + name + addPostToolUse}
 	case len(present) == 0:
 		return check{"hooks", checkWarn, "none of the three in " + name +
 			" and the thread-notify plugin is not enabled in it; " + readsOneFile}

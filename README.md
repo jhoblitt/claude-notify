@@ -43,7 +43,9 @@ How it works:
   requests from any GitLab host you configure (see
   [GitLab](docs/reference.md#gitlab)). It only reads.
 - Three Claude Code hooks tell it which sessions exist and when each one
-  starts and ends a turn.
+  starts and ends a turn; a fourth, after each tool, names the pull requests
+  and merge requests the tool's result links, so one a session creates is
+  bound to it.
 - When something should wake a session, the daemon sends it a digest and
   the session takes a turn to read it. Everything else waits for the
   session's next prompt or next wake.
@@ -83,13 +85,13 @@ in this repository. In Claude Code, run:
 /plugin install thread-notify@claude-notify
 ```
 
-The plugin runs the three hooks, and adds a
+The plugin runs the four hooks, and adds a
 [skill](plugins/thread-notify/skills/claude-notify/SKILL.md) that tells a
 session what a digest is and which `claude-notify` commands exist. Its
 hooks do nothing when `claude-notify` is not on the `PATH` Claude Code runs
 hooks with.
 
-Or add the three hooks to a Claude Code settings file, such as
+Or add the hooks to a Claude Code settings file, such as
 `~/.claude/settings.json`:
 
 ```json
@@ -97,10 +99,14 @@ Or add the three hooks to a Claude Code settings file, such as
   "hooks": {
     "SessionStart": [{"hooks": [{"type": "command", "command": "claude-notify hook session-start"}]}],
     "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "claude-notify hook user-prompt-submit"}]}],
-    "Stop": [{"hooks": [{"type": "command", "command": "claude-notify hook stop"}]}]
+    "Stop": [{"hooks": [{"type": "command", "command": "claude-notify hook stop"}]}],
+    "PostToolUse": [{"hooks": [{"type": "command", "command": "claude-notify hook post-tool-use >/dev/null 2>&1 || exit 0", "async": true}]}]
   }
 }
 ```
+
+The `PostToolUse` hook is optional; [Binding threads](#binding-threads)
+says what is bound without it.
 
 Use one way, not both. With both, Claude Code runs each hook twice, at the
 same time: a doubled prompt or stop hook is harmless, but a session is
@@ -112,7 +118,8 @@ settings file you can put its absolute path in each command instead. The
 hooks always exit 0 and finish within 2 seconds. If the daemon is down, or
 answers with a failure or with an answer the hook cannot read, a session is
 told "claude-notify is unreachable; the state of bound threads is unknown."
-at its start and at each prompt.
+at its start and at each prompt; the `PostToolUse` hook never prints
+anything.
 
 ### Run the daemon
 
@@ -166,9 +173,9 @@ claude-notify doctor
 ```
 
 Each check prints `ok`, `warn` or `fail`. The hooks check looks in the
-settings file for the hooks and for the thread-notify plugin, and warns
-when it finds both, or neither. See [doctor](docs/reference.md#doctor) and
-[The daemon](docs/reference.md#the-daemon) for details.
+settings file for the hooks and for the thread-notify plugin;
+[doctor](docs/reference.md#doctor) lists what it reports for each. See
+[The daemon](docs/reference.md#the-daemon) for the rest.
 
 ## Usage
 
@@ -177,8 +184,11 @@ request, from binding the thread to waking the session.
 
 ### Binding threads
 
-A pull request a session opens with `gh pr create` is bound to it, as
-owner, by itself. So is a backport of it that the Mergify app opens, or one
+A pull request or merge request a session's tool creates, whether with
+`gh pr create`, `glab mr create`, a script, an MCP tool or a subagent, is
+bound to it, as owner, by itself, when the `PostToolUse` hook runs; without
+that hook, only a pull request the session opened with `gh pr create` is.
+So is a backport the Mergify app opens of such a pull request, or one
 Mergify assigns to you of a pull request a session owns, or links and you
 opened, merged or approved, which then counts as a thread your account
 opened. So is someone else's pull request the session links and committed

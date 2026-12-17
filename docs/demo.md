@@ -57,10 +57,10 @@ and your account. The control socket is mode 0600 in a 0700 directory.
 
 ## 2. Start a disposable session
 
-Write `demo/settings.json` with the three hooks from the README, each
+Write `demo/settings.json` with the hooks from the README, each
 command an absolute path with the demonstration's config:
 `/absolute/path/to/claude-notify hook session-start --config /absolute/path/to/demo/config.yaml`,
-and the same for `user-prompt-submit` and `stop`. `--settings` adds to your
+and the same for `user-prompt-submit`, `stop` and `post-tool-use`. `--settings` adds to your
 own settings, so if they already install the claude-notify hooks, or you
 have the thread-notify plugin, remove those hooks or disable the plugin for
 the demonstration, or give the session a separate `CLAUDE_CONFIG_DIR`;
