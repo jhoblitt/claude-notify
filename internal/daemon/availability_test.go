@@ -224,6 +224,25 @@ var _ = Describe("a host whose account cannot be read", func() {
 			Expect(count(tr.Calls(), "Account")).To(Equal(len(want) + 1))
 		})
 
+	It("keeps a host whose account read panicked unavailable, retries it, and takes it once a read answers",
+		func(ctx SpecContext) {
+			tr.Gate(panicIn("Account"))
+			done := retries(ctx)
+			for i := range 2 {
+				Eventually(timer.asked).WithTimeout(timeout).WithPolling(polling).Should(HaveLen(i + 1))
+				timer.fire(i)
+			}
+			Eventually(timer.asked).WithTimeout(timeout).WithPolling(polling).Should(HaveLen(3), "retried after each panic")
+			Expect(toyStatus(ctx).Available).To(BeFalse())
+
+			tr.Gate(nil)
+			recoverAs(ctx, "toy-me")
+
+			Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(BeClosed())
+			Expect(count(tr.Calls(), "Account")).To(Equal(3))
+			Expect(h.logs.String()).NotTo(ContainSubstring("IGNORE"))
+		})
+
 	It("logs only the change to available at info, each attempt at debug, and never reads the account again",
 		func(ctx SpecContext) {
 			done := retries(ctx)

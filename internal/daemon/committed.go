@@ -102,7 +102,7 @@ func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[s
 		for _, l := range links[id] {
 			r := l.Ref
 			k := keyOf(r)
-			if !strings.EqualFold(r.Host, h.Name) || !h.Provider.ValidRef(r) || d.inf.touched[k].settled {
+			if !strings.EqualFold(r.Host, h.Name) || !h.validRef(ctx, r) || d.inf.touched[k].settled {
 				continue
 			}
 			c := byKey[k]

@@ -194,6 +194,55 @@ var _ = Describe("member lookups", func() {
 		Entry("a user that no longer exists, with ANY and BOT", nil, []string{policy.AnyAccount, policy.AnyBot}, policy.Wake),
 	)
 
+	It("decides nothing of a thread in a sweep whose lookup panicked, never counting it no membership, and "+
+		"decides it the next sweep", func(ctx SpecContext) {
+		bind(1, true)
+		tr.PutMember("octo/repo", "alice", forge.Membership{Standing: "captain"})
+		h.cycle(ctx)
+		baselines := len(h.offered(s1))
+		tr.Gate(panicIn("Member"))
+
+		change(1, true, nil, content(vote("v1", "alice", "aye")))
+		h.cycle(ctx)
+		Expect(h.offered(s1)).To(HaveLen(baselines), "nothing decided")
+		Expect(members(tr)).To(HaveLen(1))
+
+		tr.Gate(nil)
+		h.cycle(ctx)
+		Expect(members(tr)).To(HaveLen(2))
+		Expect(only(last(), differ.ReviewStateChanged).Fact.Actor).To(Equal(forge.Actor{Login: "alice", Standing: "captain"}))
+		Expect(h.logs.String()).NotTo(ContainSubstring("IGNORE"))
+	})
+
+	It("defers only the thread whose lookup panicked: the host's next thread is read and decided in the same "+
+		"sweep, and the first the next sweep", func(ctx SpecContext) {
+		bind(1, true)
+		bind(2, true)
+		tr.PutMember("octo/repo", "alice", forge.Membership{Standing: "captain"})
+		tr.PutMember("octo/repo", "bob", forge.Membership{Standing: "captain"})
+		h.cycle(ctx)
+		panicked := false
+		tr.Gate(func(_ context.Context, method, _ string) error {
+			if method == "Member" && !panicked {
+				panicked = true
+				panic(panicText)
+			}
+			return nil
+		})
+		change(1, true, nil, content(vote("v1", "alice", "aye")))
+		change(2, true, nil, content(vote("v2", "bob", "aye")))
+
+		h.cycle(ctx)
+		Expect(members(tr)).To(Equal([]string{"Member:octo/repo@alice", "Member:octo/repo@bob"}))
+		Expect(toldOn(h, s1, toyRef(1))).NotTo(ContainElement(differ.ReviewStateChanged))
+		Expect(toldOn(h, s1, toyRef(2))).To(ContainElement(differ.ReviewStateChanged), "decided in the same sweep")
+
+		h.cycle(ctx)
+		Expect(members(tr)).To(HaveLen(3))
+		Expect(toldOn(h, s1, toyRef(1))).To(ContainElement(differ.ReviewStateChanged), "decided the next sweep")
+		Expect(h.logs.String()).NotTo(ContainSubstring("IGNORE"))
+	})
+
 	It("keeps a bot the read marked a bot, and described as one, when its lookup fails", func(ctx SpecContext) {
 		usePolicy(policy.AnyAccount)
 		bind(1, true)

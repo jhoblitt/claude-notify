@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"slices"
@@ -43,9 +44,9 @@ func (d *Daemon) expireMembers(now time.Time) {
 // path as the detection reports it, at most Config.MaxMemberLookups reads a
 // sweep of h. When one of t's lookups is not made, t is postponed: skipped
 // when the pace or a hold refused it, its context had ended, or a read of
-// the host was skipped before it; deferred beyond the cap. Otherwise t's
-// content has its actors filled from the answers, which fillFacts later
-// applies to its facts. account is h's.
+// the host was skipped before it; deferred beyond the cap or when it
+// panicked. Otherwise t's content has its actors filled from the answers,
+// which fillFacts later applies to its facts. account is h's.
 func (d *Daemon) lookUpMembers(ctx context.Context, h *hostState, s *hostSweep, t *thread, account string, now time.Time) {
 	logins := d.wanted(t, account)
 	if len(logins) == 0 {
@@ -74,8 +75,9 @@ func (d *Daemon) lookUpMembers(ctx context.Context, h *hostState, s *hostSweep, 
 // answer returns the answers for logins on t's path, by login in lower case,
 // or how t is postponed when one of them needs a lookup that is not made.
 // A lookup under a context that has ended, whichever context ended it, was
-// not made: it is skipped. A lookup that was made and failed otherwise,
-// forge.ErrNotFound included, is an answer: failed, and not cached.
+// not made: it is skipped. One that panicked (forge.ErrPanicked) answered
+// nothing either: it is deferred. A lookup that was made and failed
+// otherwise, forge.ErrNotFound included, is an answer: failed, and not cached.
 func (d *Daemon) answer(ctx context.Context, h *hostState, s *hostSweep, t *thread, logins []string, now time.Time) (
 	map[string]memberAnswer, postponement,
 ) {
@@ -105,6 +107,9 @@ func (d *Daemon) answer(ctx context.Context, h *hostState, s *hostSweep, t *thre
 			}
 			if p := s.postponement(err); p != notPostponed {
 				return nil, p
+			}
+			if errors.Is(err, forge.ErrPanicked) {
+				return nil, deferredRead
 			}
 			d.log.DebugContext(ctx, "member lookup failed; counted as no membership this sweep",
 				slog.String("thread", t.bindings[0].Thread.String()), slog.Any("error", err))

@@ -5,11 +5,12 @@
 // outside its declared set becomes forge.Unknown, a malformed id, commit,
 // path, space or host is refused with forge.ErrMalformed, and an entry the
 // caller did not ask for is dropped. An error the provider returns passes
-// through unchanged. A check that fires is logged at debug each time and at
-// warn once per host and field, naming the host and the field and never the
-// value. Values a thread's kind cannot have are cleared by its kind: with no
-// Reviews, its review decision, its reviews and their completeness; with no
-// Head, its head, rollup, draft flag and inline comments.
+// through unchanged, and a panic in a call fails that call (Recover). A
+// check that fires is logged at debug each time and at warn once per host
+// and field, naming the host and the field and never the value. Values a
+// thread's kind cannot have are cleared by its kind: with no Reviews, its
+// review decision, its reviews and their completeness; with no Head, its
+// head, rollup, draft flag and inline comments.
 package boundary
 
 import (
@@ -40,9 +41,14 @@ const (
 	msgMalformed = "a provider returned a malformed value; the read was refused"
 )
 
-// Open returns p's client for h, wrapped for h.Name. An error p returns is
-// returned unchanged.
-func Open(p forge.Provider, h forge.HostConfig, log *slog.Logger) (forge.Client, error) {
+// Open returns p's client for h, wrapped for h.Name; log takes the
+// boundary's lines, slog.Default() when nil. An error p returns is returned
+// unchanged.
+func Open(ctx context.Context, p forge.Provider, h forge.HostConfig, log *slog.Logger) (_ forge.Client, err error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	defer Recover(ctx, log, h.Name, "Client", &err)
 	c, err := p.Client(h)
 	if err != nil {
 		return nil, err
@@ -157,8 +163,13 @@ func (l *lazy) Member(ctx context.Context, path, login string) (forge.Membership
 }
 
 // Token returns the token p's token source for h yields, and an error it
-// returns unchanged.
-func Token(ctx context.Context, p forge.Provider, h forge.HostConfig) (string, error) {
+// returns unchanged; log takes the boundary's lines, slog.Default() when
+// nil.
+func Token(ctx context.Context, p forge.Provider, h forge.HostConfig, log *slog.Logger) (_ string, err error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	defer Recover(ctx, log, h.Name, "Token", &err)
 	return p.TokenSource(h).Token(ctx)
 }
 
@@ -225,7 +236,8 @@ func clearField[T comparable](ctx context.Context, c *client, field string, v *T
 	}
 }
 
-func (c *client) Account(ctx context.Context) (forge.Account, error) {
+func (c *client) Account(ctx context.Context) (_ forge.Account, err error) {
+	defer Recover(ctx, c.log, c.host, "Account", &err)
 	a, err := c.inner.Account(ctx)
 	if err != nil {
 		return forge.Account{}, err
@@ -249,7 +261,8 @@ func reduceAll(ss []string) []string {
 	return out
 }
 
-func (c *client) Resolve(ctx context.Context, t forge.ThreadRef) (forge.Detection, error) {
+func (c *client) Resolve(ctx context.Context, t forge.ThreadRef) (_ forge.Detection, err error) {
+	defer Recover(ctx, c.log, c.host, "Resolve", &err)
 	d, err := c.inner.Resolve(ctx, t)
 	if err != nil {
 		return forge.Detection{}, err
@@ -264,7 +277,8 @@ func (c *client) Resolve(ctx context.Context, t forge.ThreadRef) (forge.Detectio
 // malformed under its own id when it was read through another host or
 // another field refuses it. A detection that carries an error keeps only
 // its id and the error.
-func (c *client) Detect(ctx context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
+func (c *client) Detect(ctx context.Context, ids []string) (_ []forge.Detection, _ forge.Budget, err error) {
+	defer Recover(ctx, c.log, c.host, "Detect", &err)
 	ds, budget, err := c.inner.Detect(ctx, ids)
 	if err != nil {
 		return nil, forge.Budget{}, err
@@ -393,7 +407,8 @@ func (c *client) standing(ctx context.Context, a forge.Actor) forge.Actor {
 // naming a commit that is not one, and checks the standings and review
 // states of the rest. It keeps ReviewsComplete only where d's kind has
 // reviews and the declaration withdraws a verdict by absence.
-func (c *client) Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error) {
+func (c *client) Content(ctx context.Context, d forge.Detection, window int) (_ forge.Content, err error) {
+	defer Recover(ctx, c.log, c.host, "Content", &err)
 	ct, err := c.inner.Content(ctx, d, window)
 	if err != nil {
 		return forge.Content{}, err
@@ -464,7 +479,8 @@ func (c *client) itemFault(k forge.ItemKind, kind forge.Kind) string {
 // Checks keeps only the entries of the nodes asked, refuses an entry whose
 // head is not a commit, and checks each check's status and conclusion. On a
 // host with no CI the client is not called, and the answer is empty.
-func (c *client) Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error) {
+func (c *client) Checks(ctx context.Context, ds []forge.Detection) (_ map[string]forge.HeadChecks, err error) {
+	defer Recover(ctx, c.log, c.host, "Checks", &err)
 	if c.decl.CI == nil {
 		return map[string]forge.HeadChecks{}, nil
 	}
@@ -506,8 +522,9 @@ func (c *client) Checks(ctx context.Context, ds []forge.Detection) (map[string]f
 // when no account was passed. On a host whose declaration has no derived
 // subjects the client is not called, and the answer is forge.ErrNotFound.
 func (c *client) Derived(ctx context.Context, groups [][]string, account string, requestTimeout time.Duration) (
-	forge.DerivedSearch, error,
+	_ forge.DerivedSearch, err error,
 ) {
+	defer Recover(ctx, c.log, c.host, "Derived", &err)
 	if c.decl.Derived == nil {
 		return forge.DerivedSearch{}, forge.ErrNotFound
 	}
@@ -591,7 +608,8 @@ func (c *client) askedOnly(ctx context.Context, field string, ps []string, asked
 // what the account did on it unless it is of the declaration's change kind.
 // On a host whose declaration has no derived subjects the client is not
 // called, and the answer is forge.ErrNotFound.
-func (c *client) OriginalBy(ctx context.Context, ref forge.ThreadRef, account string) (forge.Original, error) {
+func (c *client) OriginalBy(ctx context.Context, ref forge.ThreadRef, account string) (_ forge.Original, err error) {
+	defer Recover(ctx, c.log, c.host, "OriginalBy", &err)
 	if c.decl.Derived == nil {
 		return forge.Original{}, forge.ErrNotFound
 	}
@@ -613,7 +631,8 @@ func (c *client) OriginalBy(ctx context.Context, ref forge.ThreadRef, account st
 // other standing with forge.Unknown. On a host whose declaration has no
 // member lookup the client is not called, and the answer is
 // forge.ErrNotFound.
-func (c *client) Member(ctx context.Context, path, login string) (forge.Membership, error) {
+func (c *client) Member(ctx context.Context, path, login string) (_ forge.Membership, err error) {
+	defer Recover(ctx, c.log, c.host, "Member", &err)
 	if c.decl.Lookup == nil {
 		return forge.Membership{}, forge.ErrNotFound
 	}
@@ -633,7 +652,8 @@ func (c *client) Member(ctx context.Context, path, login string) (forge.Membersh
 // keeps only the ids that are full commit ids, in lower case. On a host
 // whose declaration has no commit reports, or with no account, the client
 // is not called, and the answer is forge.ErrNotFound.
-func (c *client) CommitsBy(ctx context.Context, refs []forge.ThreadRef, account string) ([]forge.Commits, error) {
+func (c *client) CommitsBy(ctx context.Context, refs []forge.ThreadRef, account string) (_ []forge.Commits, err error) {
+	defer Recover(ctx, c.log, c.host, "CommitsBy", &err)
 	if c.decl.Commits == nil || account == "" {
 		return nil, forge.ErrNotFound
 	}

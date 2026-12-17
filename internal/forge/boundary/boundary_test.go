@@ -935,7 +935,7 @@ var _ = Describe("the boundary", func() {
 		d.State = hostile
 		p.Reader(host).Put(d, forge.Content{})
 
-		opened, err := boundary.Open(p, forge.HostConfig{Name: host}, slog.New(slog.NewJSONHandler(logs, nil)))
+		opened, err := boundary.Open(ctx, p, forge.HostConfig{Name: host}, slog.New(slog.NewJSONHandler(logs, nil)))
 		Expect(err).NotTo(HaveOccurred())
 		got, _, err := opened.Detect(ctx, []string{d.NodeID})
 		Expect(err).NotTo(HaveOccurred())
@@ -944,17 +944,17 @@ var _ = Describe("the boundary", func() {
 
 		boom := errors.New("boom")
 		p.FailClient(boom)
-		_, err = boundary.Open(p, forge.HostConfig{Name: host}, nil)
+		_, err = boundary.Open(ctx, p, forge.HostConfig{Name: host}, nil)
 		Expect(err).To(BeIdenticalTo(boom))
 	})
 
 	It("Token returns the provider's token for the host, and passes its error on", func(ctx SpecContext) {
 		p := toy.New()
-		Expect(boundary.Token(ctx, p, forge.HostConfig{Name: host})).To(Equal(toy.Token))
+		Expect(boundary.Token(ctx, p, forge.HostConfig{Name: host}, nil)).To(Equal(toy.Token))
 
 		boom := errors.New("boom")
 		p.FailToken(boom)
-		_, err := boundary.Token(ctx, p, forge.HostConfig{Name: host})
+		_, err := boundary.Token(ctx, p, forge.HostConfig{Name: host}, nil)
 		Expect(err).To(BeIdenticalTo(boom))
 	})
 

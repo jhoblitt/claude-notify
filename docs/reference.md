@@ -89,6 +89,20 @@ up first, within the shorter of 30 seconds and `sweep-timeout` divided by
 four times the number of hosts, and when that fails its threads are not
 read that sweep and count as a failed read.
 
+Code that panics while serving a host fails only what a failure of it
+would fail, and the daemon goes on reading the other hosts: a read that
+panics, in the provider or in the opening of its client, fails as any
+failed read does; the token lookup made before a host's reads fails that
+host's reads for the sweep, as any failed lookup does; a provider's check
+of a reference that panics counts the reference not valid that round, and
+its grouping of paths for the backport search counts as no groups. The
+daemon logs `a provider's call panicked; it failed` at error level with the
+host, the call's name and the stack, never the panic's value. A member
+lookup that panics is counted as not made, so its thread is decided at a
+later sweep, and a daemon of one host whose account read panics exits with
+`a provider's call panicked: Account`. `doctor` shows a panic in a host's
+token lookup or client as that host's failed token check.
+
 Run the daemon with the `CLAUDE_CONFIG_DIR` your sessions use and with
 `claude` on its `PATH`. Before every socket digest it confirms the session
 in `claude agents --json`, run in its own environment, as an `interactive`

@@ -13,6 +13,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/boundary"
 	"github.com/jhoblitt/claude-notify/internal/forge/pace"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
@@ -364,13 +365,15 @@ func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now 
 
 // prepare runs h's Prepare, in a daemon of more than one host, within
 // min(Config.AccountTimeout, Config.SweepTimeout / 4H), so all hosts'
-// together take at most a quarter of the sweep.
-func (d *Daemon) prepare(ctx context.Context, h *hostState) error {
+// together take at most a quarter of the sweep. A Prepare that panics fails
+// as boundary.Recover fails a provider's call.
+func (d *Daemon) prepare(ctx context.Context, h *hostState) (err error) {
 	if len(d.hosts) == 1 || h.prepare == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, min(d.cfg.AccountTimeout, d.cfg.SweepTimeout/time.Duration(4*len(d.hosts))))
 	defer cancel()
+	defer boundary.Recover(ctx, d.log, h.Name, "Prepare", &err)
 	if err := h.prepare(ctx); err != nil {
 		return fmt.Errorf("preparing the reads of %s: %w", h.Name, err)
 	}

@@ -149,7 +149,7 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, checkTimeout, time.Now)
-	tok, err := boundary.Token(ctx, p, conn.config)
+	tok, err := boundary.Token(ctx, p, conn.config, slog.Default())
 	if err != nil {
 		return fail(err.Error(), "no token to check")
 	}
@@ -158,7 +158,7 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 		return fail("found, but "+err.Error(), "no account read")
 	}
 	hc.Token = staticToken(tok)
-	client, err := boundary.Open(p, hc, slog.Default())
+	client, err := boundary.Open(ctx, p, hc, slog.Default())
 	if err != nil {
 		return fail("found, but "+err.Error(), "no account read")
 	}
