@@ -15,8 +15,10 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
+	"github.com/jhoblitt/claude-notify/internal/monitor"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -69,6 +71,13 @@ type Policy interface {
 	// WakeAssociations returns the legacy host's wake-associations list;
 	// status shows it.
 	WakeAssociations() []string
+	// Explain says why each of decided, b's facts as DecideAll decided
+	// them, was decided so; a monitor shows it.
+	Explain(decided []policy.Decision, b registry.Binding) []policy.Reason
+	// Trusted reports whether path on host is trusted, and the rest are
+	// what a monitor's fact lines are worded with, as a digest's are.
+	Trusted(host, path string) bool
+	digest.Authors
 }
 
 // Deliverer queues decided facts and gets them to sessions:
@@ -86,6 +95,9 @@ type Deliverer interface {
 	Moved(from, to string)
 	Status() []deliver.SessionStatus
 	StatusPreviewing(previewed func(id string) bool) []deliver.SessionStatus
+	// ListedName is the name the deliverer's last live listing gave a
+	// session; a monitor shows it, and reads no listing of its own.
+	ListedName(id string) string
 }
 
 // Directory holds the sessions registered through their hooks:
@@ -185,7 +197,9 @@ type Host struct {
 // Recovery is what registry.Open repaired. Lister is the live listing
 // status reads; with none, status reports it unread. Lookup is what owner
 // inference reads; with none, no owner is inferred. With no Reflog, no
-// subject is bound as one the account committed to.
+// subject is bound as one the account committed to. Events is the log a
+// monitor reads, shared with the deliverer; with none, the daemon keeps one
+// of its own.
 type Deps struct {
 	Hosts     []Host
 	Store     Store
@@ -198,6 +212,7 @@ type Deps struct {
 	Clock     Clock
 	Logger    *slog.Logger
 	Recovery  registry.Recovery
+	Events    *monitor.Log
 }
 
 // Config is the daemon's cadence and limits.
@@ -447,7 +462,10 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 	if cfg.MaxNominatedReadsPerHour == 0 {
 		cfg.MaxNominatedReadsPerHour = defaultNominatedReadsPerHour
 	}
-	return &Daemon{
+	if deps.Events == nil {
+		deps.Events = monitor.New(deps.Clock.Now, monitor.Options{})
+	}
+	d := &Daemon{
 		deps:       deps,
 		cfg:        cfg,
 		log:        log,
@@ -459,7 +477,9 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 		noms:       newNominations(),
 		registered: map[string]bool{},
 		sweep:      SweepStatus{Outcome: SweepNone},
-	}, nil
+	}
+	d.noteUnavailable()
+	return d, nil
 }
 
 // Run serves the control socket l, which the caller took with

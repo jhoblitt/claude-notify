@@ -455,6 +455,7 @@ func (d *Daemon) atCap(ctx context.Context, bs []registry.Binding, session strin
 		d.inf.atCap[session] = true
 		d.log.WarnContext(ctx, "session holds as many inferred owner bindings as allowed; inferring no more owners for it",
 			slog.String("session", session), slog.Int("cap", d.cfg.MaxInferredPerSession))
+		d.noteCap(session)
 	}
 	return true
 }
@@ -599,6 +600,7 @@ func (d *Daemon) claimable(bs []registry.Binding, det forge.Detection, ref forge
 // final: a binding refused for an owner or an opt-out is not tried again,
 // while one the store failed to write is.
 func (d *Daemon) storeInferred(ctx context.Context, b registry.Binding, attrs []any) (stored, final bool) {
+	defer func() { d.noteBound(stored, b) }()
 	err := d.deps.Store.Bind(b)
 	switch {
 	case err == nil:

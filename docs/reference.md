@@ -1,9 +1,9 @@
 # claude-notify reference
 
 The exact rules behind the [README](../README.md): every setting, every
-rule for who can wake a session and who is named, and what `status` and
-`doctor` print. [demo.md](demo.md) walks through one session and one pull
-request, from binding the thread to waking the session.
+rule for who can wake a session and who is named, and what `status`,
+`monitor` and `doctor` print. [demo.md](demo.md) walks through one session
+and one pull request, from binding the thread to waking the session.
 
 - [Install details](#install-details)
 - [The daemon](#the-daemon)
@@ -12,6 +12,7 @@ request, from binding the thread to waking the session.
 - [Binding threads](#binding-threads)
 - [GitLab](#gitlab)
 - [status](#status)
+- [monitor](#monitor)
 - [doctor](#doctor)
 - [Who can wake a session](#who-can-wake-a-session)
 - [What wakes and what is held](#what-wakes-and-what-is-held)
@@ -840,8 +841,9 @@ session 79950fef-a85e-494f-828d-98ad458cf00b "rook-a2" registered pid 34076 mode
 The name is text claude-notify did not write, so it is reduced like every
 other name: each character outside `[A-Za-z0-9._/-]` becomes `-`, and the
 result is cut to 64 characters, so `my work` shows as `my-work`; a name with
-nothing left is no name. It is shown nowhere but here: not in a digest, a
-hook's output, the state files or the log.
+nothing left is no name. It is shown only here and in a
+[monitor](#monitor)'s lines: never in a digest, a hook's output, the state
+files or the log.
 
 ```sh
 claude-notify status --pending              # also show what waits for each session
@@ -883,6 +885,116 @@ more than one, is an error that says which. A daemon older than
 `--session` cannot limit its answer, and status fails, asking for a
 restart. Both are flags only: no environment variable or configuration key
 sets them.
+
+## monitor
+
+`claude-notify monitor` shows, as it happens, what the daemon generates,
+decides, queues and delivers, for every session: one line per event, until
+you interrupt it (Ctrl-C ends it with no error). It is for a person at a
+terminal: no hook and no skill gives its output to a session, and its lines
+carry only fixed words and reduced names, as a digest does.
+
+```text
+16:42:07 fact     rook/rook#19027        CI on head a1b6251: PASSED.
+16:42:07 queued   rook/rook#19027        wake (the account's own thread), for 0024afcc (not registered, waiting)
+16:42:07 fact     jhoblitt/rgw-go#743    CI on head 5d0e2c1: FAILED. 2 checks failing so far.
+16:42:07 queued   jhoblitt/rgw-go#743    wake (the account's own thread), for rgw-go
+16:42:07 fact     jhoblitt/rgw-go#741    1 new comment from another account.
+16:42:07 held     jhoblitt/rgw-go#741    for rgw-go: muted thread; waits for its next digest
+16:42:07 sweep    ok, 142 threads read
+16:42:07 waiting  0024afcc               wake facts wait: the session is not registered
+16:42:07 sent     rgw-go                 2 facts, over its socket
+16:42:31 done     rgw-go                 digest completed
+16:44:07 bound    rgw-go                 jhoblitt/rgw-go#744 (own, inferred)
+16:44:07 cap      rgw-bug-reproduction   holds 1000 inferred bindings; no more are inferred
+```
+
+Each line is the local time of day of the event, its kind, what it is about
+(a thread, a session or a host) when it is about one, and what happened. A
+sweep's `fact` lines and the decisions on them come first, then its
+`sweep` line, then what the deliverer did with the sessions' waiting facts.
+A thread on github.com is named `OWNER/REPO#N`, one on another host after
+that host, as `gitlab.example.com/group/project!N`. A session is named by
+the name the daemon's last live listing gave it, the listing the deliverer
+reads to confirm a session before it writes to its socket, reduced as
+[status](#session-names) reduces it; until a listing has named it, by the
+first eight characters of its id. A monitor never reads the listing itself.
+
+| kind | what it says |
+|---|---|
+| `sweep` | a sweep ended, with the outcome `status` shows for it (`ok`, `partial`, `budget_floor`, `detect_failed`) and how many threads it read |
+| `fact` | a fact generated for a bound thread, in the line a digest would print for it beside the facts that came with it; one line for each session bound to the thread. A fact a digest prints no line of its own for, such as a new review its review line already tells, or items counted on an earlier line, has no `fact` line and no line for its decision |
+| `queued` | the fact wakes its session and is queued for it, with why it wakes; `(not registered, waiting)` when the session has not run a hook since the daemon started |
+| `held` | the fact waits for the session's next digest, whatever starts it, and why; or the wake budget holds back a thread's wake facts |
+| `dropped` | the fact is the session's or the account's own action coming back, and is never shown |
+| `waiting` | wake facts wait for a session and no frame goes to its socket, and why |
+| `sent` | a digest went to a session over its socket, or through its prompt or session-start hook, and how many facts it carried |
+| `done` | a session completed a digest: its facts leave the queue |
+| `bound` | owner inference bound a thread to a session, or bound one to the session whose tool created it, or recorded a backport on its binding |
+| `cap` | a session holds as many inferred bindings as allowed, and no more are inferred for it |
+| `host` | a host is unavailable, its account not read, or available again |
+| `monitor` | the command's own lines: the daemon went away or is back, a session it does not know yet, and `missed N events` |
+
+Why a fact wakes is one of: `the account's own thread`; `its author is in
+the wake list`; `beside a review by an author in the wake list`. Why it is
+held or dropped is one of: `muted thread`; `watched, not owned`; `its
+author is not in the wake list`; `no author is recorded for it`; `no author
+is recorded for it, and the thread is not the account's own`; `untrusted
+repository, and its author is not in the wake list`; `untrusted
+repository, and no author is recorded for it`; `by the account itself`; `a
+dismissed review`; `the account's own push or review caused it`; `no review
+by an author in the wake list beside it`; `not the account's own thread`;
+`untrusted repository`; `this kind of change never wakes`; `its host is not
+configured`; `the session's own push`; `the account's own change coming
+back`.
+
+Why wake facts wait is one of: the session is not registered; its
+bypass-permissions mode gets no socket digest; a frame written to it is not
+yet delivered; a frame went undelivered, so one more may go after a time,
+or none until it runs a hook; a turn ended without a stop, so one more
+frame may go after a time, or none until a turn completes; it is not in the
+live listing; the live listing could not be read; the frame could not be
+written; and, for a thread, the wake budget is spent. Each is shown when it
+begins or changes, not at every sweep while it lasts: a `waiting` line once
+for a session while one reason holds it back, a budget `held` line once for
+a thread while the budget refuses it, and the listing line once until a
+listing is read. When the state ends, as when a frame goes, and later
+begins again, it is shown again.
+
+```sh
+claude-notify monitor                       # the last 50 events, then each as it happens
+claude-notify monitor --replay 0            # only what happens from now on
+claude-notify monitor --session 0024afcc    # one session: a full id or a unique prefix
+```
+
+The daemon keeps the last 1,000 events in memory and nothing on disk, so a
+restart clears them. On attaching, `monitor` first prints the most recent of
+them, `--replay` many (50 by default, 0 for none, at most 1,000).
+`--session` limits the lines to one session, matched as `status --session`
+matches it; lines about no session (a sweep, a host) are left out. Both are
+flags only.
+
+A control request's connection is limited to 10 seconds; a monitor's is
+not, once the daemon has answered it, and its lines go on for as long as it
+stays attached. The daemon never waits for a monitor: each has a buffer of
+256 events, and one that falls behind misses what does not fit and is told
+`missed N events` once it has caught up. At most 8 monitors attach at once;
+a ninth fails with `the daemon already has 8 monitors attached; close one
+and try again (too_many_monitors)`. When the daemon goes away, `monitor`
+says so in one line and tries again every 3 seconds until it is back, then
+says so and prints its replay as on a first attach. A restarted daemon
+knows a session only once it is bound or has run a hook: when it does not
+know the `--session` a monitor attached with before, `monitor` says `the
+daemon does not know session ID yet; trying again every 3s` once and keeps
+trying; when the id now begins more than one session's, or a first attach
+names none, it fails. A daemon older than the command does not know the
+request, and `monitor` exits with ``the running daemon is older than this
+command and cannot be monitored; restart it with `claude-notify daemon` ``.
+
+The daemon composes every line: its own fixed words, a fact in a digest's
+words under a digest's naming and trust rules, and names reduced to
+`[A-Za-z0-9._/-]`. The kind is colored, and the time dimmed, only when
+standard output is a terminal and `NO_COLOR` is not set.
 
 ## doctor
 

@@ -68,6 +68,7 @@ func (d *Daemon) readAccount(ctx context.Context, h *hostState) bool {
 	d.mu.Lock()
 	h.account, h.unavailable, h.since = a.Login, false, time.Time{}
 	d.mu.Unlock()
+	d.noteHost(h, true)
 	d.log.InfoContext(ctx, "host available",
 		slog.String("host", h.Name), slog.String("account", digest.Reduce(a.Login, h.decl.MaxLogin)))
 	return true

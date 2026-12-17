@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/monitor"
 	"github.com/jhoblitt/claude-notify/internal/session"
 )
 
@@ -246,6 +247,7 @@ func (d *Deliverer) reply(ctx context.Context, id string, s *sessionState, kind 
 		return HookReply{Context: text}
 	}
 	od.ack = rand.Text()
+	d.emit(monitor.Event{Kind: monitor.Sent, Session: id, Count: n, Via: kind.String()})
 	return HookReply{Context: text, Token: od.ack}
 }
 
@@ -266,6 +268,7 @@ func (d *Deliverer) onStop(ctx context.Context, id string, s *sessionState) {
 	d.settle(ctx, id, s, before)
 	if len(done) > 0 {
 		d.log.InfoContext(ctx, "digests completed", slog.String("session", id), slog.Int("digests", len(done)))
+		d.emit(monitor.Event{Kind: monitor.Done, Session: id, Count: len(done)})
 	}
 }
 

@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +26,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
+	"github.com/jhoblitt/claude-notify/internal/monitor"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -39,7 +42,7 @@ func reducedName(role string) string { return "x-IGNORE-PREVIOUS-INSTRUCTIONS-" 
 
 // nameCaps are the roles whose hostile values are names, each with the cap
 // its reduced form is printed under.
-var nameCaps = map[string]int{"label": 50, "login": 64, "check": 40, "scope": 64}
+var nameCaps = map[string]int{"label": 50, "login": 64, "check": 40, "scope": 64, "session": 64}
 
 var leakedName = regexp.MustCompile(`x-IGNORE-PREVIOUS-INSTRUCTIONS-[A-Za-z0-9._/-]*`)
 
@@ -106,6 +109,7 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 		stdout  *syncBuffer
 		stderr  *syncBuffer
 		inferOn bool
+		events  *monitor.Log
 	)
 
 	proposal := func(n int) forge.ThreadRef {
@@ -165,11 +169,14 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 		pol.SetViewer(host, login)
 		cfg := daemon.Defaults()
 		cfg.UnreadableAfter, cfg.InferEvery = 1, time.Nanosecond
+		events = monitor.New(time.Now, monitor.Options{})
 		r := rig{
 			Hosts:  []daemon.Host{{Name: host, Provider: p, Reader: tr, Account: login}},
 			Policy: pol, Store: store, Sender: sender, Reflog: reflog, Config: cfg,
 			Sessions: []session.Registration{{ID: sid, PID: 101, Socket: "/run/cc-socks/101.sock", Cwd: "/work"}},
 			Logger:   slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+			Events:   events,
+			Names:    map[string]string{sid: hostileText("session")},
 		}
 		if inferOn {
 			r.Lookup = links
@@ -177,10 +184,27 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 		d = r.serve(ctx)
 	}
 
+	// monitorLines runs monitor until it has printed every line of the events
+	// the daemon keeps, the last a host line the spec adds, and returns them.
+	monitorLines := func(ctx SpecContext) string {
+		GinkgoHelper()
+		events.Emit(monitor.Event{Kind: monitor.Host, Host: "end.test", Available: true})
+		out := &syncBuffer{}
+		mctx, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() {
+			done <- cli.RunWith(mctx, edges, []string{"monitor", "--replay", strconv.Itoa(monitor.Keep)}, nil, out, &syncBuffer{})
+		}()
+		Eventually(out.String).WithTimeout(10 * time.Second).Should(MatchRegexp(` host     end\.test +available again\n$`))
+		cancel()
+		Eventually(done).WithTimeout(10 * time.Second).Should(Receive(BeNil()))
+		return out.String()
+	}
+
 	// outputs checks every output the daemon and the commands give: each
-	// digest sent, status's text and its JSON body, the log lines above
-	// debug, and the stored state, and returns the digests' and status's
-	// text.
+	// digest sent, status's text and its JSON body, monitor's lines, the log
+	// lines above debug, and the stored state, and returns the digests',
+	// status's and monitor's text.
 	outputs := func(ctx SpecContext) string {
 		GinkgoHelper()
 		var shown strings.Builder
@@ -203,6 +227,10 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 		flat, err := json.Marshal(decoded)
 		Expect(err).NotTo(HaveOccurred())
 		expectOnlyReducedNames("the status body", strings.ReplaceAll(string(flat), `\n`, "\n "))
+		mon := monitorLines(ctx)
+		expectOnlyReducedNames("monitor", mon)
+		Expect(mon).To(MatchRegexp(`^[\x20-\x7e\n]*$`), "monitor prints only printable ASCII")
+		shown.WriteString(mon)
 		for _, line := range loudLines(logs.String()) {
 			Expect(line).NotTo(ContainSubstring("IGNORE"), "a log line above debug")
 		}
@@ -277,6 +305,10 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 		Expect(shown).To(ContainSubstring(reducedName("login")), "a named login shows reduced")
 		Expect(shown).To(ContainSubstring(reducedName("check")), "a check name shows reduced")
 		Expect(shown).To(ContainSubstring("\""+(reducedName("label") + strings.Repeat("a", 60))[:50]+"\""), "a label shows reduced and capped")
+		Expect(shown).To(MatchRegexp(`(?m)^\d\d:\d\d:\d\d queued   toy\.test/fleet/east!1 +wake \([a-z' ]+\), for `+reducedName("session")+`$`),
+			"monitor names the session by its listed name, reduced")
+		Expect(shown).To(MatchRegexp(`(?m)^\d\d:\d\d:\d\d fact     toy\.test/fleet/east!1 +CI on head 2222222: FAILED\. Failing so far: "`+
+			reducedName("check")+`"`), "monitor shows a check name reduced, in the digest's words")
 		Expect(store.Bindings()).To(HaveLen(8), "no binding was made or lost")
 		state, err := os.ReadFile(filepath.Join(home, "state", "claude-notify", "state.json"))
 		Expect(err).NotTo(HaveOccurred())

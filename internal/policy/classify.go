@@ -252,18 +252,7 @@ func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.
 	out := make([]Decision, len(facts))
 	for i := range facts {
 		f := &facts[i]
-		class := p.Class(f.Actor, host, path)
-		var d Disposition
-		switch {
-		case echo(*f, class, ownHeads[i]):
-			d = Suppress
-		case b.Role != registry.Owner || b.Muted || dismissal(decl, f):
-			d = Hold
-		case !own && !trusted && class != WakeEligible:
-			d = Hold
-		default:
-			d = table(f.Kind, own, trusted, class, c)
-		}
+		d, _ := judge(decl, f, b, p.Class(f.Actor, host, path), ownHeads[i], own, trusted, c)
 		out[i] = Decision{Fact: *f, Disposition: d}
 	}
 	return out

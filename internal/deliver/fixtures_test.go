@@ -21,6 +21,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/monitor"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -113,6 +114,8 @@ type harness struct {
 	authors  *digestfakes.FakeAuthors
 	opts     deliver.Options
 	d        *deliver.Deliverer
+	// events is the log the deliverer emits to.
+	events *monitor.Log
 	// logs holds the deliverer's log at info level and above.
 	logs *syncBuffer
 	// opened are the stores opened on dir. One store at a time holds the
@@ -148,6 +151,11 @@ func newHarness() *harness {
 			s2: {ID: s2, PID: pid2, Socket: "/run/cc-socks/102.sock", Token: "secret-2"},
 		},
 	}
+	h.events = monitor.New(func() time.Time {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.now
+	}, monitor.Options{})
 	h.reg = h.openStore()
 	Expect(h.reg.Bind(ownerBinding(s1, 1))).To(Succeed())
 	Expect(h.reg.Bind(ownerBinding(s1, 2))).To(Succeed())
@@ -220,6 +228,7 @@ func (h *harness) start() *deliver.Deliverer {
 		Clock:    h.clock,
 		Authors:  h.authors,
 		Logger:   slog.New(slog.NewJSONHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelInfo})),
+		Events:   h.events,
 	}, h.opts)
 	return h.d
 }

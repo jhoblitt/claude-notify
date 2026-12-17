@@ -44,6 +44,17 @@ type FakeDeliverer struct {
 	holdReturnsOnCall map[int]struct {
 		result1 error
 	}
+	ListedNameStub        func(string) string
+	listedNameMutex       sync.RWMutex
+	listedNameArgsForCall []struct {
+		arg1 string
+	}
+	listedNameReturns struct {
+		result1 string
+	}
+	listedNameReturnsOnCall map[int]struct {
+		result1 string
+	}
 	MovedStub        func(string, string)
 	movedMutex       sync.RWMutex
 	movedArgsForCall []struct {
@@ -266,6 +277,67 @@ func (fake *FakeDeliverer) HoldReturnsOnCall(i int, result1 error) {
 	}
 	fake.holdReturnsOnCall[i] = struct {
 		result1 error
+	}{result1}
+}
+
+func (fake *FakeDeliverer) ListedName(arg1 string) string {
+	fake.listedNameMutex.Lock()
+	ret, specificReturn := fake.listedNameReturnsOnCall[len(fake.listedNameArgsForCall)]
+	fake.listedNameArgsForCall = append(fake.listedNameArgsForCall, struct {
+		arg1 string
+	}{arg1})
+	stub := fake.ListedNameStub
+	fakeReturns := fake.listedNameReturns
+	fake.recordInvocation("ListedName", []interface{}{arg1})
+	fake.listedNameMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeDeliverer) ListedNameCallCount() int {
+	fake.listedNameMutex.RLock()
+	defer fake.listedNameMutex.RUnlock()
+	return len(fake.listedNameArgsForCall)
+}
+
+func (fake *FakeDeliverer) ListedNameCalls(stub func(string) string) {
+	fake.listedNameMutex.Lock()
+	defer fake.listedNameMutex.Unlock()
+	fake.ListedNameStub = stub
+}
+
+func (fake *FakeDeliverer) ListedNameArgsForCall(i int) string {
+	fake.listedNameMutex.RLock()
+	defer fake.listedNameMutex.RUnlock()
+	argsForCall := fake.listedNameArgsForCall[i]
+	return argsForCall.arg1
+}
+
+func (fake *FakeDeliverer) ListedNameReturns(result1 string) {
+	fake.listedNameMutex.Lock()
+	defer fake.listedNameMutex.Unlock()
+	fake.ListedNameStub = nil
+	fake.listedNameReturns = struct {
+		result1 string
+	}{result1}
+}
+
+func (fake *FakeDeliverer) ListedNameReturnsOnCall(i int, result1 string) {
+	fake.listedNameMutex.Lock()
+	defer fake.listedNameMutex.Unlock()
+	fake.ListedNameStub = nil
+	if fake.listedNameReturnsOnCall == nil {
+		fake.listedNameReturnsOnCall = make(map[int]struct {
+			result1 string
+		})
+	}
+	fake.listedNameReturnsOnCall[i] = struct {
+		result1 string
 	}{result1}
 }
 
