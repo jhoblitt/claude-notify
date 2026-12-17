@@ -3,7 +3,6 @@ package registry
 import (
 	"errors"
 	"fmt"
-	"iter"
 	"maps"
 	"math"
 	"slices"
@@ -84,17 +83,47 @@ func (b Binding) TreatedAsOwn() bool {
 	return b.Own || b.IsCommitted() || b.IsBackport()
 }
 
-func (b Binding) valid() bool {
-	return b.Session != "" &&
-		(b.Role == Owner || b.Role == Watcher) &&
-		b.Thread.Host != "" && b.Thread.Repo != "" && b.Thread.Number > 0 &&
-		b.NodeID != "" && b.RepoID != "" &&
-		(b.BackportOf == 0 || b.IsBackport() && b.Role == Owner) &&
-		(b.BackportBasis == BasisOpened || b.IsBackport() && b.BackportBasis <= BasisAssigned) &&
-		(!b.Committed || b.IsCommitted() && b.Role == Owner && !b.Own)
+func (b Binding) valid() bool { return b.problem() == "" }
+
+// problem returns, in fixed words, the first rule b breaks that every
+// binding keeps, or "" when it breaks none.
+func (b Binding) problem() string {
+	switch {
+	case b.Session == "":
+		return "the session is empty"
+	case b.Role != Owner && b.Role != Watcher:
+		return "the role is neither owner nor watcher"
+	case b.Thread.Host == "":
+		return "the thread has no host"
+	case b.Thread.Repo == "":
+		return "the thread has no repo"
+	case b.Thread.Number <= 0:
+		return "the thread's number is not above zero"
+	case b.NodeID == "":
+		return "node_id is empty"
+	case b.RepoID == "":
+		return "repo_id is empty"
+	case b.BackportOf != 0 && b.Kind != forge.Change:
+		return "backport_of is set on a thread that is not a change"
+	case b.BackportOf != 0 && !b.IsBackport():
+		return "backport_of is outside the thread-number range"
+	case b.BackportOf != 0 && b.Role != Owner:
+		return "backport_of is set on a watcher binding"
+	case b.BackportBasis > BasisAssigned:
+		return "backport_basis is not a basis this build knows"
+	case b.BackportBasis != BasisOpened && !b.IsBackport():
+		return "backport_basis is set without backport_of"
+	case b.Committed && b.Kind != forge.Change:
+		return "committed is set on a thread that is not a change"
+	case b.Committed && b.Role != Owner:
+		return "committed is set on a watcher binding"
+	case b.Committed && b.Own:
+		return "committed is set on a thread the account opened"
+	}
+	return ""
 }
 
-// bindingsDoc is the bindings and opt-outs bindings.json holds.
+// bindingsDoc is the bindings and opt-outs the bindings file holds.
 type bindingsDoc struct {
 	Bindings []Binding
 	OptOuts  []forge.ThreadRef
@@ -102,22 +131,6 @@ type bindingsDoc struct {
 
 func (d bindingsDoc) clone() bindingsDoc {
 	return bindingsDoc{Bindings: slices.Clone(d.Bindings), OptOuts: slices.Clone(d.OptOuts)}
-}
-
-// threads yields the thread of every binding and opt-out.
-func (d bindingsDoc) threads() iter.Seq[forge.ThreadRef] {
-	return func(yield func(forge.ThreadRef) bool) {
-		for i := range d.Bindings {
-			if !yield(d.Bindings[i].Thread) {
-				return
-			}
-		}
-		for _, t := range d.OptOuts {
-			if !yield(t) {
-				return
-			}
-		}
-	}
 }
 
 // find returns the index of session's binding to t, or -1.
@@ -135,31 +148,32 @@ func (d bindingsDoc) owner(t forge.ThreadRef) int {
 }
 
 // validate checks the invariants Bind enforces, so a file that breaks them
-// is treated as unreadable.
-func (d bindingsDoc) validate() error {
+// is not used. It returns the index of the first binding that breaks one
+// and, in fixed words, what it breaks; -1 when none does.
+func (d bindingsDoc) validate() (index int, reason string) {
 	type pair struct {
 		session string
 		thread  forge.ThreadRef
 	}
 	seen := map[pair]bool{}
 	owned := map[forge.ThreadRef]bool{}
-	for _, b := range d.Bindings {
-		if !b.valid() {
-			return fmt.Errorf("binding of %s to %q: %w", b.Thread, b.Session, ErrInvalid)
+	for i, b := range d.Bindings {
+		if p := b.problem(); p != "" {
+			return i, p
 		}
 		p := pair{b.Session, b.Thread}
 		if seen[p] {
-			return fmt.Errorf("binding of %s to %q is repeated: %w", b.Thread, b.Session, ErrInvalid)
+			return i, "the session is bound to the thread twice"
 		}
 		seen[p] = true
 		if b.Role == Owner {
 			if owned[b.Thread] {
-				return fmt.Errorf("binding %s to %q: %w", b.Thread, b.Session, ErrOwned)
+				return i, "a second owner binding of the thread"
 			}
 			owned[b.Thread] = true
 		}
 	}
-	return nil
+	return -1, ""
 }
 
 // Bindings returns every binding.
@@ -273,8 +287,8 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 // It is refused when both sessions have bindings of their own, and does
 // nothing when from has nothing.
 //
-// bindings.json is written first and is the commit point. A crash before
-// state.json is written costs the session its delivered records for the
+// bindings.yaml is written first and is the commit point. A crash before
+// state.yaml is written costs the session its delivered records for the
 // moved bindings, which are then baselined, and leaves its pending facts
 // under from. Calling MoveSession again completes the move: with no
 // bindings left under from, it moves what state remains there.

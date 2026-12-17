@@ -3,7 +3,6 @@ package cli_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -345,29 +344,6 @@ func gitHubReader(login string, known func() []gitHubThread) *daemonfakes.FakeFo
 		return out, nil
 	})
 	return r
-}
-
-// storedEntry returns, compacted, the entry for thread t in the list named
-// list of the stored file.
-func storedEntry(file, list string, t forge.ThreadRef) string {
-	GinkgoHelper()
-	raw, err := os.ReadFile(file)
-	Expect(err).NotTo(HaveOccurred())
-	var doc map[string]json.RawMessage
-	Expect(json.Unmarshal(raw, &doc)).To(Succeed())
-	var entries []json.RawMessage
-	Expect(json.Unmarshal(doc[list], &entries)).To(Succeed())
-	for _, e := range entries {
-		var entry struct{ Thread forge.ThreadRef }
-		Expect(json.Unmarshal(e, &entry)).To(Succeed())
-		if entry.Thread == t {
-			var flat bytes.Buffer
-			Expect(json.Compact(&flat, e)).To(Succeed())
-			return flat.String()
-		}
-	}
-	Fail(fmt.Sprintf("%s holds no %s entry for %s", file, list, t))
-	return ""
 }
 
 // digestToken matches a digest's opening and closing receipts.

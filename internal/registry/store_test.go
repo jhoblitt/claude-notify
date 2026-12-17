@@ -215,11 +215,11 @@ var _ = Describe("Store", func() {
 		s := open(dir)
 		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 		Expect(s.SetPending("s1", facts())).To(Succeed())
-		path := filepath.Join(dir, "state.json")
+		path := filepath.Join(dir, "state.yaml")
 		raw := readFile(path)
-		stripped := bytes.ReplaceAll(raw, []byte(",\n        \"wake\": true"), nil)
-		stripped = bytes.ReplaceAll(stripped, []byte(",\n        \"wake\": false"), nil)
-		Expect(stripped).NotTo(ContainSubstring(`"wake"`))
+		stripped := bytes.ReplaceAll(raw, []byte("\n      wake: true"), nil)
+		stripped = bytes.ReplaceAll(stripped, []byte("\n      wake: false"), nil)
+		Expect(stripped).NotTo(ContainSubstring("wake"))
 		Expect(os.WriteFile(path, stripped, 0o600)).To(Succeed())
 
 		got := open(dir).Pending("s1")
@@ -250,10 +250,41 @@ var _ = Describe("Store", func() {
 		Expect(r.Pending(b.Session)).To(Equal([]differ.Fact{f}))
 	})
 
+	DescribeTable("refuses to write a time it could not read back, leaving the state and the file as they were",
+		func(year int) {
+			s := open(dir)
+			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
+			before := readFile(filepath.Join(dir, "state.yaml"))
+			d := fullDelivered()
+			d.SeenItems["IC_9"] = time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
+
+			err := s.SetDelivered("s1", ref(1), d)
+
+			Expect(err).To(MatchError(fmt.Sprintf("encoding state: a time in the year %d has no RFC 3339 form", year)))
+			Expect(deliveredOf(s, "s1", ref(1))).To(Equal(fullDelivered()))
+			Expect(readFile(filepath.Join(dir, "state.yaml"))).To(Equal(before))
+		},
+		Entry("after 9999", 10000),
+		Entry("before 0", -1),
+	)
+
+	It("writes and reads back a time in the first and the last year RFC 3339 can hold", func() {
+		s := open(dir)
+		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+		d := fullDelivered()
+		d.GreenSince = time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)
+		d.SettledSince = time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
+
+		Expect(s.SetDelivered("s1", ref(1), d)).To(Succeed())
+
+		Expect(deliveredOf(open(dir), "s1", ref(1))).To(Equal(d))
+	})
+
 	It("stores a fact whose actor's bot-ness is unknown as one whose is known, keeping its decided wake", func() {
 		known := filepath.Join(GinkgoT().TempDir(), "known")
 		Expect(open(known).SetPending("s1", facts())).To(Succeed())
-		want := readFile(filepath.Join(known, "state.json"))
+		want := readFile(filepath.Join(known, "state.yaml"))
 		marked := facts()
 		for i := range marked {
 			marked[i].Actor.BotUnknown = true
@@ -261,7 +292,7 @@ var _ = Describe("Store", func() {
 
 		Expect(open(dir).SetPending("s1", marked)).To(Succeed())
 
-		Expect(readFile(filepath.Join(dir, "state.json"))).To(Equal(want))
+		Expect(readFile(filepath.Join(dir, "state.yaml"))).To(Equal(want))
 		Expect(open(dir).Pending("s1")).To(Equal(facts()))
 	})
 
@@ -279,7 +310,7 @@ var _ = Describe("Store", func() {
 		Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 		Expect(s.SetPending("s1", facts())).To(Succeed())
 
-		for _, name := range []string{"bindings.json", "state.json"} {
+		for _, name := range []string{"bindings.yaml", "state.yaml"} {
 			want := readFile(filepath.Join("testdata", name+".golden"))
 			Expect(string(readFile(filepath.Join(dir, name)))).To(Equal(string(want)), "file %s", name)
 		}
@@ -287,7 +318,10 @@ var _ = Describe("Store", func() {
 
 	It("removes temporary files a failed write left behind", func() {
 		Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
-		for _, name := range []string{"bindings.json.tmp-x", "bindings.json.bak.tmp-y", "state.json.tmp-z"} {
+		for _, name := range []string{
+			"bindings.yaml.tmp-x", "bindings.yaml.bak.tmp-y", "state.yaml.tmp-z",
+			"bindings.json.tmp-x", "bindings.json.bak.tmp-y", "state.json.tmp-z",
+		} {
 			Expect(os.WriteFile(filepath.Join(dir, name), nil, 0o600)).To(Succeed())
 		}
 		Expect(os.WriteFile(filepath.Join(dir, "unrelated.tmp-1"), nil, 0o600)).To(Succeed())
@@ -299,48 +333,49 @@ var _ = Describe("Store", func() {
 		for _, e := range entries {
 			names = append(names, e.Name())
 		}
-		Expect(names).To(ConsistOf("lock", "state.json", "unrelated.tmp-1"))
+		Expect(names).To(ConsistOf("lock", "state.yaml", "unrelated.tmp-1"))
 	})
 
-	DescribeTable("refuses a file written by a newer version",
-		func(name string) {
+	DescribeTable("refuses a file written by a newer version, leaving it as it was",
+		func(name, want string) {
 			s := open(dir)
 			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
 			path := filepath.Join(dir, name)
-			raw := bytes.Replace(readFile(path), []byte(`"version": 1`), []byte(`"version": 3`), 1)
+			raw := bytes.Replace(readFile(path), []byte("version: 3"), []byte("version: 4"), 1)
 			Expect(os.WriteFile(path, raw, 0o600)).To(Succeed())
 
 			release()
 			_, _, err := registry.Open(dir)
 			Expect(err).To(MatchError(registry.ErrNewerFormat))
+			Expect(err).To(MatchError(want))
 			_, _, err = registry.Open(dir)
 			Expect(err).To(MatchError(registry.ErrNewerFormat), "a failed open releases the directory")
+			Expect(readFile(path)).To(Equal(raw))
 		},
-		Entry("bindings.json", "bindings.json"),
-		Entry("state.json", "state.json"),
+		Entry("bindings.yaml", "bindings.yaml",
+			"reading bindings: reading bindings.yaml: format version 4, this build reads 3: file written by a newer version"),
+		Entry("state.yaml", "state.yaml",
+			"reading state: reading state.yaml: format version 4, this build reads 3: file written by a newer version"),
 	)
 
-	It("treats a bindings.json without a version as corrupt and restores the backup", func() {
-		s := open(dir)
-		first := binding("s1", 1, registry.Owner)
-		Expect(s.Bind(first)).To(Succeed())
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
-		path := filepath.Join(dir, "bindings.json")
-		raw := bytes.Replace(readFile(path), []byte(`"version": 1,`), nil, 1)
-		Expect(os.WriteFile(path, raw, 0o600)).To(Succeed())
+	It("refuses a file written by a newer version as such even when it holds keys this build does not know", func() {
+		Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
+		path := filepath.Join(dir, "bindings.yaml")
+		Expect(os.WriteFile(path, []byte("version: 4\nbindings: []\nopt_outs: []\nlater: {a: 1}\n"), 0o600)).To(Succeed())
 
-		r, rec := openRec(dir)
-		Expect(rec.BindingsRestored).To(BeTrue())
-		Expect(r.Bindings()).To(Equal([]registry.Binding{first}))
+		_, _, err := registry.Open(dir)
+
+		Expect(err).To(MatchError(registry.ErrNewerFormat))
+		Expect(err).NotTo(MatchError(registry.ErrUnloadable))
 	})
 
-	It("fails to open, rather than use the backup, when bindings.json cannot be read", func() {
+	It("fails to open, rather than use the backup, when bindings.yaml cannot be read", func() {
 		skipAsRoot()
 		s := open(dir)
 		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
-		path := filepath.Join(dir, "bindings.json")
+		path := filepath.Join(dir, "bindings.yaml")
 		Expect(os.Chmod(path, 0o000)).To(Succeed())
 		DeferCleanup(os.Chmod, path, os.FileMode(0o600))
 
@@ -388,42 +423,42 @@ var _ = Describe("Store", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(info.Mode().Perm()).To(Equal(os.FileMode(0o600)), "file %s", e.Name())
 		}
-		Expect(names).To(ConsistOf("bindings.json", "bindings.json.bak", "lock", "state.json"))
+		Expect(names).To(ConsistOf("bindings.yaml", "bindings.yaml.bak", "lock", "state.yaml"))
 	})
 
 	It("keeps the previous bindings file as the backup", func() {
 		s := open(dir)
 		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-		first := readFile(filepath.Join(dir, "bindings.json"))
+		first := readFile(filepath.Join(dir, "bindings.yaml"))
 		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
-		Expect(readFile(filepath.Join(dir, "bindings.json.bak"))).To(Equal(first))
+		Expect(readFile(filepath.Join(dir, "bindings.yaml.bak"))).To(Equal(first))
 	})
 
-	Context("when state.json is corrupt", func() {
-		It("opens with the bindings intact and no delivered state or pending facts", func() {
+	Context("when state.yaml does not load", func() {
+		It("fails to open, naming the file, its line and what to do, and leaves the file as it was", func() {
 			s := open(dir)
-			b := binding("s1", 1, registry.Owner)
-			Expect(s.Bind(b)).To(Succeed())
-			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 			Expect(s.SetPending("s1", facts())).To(Succeed())
-			corrupt(filepath.Join(dir, "state.json"))
+			path := filepath.Join(dir, "state.yaml")
+			corrupt(path)
 
-			r, rec := openRec(dir)
-			Expect(rec).To(Equal(registry.Recovery{StateReset: true}))
-			Expect(r.Bindings()).To(Equal([]registry.Binding{b}))
-			_, ok := r.Delivered("s1", ref(1))
-			Expect(ok).To(BeFalse(), "a corrupt state file must not replay delivered state")
-			Expect(r.Pending("s1")).To(BeEmpty())
+			release()
+			_, _, err := registry.Open(dir)
+
+			Expect(err).To(MatchError(registry.ErrUnloadable))
+			Expect(err).To(MatchError(path + " does not load: line 1: not valid YAML; fix that line, or delete the file, " +
+				"after which every bound thread is read afresh and nothing already pending is delivered"))
+			Expect(string(readFile(path))).To(Equal("{not json"))
 		})
 	})
 
-	Context("when state.json is missing", func() {
+	Context("when state.yaml is missing", func() {
 		It("opens with the bindings intact and no delivered state", func() {
 			s := open(dir)
 			b := binding("s1", 1, registry.Owner)
 			Expect(s.Bind(b)).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
-			Expect(os.Remove(filepath.Join(dir, "state.json"))).To(Succeed())
+			Expect(os.Remove(filepath.Join(dir, "state.yaml"))).To(Succeed())
 
 			r, rec := openRec(dir)
 			Expect(rec).To(Equal(registry.Recovery{StateReset: true}))
@@ -433,7 +468,7 @@ var _ = Describe("Store", func() {
 		})
 	})
 
-	Context("when bindings.json is corrupt", func() {
+	Context("when bindings.yaml is missing", func() {
 		var first registry.Binding
 
 		BeforeEach(func() {
@@ -441,7 +476,7 @@ var _ = Describe("Store", func() {
 			s := open(dir)
 			Expect(s.Bind(first)).To(Succeed())
 			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
-			corrupt(filepath.Join(dir, "bindings.json"))
+			Expect(os.Remove(filepath.Join(dir, "bindings.yaml"))).To(Succeed())
 		})
 
 		It("restores the bindings from the backup and reports it", func() {
@@ -453,41 +488,69 @@ var _ = Describe("Store", func() {
 		It("keeps a good backup after the restore when the next write lands", func() {
 			r := open(dir)
 			Expect(r.Bind(binding("s3", 3, registry.Owner))).To(Succeed())
-			corrupt(filepath.Join(dir, "bindings.json"))
+			Expect(os.Remove(filepath.Join(dir, "bindings.yaml"))).To(Succeed())
 
 			Expect(open(dir).Bindings()).To(Equal([]registry.Binding{first}))
 		})
+
+		It("fails to open when the backup does not load, naming the backup and leaving it as it was", func() {
+			bak := filepath.Join(dir, "bindings.yaml.bak")
+			corrupt(bak)
+
+			release()
+			_, _, err := registry.Open(dir)
+
+			Expect(err).To(MatchError(registry.ErrUnloadable))
+			Expect(err).To(MatchError(bak + " does not load: line 1: not valid YAML; fix that line"))
+			Expect(string(readFile(bak))).To(Equal("{not json"))
+			Expect(filepath.Join(dir, "bindings.yaml")).NotTo(BeAnExistingFile())
+		})
 	})
 
-	It("fails to open when bindings.json is corrupt and there is no backup", func() {
-		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-		corrupt(filepath.Join(dir, "bindings.json"))
+	Context("when bindings.yaml does not load", func() {
+		var path string
 
-		release()
-		_, _, err := registry.Open(dir)
-		Expect(err).To(HaveOccurred())
-	})
+		BeforeEach(func() {
+			path = filepath.Join(dir, "bindings.yaml")
+		})
 
-	It("fails to open when bindings.json and its backup are both unreadable", func() {
-		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
-		corrupt(filepath.Join(dir, "bindings.json"))
-		corrupt(filepath.Join(dir, "bindings.json.bak"))
+		It("fails to open rather than use the backup, naming the file, its line and both remedies, "+
+			"and leaves the file and the backup as they were", func() {
+			s := open(dir)
+			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+			bak := readFile(filepath.Join(dir, "bindings.yaml.bak"))
+			corrupt(path)
 
-		release()
-		_, _, err := registry.Open(dir)
-		Expect(err).To(HaveOccurred())
+			release()
+			_, _, err := registry.Open(dir)
+
+			Expect(err).To(MatchError(registry.ErrUnloadable))
+			Expect(err).To(MatchError(path + " does not load: line 1: not valid YAML; " +
+				"fix that line, or copy bindings.yaml.bak over the file"))
+			Expect(string(readFile(path))).To(Equal("{not json"))
+			Expect(readFile(filepath.Join(dir, "bindings.yaml.bak"))).To(Equal(bak))
+		})
+
+		It("fails to open with no backup to name when there is none", func() {
+			s := open(dir)
+			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			corrupt(path)
+
+			release()
+			_, _, err := registry.Open(dir)
+
+			Expect(err).To(MatchError(path + " does not load: line 1: not valid YAML; fix that line"))
+		})
 	})
 
 	It("drops a delivered record whose binding is gone when it opens", func() {
 		s := open(dir)
 		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 		Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
-		stale := readFile(filepath.Join(dir, "state.json"))
+		stale := readFile(filepath.Join(dir, "state.yaml"))
 		Expect(s.Unbind("s1", ref(1))).To(Succeed())
-		Expect(os.WriteFile(filepath.Join(dir, "state.json"), stale, 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(dir, "state.yaml"), stale, 0o600)).To(Succeed())
 
 		r := open(dir)
 		again := binding("s1", 1, registry.Owner)
@@ -532,7 +595,7 @@ var _ = Describe("Store", func() {
 		DeferCleanup(registry.FailNextDirSync(os.ErrInvalid))
 
 		Expect(s.Bind(binding("s2", 2, registry.Owner))).To(Succeed())
-		Expect(readFile(filepath.Join(dir, "bindings.json.bak"))).To(ContainSubstring(`"session": "s1"`))
+		Expect(readFile(filepath.Join(dir, "bindings.yaml.bak"))).To(ContainSubstring("session: s1"))
 	})
 
 	Context("when the directory cannot be synced after a write", func() {

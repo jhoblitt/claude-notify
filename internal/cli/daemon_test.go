@@ -18,6 +18,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/jhoblitt/claude-notify/internal/cli"
 	"github.com/jhoblitt/claude-notify/internal/cli/clifakes"
 	"github.com/jhoblitt/claude-notify/internal/control"
@@ -332,10 +334,10 @@ var _ = Describe("daemon", func() {
 				nil, out, &syncBuffer{})).To(Succeed())
 
 			Expect(out.String()).To(HavePrefix("unsubscribed github.com/octo/repo#1 for session s1\n"))
-			raw, err := os.ReadFile(filepath.Join(state, "bindings.json"))
+			raw, err := os.ReadFile(filepath.Join(state, "bindings.yaml"))
 			Expect(err).NotTo(HaveOccurred())
-			var stored struct{ Bindings []json.RawMessage }
-			Expect(json.Unmarshal(raw, &stored)).To(Succeed())
+			var stored struct{ Bindings []any }
+			Expect(yaml.Unmarshal(raw, &stored)).To(Succeed())
 			Expect(stored.Bindings).To(BeEmpty())
 		})
 

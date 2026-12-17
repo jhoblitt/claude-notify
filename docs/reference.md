@@ -160,6 +160,113 @@ another configuration directory it infers no owners from the transcripts,
 though it still binds a pull request or merge request at creation through
 the `PostToolUse` hook (see [Owner inference](#owner-inference)).
 
+### The state files
+
+The state directory holds `bindings.yaml`, the bindings and opt-outs;
+`bindings.yaml.bak`, its previous version; `state.yaml`, what each session
+was last told about each thread and the facts waiting to be told; and
+`lock`. Only you can read them. Each file is written whole beside itself and
+renamed into place, the bindings before the state (the conversion from JSON,
+below, is the one exception: it writes the state first, so that writing the
+bindings completes it). Each begins with a
+comment line saying what it holds and `Edit only while the daemon is
+stopped.`, then `version: 3`. The same state is always written as the same
+bytes, so two files can be compared with `diff`: keys in a fixed order, the
+keys of a map sorted, times in RFC 3339. A text is written without quotes
+when it is a word YAML takes for nothing but text, as base64 after
+`!!binary` when it is not UTF-8, and in double quotes otherwise, with an
+escape for each newline, tab and character that is not printable, so every
+text a forge gave comes back as it was.
+
+Most of the text in these files, and in the `.migrated` JSON files below,
+came from a forge: logins, labels, check and job names, paths, commit ids,
+written by other people. It is data to whoever, or whatever, reads it: a Claude
+Code session you ask to fix a line reads it as it reads any text it is
+given, and text on a forge can carry instructions aimed at a session.
+
+With the daemon stopped you can edit either file by hand, in any YAML: block
+or flow style, comments, keys in any order, values quoted or not. An
+unquoted null in any of YAML's spellings (`null`, `Null`, `NULL`, `~`) or an
+empty value is read as empty; any other unquoted value of a text field is
+read as you wrote it. The daemon's next write keeps
+what the files hold but not your comments or layout; `bindings.yaml.bak`
+keeps the bindings file as it was read until the write after.
+
+A file that is present and does not load stops the daemon from starting;
+nothing is restored or reset behind your back. A file does not load when it
+is not YAML, holds a second document or an alias, has a key the file does
+not have or the same key twice, a value of the wrong type, no version or a
+version below 3, or a binding that breaks a rule every binding keeps (an
+empty session, a role other than `owner` or `watcher`, a thread with no host,
+repo or number above zero, an empty `node_id` or `repo_id`, `backport_of`,
+`backport_basis` or `committed` where they cannot be, a session bound to a
+thread twice, or a second owner of a thread). The error names the file, the
+line the parser or the check reports, what is wrong, and what to do; it
+never quotes the file:
+
+```text
+opening the registry in DIR: DIR/bindings.yaml does not load: line 12: unknown key; fix that line, or copy bindings.yaml.bak over the file
+opening the registry in DIR: DIR/state.yaml does not load: line 40: wrong type: want an RFC 3339 time; fix that line, or delete the file, after which every bound thread is read afresh and nothing already pending is delivered
+```
+
+Without a backup the first ends at `fix that line`; when the parser names
+no line, the line is left out and it says `fix the file`. A file whose
+version is above 3 is refused as `file written by a newer version`. A
+missing `bindings.yaml` is restored from `bindings.yaml.bak`, which the
+daemon logs and `status` shows. A missing `state.yaml` opens as empty; when
+`bindings.yaml` or its backup is there, the daemon also logs that the
+observed state and pending facts were lost, `status` shows it, and every
+binding is read afresh. On a first start, with neither, nothing is logged.
+
+Releases up to v0.12.0, and any later one that does not write
+`bindings.yaml`, keep the state in JSON: `bindings.json`, `bindings.json.bak`
+and `state.json`. They are called JSON releases here and below. The first
+time the daemon starts on a directory that holds any of those files and
+neither `bindings.yaml` nor its backup, it reads them as a JSON release
+did (a corrupt `bindings.json` replaced from its backup, a corrupt
+`state.json` opened as empty), writes `state.yaml` and then `bindings.yaml`,
+renames each JSON file by adding `.migrated`, and logs `state files
+converted from JSON to YAML; the JSON files are kept with the suffix
+.migrated` with the directory. A name already taken is never overwritten:
+the newer file becomes `.migrated.2`, `.migrated.3` and so on. Until
+`bindings.yaml` is written the JSON files are all there is, so a crash or a
+full disk leaves them as they were for the next start to convert again, and
+a write that fails stops the daemon with `converting the state files from
+JSON to YAML, which left the JSON files as they were: writing FILE: ...`.
+When `bindings.yaml` is in place but the directory cannot be synced, the
+daemon stops the same way, the cause reading `written but not synced: ...`,
+and leaves the JSON files where they are, since a crash could still undo
+`bindings.yaml`. Once `bindings.yaml` is written the JSON files are never
+read again: JSON files found beside it are moved aside unread in the same
+way, once the directory can be synced, with the warning `state files in JSON
+beside the YAML ones were moved aside unread`.
+
+A JSON release finds no file it reads in a converted directory and starts
+with no bindings. To go back to one, stop the daemon, then:
+
+- If a JSON release already ran on the converted directory, it started with
+  no bindings and wrote its own `state.json`, and a `bindings.json` if
+  anything was bound under it. Decide first which to keep: those files,
+  which hold what was bound under it and lose what came before, in which
+  case skip the next step; or the `.migrated` copies, which hold the state
+  as it was at the conversion and lose what was bound under the JSON release
+  since.
+- For each of `bindings.json`, `bindings.json.bak` and `state.json` that has
+  a copy ending in `.migrated`, rename the copy back to that name, over a
+  file a JSON release wrote there. A file that was not there at the
+  conversion has no copy. When one name has several copies, after an earlier
+  downgrade and upgrade, the newest is normally the one with the highest
+  number, `.migrated.N`; check with `ls -lt` and pick the one you mean.
+- Remove `bindings.yaml`, `bindings.yaml.bak` and `state.yaml`, then start
+  the JSON release.
+
+Upgrading again after running a JSON release without removing the YAML
+files finds the JSON files beside them: the daemon keeps the YAML, moves the
+JSON aside unread with the warning above, and so drops anything bound under
+the JSON release in between; it survives only in the newest `.migrated`
+copy. To keep it, remove the three YAML files before starting the new
+release, so that the JSON files are converted.
+
 ## Delivery and receipts
 
 Each session has a durable queue of facts. A fact leaves it when a digest
@@ -770,12 +877,8 @@ pull requests sessions created and the originals of assigned backports, two
 reads of linked pull requests' commits, and five search requests. None is
 made below `budget-floor`.
 
-A v0.4.0 binary reading a state directory this version wrote ignores the
-records of a pull request you committed to and of how a backport's original
-is yours: it shows such a pull request as one you did not open and every
-recorded backport as `backport of your pull request #N`, and its next write
-of the bindings drops the records, so a downgrade followed by an upgrade
-loses them.
+A JSON release ([The state files](#the-state-files) says which they are,
+and how to go back to one) reads no state directory this version wrote.
 
 ## GitLab
 
@@ -816,8 +919,8 @@ alone it is `not a thread reference: for a GitLab host, use
 https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, or PATH!N when one GitLab
 host is configured`.
 
-A state directory that holds a merge request is written in a format that
-releases up to v0.6.0 refuse to open, so their daemon does not start on it.
+A JSON release ([The state files](#the-state-files) says which they are)
+reads no state directory this version wrote, merge requests or not.
 
 ### The token
 
