@@ -23,9 +23,13 @@ const (
 	OpUnmute = "unmute"
 	OpAssign = "assign"
 	OpStatus = "status"
+	// OpNominate names threads a tool's output named, for the daemon to
+	// judge whether the account just created each and this session's tool
+	// output named it first.
+	OpNominate = "nominate"
 )
 
-var ops = []string{OpHook, OpBind, OpWatch, OpUnbind, OpMute, OpUnmute, OpAssign, OpStatus}
+var ops = []string{OpHook, OpBind, OpWatch, OpUnbind, OpMute, OpUnmute, OpAssign, OpStatus, OpNominate}
 
 // Outcomes the server answers with itself, without consulting the Handler.
 const (

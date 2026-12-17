@@ -159,7 +159,7 @@ func loadConfig(v *viper.Viper, reg *forge.Registry) (config, error) {
 		*k.dst = n
 	}
 	if infer, err := strconv.ParseBool(v.GetString("infer")); err == nil {
-		c.Infer = infer
+		c.Infer, c.Daemon.InferOff = infer, !infer
 	} else {
 		errs = append(errs, fmt.Errorf("%w: infer %q is not true or false", errInvalidConfig, v.GetString("infer")))
 	}
