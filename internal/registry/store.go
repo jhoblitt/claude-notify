@@ -9,7 +9,6 @@ package registry
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -21,12 +20,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 )
 
-const (
-	bindingsFile = "bindings.json"
-	backupFile   = "bindings.json.bak"
-	stateFile    = "state.json"
-	lockFile     = "lock"
-)
+const lockFile = "lock"
 
 // Errors a caller can match with errors.Is.
 var (
@@ -192,7 +186,7 @@ func removeTemps(root *os.Root) error {
 		return fmt.Errorf("listing registry directory: %w", err)
 	}
 	for _, name := range names {
-		for _, base := range []string{bindingsFile, backupFile, stateFile} {
+		for _, base := range []string{current.bindings, current.backup, current.state} {
 			if strings.HasPrefix(name, base+tempInfix) {
 				if err := root.Remove(name); err != nil {
 					return fmt.Errorf("removing temporary file: %w", err)
@@ -206,7 +200,7 @@ func removeTemps(root *os.Root) error {
 // loadBindings reads bindings.json, or its backup when it is missing or
 // corrupt, and reports whether either existed.
 func (s *Store) loadBindings(root *os.Root, rec *Recovery) (bool, error) {
-	raw, doc, err := readBindings(root, bindingsFile)
+	raw, doc, err := readBindings(root, current.bindings)
 	if err == nil {
 		s.bindings, s.savedBindings = doc, raw
 		return true, nil
@@ -214,7 +208,7 @@ func (s *Store) loadBindings(root *os.Root, rec *Recovery) (bool, error) {
 	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errCorrupt) {
 		return false, fmt.Errorf("reading bindings: %w", err)
 	}
-	rawBak, docBak, errBak := readBindings(root, backupFile)
+	rawBak, docBak, errBak := readBindings(root, current.backup)
 	if errBak == nil {
 		s.bindings, s.savedBindings = docBak, rawBak
 		rec.BindingsRestored = true
@@ -231,16 +225,9 @@ func readBindings(root *os.Root, name string) ([]byte, bindingsDoc, error) {
 	if err != nil {
 		return nil, bindingsDoc{}, err
 	}
-	var stored storedBindings
-	if err := json.Unmarshal(raw, &stored); err != nil {
-		return nil, bindingsDoc{}, fmt.Errorf("decoding %s: %w: %w", name, errCorrupt, err)
-	}
-	if err := checkVersion(stored.Version); err != nil {
-		return nil, bindingsDoc{}, fmt.Errorf("reading %s: %w", name, err)
-	}
-	doc := stored.doc()
-	if err := doc.validate(); err != nil {
-		return nil, bindingsDoc{}, fmt.Errorf("checking %s: %w: %w", name, errCorrupt, err)
+	doc, err := current.decodeBindings(name, raw)
+	if err != nil {
+		return nil, bindingsDoc{}, err
 	}
 	return raw, doc, nil
 }
@@ -252,7 +239,7 @@ func readBindings(root *os.Root, name string) ([]byte, bindingsDoc, error) {
 func (s *Store) loadState(root *os.Root, bindingsExisted bool, rec *Recovery) (bool, error) {
 	s.delivered = map[deliveredKey]differ.Delivered{}
 	s.pending = map[string][]differ.Fact{}
-	raw, err := root.ReadFile(stateFile)
+	raw, err := root.ReadFile(current.state)
 	if errors.Is(err, fs.ErrNotExist) {
 		rec.StateReset = bindingsExisted
 		return true, nil
@@ -260,12 +247,9 @@ func (s *Store) loadState(root *os.Root, bindingsExisted bool, rec *Recovery) (b
 	if err != nil {
 		return false, fmt.Errorf("reading state: %w", err)
 	}
-	var stored storedState
-	if err := json.Unmarshal(raw, &stored); err != nil {
-		return false, fmt.Errorf("decoding state: %w: %w", errCorrupt, err)
-	}
-	if err := checkVersion(stored.Version); err != nil {
-		return false, fmt.Errorf("reading state: %w", err)
+	stored, err := current.decodeState(current.state, raw)
+	if err != nil {
+		return false, err
 	}
 	for i := range stored.Delivered {
 		r := &stored.Delivered[i]
@@ -286,7 +270,7 @@ func (s *Store) loadState(root *os.Root, bindingsExisted bool, rec *Recovery) (b
 // reports whether doc reached bindings.json; if so, doc is now the store's
 // bindings, even when an error is also returned.
 func (s *Store) saveBindings(doc bindingsDoc) (bool, error) {
-	raw, err := json.MarshalIndent(encodeBindings(doc), "", "  ")
+	raw, err := current.encodeBindings(doc)
 	if err != nil {
 		return false, fmt.Errorf("encoding bindings: %w", err)
 	}
@@ -294,14 +278,14 @@ func (s *Store) saveBindings(doc bindingsDoc) (bool, error) {
 	err = s.inRoot(func(root *os.Root) error {
 		var errs []error
 		if s.savedBindings != nil {
-			if werr := writeAtomic(root, backupFile, s.savedBindings); werr != nil {
+			if werr := writeAtomic(root, current.backup, s.savedBindings); werr != nil {
 				if !errors.Is(werr, ErrNotDurable) {
 					return fmt.Errorf("writing bindings backup: %w", werr)
 				}
 				errs = append(errs, fmt.Errorf("writing bindings backup: %w", werr))
 			}
 		}
-		werr := writeAtomic(root, bindingsFile, raw)
+		werr := writeAtomic(root, current.bindings, raw)
 		written = werr == nil || errors.Is(werr, ErrNotDurable)
 		if werr == nil {
 			// The main write's directory sync made the backup durable too.
@@ -319,13 +303,13 @@ func (s *Store) saveBindings(doc bindingsDoc) (bool, error) {
 // state.json; if so, they are now the store's state, even when an error is
 // also returned.
 func (s *Store) saveState(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) (bool, error) {
-	raw, err := json.MarshalIndent(encodeState(delivered, pending), "", "  ")
+	raw, err := current.encodeState(encodeState(delivered, pending))
 	if err != nil {
 		return false, fmt.Errorf("encoding state: %w", err)
 	}
 	written := false
 	err = s.inRoot(func(root *os.Root) error {
-		werr := writeAtomic(root, stateFile, raw)
+		werr := writeAtomic(root, current.state, raw)
 		written = werr == nil || errors.Is(werr, ErrNotDurable)
 		if werr != nil {
 			return fmt.Errorf("writing state: %w", werr)
