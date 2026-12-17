@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -58,6 +59,9 @@ type Client interface {
 	// credits to account. It is called only when Declaration.Commits is
 	// set.
 	CommitsBy(ctx context.Context, refs []ThreadRef, account string) ([]Commits, error)
+	// Member looks up login's standing on path and whether it is a bot. It
+	// is called only when Declaration.Lookup is set.
+	Member(ctx context.Context, path, login string) (Membership, error)
 }
 
 // Provider is one kind of forge: its declaration, how its references read,
@@ -99,10 +103,12 @@ func (h Host) WebBase() string {
 
 var webPattern = regexp.MustCompile(`^https?://[A-Za-z0-9.-]+(:\d{1,5})?(/[A-Za-z0-9._~-]+)*$`)
 
+const maxWeb = 512
+
 // ValidWeb reports whether base can be a web base: a scheme, a host, an
-// optional port and path prefix, and nothing else.
+// optional port and path prefix, and nothing else, in at most 512 bytes.
 func ValidWeb(base string) bool {
-	return webPattern.MatchString(base)
+	return len(base) <= maxWeb && webPattern.MatchString(base)
 }
 
 // Registry holds the providers by the name their declarations give.
@@ -131,6 +137,11 @@ func NewRegistry(ps ...Provider) (*Registry, error) {
 func (r *Registry) Provider(name string) (Provider, bool) {
 	p, ok := r.providers[name]
 	return p, ok
+}
+
+// Names returns the names of the registered providers, sorted.
+func (r *Registry) Names() []string {
+	return slices.Sorted(maps.Keys(r.providers))
 }
 
 // Recognize reads s as a reference on one of hosts. It groups hosts by

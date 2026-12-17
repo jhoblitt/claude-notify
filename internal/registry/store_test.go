@@ -236,6 +236,7 @@ var _ = Describe("Store", func() {
 		b.Role, b.Kind, b.Own, b.BackportBasis = registry.Owner, forge.Change, false, registry.BasisAssigned
 		d := filled[differ.Delivered](&n)
 		f := filled[differ.Fact](&n)
+		f.Actor.BotUnknown = false // held in memory only, as the next spec shows
 		s := open(dir)
 		Expect(s.Bind(b)).To(Succeed())
 		Expect(s.SetDelivered(b.Session, b.Thread, d)).To(Succeed())
@@ -247,6 +248,21 @@ var _ = Describe("Store", func() {
 		Expect(ok).To(BeTrue())
 		Expect(got).To(Equal(d))
 		Expect(r.Pending(b.Session)).To(Equal([]differ.Fact{f}))
+	})
+
+	It("stores a fact whose actor's bot-ness is unknown as one whose is known, keeping its decided wake", func() {
+		known := filepath.Join(GinkgoT().TempDir(), "known")
+		Expect(open(known).SetPending("s1", facts())).To(Succeed())
+		want := readFile(filepath.Join(known, "state.json"))
+		marked := facts()
+		for i := range marked {
+			marked[i].Actor.BotUnknown = true
+		}
+
+		Expect(open(dir).SetPending("s1", marked)).To(Succeed())
+
+		Expect(readFile(filepath.Join(dir, "state.json"))).To(Equal(want))
+		Expect(open(dir).Pending("s1")).To(Equal(facts()))
 	})
 
 	It("writes both files in the pinned format", func() {

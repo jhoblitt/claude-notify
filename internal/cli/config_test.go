@@ -1,14 +1,19 @@
 package cli_test
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/cli"
+	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/control/controlfakes"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/policy"
@@ -260,6 +265,50 @@ state-dir: /srv/claude-notify
 		Entry("null", "delivery:\n  # max-chars: 4000\nbudgets:\n"),
 		Entry("an empty map", "delivery: {}\nbudgets: {}\n"),
 	)
+
+	It("is read by status, a binding command and the hook from the file --config names, each dialing its socket",
+		func(ctx SpecContext) {
+			// serveAt answers every request on the socket under dir with an
+			// empty success, until the spec ends.
+			serveAt := func(dir string) *controlfakes.FakeHandler {
+				l, err := control.Listen(ctx, control.SocketPath(dir))
+				Expect(err).NotTo(HaveOccurred())
+				h := &controlfakes.FakeHandler{}
+				h.HandleReturns(control.Response{OK: true, Body: json.RawMessage("{}")})
+				serveCtx, cancel := context.WithCancel(context.Background())
+				done := make(chan error, 1)
+				go func() { done <- l.Serve(serveCtx, h) }()
+				DeferCleanup(func() {
+					cancel()
+					Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+				})
+				return h
+			}
+			ops := func(h *controlfakes.FakeHandler) []string {
+				out := make([]string, h.HandleCallCount())
+				for i := range out {
+					_, r := h.HandleArgsForCall(i)
+					out[i] = r.Op
+				}
+				return out
+			}
+			first, second := serveAt(filepath.Join(home, "run-first")), serveAt(filepath.Join(home, "run-second"))
+			writeConfig(defaultFile(), "runtime-dir: "+filepath.Join(home, "run-first")+"\nstate-dir: "+
+				filepath.Join(home, "state-first")+"\n")
+			other := writeConfig(filepath.Join(home, "second.yaml"), "runtime-dir: "+filepath.Join(home, "run-second")+
+				"\nstate-dir: "+filepath.Join(home, "state-second")+"\n")
+			e := cli.TestEdges{Run: fakeRunner("")}
+
+			Expect(cli.RunWith(ctx, e, []string{"status", "--config", other}, nil, &syncBuffer{}, &syncBuffer{})).
+				To(Succeed())
+			Expect(cli.RunWith(ctx, e, []string{"subscribe", "octo/repo#1", "--session", "s1", "--config", other},
+				nil, &syncBuffer{}, &syncBuffer{})).To(Succeed())
+			Expect(cli.RunWith(ctx, e, []string{"hook", deliver.EventSessionStart, "--config", other},
+				strings.NewReader(`{"session_id":"s1"}`), &syncBuffer{}, &syncBuffer{})).To(Succeed())
+
+			Expect(ops(second)).To(Equal([]string{control.OpStatus, control.OpBind, control.OpHook}))
+			Expect(ops(first)).To(BeEmpty())
+		})
 
 	It("accepts every key it documents in one file", func(ctx SpecContext) {
 		writeConfig(defaultFile(), `

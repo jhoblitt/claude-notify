@@ -16,6 +16,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/digest/digestfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/gitlab"
 	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
@@ -43,15 +44,20 @@ const (
 	pState   = `(OPEN|CLOSED|MERGED|UNKNOWN)`
 	pDec     = `(APPROVED|CHANGES_REQUESTED|REVIEW_REQUIRED|none|UNKNOWN)`
 	pReview  = `(APPROVED|CHANGES_REQUESTED|COMMENTED|DISMISSED|PENDING|UNKNOWN)`
-	pCI      = `CI on (head ` + pOID + `|the head): (not read yet\.|PENDING\.|no checks have reported on this head\.|` +
-		`PASSED\.( ` + pN + ` checks? awaiting approval\.)?` +
-		`( Fewer checks ran than on the previous head; (not run: ` + pChecks + `|` + pN + ` checks? did not run)\.)?|` +
-		`FAILED\.( Failing so far: ` + pChecks + `\.| ` + pN + ` checks? failing so far\.| The failing checks could not be identified\.)?` +
-		`( ` + pN + ` in progress\.)?( Not every check on this head was read\.)?)`
-	pShort = `(state changes?|draft changes?|review decision changes?|review state changes?|` +
+	pShort   = `(state changes?|draft changes?|review decision changes?|review state changes?|` +
 		`new items?|edited items?|deleted items?|labels? added|labels? removed|head changes?|` +
 		`CI failure reports?|CI pass reports?|failed reads?|unexamined items?|binding changes?|unrecognized changes?)`
 )
+
+// ciPattern is a CI summary's pattern, awaiting the provider's phrase for
+// an awaiting check.
+func ciPattern(awaiting string) string {
+	return `CI on (head ` + pOID + `|the head): (not read yet\.|PENDING\.|no checks have reported on this head\.|` +
+		`PASSED\.( ` + pN + ` ` + awaiting + `\.)?` +
+		`( Fewer checks ran than on the previous head; (not run: ` + pChecks + `|` + pN + ` checks? did not run)\.)?|` +
+		`FAILED\.( Failing so far: ` + pChecks + `\.| ` + pN + ` checks? failing so far\.| The failing checks could not be identified\.)?` +
+		`( ` + pN + ` in progress\.)?( Not every check on this head was read\.)?)`
+}
 
 var healthLines = []string{
 	"The wake path is failing.",
@@ -60,19 +66,23 @@ var healthLines = []string{
 
 // vocabulary is the alternations a provider's words give the line
 // patterns: its title, its caps on paths and logins, its sigils, how its
-// authors read, and its nouns, states, decisions, verdicts, header parts
-// and links.
+// authors read, and its nouns, states, decisions, verdicts (each with the
+// ": " before it, or empty for a verdict with no word), header parts and
+// links.
 type vocabulary struct {
 	title, repo, sigil, actor, counted, noun, level, change, decision, lead, verdict, part, link string
+	// awaiting is the alternation of its words for an awaiting check.
+	awaiting string
 }
 
 var gitHubVocabulary = vocabulary{
 	title: `GitHub`, repo: pRepo, sigil: `#`, actor: pActor, counted: pCounted, noun: pNoun,
-	level: pState, change: `(Closed|Merged|Reopened)`, decision: pDec, lead: `Review`, verdict: pReview,
+	level: pState, change: `(Closed|Merged|Reopened)`, decision: pDec, lead: `Review`, verdict: `: ` + pReview,
 	part: `(pull request|issue|thread) you (opened|did not open)|pull request you committed to|` +
 		`backport of your pull request #[1-9][0-9]*|` +
 		`backport of pull request #[1-9][0-9]*, (which you committed to|assigned to you)`,
-	link: `https://` + pHost + `/` + pRepo + `/(pull|issues)/[1-9][0-9]*`,
+	link:     `https://` + pHost + `/` + pRepo + `/(pull|issues)/[1-9][0-9]*`,
+	awaiting: `checks? awaiting approval`,
 }
 
 var linePatterns = patternsFor(gitHubVocabulary)
@@ -81,13 +91,14 @@ var linePatterns = patternsFor(gitHubVocabulary)
 // hold.
 func patternsFor(v vocabulary) []*regexp.Regexp {
 	by := `( by ` + v.actor + `)?`
+	ci := ciPattern(v.awaiting)
 	facts := []string{
-		`Current level: ` + v.level + `(, draft)?\.( Review decision: ` + v.decision + `\.)?( ` + pCI + `)?`,
+		`Current level: ` + v.level + `(, draft)?\.( Review decision: ` + v.decision + `\.)?( ` + ci + `)?`,
 		v.change + by + `\.`,
 		`State is now UNKNOWN\.`,
 		`(Marked as draft|Marked ready for review|Draft status changed)` + by + `\.`,
 		`Review decision is now ` + v.decision + `\.`,
-		v.lead + `( by ` + v.actor + `)?: ` + v.verdict + `(, with ` + pN + ` inline comments?)?\.`,
+		v.lead + `( by ` + v.actor + `)?` + v.verdict + `(, with ` + pN + ` inline comments?)?\.`,
 		pN + ` new ` + v.noun + `( from ` + v.counted + `)?\.`,
 		pN + ` ` + v.noun + ` edited( by ` + v.counted + `)?\.`,
 		pN + ` ` + v.noun + ` deleted\.`,
@@ -95,7 +106,7 @@ func patternsFor(v vocabulary) []*regexp.Regexp {
 		pN + ` labels? (added|removed)` + by + `\.`,
 		`Head force-pushed( to ` + pOID + `)?` + by + `\.`,
 		`Head changed( to ` + pOID + `)?` + by + `\.`,
-		pCI,
+		ci,
 		`The thread could not be read\.`,
 		pN + ` more items? arrived than (was|were) examined\.`,
 		`This session's binding to the thread changed\.`,
@@ -136,8 +147,7 @@ func patternsFor(v vocabulary) []*regexp.Regexp {
 // vocabularyOf builds a vocabulary from decl's words, each quoted, for
 // links under web.
 func vocabularyOf(decl forge.Declaration, web string) vocabulary {
-	login := pChars + `{1,` + strconv.Itoa(decl.MaxLogin) + `}`
-	repo := pChars + `{1,` + strconv.Itoa(decl.MaxPath) + `}`
+	login, repo := upTo(decl.MaxLogin), upTo(decl.MaxPath)
 	var words, one, many []string
 	for _, s := range decl.Standings {
 		if s.Word != "" {
@@ -173,9 +183,14 @@ func vocabularyOf(decl forge.Declaration, web string) vocabulary {
 	for _, st := range decl.States {
 		levels, changes = append(levels, st.Level), append(changes, st.Change)
 	}
-	leads, verdicts := []string{decl.OtherVerdict.Lead}, []string{decl.OtherVerdict.Word}
-	for _, vd := range decl.Verdicts {
-		leads, verdicts = append(leads, vd.Lead), append(verdicts, vd.Word)
+	var leads, verdicts []string
+	for _, vd := range append(slices.Clone(decl.Verdicts), decl.OtherVerdict) {
+		leads = append(leads, vd.Lead)
+		if vd.Word == "" {
+			verdicts = append(verdicts, "")
+		} else {
+			verdicts = append(verdicts, ": "+vd.Word)
+		}
 	}
 	parts := []string{alt(kinds...) + ` you (opened|did not open)`, alt(kinds...) + ` you committed to`}
 	if dw := decl.Derived; dw != nil {
@@ -192,6 +207,10 @@ func vocabularyOf(decl forge.Declaration, web string) vocabulary {
 		decisions = append(decisions, ds.None)
 		decisions = append(decisions, ds.Values...)
 	}
+	var awaiting []string
+	if ci := decl.CI; ci != nil && ci.Awaiting.One != "" {
+		awaiting = []string{ci.Awaiting.One, ci.Awaiting.Many}
+	}
 	return vocabulary{
 		title:    regexp.QuoteMeta(decl.Title),
 		repo:     repo,
@@ -204,9 +223,19 @@ func vocabularyOf(decl forge.Declaration, web string) vocabulary {
 		decision: alt(decisions...),
 		lead:     alt(leads...),
 		verdict:  alt(verdicts...),
+		awaiting: alt(awaiting...),
 		part:     strings.Join(parts, `|`),
 		link:     regexp.QuoteMeta(web) + `/` + repo + `/` + alt(links...) + `/[1-9][0-9]*`,
 	}
+}
+
+// upTo is a pattern of 1 to n reduced name characters. Go's regexp counts a
+// repeat to 1000 at most, so a longer cap is two repeats.
+func upTo(n int) string {
+	if n <= 1000 {
+		return pChars + `{1,` + strconv.Itoa(n) + `}`
+	}
+	return pChars + `{1,1000}` + pChars + `{0,` + strconv.Itoa(n-1000) + `}`
 }
 
 // alt is the alternation of words, each quoted; of no words, a pattern that
@@ -326,9 +355,9 @@ func randFact(r *rand.Rand) differ.Fact {
 	}
 }
 
-// randToyEntry is randEntry with the toy's closed values in place of
-// GitHub's, in a random space of the toy's, none, or a hostile one.
-func randToyEntry(r *rand.Rand, decl forge.Declaration) digest.Entry {
+// randEntryOf is randEntry with decl's closed values in place of GitHub's,
+// in a random space of decl's, none, or a hostile one.
+func randEntryOf(r *rand.Rand, decl forge.Declaration) digest.Entry {
 	e := randEntry(r)
 	var spaces, values, standings []string
 	for _, sp := range decl.Spaces {
@@ -346,11 +375,15 @@ func randToyEntry(r *rand.Rand, decl forge.Declaration) digest.Entry {
 		standings = append(standings, s.Value)
 	}
 	standings = append(standings, "", forge.Unknown)
-	decisions := append(slices.Clone(decl.Decisions.Values), "")
+	var decided []string
+	if decl.Decisions != nil {
+		decided = decl.Decisions.Values
+	}
+	decisions := append(slices.Clone(decided), "")
 	e.Binding.Thread.Space = randVocab(r, append(spaces, "")...)
 	for i := range e.Facts {
 		f := &e.Facts[i]
-		f.Value = randVocab(r, append(values, decl.Decisions.Values...)...)
+		f.Value = randVocab(r, append(values, decided...)...)
 		f.ReviewDecision = randVocab(r, decisions...)
 		f.Actor.Standing = randVocab(r, standings...)
 	}
@@ -529,10 +562,38 @@ var _ = Describe("Build with hostile input", func() {
 		for iteration := range 500 {
 			entries := make([]digest.Entry, r.IntN(6))
 			for i := range entries {
-				entries[i] = randToyEntry(r, decl)
+				entries[i] = randEntryOf(r, decl)
 			}
 
 			d := digest.Build(entries, speaks(randAuthors(), decl, toyWebOf), randString(r), randOptions(r))
+
+			for line := range strings.SplitSeq(d.Text, "\n") {
+				Expect(matchesAny(patterns, line)).To(BeTrue(), "iteration %d: line %q is not a template line", iteration, line)
+			}
+			opening, closing, ok := digest.Tokens(d.Text)
+			Expect([]any{opening, closing, ok}).To(Equal([]any{d.Token, d.Token, true}), "iteration %d", iteration)
+		}
+	})
+
+	It("emits only template lines in GitLab's words, its caps on logins and paths among them", func() {
+		decl := gitlab.Declaration()
+		patterns := patternsFor(vocabularyOf(decl, gitLabWeb))
+		for iteration := range 500 {
+			entries := make([]digest.Entry, r.IntN(6))
+			for i := range entries {
+				entries[i] = randEntryOf(r, decl)
+				// Names beyond GitLab's caps of 1024 and 255, so they are cut.
+				if r.IntN(3) == 0 {
+					entries[i].Binding.Thread.Repo = strings.Repeat(randLongName(r), 5)
+				}
+				for j := range entries[i].Facts {
+					if r.IntN(3) == 0 {
+						entries[i].Facts[j].Actor.Login = randLongName(r) + randLongName(r)
+					}
+				}
+			}
+
+			d := digest.Build(entries, speaks(randAuthors(), decl, gitLabWebOf), randString(r), randOptions(r))
 
 			for line := range strings.SplitSeq(d.Text, "\n") {
 				Expect(matchesAny(patterns, line)).To(BeTrue(), "iteration %d: line %q is not a template line", iteration, line)

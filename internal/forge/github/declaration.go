@@ -62,6 +62,7 @@ func Declaration() forge.Declaration {
 			AwaitingConclusions: []string{"ACTION_REQUIRED"},
 			RunningStatuses:     []string{"IN_PROGRESS"},
 			AwaitingStatuses:    []string{"WAITING"},
+			Awaiting:            forge.Nouns{One: "check awaiting approval", Many: "checks awaiting approval"},
 		},
 		Items: []forge.ItemWords{
 			{Kind: forge.Comment, Noun: forge.Nouns{One: "comment", Many: "comments"}},

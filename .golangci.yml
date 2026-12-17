@@ -4,9 +4,11 @@ version: "2"
 
 run:
   timeout: 5m
-  # Integration specs sit behind a build tag; the analyzers must see them.
+  # Integration and live GitLab specs sit behind build tags; the analyzers
+  # must see them.
   build-tags:
     - integration
+    - gitlab
 
 formatters:
   enable:
@@ -137,9 +139,10 @@ linters:
               desc: "logging is log/slog"
             - pkg: "github.com/rs/zerolog"
               desc: "logging is log/slog"
-        # Only the cli and main import a provider; specs may, to build
-        # fixtures. internal/forge's layout spec also checks the neutral
-        # packages, since a glob that matches nothing passes silently.
+        # Only the cli and main import GitHub's or GitLab's provider; specs
+        # may, to build fixtures. The toy has its own rule below.
+        # internal/forge's layout spec also checks the neutral packages,
+        # since a glob that matches nothing passes silently.
         providers:
           files:
             - "$all"
@@ -147,17 +150,39 @@ linters:
             - "!**/cmd/**"
             - "!**/internal/cli/**"
             - "!**/internal/forge/github/**"
+            - "!**/internal/forge/gitlab/**"
             - "!**/internal/forge/toy/**"
           deny:
             - pkg: "github.com/jhoblitt/claude-notify/internal/forge/github"
               desc: "only internal/cli and cmd import a provider"
-            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/toy"
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/gitlab"
               desc: "only internal/cli and cmd import a provider"
+        # The toy is a provider only specs use; internal/forge's layout spec
+        # also checks that no binary depends on it.
+        toy-only-in-specs:
+          files:
+            - "$all"
+            - "!$test"
+            - "!**/internal/forge/toy/**"
+          deny:
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/toy"
+              desc: "only specs import the toy"
         provider-github:
           files:
             - "**/internal/forge/github/**"
             - "!$test"
           deny:
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/gitlab"
+              desc: "no provider imports another"
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/toy"
+              desc: "no provider imports another"
+        provider-gitlab:
+          files:
+            - "**/internal/forge/gitlab/**"
+            - "!$test"
+          deny:
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/github"
+              desc: "no provider imports another"
             - pkg: "github.com/jhoblitt/claude-notify/internal/forge/toy"
               desc: "no provider imports another"
         provider-toy:
@@ -166,6 +191,8 @@ linters:
             - "!$test"
           deny:
             - pkg: "github.com/jhoblitt/claude-notify/internal/forge/github"
+              desc: "no provider imports another"
+            - pkg: "github.com/jhoblitt/claude-notify/internal/forge/gitlab"
               desc: "no provider imports another"
     gosec:
       excludes:

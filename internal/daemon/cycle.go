@@ -13,6 +13,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/pace"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -48,14 +49,22 @@ type thread struct {
 	// skipped: the detection read of the thread's host failed as a whole,
 	// so the sweep leaves the thread alone.
 	skipped bool
+	// postponed is set when one of the thread's due reads was skipped or
+	// deferred: the thread is then neither processed, remembered nor counted
+	// a miss, and is read again next sweep.
+	postponed postponement
 	// overdue: the thread has gone Config.UnreadableAfter sweeps, this one
-	// included, without a usable read.
+	// included, without a usable read, or Config.SkippedUnreadableAfter with
+	// its reads postponed.
 	overdue bool
 
 	baseline          bool // some binding needs a baseline
 	contentDue, ciDue bool
 	content           *forge.Content
 	checks            *forge.HeadChecks // a CI read for det's head; nil when none
+	// members are the member lookups' answers for the actors of content,
+	// by login in lower case; nil when none was wanted.
+	members map[string]memberAnswer
 
 	// incomplete is set when a binding was skipped or its result was not
 	// kept, so the reads are made again next sweep.
@@ -64,6 +73,18 @@ type thread struct {
 	// nothing failed, but the reads are made again next sweep.
 	reread bool
 }
+
+// postponement is why a thread's reads were put off for a sweep.
+type postponement int
+
+const (
+	notPostponed postponement = iota
+	// skippedRead: a read was refused by the host's pace or a hold, or cut
+	// by the host's share of the sweep, or was not made after one was.
+	skippedRead
+	// deferredRead: the provider deferred a read.
+	deferredRead
+)
 
 // sweepRank orders sweep outcomes, the worst last.
 var sweepRank = map[string]int{SweepOK: 0, SweepPartial: 1, SweepBudgetFloor: 2, SweepDetectFailed: 3}
@@ -88,6 +109,57 @@ type hostSweep struct {
 	budget   forge.Budget
 	// reads is set when the budget allowed the content and CI reads.
 	reads bool
+
+	// detectPostponed is set when the detection read as a whole was skipped
+	// or deferred.
+	detectPostponed bool
+	// cut reports whether the host's read context has ended while the
+	// sweep's is still live; set once the host's reads begin.
+	cut func() bool
+	// ended is set once a read of the host was skipped: the pace, the hold
+	// or the share that refused it refuses the rest, so the host's other due
+	// reads are skipped unmade.
+	ended bool
+	// skipped and deferred count the threads whose due reads were skipped,
+	// or deferred.
+	skipped, deferred int
+	// lookups counts the member lookups made; failed holds those that were
+	// made and failed, each counted no membership for the rest of the sweep;
+	// notLookedUp counts the threads postponed for a lookup not made.
+	lookups     int
+	failed      map[memberKey]bool
+	notLookedUp int
+}
+
+// postponement judges a failed read of the host: skipped when the pace or a
+// hold refused it, or when it failed with a context's error once the host's
+// read context ended while the sweep's is still live; deferred when the
+// provider deferred it; otherwise not postponed, a failed read.
+func (s *hostSweep) postponement(err error) postponement {
+	switch {
+	case errors.Is(err, pace.ErrNoSlot), errors.Is(err, pace.ErrHeldBack),
+		s.cut() && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)):
+		return skippedRead
+	case errors.Is(err, forge.ErrDeferred):
+		return deferredRead
+	}
+	return notPostponed
+}
+
+// postpone puts t's reads off for p, counting t once; a skip ends the host's
+// reads for the sweep.
+func (s *hostSweep) postpone(t *thread, p postponement) {
+	if t.postponed == notPostponed {
+		t.postponed, t.incomplete = p, true
+		if p == skippedRead {
+			s.skipped++
+		} else {
+			s.deferred++
+		}
+	}
+	if p == skippedRead {
+		s.ended = true
+	}
 }
 
 // outcome is the host's sweep outcome.
@@ -95,7 +167,7 @@ func (s *hostSweep) outcome() string {
 	switch {
 	case len(s.threads) == 0:
 		return SweepOK
-	case s.unavailable:
+	case s.unavailable, s.detectPostponed:
 		return SweepPartial
 	case !s.detected:
 		return SweepDetectFailed
@@ -118,25 +190,27 @@ func (s *hostSweep) outcome() string {
 // deliverer and then stores the new record, and finally flushes the
 // deliverer. It fails when a host's detection read failed as a whole, that
 // host's threads left alone and every other host's read; per-thread
-// failures are logged. A sweep ends at Config.SweepTimeout whatever it is
-// waiting on; the flush runs under ctx, with the deliverer's own deadlines,
-// so a sweep that ran out of time still sends what waits.
+// failures are logged. A sweep's reads end at Config.SweepTimeout whatever
+// they are waiting on, and with more than one host each host's reads end at
+// its own share of it. The bindings are then processed, and the deliverer
+// flushed with its own deadlines, under a fresh Config.SweepTimeout from
+// ctx, so no read can use up the time a sweep decides and sends in.
 func (d *Daemon) Cycle(ctx context.Context) error {
 	d.cycleMu.Lock()
 	defer d.cycleMu.Unlock()
 	d.inferIfDue(ctx)
 	sweepCtx, cancel := context.WithTimeout(ctx, d.cfg.SweepTimeout)
-	err := d.sweepAll(sweepCtx)
-	cancel()
-	d.deps.Deliverer.Flush(ctx)
-	return err
+	defer cancel()
+	return d.sweepAll(ctx, sweepCtx)
 }
 
-// sweepAll is Cycle up to the flush.
-func (d *Daemon) sweepAll(ctx context.Context) error {
+// sweepAll is Cycle after inference: the reads under sweepCtx, then the
+// processing and the flush under a context of their own from ctx.
+func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 	now := d.deps.Clock.Now()
 	d.deps.Policy.Expire(now)
-	d.retryMoves(ctx)
+	d.expireMembers(now)
+	d.retryMoves(sweepCtx)
 
 	threads := d.threads(d.deps.Store.Bindings())
 	sweeps := d.hostSweeps()
@@ -150,21 +224,26 @@ func (d *Daemon) sweepAll(ctx context.Context) error {
 	}
 	var errs []error
 	for _, h := range d.hosts {
-		if sweeps[h].unavailable {
-			notRead(sweeps[h].threads)
-			d.countMisses(sweeps[h].threads)
+		s := sweeps[h]
+		if s.unavailable {
+			notRead(s.threads)
+			d.countMisses(s.threads)
 			continue
 		}
-		if err := d.sweepHost(ctx, h, sweeps[h], now); err != nil {
+		if err := d.sweepHost(sweepCtx, h, s, now); err != nil {
 			errs = append(errs, err)
 		}
+		d.notePostponed(sweepCtx, h, s)
 	}
-	d.unknownHosts(ctx, unknown)
+	d.unknownHosts(sweepCtx, unknown)
+	d.countPostponed(threads)
 	d.rememberPushes(threads, now)
 
+	ctx, cancel := context.WithTimeout(ctx, d.cfg.SweepTimeout)
+	defer cancel()
 	byNode := map[nodeKey]*thread{}
 	for _, t := range threads {
-		if !t.skipped {
+		if !t.skipped && t.postponed == notPostponed {
 			byNode[t.key] = t
 		}
 	}
@@ -188,6 +267,7 @@ func (d *Daemon) sweepAll(ctx context.Context) error {
 		outcome = worse(outcome, sweeps[h].outcome())
 	}
 	d.recordSweep(now, outcome, sweeps)
+	d.deps.Deliverer.Flush(ctx)
 	if len(errs) > 0 {
 		return fmt.Errorf("detecting bound threads: %w", errors.Join(errs...))
 	}
@@ -208,18 +288,37 @@ func (d *Daemon) hostSweeps() map[*hostState]*hostSweep {
 
 // sweepHost makes the detection read of s's threads through h's reader,
 // matching each detection to its thread by node id, and the content and CI
-// reads that are due unless h's budget is below the floor. A detection read
-// that fails as a whole leaves every thread of h skipped, and is returned.
+// reads that are due unless h's budget is below the floor, which an unmetered
+// host never is judged against, each content read with the member lookups
+// its facts need (readContent). The reads run under h's read context
+// (readContext), after h is prepared (prepare); one that fails to prepare is
+// not read, its threads count a miss, and its error is returned. A detection
+// read that fails as a whole leaves every thread of h skipped, and is
+// returned; one skipped or deferred as a whole postpones every thread.
 func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now time.Time) error {
 	if len(s.threads) == 0 {
 		return nil
 	}
+	if err := d.prepare(ctx, h); err != nil {
+		notRead(s.threads)
+		d.countMisses(s.threads)
+		return err
+	}
+	ctx, cancel := d.readContext(ctx, s)
+	defer cancel()
 	ids := make([]string, len(s.threads))
 	for i, t := range s.threads {
 		ids[i] = t.key.node
 	}
 	dets, budget, err := h.Reader.Detect(ctx, ids)
 	if err != nil {
+		if p := s.postponement(err); p != notPostponed {
+			s.detectPostponed = true
+			for _, t := range s.threads {
+				s.postpone(t, p)
+			}
+			return nil
+		}
 		for _, t := range s.threads {
 			t.skipped = true
 		}
@@ -228,7 +327,7 @@ func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now 
 	s.detected, s.budget = true, budget
 	d.deps.Deliverer.Swept(h.Name, now)
 
-	s.reads = budget.Remaining >= d.cfg.BudgetFloor
+	s.reads = h.decl.Unmetered || budget.Remaining >= d.cfg.BudgetFloor
 	if !s.reads {
 		d.log.WarnContext(ctx, "github budget below the floor; no content or ci reads this sweep",
 			slog.Int("remaining", budget.Remaining), slog.Int("floor", d.cfg.BudgetFloor), slog.String("host", h.Name))
@@ -245,14 +344,111 @@ func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now 
 		if !ok {
 			det = forge.Detection{NodeID: t.key.node, Err: errNotDetected}
 		}
-		d.detected(ctx, t, det, now)
+		d.detected(ctx, s, t, det, now)
 	}
 	if s.reads {
-		d.readContent(ctx, h, s.threads)
-		d.readChecks(ctx, h, s.threads)
+		if d.ordered(h) {
+			// The CI read first: one batch serves every thread due, so a
+			// pace that runs out among the content reads still leaves the
+			// threads read before it read in full.
+			d.readChecks(ctx, h, s, now)
+			d.readContent(ctx, h, s, now)
+		} else {
+			d.readContent(ctx, h, s, now)
+			d.readChecks(ctx, h, s, now)
+		}
 		d.countMisses(s.threads)
 	}
 	return nil
+}
+
+// prepare runs h's Prepare, in a daemon of more than one host, within
+// min(Config.AccountTimeout, Config.SweepTimeout / 4H), so all hosts'
+// together take at most a quarter of the sweep.
+func (d *Daemon) prepare(ctx context.Context, h *hostState) error {
+	if len(d.hosts) == 1 || h.prepare == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, min(d.cfg.AccountTimeout, d.cfg.SweepTimeout/time.Duration(4*len(d.hosts))))
+	defer cancel()
+	if err := h.prepare(ctx); err != nil {
+		return fmt.Errorf("preparing the reads of %s: %w", h.Name, err)
+	}
+	return nil
+}
+
+// readContext returns the context every read of h in this sweep runs under,
+// and sets s.cut. In a daemon of one host it is ctx, the sweep's own; with H
+// hosts it ends Config.SweepTimeout / 2H from now, so all hosts' reads
+// together take at most half the sweep and a slow host costs another none of
+// its share.
+func (d *Daemon) readContext(ctx context.Context, s *hostSweep) (context.Context, context.CancelFunc) {
+	if len(d.hosts) == 1 {
+		s.cut = func() bool { return false }
+		return ctx, func() {}
+	}
+	rctx, cancel := context.WithTimeout(ctx, d.cfg.SweepTimeout/time.Duration(2*len(d.hosts)))
+	s.cut = func() bool { return rctx.Err() != nil && !ended(ctx) }
+	return rctx, cancel
+}
+
+// ended reports whether ctx has ended: it reports an error, or its deadline
+// has passed, which a context made with a timeout reports only once its
+// timer has fired.
+func ended(ctx context.Context) bool {
+	if ctx.Err() != nil {
+		return true
+	}
+	deadline, ok := ctx.Deadline()
+	return ok && !time.Now().Before(deadline)
+}
+
+// ordered reports whether h's due reads are taken least recently read first:
+// on a paced host, and on every host of a daemon of more than one host. A
+// daemon whose one host is not paced reads in binding order.
+func (d *Daemon) ordered(h *hostState) bool {
+	return h.pace != nil || len(d.hosts) > 1
+}
+
+// inReadOrder returns threads in the order h's due reads take them: on a
+// host whose reads are ordered, least recently read first by the first of
+// lasts, ties broken by the next, a thread never read (zero) first and
+// remaining ties in the order given; on any other, as given.
+func (d *Daemon) inReadOrder(h *hostState, threads []*thread, lasts ...func(threadMemory) time.Time) []*thread {
+	if !d.ordered(h) {
+		return threads
+	}
+	out := slices.Clone(threads)
+	slices.SortStableFunc(out, func(a, b *thread) int {
+		for _, last := range lasts {
+			if c := last(d.memory[a.key]).Compare(last(d.memory[b.key])); c != 0 {
+				return c
+			}
+		}
+		return 0
+	})
+	return out
+}
+
+// notePostponed logs at debug the threads whose reads of h this sweep
+// skipped or deferred, and warns, once a run, when a due read of h has been
+// skipped Config.SkippedWarnAfter sweeps in a row.
+func (d *Daemon) notePostponed(ctx context.Context, h *hostState, s *hostSweep) {
+	host := digest.Reduce(h.Name, maxNameLen)
+	if s.skipped+s.deferred > 0 {
+		d.log.DebugContext(ctx, "reads skipped or deferred this sweep",
+			slog.String("host", host), slog.Int("skipped", s.skipped), slog.Int("deferred", s.deferred))
+	}
+	if s.skipped == 0 {
+		h.skipStreak = 0
+		return
+	}
+	h.skipStreak++
+	if h.skipStreak >= d.cfg.SkippedWarnAfter && d.warnOnce("skipped reads "+h.key) {
+		d.log.WarnContext(ctx, "reads were skipped for the host's pace or its share of the sweep in 5 sweeps in a row; "+
+			"raise its requests-per-minute, bind fewer threads, or check that it answers promptly",
+			slog.String("host", host), slog.Int("skipped", s.skipped))
+	}
 }
 
 // unknownHosts counts a miss for each of threads, whose hosts are not in the
@@ -302,9 +498,16 @@ func (d *Daemon) threads(bs []registry.Binding) []*thread {
 }
 
 // detected takes t's detection, decides whether it is readable, and works out
-// which reads are due from the daemon's memory and the bindings' records.
-func (d *Daemon) detected(ctx context.Context, t *thread, det forge.Detection, now time.Time) {
+// which reads are due from the daemon's memory and the bindings' records. A
+// detection skipped or deferred postpones t.
+func (d *Daemon) detected(ctx context.Context, s *hostSweep, t *thread, det forge.Detection, now time.Time) {
 	t.det = det
+	if det.Err != nil {
+		if p := s.postponement(det.Err); p != notPostponed {
+			s.postpone(t, p)
+			return
+		}
+	}
 	switch {
 	case errors.Is(det.Err, forge.ErrBatchFailed):
 		d.log.WarnContext(ctx, "detection batch failed; thread skipped this sweep",
@@ -331,7 +534,7 @@ func (d *Daemon) detected(ctx context.Context, t *thread, det forge.Detection, n
 	m := d.memory[t.key]
 	m.see(det, now)
 	d.memory[t.key] = m
-	t.contentDue = m.contentDue(det, t.baseline)
+	t.contentDue = m.contentDue(det, t.baseline, t.decl.Reread, now)
 	t.ciDue = m.ciDue(t.decl, det, recs, now, d.cfg)
 }
 
@@ -346,44 +549,101 @@ func matchesBindings(det forge.Detection, bs []registry.Binding) bool {
 	return true
 }
 
-func (d *Daemon) readContent(ctx context.Context, h *hostState, threads []*thread) {
-	for _, t := range threads {
-		if !t.readable || !t.contentDue {
+// readContent makes the content reads due of s's threads not postponed, in
+// h's read order, each followed by the member lookups its facts need
+// (lookUpMembers), so a thread whose content was read within the host's pace
+// has its lookups within it too or is the one postponed; once a read of h
+// was skipped, the rest are skipped unmade. Threads read equally recently
+// are taken least recently looked up first.
+func (d *Daemon) readContent(ctx context.Context, h *hostState, s *hostSweep, now time.Time) {
+	var account string
+	if h.decl.Lookup != nil {
+		d.mu.Lock()
+		account = h.account
+		d.mu.Unlock()
+	}
+	order := d.inReadOrder(h, s.threads,
+		func(m threadMemory) time.Time { return m.contentReadAt }, func(m threadMemory) time.Time { return m.membersAt })
+	for _, t := range order {
+		if !t.readable || !t.contentDue || t.postponed != notPostponed {
+			continue
+		}
+		if s.ended {
+			s.postpone(t, skippedRead)
 			continue
 		}
 		c, err := h.Reader.Content(ctx, t.det, d.cfg.ContentWindow)
 		if err != nil {
+			if p := s.postponement(err); p != notPostponed {
+				s.postpone(t, p)
+				continue
+			}
 			d.log.WarnContext(ctx, "content read failed; thread skipped this sweep",
 				slog.String("thread", t.bindings[0].Thread.String()), slog.Any("error", err))
 			continue
 		}
 		t.content = &c
+		m := d.memory[t.key]
+		m.contentReadAt = now
+		d.memory[t.key] = m
+		if h.decl.Lookup != nil {
+			d.lookUpMembers(ctx, h, s, t, account, now)
+		}
+	}
+	if s.notLookedUp > 0 {
+		d.log.DebugContext(ctx, "member lookups not made; their threads are read again next sweep",
+			slog.String("host", digest.Reduce(h.Name, maxNameLen)), slog.Int("threads", s.notLookedUp))
 	}
 }
 
-// readChecks makes the sweep's one CI read of h. A result for another head
-// than the detection's counts as no read: the differ would discard it, and
-// a baseline needs checks for the current head.
-func (d *Daemon) readChecks(ctx context.Context, h *hostState, threads []*thread) {
-	var ds []forge.Detection
-	for _, t := range threads {
-		if t.readable && t.ciDue {
-			ds = append(ds, t.det)
+// readChecks makes the sweep's one CI read of h, of the threads due one and
+// not postponed, in h's read order. A result for another head than the
+// detection's counts as no read: the differ would discard it, and a
+// baseline needs checks for the current head.
+func (d *Daemon) readChecks(ctx context.Context, h *hostState, s *hostSweep, now time.Time) {
+	var due []*thread
+	for _, t := range d.inReadOrder(h, s.threads, func(m threadMemory) time.Time { return m.ciReadAt }) {
+		if t.readable && t.ciDue && t.postponed == notPostponed {
+			due = append(due, t)
 		}
 	}
-	if len(ds) == 0 {
+	if len(due) == 0 {
 		return
+	}
+	if s.ended {
+		for _, t := range due {
+			s.postpone(t, skippedRead)
+		}
+		return
+	}
+	ds := make([]forge.Detection, len(due))
+	for i, t := range due {
+		ds[i] = t.det
 	}
 	res, err := h.Reader.Checks(ctx, ds)
 	if err != nil {
+		if p := s.postponement(err); p != notPostponed {
+			for _, t := range due {
+				s.postpone(t, p)
+			}
+			return
+		}
 		d.log.WarnContext(ctx, "ci read failed", slog.Int("threads", len(ds)), slog.Any("error", err))
 		return
 	}
-	for _, t := range threads {
-		if !t.readable || !t.ciDue {
-			continue
-		}
+	for _, t := range due {
 		hc, ok := res[t.key.node]
+		if ok && hc.Err != nil {
+			if p := s.postponement(hc.Err); p != notPostponed {
+				s.postpone(t, p)
+				continue
+			}
+		}
+		if ok && hc.Err == nil {
+			m := d.memory[t.key]
+			m.ciReadAt = now
+			d.memory[t.key] = m
+		}
 		switch {
 		case !ok:
 			d.log.WarnContext(ctx, "ci read returned nothing for thread",
@@ -408,10 +668,14 @@ func (d *Daemon) readChecks(ctx context.Context, h *hostState, threads []*thread
 // countMisses counts, for each thread, the consecutive sweeps without a
 // usable read: its detection batch failed, a due content read failed, or a
 // binding's baseline lacks the content or CI read it needs. A usable read
-// clears the count. It runs only for a host whose sweep makes its reads,
-// and every sweep for a thread on a host not in the table or unavailable.
+// clears the count, and a thread whose reads were postponed leaves it as it
+// is. It runs only for a host whose sweep makes its reads, and every sweep
+// for a thread on a host not in the table, unavailable or not prepared.
 func (d *Daemon) countMisses(threads []*thread) {
 	for _, t := range threads {
+		if t.postponed != notPostponed {
+			continue
+		}
 		missed := t.batchFailed || t.readable && (t.contentDue && t.content == nil ||
 			t.baseline && (t.content == nil || hasHead(t.decl, t.det) && t.checks == nil))
 		if !missed && !t.readable {
@@ -428,12 +692,41 @@ func (d *Daemon) countMisses(threads []*thread) {
 	}
 }
 
+// countPostponed counts, for each of threads, the consecutive sweeps whose
+// reads of it were postponed; a sweep that read it, or failed to, ends the
+// run. A thread postponed Config.SkippedUnreadableAfter sweeps in a row is
+// diffed as unreadable, as one whose reads keep failing is, so its sessions
+// learn that its state is stale.
+func (d *Daemon) countPostponed(threads []*thread) {
+	for _, t := range threads {
+		if t.skipped {
+			continue
+		}
+		m, ok := d.memory[t.key]
+		switch {
+		case t.postponed != notPostponed:
+			m.postponed++
+		case !ok || m.postponed == 0:
+			continue
+		default:
+			m.postponed = 0
+		}
+		d.memory[t.key] = m
+		if m.postponed >= d.cfg.SkippedUnreadableAfter {
+			t.postponed, t.readable, t.overdue = notPostponed, false, true
+			t.content, t.checks = nil, nil
+			notRead([]*thread{t})
+		}
+	}
+}
+
 // rememberPushes records the push access every review in the sweep's content
 // reads reported, under the host and path as bound, which are the names the
-// policy judges the thread's facts by.
+// policy judges the thread's facts by. A postponed thread's content is not
+// used.
 func (d *Daemon) rememberPushes(threads []*thread, now time.Time) {
 	for _, t := range threads {
-		if t.content == nil {
+		if t.content == nil || t.postponed != notPostponed {
 			continue
 		}
 		for i := range t.content.Items {
@@ -463,8 +756,9 @@ func (d *Daemon) processBound(ctx context.Context, t *thread, b registry.Binding
 	d.process(ctx, t, cur, now)
 }
 
-// process diffs one binding, has its facts decided and offered, and then
-// stores its new record. A binding whose reads are missing is skipped and
+// process diffs one binding, fills its facts' actors from the thread's member
+// lookups (fillFacts), has its facts decided and offered, and then stores its
+// new record. A binding whose reads are missing is skipped and
 // its record left alone, until the thread is overdue: then a missing content
 // read, or a failed detection batch, is diffed as unreadable, and a baseline
 // missing only its CI read is made without it. A thread diffed as
@@ -498,6 +792,7 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 		}
 	}
 	facts, next := differ.Diff(in, d.cfg.Grace, d.cfg.FewerChecksWait)
+	fillFacts(t, facts)
 	if len(facts) > 0 {
 		// The deliverer and the budgets key facts by the binding's thread,
 		// whatever the provider now calls it.
@@ -533,15 +828,16 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 }
 
 // remember commits what the sweep read of t to the daemon's memory, but only
-// when every binding of t kept its result, so a skipped or failed binding is
-// read again next sweep.
+// when every binding of t kept its result and none of its reads was
+// postponed, so a skipped, deferred or failed binding is read again next
+// sweep.
 func (d *Daemon) remember(t *thread, now time.Time) {
-	if !t.readable || t.incomplete || t.reread {
+	if !t.readable || t.incomplete || t.reread || t.postponed != notPostponed {
 		return
 	}
 	m := d.memory[t.key]
 	if t.content != nil {
-		m.contentRead, m.updatedAt = true, t.det.UpdatedAt
+		m.contentRead, m.updatedAt, m.fingerprint, m.contentAt = true, t.det.UpdatedAt, t.det.Fingerprint, now
 	}
 	if t.checks != nil {
 		m.readChecks(t.decl, t.det, t.checks.Checks, now)
@@ -561,7 +857,7 @@ func (d *Daemon) recordSweep(at time.Time, outcome string, sweeps map[*hostState
 		if s.unavailable {
 			continue
 		}
-		h.outcome = s.outcome()
+		h.outcome, h.skipped = s.outcome(), s.skipped
 		if s.detected {
 			h.budget = s.budget
 		}

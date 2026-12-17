@@ -189,7 +189,10 @@ type StatusResult struct {
 // HostStatus is one host the daemon reads. Account is the host's account
 // login, reduced as a digest reduces a name. Outcome is a sweep outcome,
 // that of the host's own reads in the last sweep, and the budget is the one
-// its last detection read reported.
+// its last detection read reported. Pace is a paced host's requests a
+// minute, and HeldUntil when the hold a 429 set on it ends, while it does.
+// Skipped counts the threads whose due reads the host's last sweep skipped
+// for its pace, a hold or its share of the sweep, each thread once.
 type HostStatus struct {
 	Host            string    `json:"host"`
 	Provider        string    `json:"provider"`
@@ -199,6 +202,9 @@ type HostStatus struct {
 	Outcome         string    `json:"outcome"`
 	BudgetRemaining int       `json:"budget_remaining,omitzero"`
 	BudgetResetAt   time.Time `json:"budget_reset_at,omitzero"`
+	Pace            int       `json:"pace,omitzero"`
+	HeldUntil       time.Time `json:"held_until,omitzero"`
+	Skipped         int       `json:"skipped,omitzero"`
 }
 
 // PendingPreview is a session's deliver.Preview: the thread sections of the

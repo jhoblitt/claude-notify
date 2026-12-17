@@ -202,6 +202,12 @@ func statusText(code int) string {
 	return strconv.Itoa(code) + " " + http.StatusText(code)
 }
 
+// Member answers forge.ErrNotFound without a request: GitHub reports every
+// actor's standing, so its declaration has no member lookup.
+func (*Client) Member(context.Context, string, string) (forge.Membership, error) {
+	return forge.Membership{}, forge.ErrNotFound
+}
+
 // splitRepo splits an "owner/name" repository.
 func splitRepo(repo string) (owner, name string, ok bool) {
 	owner, name, ok = strings.Cut(repo, "/")

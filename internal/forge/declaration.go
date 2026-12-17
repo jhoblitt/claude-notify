@@ -85,12 +85,18 @@ type Decisions struct {
 	None   string
 }
 
-// CI declares how a provider's checks and rollups classify. It has no
-// words: the summary the digest prints is the core's.
+// CI declares how a provider's checks and rollups classify, and its one
+// phrase; the rest of the summary the digest prints is the core's.
 type CI struct {
 	Rollups, FailingRollups, Statuses, Conclusions []string
 	Passing, Failing, AwaitingConclusions          []string // conclusions
 	RunningStatuses, AwaitingStatuses              []string // statuses of a check with no conclusion
+	// NeutralRollups are the rollups under which a head is neither green
+	// nor failing, whatever its checks say.
+	NeutralRollups []string
+	// Awaiting is the phrase that follows the number of awaiting checks in
+	// a passing summary; required when either awaiting set is not empty.
+	Awaiting Nouns
 }
 
 // CheckClass is where one check stands. The zero value is unknown.
@@ -137,6 +143,12 @@ func (c *CI) FailingRollup(v string) bool {
 	return slices.Contains(c.FailingRollups, v)
 }
 
+// NeutralRollup reports whether the provider counts a head with rollup v
+// as neither green nor failing.
+func (c *CI) NeutralRollup(v string) bool {
+	return slices.Contains(c.NeutralRollups, v)
+}
+
 // ItemWords are the words for one kind of item.
 type ItemWords struct {
 	Kind ItemKind
@@ -173,6 +185,21 @@ type CommitReports struct {
 	Batch int
 }
 
+// MemberLookup declares that a provider may report an actor with no
+// standing, and answers Client.Member for one.
+type MemberLookup struct {
+	// None is the standing of an actor whose lookup was made and failed.
+	None string
+}
+
+// Withdrawal declares that a reviewer's verdict is withdrawn by its
+// absence: a review of a verdict in Of missing from a complete read of a
+// subject's reviews is reported as one of verdict As.
+type Withdrawal struct {
+	Of []string
+	As string
+}
+
 // Declaration is a provider's closed vocabularies and the fixed words the
 // program prints for them. Only a declaration that passes Validate is
 // registered, so every word printed from one is safe to print.
@@ -204,6 +231,17 @@ type Declaration struct {
 	Derived *DerivedWords
 	// Commits is nil for a provider that reports no commits.
 	Commits *CommitReports
+	// Unmetered is set for a provider that reports no request budget: its
+	// hosts are paced instead of judged against a budget floor.
+	Unmetered bool
+	// Reread is how long a subject's content may go unread while nothing
+	// shows it changed; 0 for no limit.
+	Reread time.Duration
+	// Lookup is nil for a provider that reports every actor's standing.
+	Lookup *MemberLookup
+	// Withdrawal is nil for a provider whose verdicts are withdrawn only by
+	// a later review.
+	Withdrawal *Withdrawal
 }
 
 // Unconfigured is the declaration of a host the program does not know: no
@@ -320,7 +358,48 @@ func (d *Declaration) Validate() error {
 			v.fail("Commits", "no kind forge.Change marked Change")
 		}
 	}
+	if d.Reread != 0 && (d.Reread < time.Minute || d.Reread > 24*time.Hour) {
+		v.fail("Reread", "not 0 or in 1m..24h")
+	}
+	if d.Lookup != nil {
+		if _, ok := d.StandingOf(d.Lookup.None); !ok {
+			v.fail("Lookup.None", "names no declared standing")
+		}
+	}
+	d.validateWithdrawal(v)
 	return errors.Join(v.errs...)
+}
+
+func (d *Declaration) validateWithdrawal(v *validator) {
+	w := d.Withdrawal
+	if w == nil {
+		return
+	}
+	declared := func(value string) bool {
+		return slices.ContainsFunc(d.Verdicts, func(x Verdict) bool { return x.Value == value })
+	}
+	if len(w.Of) == 0 {
+		v.fail("Withdrawal.Of", "empty")
+	}
+	for i, of := range w.Of {
+		switch {
+		case !declared(of):
+			v.fail(fmt.Sprintf("Withdrawal.Of[%d]", i), "names no declared verdict")
+		case slices.Contains(w.Of[:i], of):
+			v.fail(fmt.Sprintf("Withdrawal.Of[%d]", i), "duplicate")
+		}
+	}
+	switch {
+	case !declared(w.As):
+		v.fail("Withdrawal.As", "names no declared verdict")
+	case slices.Contains(w.Of, w.As):
+		v.fail("Withdrawal.As", "among the verdicts withdrawn")
+	case d.VerdictOf(w.As).Unsubmitted:
+		v.fail("Withdrawal.As", "an unsubmitted verdict")
+	}
+	if !d.OtherKind.Reviews && !slices.ContainsFunc(d.Kinds, func(k Kind) bool { return k.Reviews }) {
+		v.fail("Withdrawal", "no kind has reviews")
+	}
 }
 
 func (d *Declaration) validateSpaces(v *validator) {
@@ -340,20 +419,33 @@ func (d *Declaration) validateKinds(v *validator) {
 	v.unique("Kinds", len(d.Kinds), func(i int) any { return d.Kinds[i].Kind }, "Kind")
 	for i, k := range d.Kinds {
 		field := fmt.Sprintf("Kinds[%d]", i)
+		if k.Kind != Change && k.Kind != Issue {
+			v.fail(field+".Kind", "not a known kind")
+		}
 		if _, ok := d.SpaceOf(k.Space); !ok {
 			v.fail(field+".Space", "names no declared space")
 		}
+		if k.Change && k.Kind != Change {
+			v.fail(field+".Change", "only forge.Change may be marked Change")
+		}
 		d.validateKind(v, field, k)
 	}
-	if d.OtherKind.Space != "" {
+	o := d.OtherKind
+	if o.Kind != 0 {
+		v.fail("OtherKind.Kind", "the other kind has no kind")
+	}
+	if o.Space != "" {
 		v.fail("OtherKind.Space", "the other kind has no space")
 	}
-	d.validateKind(v, "OtherKind", d.OtherKind)
+	if o.Change {
+		v.fail("OtherKind.Change", "the other kind is never a change")
+	}
+	d.validateKind(v, "OtherKind", o)
 }
 
 func (d *Declaration) validateKind(v *validator, field string, k Kind) {
 	v.word(field+".Noun", k.Noun)
-	if !linkPathPattern.MatchString(k.LinkPath) {
+	if !validLinkPath(k.LinkPath) {
 		v.fail(field+".LinkPath", "not a valid link path")
 	}
 	if k.Head && d.CI == nil {
@@ -364,10 +456,22 @@ func (d *Declaration) validateKind(v *validator, field string, k Kind) {
 	}
 }
 
+// validLinkPath reports whether p matches the link path pattern with no
+// segment . or .., which would resolve a link away from its subject.
+func validLinkPath(p string) bool {
+	return linkPathPattern.MatchString(p) &&
+		!slices.ContainsFunc(strings.Split(p, "/"), func(seg string) bool { return seg == "." || seg == ".." })
+}
+
 func (d *Declaration) validateStandings(v *validator) {
 	v.values("Standings", "Value", len(d.Standings), func(i int) string { return d.Standings[i].Value }, false)
 	for i, s := range d.Standings {
 		field := fmt.Sprintf("Standings[%d]", i)
+		// A wake list matches a standing by upper case, so two that differ
+		// only in case could not be told apart there.
+		if foldsOntoEarlier(d.Standings[:i], s.Value) {
+			v.fail(field+".Value", "duplicate without regard to case")
+		}
 		if strings.EqualFold(s.Value, "ANY") || strings.EqualFold(s.Value, "BOT") {
 			v.fail(field+".Value", "reserved")
 		}
@@ -390,6 +494,20 @@ func (d *Declaration) validateStandings(v *validator) {
 		}
 		v.nouns("Access.Description", a.Description, false)
 	}
+}
+
+// foldsOntoEarlier reports whether value equals one of earlier without
+// regard to case but none exactly; an exact repeat is reported as a
+// duplicate. Values are ASCII, where folding and upper case agree.
+func foldsOntoEarlier(earlier []Standing, value string) bool {
+	folds := false
+	for _, e := range earlier {
+		if e.Value == value {
+			return false
+		}
+		folds = folds || strings.EqualFold(e.Value, value)
+	}
+	return folds
 }
 
 func (d *Declaration) validateVerdicts(v *validator) {
@@ -421,6 +539,7 @@ func (c *CI) validate(v *validator) {
 		{"CI.AwaitingConclusions", c.AwaitingConclusions, c.Conclusions},
 		{"CI.RunningStatuses", c.RunningStatuses, c.Statuses},
 		{"CI.AwaitingStatuses", c.AwaitingStatuses, c.Statuses},
+		{"CI.NeutralRollups", c.NeutralRollups, c.Rollups},
 	} {
 		for i, s := range sub.set {
 			field := fmt.Sprintf("%s[%d]", sub.field, i)
@@ -431,6 +550,16 @@ func (c *CI) validate(v *validator) {
 				v.fail(field, "not among the values it refines")
 			}
 		}
+	}
+	for i, s := range c.NeutralRollups {
+		if c.FailingRollup(s) {
+			v.fail(fmt.Sprintf("CI.NeutralRollups[%d]", i), "also a failing rollup")
+		}
+	}
+	if (len(c.AwaitingStatuses) > 0 || len(c.AwaitingConclusions) > 0) && c.Awaiting == (Nouns{}) {
+		v.fail("CI.Awaiting", "missing, with an awaiting status or conclusion declared")
+	} else {
+		v.nouns("CI.Awaiting", c.Awaiting, true)
 	}
 }
 
@@ -460,11 +589,6 @@ func (d *Declaration) validateDerived(v *validator) {
 	}
 	if !d.declaresChange() {
 		v.fail("Derived", "no kind forge.Change marked Change")
-	}
-	for i, k := range d.Kinds {
-		if k.Change && k.Kind != Change {
-			v.fail(fmt.Sprintf("Kinds[%d].Change", i), "only forge.Change may be marked Change")
-		}
 	}
 }
 

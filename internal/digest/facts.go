@@ -339,7 +339,7 @@ func (r *renderer) level(f *differ.Fact) string {
 		case differ.CIStateFailing:
 			b.WriteString(r.failing(f.Names, f.Count))
 		case differ.CIStateGreen:
-			b.WriteString("PASSED." + awaiting(f.Count))
+			b.WriteString("PASSED." + r.awaiting(f.Count))
 		case differ.CIStatePending:
 			b.WriteString("PENDING.")
 		case differ.CIStateNoChecks:
@@ -459,7 +459,7 @@ func (r *renderer) failing(names []string, inProgress int) string {
 }
 
 func (r *renderer) passed(f *differ.Fact) string {
-	s := "PASSED." + awaiting(f.Count)
+	s := "PASSED." + r.awaiting(f.Count)
 	if f.Value != differ.ValueFewerChecks {
 		return s
 	}
@@ -479,9 +479,11 @@ func (r *renderer) by(i int) string {
 	return ""
 }
 
-func awaiting(n int) string {
-	if m := nonNegative(n); m > 0 {
-		return " " + count(m, "check", "checks") + " awaiting approval."
+// awaiting counts n awaiting checks in the provider's words for them.
+func (r *renderer) awaiting(n int) string {
+	ci := r.words.decl.CI
+	if m := nonNegative(n); m > 0 && ci != nil {
+		return " " + count(m, ci.Awaiting.One, ci.Awaiting.Many) + "."
 	}
 	return ""
 }

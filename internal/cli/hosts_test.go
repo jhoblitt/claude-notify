@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -10,6 +11,9 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/cli"
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
+	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
 var _ = Describe("the host table", func() {
@@ -21,6 +25,38 @@ var _ = Describe("the host table", func() {
 			Expect(h.Web).NotTo(BeEmpty(), "host %q", h.Name)
 		}
 	})
+
+	It("gives the policy github.com in GitHub's words, from the real registry", func() {
+		reg, table := cli.Providers()
+		p := policy.New(cli.PolicyHosts(reg, table), policy.Budgets{}, nil)
+
+		decl, web, ok := p.Wording("github.com")
+
+		Expect(ok).To(BeTrue())
+		Expect(web).To(Equal("https://github.com"))
+		Expect(decl).To(Equal(github.Declaration()))
+	})
+
+	It("fails a start whose account read outlasts the configured AccountTimeout with the deadline error",
+		SpecTimeout(timeout), func(ctx SpecContext) {
+			p := toy.New()
+			r := p.Reader("toy.test")
+			r.SetAccount("toy-me", nil)
+			DeferCleanup(r.BlockAccount())
+			e := cli.TestEdges{Run: fakeRunner(""), Providers: func() (*forge.Registry, []forge.Host) {
+				reg, err := forge.NewRegistry(p)
+				Expect(err).NotTo(HaveOccurred())
+				return reg, []forge.Host{{Name: "toy.test", Provider: "toy", Web: "https://toy.test"}}
+			}}
+			cfg, err := cli.LoadConfig(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			cfg.Daemon.AccountTimeout = 50 * time.Millisecond
+
+			err = cli.RunDaemon(ctx, e, cfg, control.SocketPath(runtimeDir()))
+
+			Expect(err).To(MatchError(context.DeadlineExceeded))
+			Expect(cfg.StateDir).NotTo(BeADirectory())
+		})
 
 	Describe("the configured GitHub API root", func() {
 		var (

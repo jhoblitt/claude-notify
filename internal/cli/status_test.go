@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
 	"time"
@@ -13,6 +14,8 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/control/controlfakes"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 )
 
 var _ = Describe("status", func() {
@@ -591,4 +594,126 @@ var _ = Describe("status over hosts", func() {
 				"  owner nowhere.test/a/b#17 (inferred)\n" +
 				"  owner github.com/o/r#18 (backport of #12, inferred)\n"))
 		})
+
+	Describe("a paced host and skipped reads", func() {
+		var octocat, crew daemon.HostStatus
+
+		BeforeEach(func() {
+			octocat = daemon.HostStatus{
+				Host: "github.com", Provider: "github", Account: "octocat", Available: true, Outcome: daemon.SweepOK,
+				BudgetRemaining: 4990, BudgetResetAt: at.Add(time.Hour),
+			}
+			crew = daemon.HostStatus{
+				Host: "toy.example.test", Provider: "toy", Account: "crew", Available: true, Outcome: daemon.SweepOK, Pace: 60,
+			}
+		})
+
+		DescribeTable("prints a paced host's pace in place of a budget, its hold while it lasts, and any host's skipped reads",
+			func(ctx SpecContext, change func(gh, toy *daemon.HostStatus), lines string) {
+				change(&octocat, &crew)
+				serve(withHosts(octocat, crew))
+
+				Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+				Expect(stdout.String()).To(HavePrefix(head + lines + "wake-associations: OWNER\n"))
+			},
+			Entry("neither held nor skipped", func(_, _ *daemon.HostStatus) {},
+				"host github.com: reads as octocat; budget 4990 remaining, resets 2026-12-09T11:00:00Z\n"+
+					"host toy.example.test: reads as crew; pace 60 requests a minute\n"),
+			Entry("held", func(_, toy *daemon.HostStatus) { toy.HeldUntil = at.Add(5 * time.Minute) },
+				"host github.com: reads as octocat; budget 4990 remaining, resets 2026-12-09T11:00:00Z\n"+
+					"host toy.example.test: reads as crew; pace 60 requests a minute; held back until 2026-12-09T10:05:00Z\n"),
+			Entry("three threads skipped", func(_, toy *daemon.HostStatus) { toy.Skipped = 3 },
+				"host github.com: reads as octocat; budget 4990 remaining, resets 2026-12-09T11:00:00Z\n"+
+					"host toy.example.test: reads as crew; pace 60 requests a minute; due reads of 3 threads skipped\n"),
+			Entry("one thread skipped", func(_, toy *daemon.HostStatus) { toy.Skipped = 1 },
+				"host github.com: reads as octocat; budget 4990 remaining, resets 2026-12-09T11:00:00Z\n"+
+					"host toy.example.test: reads as crew; pace 60 requests a minute; due reads of 1 thread skipped\n"),
+			Entry("a failed read, held and skipped, in that order", func(_, toy *daemon.HostStatus) {
+				toy.Outcome, toy.HeldUntil, toy.Skipped = daemon.SweepPartial, at.Add(5*time.Minute), 3
+			},
+				"host github.com: reads as octocat; budget 4990 remaining, resets 2026-12-09T11:00:00Z\n"+
+					"host toy.example.test: reads as crew; last read partial; pace 60 requests a minute; "+
+					"held back until 2026-12-09T10:05:00Z; due reads of 3 threads skipped\n"),
+			Entry("github.com with two skipped", func(gh, _ *daemon.HostStatus) { gh.Skipped = 2 },
+				"host github.com: reads as octocat; budget 4990 remaining, resets 2026-12-09T11:00:00Z; "+
+					"due reads of 2 threads skipped\n"+
+					"host toy.example.test: reads as crew; pace 60 requests a minute\n"),
+		)
+
+		It("prints a host line for a host other than github.com even when it is the only one, and neither "+
+			"github.com's budget nor the wake-associations", func(ctx SpecContext) {
+			serve(daemon.StatusResult{
+				Sweep:            daemon.SweepStatus{At: at, Outcome: daemon.SweepOK},
+				WakeAssociations: []string{},
+				Live:             daemon.LiveStatus{Read: true, Interactive: 1},
+				Hosts:            []daemon.HostStatus{crew},
+			})
+
+			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(Equal(`last sweep: 2026-12-09T10:00:00Z (ok)
+host toy.example.test: reads as crew; pace 60 requests a minute
+live listing: the daemon sees 1 interactive sessions
+no sessions with bindings or facts
+`))
+		})
+
+		It("adds no line for github.com alone after a sweep whose reads failed", func(ctx SpecContext) {
+			octocat.Outcome = daemon.SweepDetectFailed
+			st := withHosts(octocat)
+			st.Sweep.Outcome = daemon.SweepDetectFailed
+			serve(st)
+
+			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+			Expect(stdout.String()).To(HavePrefix("last sweep: 2026-12-09T10:00:00Z (detect_failed)\n" +
+				"github budget: 4200 remaining, resets 2026-12-09T11:00:00Z\nwake-associations: OWNER\n"))
+			Expect(stdout.String()).NotTo(ContainSubstring("host "))
+		})
+	})
+
+	It("fails on a bad hosts block before it asks the daemon", func(ctx SpecContext) {
+		writeFile(configPath(), "hosts:\n  toy.test: {provider: nope}\n")
+		fake := startDaemon(func(control.Request) control.Response {
+			return control.Response{OK: true, Outcome: daemon.OutcomeOK, Body: []byte(`{}`)}
+		})
+
+		err := cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})
+
+		Expect(err).To(MatchError(ContainSubstring("hosts: toy.test: provider \"nope\"")))
+		Expect(fake.HandleCallCount()).To(BeZero())
+		Expect(stdout.String()).To(BeEmpty())
+	})
+})
+
+var _ = Describe("status of a daemon reading a paced host alone", func() {
+	It("prints the host's pace and neither github.com's budget nor the wake-associations", func(ctx SpecContext) {
+		p := toy.New()
+		p.Amend(func(d *forge.Declaration) { d.Unmetered = true })
+		p.Reader("toy.test").SetAccount("toy-me", nil)
+		reg, err := forge.NewRegistry(p)
+		Expect(err).NotTo(HaveOccurred())
+		edges := cli.TestEdges{Run: fakeRunner(""), Registry: reg}
+		writeFile(configPath(), "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy, requests-per-minute: 30}\n")
+		runCtx, stop := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, &syncBuffer{}) }()
+		DeferCleanup(func() {
+			stop()
+			Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+		})
+		Eventually(func() error {
+			_, err := control.Call(ctx, control.SocketPath(runtimeDir()), control.Request{Op: control.OpStatus})
+			return err
+		}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+		out := &syncBuffer{}
+
+		Expect(cli.RunWith(ctx, edges, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
+
+		Expect(out.String()).To(MatchRegexp(`^last sweep: \S+ \(\w+\)\nhost toy\.test: reads as toy-me; pace 30 requests a minute\n` +
+			`live listing: `))
+		Expect(out.String()).NotTo(ContainSubstring("github budget"))
+		Expect(out.String()).NotTo(ContainSubstring("wake-associations"))
+	})
 })

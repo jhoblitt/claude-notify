@@ -264,6 +264,158 @@ var _ = Describe("daemon", func() {
 		})
 	})
 
+	Context("with a hosts block", func() {
+		var (
+			p         *toy.Provider
+			toyReader *toy.Reader
+		)
+
+		BeforeEach(func() {
+			p = toy.New()
+			toyReader = p.Reader("toy.test")
+			toyReader.SetAccount("toy-me", nil)
+			reg, err := forge.NewRegistry(github.New(), p)
+			Expect(err).NotTo(HaveOccurred())
+			edges.Registry = reg
+		})
+
+		// serve writes body as the config file, starts the daemon, waits
+		// until it answers, and returns its log; the daemon stops when the
+		// spec ends.
+		serve := func(ctx SpecContext, body string) *syncBuffer {
+			GinkgoHelper()
+			writeFile(configPath(), body)
+			runCtx, stop := context.WithCancel(ctx)
+			logs := &syncBuffer{}
+			done := make(chan error, 1)
+			go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, logs) }()
+			DeferCleanup(func() {
+				stop()
+				Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+			})
+			Eventually(func() error {
+				_, err := control.Call(ctx, socket, control.Request{Op: control.OpStatus})
+				return err
+			}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+			return logs
+		}
+
+		It("starts with github.com switched off, reading only the other host, and logs no account", func(ctx SpecContext) {
+			logs := serve(ctx, "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy}\n")
+
+			Expect(logs.String()).To(MatchRegexp(`"msg":"daemon started".*"account":""`))
+			Expect(gh.received()).To(BeEmpty())
+			Expect(toyReader.Calls()).To(Equal([]string{"Account"}))
+		})
+
+		It("with github.com switched off, refuses a binding to a github.com thread as on another host", func(ctx SpecContext) {
+			serve(ctx, "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy}\n")
+
+			err := cli.RunWith(ctx, edges, []string{"subscribe", "octo/repo#1", "--session", "s1"},
+				nil, &syncBuffer{}, &syncBuffer{})
+
+			Expect(err).To(MatchError("daemon refused the request: the thread is on another host (wrong_host)"))
+		})
+
+		It("with github.com switched off, still removes a binding to a github.com thread", func(ctx SpecContext) {
+			t := forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: 1}
+			store, _, err := registry.Open(state)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(store.Bind(registry.Binding{
+				Thread: t, NodeID: "PR_1", RepoID: "R_1", Kind: forge.Change, Session: "s1", Role: registry.Owner, Explicit: true,
+			})).To(Succeed())
+			Expect(store.Close()).To(Succeed())
+			serve(ctx, "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy}\n")
+			out := &syncBuffer{}
+
+			Expect(cli.RunWith(ctx, edges, []string{"unsubscribe", "octo/repo#1", "--session", "s1"},
+				nil, out, &syncBuffer{})).To(Succeed())
+
+			Expect(out.String()).To(HavePrefix("unsubscribed github.com/octo/repo#1 for session s1\n"))
+			raw, err := os.ReadFile(filepath.Join(state, "bindings.json"))
+			Expect(err).NotTo(HaveOccurred())
+			var stored struct{ Bindings []json.RawMessage }
+			Expect(json.Unmarshal(raw, &stored)).To(Succeed())
+			Expect(stored.Bindings).To(BeEmpty())
+		})
+
+		It("reads github.com while a host whose client cannot be opened is unavailable", func(ctx SpecContext) {
+			p.FailClient(errors.New("toy cannot open"))
+
+			logs := serve(ctx, "hosts:\n  toy.test: {provider: toy}\n")
+			out := &syncBuffer{}
+			Expect(cli.RunWith(ctx, edges, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
+
+			Expect(logs.String()).To(SatisfyAll(
+				ContainSubstring(`"level":"ERROR","msg":"host unavailable; its threads are not read until its account can be read",`+
+					`"host":"toy.test","error":"toy cannot open"`),
+				MatchRegexp(`"msg":"daemon started".*"account":"octo-cat"`)))
+			Expect(gh.received()).To(Equal([]string{"GET /user"}))
+			Expect(out.String()).To(MatchRegexp(`\nhost toy\.test: unavailable since \S+; its threads are not read\n`))
+		})
+
+		It("exits with the client's error, before opening the registry, when that host is the only one",
+			func(ctx SpecContext) {
+				p.FailClient(errors.New("toy cannot open"))
+				writeFile(configPath(), "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy}\n")
+
+				var err error
+				Eventually(start(ctx)).WithTimeout(timeout).WithPolling(polling).Should(Receive(&err))
+
+				Expect(err).To(MatchError("toy cannot open"))
+				Expect(state).NotTo(BeADirectory())
+			})
+
+		It("makes a host whose ca-file is missing unavailable, naming the file", func(ctx SpecContext) {
+			ca := filepath.Join(home, "missing-ca.pem")
+
+			logs := serve(ctx, "hosts:\n  toy.test: {provider: toy, ca-file: "+ca+"}\n")
+
+			Expect(logs.String()).To(ContainSubstring(`"msg":"host unavailable; its threads are not read until its account ` +
+				`can be read","host":"toy.test","error":"reading ca-file ` + ca + ": open " + ca + `: no such file or directory"`))
+			Expect(p.Opened()).To(BeEmpty())
+		})
+
+		It("logs a host's failed token lookup at each sweep without the token or the file's content",
+			func(ctx SpecContext) {
+				GinkgoT().Setenv("CLAUDE_NOTIFY_INTERVAL", "100ms")
+				tokenFile := writeFile(filepath.Join(home, "toy-token"), "s3cret token\n")
+				t := forge.ThreadRef{Host: "toy.test", Repo: "fleet/east", Space: "change", Number: 5}
+				toyReader.Put(forge.Detection{
+					Ref: t, NodeID: "T_5", RepoID: "R_fleet", Kind: forge.Change, State: "active",
+				}, forge.Content{})
+
+				logs := serve(ctx, "hosts:\n  toy.test: {provider: toy, token-file: "+tokenFile+"}\n")
+				Expect(cli.RunWith(ctx, edges, []string{"subscribe", "toy.test/fleet/east!5", "--session", "s1"},
+					nil, &syncBuffer{}, &syncBuffer{})).To(Succeed())
+
+				Eventually(logs.String).WithTimeout(timeout).WithPolling(polling).Should(ContainSubstring(
+					`"level":"ERROR","msg":"sweep failed","error":"detecting bound threads: preparing the reads of toy.test: ` +
+						`token from the file ` +
+						tokenFile + ` is not a token"`))
+				Expect(logs.String()).NotTo(ContainSubstring("s3cret"))
+				Expect(toyReader.Calls()).NotTo(ContainElement(HavePrefix("Detect")), "no read once the token failed")
+			})
+
+		It("names no variable when the one token-env names is unset, so a token pasted there is never logged",
+			func(ctx SpecContext) {
+				GinkgoT().Setenv("CLAUDE_NOTIFY_INTERVAL", "100ms")
+				t := forge.ThreadRef{Host: "toy.test", Repo: "fleet/east", Space: "change", Number: 5}
+				toyReader.Put(forge.Detection{
+					Ref: t, NodeID: "T_5", RepoID: "R_fleet", Kind: forge.Change, State: "active",
+				}, forge.Content{})
+
+				logs := serve(ctx, "hosts:\n  toy.test: {provider: toy, token-env: "+pastedToken+"}\n")
+				Expect(cli.RunWith(ctx, edges, []string{"subscribe", "toy.test/fleet/east!5", "--session", "s1"},
+					nil, &syncBuffer{}, &syncBuffer{})).To(Succeed())
+
+				Eventually(logs.String).WithTimeout(timeout).WithPolling(polling).Should(ContainSubstring(
+					`"level":"ERROR","msg":"sweep failed","error":"detecting bound threads: preparing the reads of toy.test: ` +
+						`the variable token-env names is not set"`))
+				Expect(logs.String()).NotTo(ContainSubstring(pastedToken))
+			})
+	})
+
 	It("rejects its configuration before taking the socket", func(ctx SpecContext) {
 		GinkgoT().Setenv("CLAUDE_NOTIFY_BUDGETS_THREAD_PER_HOUR", "-1")
 

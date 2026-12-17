@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -30,16 +31,24 @@ type hostState struct {
 	// key is Name in lower case.
 	key  string
 	decl forge.Declaration
+	// pace and prepare are the Host's Pace and Prepare.
+	pace    Pacer
+	prepare func(ctx context.Context) error
 
-	// d.mu guards account, unavailable, since, outcome and budget. account
-	// is what the reads that name an account send; unavailable is set, and
-	// since holds since when, while the account has not been read; outcome
-	// and budget are the last sweep's.
+	// d.mu guards account, unavailable, since, outcome, budget and skipped.
+	// account is what the reads that name an account send; unavailable is
+	// set, and since holds since when, while the account has not been read;
+	// outcome, budget and skipped are the last sweep's.
 	account     string
 	unavailable bool
 	since       time.Time
 	outcome     string
 	budget      forge.Budget
+	skipped     int
+
+	// skipStreak counts the consecutive sweeps that skipped a due read of
+	// the host; only Cycle touches it, under d.cycleMu.
+	skipStreak int
 }
 
 // newHosts checks hs, reads each provider's declaration, and puts each
@@ -68,7 +77,7 @@ func newHosts(hs []Host, log *slog.Logger, now time.Time) ([]*hostState, error) 
 		}
 		s := &hostState{
 			Name: h.Name, Provider: h.Provider, Reader: boundary.Wrap(h.Name, decl, h.Reader, log), Legacy: h.Legacy,
-			key: key, decl: decl, account: h.Account, outcome: SweepNone,
+			key: key, decl: decl, pace: h.Pace, prepare: h.Prepare, account: h.Account, outcome: SweepNone,
 		}
 		if h.Unavailable {
 			s.account, s.unavailable, s.since = "", true, now

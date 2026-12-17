@@ -75,26 +75,38 @@ func newDoctorCmd(v *viper.Viper, e edges) *cobra.Command {
 }
 
 func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
-	cfg, err := loadConfig(v)
+	cfg, err := loadConfig(v, e.providerRegistry())
 	cfgCheck := check{"config", checkOK, "loaded"}
 	if err != nil {
 		cfgCheck = check{"config", checkFail, err.Error()}
 		cfg = defaultConfig()
 	}
 	checks := []check{cfgCheck}
-	reg, hosts := e.hosts()
+	reg, hosts := e.hosts(cfg.Hosts)
 	for i, h := range hosts {
-		token, scopes := checkToken(ctx, e, reg, h, i == 0)
+		token, scopes := checkToken(ctx, e, reg, h, cfg, i == 0)
 		checks = append(checks, token, scopes)
 	}
 	socketCheck, budgetCheck, st, reached := checkDaemon(ctx, v, cfg.Daemon.BudgetFloor)
-	checks = append(checks, socketCheck, budgetCheck)
-	for _, h := range st.Hosts {
-		if !h.Available {
+	checks = append(checks, socketCheck)
+	// The budget is the legacy host's: kept when the daemon reads it, or,
+	// with no daemon to ask, when the configuration has it read.
+	legacy := slices.ContainsFunc(hosts, func(h forge.Host) bool { return isLegacy(h.Name) })
+	if reached {
+		legacy = readsLegacy(st.Hosts)
+	}
+	if legacy {
+		checks = append(checks, budgetCheck)
+	}
+	for i := range st.Hosts {
+		switch h := &st.Hosts[i]; {
+		case !h.Available:
 			checks = append(checks, check{
 				"host " + reduced(h.Host), checkWarn,
 				"the daemon has not read its account since " + when(h.Since) + "; its threads are not read",
 			})
+		case h.Pace > 0:
+			checks = append(checks, checkPace(h))
 		}
 	}
 	listingCheck, own, listed := checkListing(ctx, e)
@@ -110,11 +122,16 @@ type staticToken string
 
 func (t staticToken) Token(context.Context) (string, error) { return string(t), nil }
 
-// checkToken finds h's token once and reads the account with it, which
-// also gives the token's scopes; both within checkTimeout, and both through
-// the boundary. The first host's
-// checks are named token and token scopes, any other's after its host.
-func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host, first bool) (token, scopes check) {
+// checkToken finds h's token once, from the source cfg configures, and
+// reads the account with it, which also gives the token's scopes; both
+// within checkTimeout, and both through the boundary. The first host's
+// checks are named token and token scopes, any other's after its host. For
+// a host other than the legacy host, the token line also names where the
+// token came from, never the token, and when the host reports no scopes the
+// scopes line guesses at no cause.
+func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host, cfg config, first bool) (
+	token, scopes check,
+) {
 	token.name, scopes.name = "token", "token scopes"
 	if !first {
 		suffix := " (" + reduced(h.Name) + ")"
@@ -131,13 +148,17 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 	}
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	tok, err := boundary.Token(ctx, p, forge.HostConfig{Name: h.Name, Run: e.run})
+	conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, checkTimeout, time.Now)
+	tok, err := boundary.Token(ctx, p, conn.config)
 	if err != nil {
 		return fail(err.Error(), "no token to check")
 	}
-	cfg := hostConfig(e, h, checkTimeout)
-	cfg.Token = staticToken(tok)
-	client, err := boundary.Open(p, cfg, slog.Default())
+	hc, err := conn.hostConfig()
+	if err != nil {
+		return fail("found, but "+err.Error(), "no account read")
+	}
+	hc.Token = staticToken(tok)
+	client, err := boundary.Open(p, hc, slog.Default())
 	if err != nil {
 		return fail("found, but "+err.Error(), "no account read")
 	}
@@ -145,15 +166,21 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 	if err != nil {
 		return fail("found, but "+err.Error(), "no account read")
 	}
+	legacy := isLegacy(h.Name)
 	token.result, token.detail = checkOK, "reads as "+reduced(account.Login)
+	if !legacy {
+		token.detail += "; token from " + conn.source
+	}
 	writes := make([]string, len(account.WriteScopes))
 	for i, s := range account.WriteScopes {
 		writes[i] = reduced(s)
 	}
 	switch {
 	case !account.ScopesKnown:
-		title := p.Declaration().Title
-		scopes.result, scopes.detail = checkWarn, "not available: "+title+" reported no scopes (a fine-grained token?)"
+		scopes.result, scopes.detail = checkWarn, "not available: "+p.Declaration().Title+" reported no scopes"
+		if legacy {
+			scopes.detail += " (a fine-grained token?)"
+		}
 	case len(writes) > 0:
 		scopes.result, scopes.detail = checkWarn,
 			"can write ("+strings.Join(writes, ", ")+"); claude-notify only reads, a read-only token is enough"
@@ -161,6 +188,16 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 		scopes.result, scopes.detail = checkOK, "read-only"
 	}
 	return token, scopes
+}
+
+// checkPace reports the pace of h, a paced host the daemon reads, or the
+// hold a 429 set on it while it lasts.
+func checkPace(h *daemon.HostStatus) check {
+	name := "pace (" + reduced(h.Host) + ")"
+	if !h.HeldUntil.IsZero() {
+		return check{name, checkWarn, "held back by the host until " + when(h.HeldUntil)}
+	}
+	return check{name, checkOK, fmt.Sprintf("%d requests a minute", h.Pace)}
 }
 
 // checkDaemon asks the daemon for its status, which also carries the

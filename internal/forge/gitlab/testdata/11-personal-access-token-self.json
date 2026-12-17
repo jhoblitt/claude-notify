@@ -1,0 +1,28 @@
+{
+  "item": 11,
+  "question": "GET /personal_access_tokens/self with notify's read_api token",
+  "response": {
+    "method": "GET",
+    "path": "/api/v4/personal_access_tokens/self",
+    "as": "notify",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X6R2NP7147BD3SBRAP4DX5\",\"version\":\"1\"}"
+    },
+    "body": {
+      "id": 2,
+      "name": "gitlab-instance",
+      "revoked": false,
+      "created_at": "2026-12-15T15:53:29.124Z",
+      "scopes": [
+        "read_api"
+      ],
+      "user_id": 2,
+      "last_used_at": "2026-12-15T15:57:10.717Z",
+      "active": true,
+      "expires_at": "2027-01-14"
+    },
+    "at": "2026-12-15T15:57:10.736778122Z"
+  }
+}

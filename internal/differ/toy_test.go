@@ -47,6 +47,16 @@ func toyInput(mutate func(*differ.Input)) differ.Input {
 	return in
 }
 
+// amendToy diffs in with the toy's declaration amended by f, which must
+// still pass Validate.
+func amendToy(in *differ.Input, f func(*forge.Declaration)) {
+	p := toy.New()
+	p.Amend(f)
+	decl := p.Declaration()
+	Expect(decl.Validate()).To(Succeed())
+	in.Decl = &decl
+}
+
 var _ = Describe("Diff with the toy's declaration", func() {
 	DescribeTable("a toy proposal's checks are judged in the toy's words",
 		func(mutate func(*differ.Input), want []differ.Fact) {

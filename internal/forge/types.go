@@ -94,7 +94,11 @@ type Detection struct {
 	// LabelsTruncated is set when the thread has more labels than Labels
 	// holds, so a label missing from Labels may still be on the thread.
 	LabelsTruncated bool
-	Err             error // set when this thread alone failed
+	// Fingerprint is an opaque hash, in lower-case hex of at most 64
+	// characters, of what the subject's content depends on; "" for a
+	// provider that reports none. Content is due when it moves.
+	Fingerprint string
+	Err         error // set when this thread alone failed
 }
 
 // Actor is the author of an item or event.
@@ -107,6 +111,16 @@ type Actor struct {
 	Standing     string
 	CanPush      bool // known only for review authors
 	CanPushKnown bool
+	// BotUnknown is set when whether the actor is a bot is not known, so
+	// IsBot says nothing. It is held in memory only.
+	BotUnknown bool
+}
+
+// Membership is an actor's standing on a path and whether it is a bot, as
+// a member lookup answers them.
+type Membership struct {
+	Standing string
+	Bot      bool
 }
 
 // ItemKind is the kind of a thread item. The zero value is unknown.
@@ -164,6 +178,9 @@ type Content struct {
 	Totals   map[ItemKind]int // every item of each kind the thread has
 	Events   []Event          // oldest first
 	Overflow bool             // some kind has more items than Items holds
+	// ReviewsComplete is set when Items holds every review the subject has,
+	// so a review missing from them is gone.
+	ReviewsComplete bool
 }
 
 // Check is one CI check or commit status on a head commit. Status holds one

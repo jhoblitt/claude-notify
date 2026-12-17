@@ -1,0 +1,999 @@
+{
+  "after_retrying_failing_all": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7P6WGS4HG9KSP1SEHDNGK\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "diffHeadSha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+            "headPipeline": {
+              "id": "gid://gitlab/Ci::Pipeline/12",
+              "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+              "status": "FAILED",
+              "mergeRequestEventType": "DETACHED",
+              "jobs": {
+                "count": 6,
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/Ci::Build/61",
+                    "name": "failing",
+                    "status": "FAILED",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/60",
+                    "name": "on-failure",
+                    "status": "SUCCESS",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "cleanup"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/59",
+                    "name": "manual",
+                    "status": "MANUAL",
+                    "allowFailure": true,
+                    "manualJob": true,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/58",
+                    "name": "allowed-to-fail",
+                    "status": "FAILED",
+                    "allowFailure": true,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/57",
+                    "name": "failing",
+                    "status": "FAILED",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": true,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/56",
+                    "name": "passing",
+                    "status": "SUCCESS",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:13:38.103048643Z"
+  },
+  "after_retrying_failing_rest_include_retried": {
+    "method": "GET",
+    "path": "/api/v4/projects/1/pipelines/12/jobs?include_retried=true",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Link": "\u003chttps://gitlab.instance.invalid:8943/api/v4/projects/1/pipelines/12/jobs?id=1\u0026include_retried=true\u0026page=1\u0026per_page=20\u0026pipeline_id=12\u003e; rel=\"first\", \u003chttps://gitlab.instance.invalid:8943/api/v4/projects/1/pipelines/12/jobs?id=1\u0026include_retried=true\u0026page=1\u0026per_page=20\u0026pipeline_id=12\u003e; rel=\"last\"",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7NX014F9BHDCGAK1M19SD\",\"version\":\"1\"}",
+      "X-Page": "1",
+      "X-Per-Page": "20",
+      "X-Total": "6",
+      "X-Total-Pages": "1"
+    },
+    "body": [
+      {
+        "id": 61,
+        "status": "failed",
+        "stage": "test",
+        "name": "failing",
+        "ref": "refs/merge-requests/7/head",
+        "tag": false,
+        "coverage": null,
+        "allow_failure": false,
+        "created_at": "2026-12-15T16:13:24.590Z",
+        "started_at": "2026-12-15T16:13:25.903Z",
+        "finished_at": "2026-12-15T16:13:26.073Z",
+        "erased_at": null,
+        "duration": 0.170663,
+        "queued_duration": 1.175781,
+        "user": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob",
+          "created_at": "2026-12-15T15:53:29.325Z",
+          "bio": "",
+          "location": "",
+          "public_email": null,
+          "skype": "",
+          "linkedin": "",
+          "twitter": "",
+          "discord": "",
+          "website_url": "",
+          "organization": "",
+          "job_title": "",
+          "pronouns": null,
+          "bot": false,
+          "work_information": null,
+          "followers": 0,
+          "following": 0,
+          "local_time": null
+        },
+        "commit": {
+          "id": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "short_id": "1fc99229",
+          "created_at": "2026-12-15T16:13:11.000+00:00",
+          "parent_ids": [
+            "9521bd4015c31859333a1687d5283395f44829c4"
+          ],
+          "title": "probe item8-161311.txt",
+          "message": "probe item8-161311.txt",
+          "author_name": "alice",
+          "author_email": "alice@example.invalid",
+          "authored_date": "2026-12-15T16:13:11.000+00:00",
+          "committer_name": "alice",
+          "committer_email": "alice@example.invalid",
+          "committed_date": "2026-12-15T16:13:11.000+00:00",
+          "trailers": {},
+          "extended_trailers": {},
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/commit/1fc992298122a6ec6f136a08ad719788a44555ee"
+        },
+        "pipeline": {
+          "id": 12,
+          "iid": 11,
+          "project_id": 1,
+          "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "ref": "refs/merge-requests/7/head",
+          "status": "failed",
+          "source": "merge_request_event",
+          "created_at": "2026-12-15T16:13:12.282Z",
+          "updated_at": "2026-12-15T16:13:26.121Z",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/12"
+        },
+        "failure_reason": "script_failure",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/jobs/61",
+        "project": {
+          "ci_job_token_scope_enabled": false
+        },
+        "artifacts": [],
+        "runner": {
+          "id": 1,
+          "description": "claude-notify-gitlab",
+          "ip_address": "127.0.0.1",
+          "active": true,
+          "paused": false,
+          "is_shared": true,
+          "runner_type": "instance_type",
+          "name": null,
+          "online": true,
+          "status": "online"
+        },
+        "artifacts_expire_at": null,
+        "archived": false,
+        "tag_list": []
+      },
+      {
+        "id": 60,
+        "status": "success",
+        "stage": "cleanup",
+        "name": "on-failure",
+        "ref": "refs/merge-requests/7/head",
+        "tag": false,
+        "coverage": null,
+        "allow_failure": false,
+        "created_at": "2026-12-15T16:13:12.293Z",
+        "started_at": "2026-12-15T16:13:22.904Z",
+        "finished_at": "2026-12-15T16:13:23.091Z",
+        "erased_at": null,
+        "duration": 0.186579,
+        "queued_duration": 2.747286,
+        "user": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice",
+          "created_at": "2026-12-15T15:53:29.204Z",
+          "bio": "",
+          "location": "",
+          "public_email": null,
+          "skype": "",
+          "linkedin": "",
+          "twitter": "",
+          "discord": "",
+          "website_url": "",
+          "organization": "",
+          "job_title": "",
+          "pronouns": null,
+          "bot": false,
+          "work_information": null,
+          "followers": 0,
+          "following": 0,
+          "local_time": null
+        },
+        "commit": {
+          "id": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "short_id": "1fc99229",
+          "created_at": "2026-12-15T16:13:11.000+00:00",
+          "parent_ids": [
+            "9521bd4015c31859333a1687d5283395f44829c4"
+          ],
+          "title": "probe item8-161311.txt",
+          "message": "probe item8-161311.txt",
+          "author_name": "alice",
+          "author_email": "alice@example.invalid",
+          "authored_date": "2026-12-15T16:13:11.000+00:00",
+          "committer_name": "alice",
+          "committer_email": "alice@example.invalid",
+          "committed_date": "2026-12-15T16:13:11.000+00:00",
+          "trailers": {},
+          "extended_trailers": {},
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/commit/1fc992298122a6ec6f136a08ad719788a44555ee"
+        },
+        "pipeline": {
+          "id": 12,
+          "iid": 11,
+          "project_id": 1,
+          "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "ref": "refs/merge-requests/7/head",
+          "status": "failed",
+          "source": "merge_request_event",
+          "created_at": "2026-12-15T16:13:12.282Z",
+          "updated_at": "2026-12-15T16:13:26.121Z",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/12"
+        },
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/jobs/60",
+        "project": {
+          "ci_job_token_scope_enabled": false
+        },
+        "artifacts": [],
+        "runner": {
+          "id": 1,
+          "description": "claude-notify-gitlab",
+          "ip_address": "127.0.0.1",
+          "active": true,
+          "paused": false,
+          "is_shared": true,
+          "runner_type": "instance_type",
+          "name": null,
+          "online": true,
+          "status": "online"
+        },
+        "artifacts_expire_at": null,
+        "archived": false,
+        "tag_list": []
+      },
+      {
+        "id": 59,
+        "status": "manual",
+        "stage": "test",
+        "name": "manual",
+        "ref": "refs/merge-requests/7/head",
+        "tag": false,
+        "coverage": null,
+        "allow_failure": true,
+        "created_at": "2026-12-15T16:13:12.291Z",
+        "started_at": null,
+        "finished_at": null,
+        "erased_at": null,
+        "duration": null,
+        "queued_duration": null,
+        "user": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice",
+          "created_at": "2026-12-15T15:53:29.204Z",
+          "bio": "",
+          "location": "",
+          "public_email": null,
+          "skype": "",
+          "linkedin": "",
+          "twitter": "",
+          "discord": "",
+          "website_url": "",
+          "organization": "",
+          "job_title": "",
+          "pronouns": null,
+          "bot": false,
+          "work_information": null,
+          "followers": 0,
+          "following": 0,
+          "local_time": null
+        },
+        "commit": {
+          "id": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "short_id": "1fc99229",
+          "created_at": "2026-12-15T16:13:11.000+00:00",
+          "parent_ids": [
+            "9521bd4015c31859333a1687d5283395f44829c4"
+          ],
+          "title": "probe item8-161311.txt",
+          "message": "probe item8-161311.txt",
+          "author_name": "alice",
+          "author_email": "alice@example.invalid",
+          "authored_date": "2026-12-15T16:13:11.000+00:00",
+          "committer_name": "alice",
+          "committer_email": "alice@example.invalid",
+          "committed_date": "2026-12-15T16:13:11.000+00:00",
+          "trailers": {},
+          "extended_trailers": {},
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/commit/1fc992298122a6ec6f136a08ad719788a44555ee"
+        },
+        "pipeline": {
+          "id": 12,
+          "iid": 11,
+          "project_id": 1,
+          "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "ref": "refs/merge-requests/7/head",
+          "status": "failed",
+          "source": "merge_request_event",
+          "created_at": "2026-12-15T16:13:12.282Z",
+          "updated_at": "2026-12-15T16:13:26.121Z",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/12"
+        },
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/jobs/59",
+        "project": {
+          "ci_job_token_scope_enabled": false
+        },
+        "artifacts": [],
+        "runner": null,
+        "artifacts_expire_at": null,
+        "archived": false,
+        "tag_list": []
+      },
+      {
+        "id": 58,
+        "status": "failed",
+        "stage": "test",
+        "name": "allowed-to-fail",
+        "ref": "refs/merge-requests/7/head",
+        "tag": false,
+        "coverage": null,
+        "allow_failure": true,
+        "created_at": "2026-12-15T16:13:12.290Z",
+        "started_at": "2026-12-15T16:13:19.903Z",
+        "finished_at": "2026-12-15T16:13:20.096Z",
+        "erased_at": null,
+        "duration": 0.192907,
+        "queued_duration": 7.380556,
+        "user": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice",
+          "created_at": "2026-12-15T15:53:29.204Z",
+          "bio": "",
+          "location": "",
+          "public_email": null,
+          "skype": "",
+          "linkedin": "",
+          "twitter": "",
+          "discord": "",
+          "website_url": "",
+          "organization": "",
+          "job_title": "",
+          "pronouns": null,
+          "bot": false,
+          "work_information": null,
+          "followers": 0,
+          "following": 0,
+          "local_time": null
+        },
+        "commit": {
+          "id": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "short_id": "1fc99229",
+          "created_at": "2026-12-15T16:13:11.000+00:00",
+          "parent_ids": [
+            "9521bd4015c31859333a1687d5283395f44829c4"
+          ],
+          "title": "probe item8-161311.txt",
+          "message": "probe item8-161311.txt",
+          "author_name": "alice",
+          "author_email": "alice@example.invalid",
+          "authored_date": "2026-12-15T16:13:11.000+00:00",
+          "committer_name": "alice",
+          "committer_email": "alice@example.invalid",
+          "committed_date": "2026-12-15T16:13:11.000+00:00",
+          "trailers": {},
+          "extended_trailers": {},
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/commit/1fc992298122a6ec6f136a08ad719788a44555ee"
+        },
+        "pipeline": {
+          "id": 12,
+          "iid": 11,
+          "project_id": 1,
+          "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "ref": "refs/merge-requests/7/head",
+          "status": "failed",
+          "source": "merge_request_event",
+          "created_at": "2026-12-15T16:13:12.282Z",
+          "updated_at": "2026-12-15T16:13:26.121Z",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/12"
+        },
+        "failure_reason": "script_failure",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/jobs/58",
+        "project": {
+          "ci_job_token_scope_enabled": false
+        },
+        "artifacts": [],
+        "runner": {
+          "id": 1,
+          "description": "claude-notify-gitlab",
+          "ip_address": "127.0.0.1",
+          "active": true,
+          "paused": false,
+          "is_shared": true,
+          "runner_type": "instance_type",
+          "name": null,
+          "online": true,
+          "status": "online"
+        },
+        "artifacts_expire_at": null,
+        "archived": false,
+        "tag_list": []
+      },
+      {
+        "id": 57,
+        "status": "failed",
+        "stage": "test",
+        "name": "failing",
+        "ref": "refs/merge-requests/7/head",
+        "tag": false,
+        "coverage": null,
+        "allow_failure": false,
+        "created_at": "2026-12-15T16:13:12.288Z",
+        "started_at": "2026-12-15T16:13:16.901Z",
+        "finished_at": "2026-12-15T16:13:17.084Z",
+        "erased_at": null,
+        "duration": 0.183048,
+        "queued_duration": 4.399032,
+        "user": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice",
+          "created_at": "2026-12-15T15:53:29.204Z",
+          "bio": "",
+          "location": "",
+          "public_email": null,
+          "skype": "",
+          "linkedin": "",
+          "twitter": "",
+          "discord": "",
+          "website_url": "",
+          "organization": "",
+          "job_title": "",
+          "pronouns": null,
+          "bot": false,
+          "work_information": null,
+          "followers": 0,
+          "following": 0,
+          "local_time": null
+        },
+        "commit": {
+          "id": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "short_id": "1fc99229",
+          "created_at": "2026-12-15T16:13:11.000+00:00",
+          "parent_ids": [
+            "9521bd4015c31859333a1687d5283395f44829c4"
+          ],
+          "title": "probe item8-161311.txt",
+          "message": "probe item8-161311.txt",
+          "author_name": "alice",
+          "author_email": "alice@example.invalid",
+          "authored_date": "2026-12-15T16:13:11.000+00:00",
+          "committer_name": "alice",
+          "committer_email": "alice@example.invalid",
+          "committed_date": "2026-12-15T16:13:11.000+00:00",
+          "trailers": {},
+          "extended_trailers": {},
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/commit/1fc992298122a6ec6f136a08ad719788a44555ee"
+        },
+        "pipeline": {
+          "id": 12,
+          "iid": 11,
+          "project_id": 1,
+          "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "ref": "refs/merge-requests/7/head",
+          "status": "failed",
+          "source": "merge_request_event",
+          "created_at": "2026-12-15T16:13:12.282Z",
+          "updated_at": "2026-12-15T16:13:26.121Z",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/12"
+        },
+        "failure_reason": "script_failure",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/jobs/57",
+        "project": {
+          "ci_job_token_scope_enabled": false
+        },
+        "artifacts": [],
+        "runner": {
+          "id": 1,
+          "description": "claude-notify-gitlab",
+          "ip_address": "127.0.0.1",
+          "active": true,
+          "paused": false,
+          "is_shared": true,
+          "runner_type": "instance_type",
+          "name": null,
+          "online": true,
+          "status": "online"
+        },
+        "artifacts_expire_at": null,
+        "archived": false,
+        "tag_list": []
+      },
+      {
+        "id": 56,
+        "status": "success",
+        "stage": "test",
+        "name": "passing",
+        "ref": "refs/merge-requests/7/head",
+        "tag": false,
+        "coverage": null,
+        "allow_failure": false,
+        "created_at": "2026-12-15T16:13:12.285Z",
+        "started_at": "2026-12-15T16:13:13.897Z",
+        "finished_at": "2026-12-15T16:13:14.068Z",
+        "erased_at": null,
+        "duration": 0.170351,
+        "queued_duration": 1.464142,
+        "user": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice",
+          "created_at": "2026-12-15T15:53:29.204Z",
+          "bio": "",
+          "location": "",
+          "public_email": null,
+          "skype": "",
+          "linkedin": "",
+          "twitter": "",
+          "discord": "",
+          "website_url": "",
+          "organization": "",
+          "job_title": "",
+          "pronouns": null,
+          "bot": false,
+          "work_information": null,
+          "followers": 0,
+          "following": 0,
+          "local_time": null
+        },
+        "commit": {
+          "id": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "short_id": "1fc99229",
+          "created_at": "2026-12-15T16:13:11.000+00:00",
+          "parent_ids": [
+            "9521bd4015c31859333a1687d5283395f44829c4"
+          ],
+          "title": "probe item8-161311.txt",
+          "message": "probe item8-161311.txt",
+          "author_name": "alice",
+          "author_email": "alice@example.invalid",
+          "authored_date": "2026-12-15T16:13:11.000+00:00",
+          "committer_name": "alice",
+          "committer_email": "alice@example.invalid",
+          "committed_date": "2026-12-15T16:13:11.000+00:00",
+          "trailers": {},
+          "extended_trailers": {},
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/commit/1fc992298122a6ec6f136a08ad719788a44555ee"
+        },
+        "pipeline": {
+          "id": 12,
+          "iid": 11,
+          "project_id": 1,
+          "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+          "ref": "refs/merge-requests/7/head",
+          "status": "failed",
+          "source": "merge_request_event",
+          "created_at": "2026-12-15T16:13:12.282Z",
+          "updated_at": "2026-12-15T16:13:26.121Z",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/pipelines/12"
+        },
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/jobs/56",
+        "project": {
+          "ci_job_token_scope_enabled": false
+        },
+        "artifacts": [],
+        "runner": {
+          "id": 1,
+          "description": "claude-notify-gitlab",
+          "ip_address": "127.0.0.1",
+          "active": true,
+          "paused": false,
+          "is_shared": true,
+          "runner_type": "instance_type",
+          "name": null,
+          "online": true,
+          "status": "online"
+        },
+        "artifacts_expire_at": null,
+        "archived": false,
+        "tag_list": []
+      }
+    ],
+    "at": "2026-12-15T16:13:27.996109565Z"
+  },
+  "after_retrying_failing_retried_false": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7P6SVQHQJJ89PT4PCGHBW\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "diffHeadSha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+            "headPipeline": {
+              "id": "gid://gitlab/Ci::Pipeline/12",
+              "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+              "status": "FAILED",
+              "mergeRequestEventType": "DETACHED",
+              "jobs": {
+                "count": 5,
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/Ci::Build/61",
+                    "name": "failing",
+                    "status": "FAILED",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/60",
+                    "name": "on-failure",
+                    "status": "SUCCESS",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "cleanup"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/59",
+                    "name": "manual",
+                    "status": "MANUAL",
+                    "allowFailure": true,
+                    "manualJob": true,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/58",
+                    "name": "allowed-to-fail",
+                    "status": "FAILED",
+                    "allowFailure": true,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/56",
+                    "name": "passing",
+                    "status": "SUCCESS",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:13:38.025057631Z"
+  },
+  "after_retrying_failing_retried_true": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7P6V9CM5NCR1MX92EK50A\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "diffHeadSha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+            "headPipeline": {
+              "id": "gid://gitlab/Ci::Pipeline/12",
+              "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+              "status": "FAILED",
+              "mergeRequestEventType": "DETACHED",
+              "jobs": {
+                "count": 1,
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/Ci::Build/57",
+                    "name": "failing",
+                    "status": "FAILED",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": true,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:13:38.064324675Z"
+  },
+  "blocking_manual": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7P6RHY8XY4GCZ1NSNE7KY\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "headPipeline": {
+              "status": "MANUAL",
+              "jobs": {
+                "nodes": [
+                  {
+                    "name": "blocking-manual",
+                    "status": "MANUAL",
+                    "allowFailure": false,
+                    "manualJob": true
+                  },
+                  {
+                    "name": "passing",
+                    "status": "SUCCESS",
+                    "allowFailure": false,
+                    "manualJob": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:13:37.979230757Z"
+  },
+  "blocking_manual_pipeline_statuses": [
+    "RUNNING",
+    "MANUAL"
+  ],
+  "item": 8,
+  "job_status_enum": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7P6XQQX0Z62GMTNC1QH30\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "__type": {
+          "enumValues": [
+            {
+              "name": "CREATED"
+            },
+            {
+              "name": "WAITING_FOR_RESOURCE"
+            },
+            {
+              "name": "PREPARING"
+            },
+            {
+              "name": "WAITING_FOR_CALLBACK"
+            },
+            {
+              "name": "PENDING"
+            },
+            {
+              "name": "RUNNING"
+            },
+            {
+              "name": "SUCCESS"
+            },
+            {
+              "name": "FAILED"
+            },
+            {
+              "name": "CANCELING"
+            },
+            {
+              "name": "CANCELED"
+            },
+            {
+              "name": "SKIPPED"
+            },
+            {
+              "name": "MANUAL"
+            },
+            {
+              "name": "SCHEDULED"
+            }
+          ]
+        }
+      }
+    },
+    "at": "2026-12-15T16:13:38.176811447Z"
+  },
+  "seed_pipeline_retried_false": {
+    "method": "POST",
+    "path": "/api/graphql",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01M9X7NSE90Z9NJYENY8FFEVS5\",\"version\":\"1\"}"
+    },
+    "body": {
+      "data": {
+        "project": {
+          "mergeRequest": {
+            "diffHeadSha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+            "headPipeline": {
+              "id": "gid://gitlab/Ci::Pipeline/12",
+              "sha": "1fc992298122a6ec6f136a08ad719788a44555ee",
+              "status": "FAILED",
+              "mergeRequestEventType": "DETACHED",
+              "jobs": {
+                "count": 5,
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/Ci::Build/60",
+                    "name": "on-failure",
+                    "status": "SUCCESS",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "cleanup"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/59",
+                    "name": "manual",
+                    "status": "MANUAL",
+                    "allowFailure": true,
+                    "manualJob": true,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/58",
+                    "name": "allowed-to-fail",
+                    "status": "FAILED",
+                    "allowFailure": true,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/57",
+                    "name": "failing",
+                    "status": "FAILED",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  },
+                  {
+                    "id": "gid://gitlab/Ci::Build/56",
+                    "name": "passing",
+                    "status": "SUCCESS",
+                    "allowFailure": false,
+                    "manualJob": false,
+                    "retried": false,
+                    "active": false,
+                    "stage": {
+                      "name": "test"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "at": "2026-12-15T16:13:24.33835833Z"
+  }
+}

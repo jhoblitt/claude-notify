@@ -16,6 +16,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
@@ -52,6 +53,8 @@ type config struct {
 	StateDir string
 	// Infer turns owner inference from the sessions' transcripts on.
 	Infer bool
+	// Hosts is the hosts block; nil without one.
+	Hosts []hostSettings
 }
 
 // durationKey, intKey: a configuration key and the field it fills.
@@ -131,8 +134,9 @@ func setDefaults(v *viper.Viper) {
 // loadConfig reads the configuration from v and rejects any value the
 // daemon could not run with, and any the packages would silently replace
 // with their default. Every value is
-// parsed strictly, so a typo is an error rather than a silent zero.
-func loadConfig(v *viper.Viper) (config, error) {
+// parsed strictly, so a typo is an error rather than a silent zero. The
+// hosts block's providers must be in reg.
+func loadConfig(v *viper.Viper, reg *forge.Registry) (config, error) {
 	c := defaultConfig()
 	durations, ints := c.keys()
 	var errs []error
@@ -167,6 +171,11 @@ func loadConfig(v *viper.Viper) (config, error) {
 	c.Policy.TrustedRepos = v.GetStringSlice("trusted-repos")
 	c.Policy.WakeLogins = v.GetStringSlice("wake-logins")
 	c.Policy.BotLogins = v.GetStringSlice("bot-logins")
+	if hosts, err := loadHosts(v, reg); err == nil {
+		c.Hosts = hosts
+	} else {
+		errs = append(errs, err)
+	}
 	if err := errors.Join(errs...); err != nil {
 		return config{}, err
 	}
@@ -264,7 +273,8 @@ func validLists(c policy.Config) error {
 // checkFileKeys fails on a key in the config file at name that no setting
 // reads, so a misspelled key is not silently ignored. A known section left
 // null, its children all commented out, is accepted; viper does not list a
-// section written as an empty map at all.
+// section written as an empty map at all. Every key under hosts is left to
+// loadHosts, which reads that block itself.
 func checkFileKeys(name string) error {
 	file := viper.New()
 	file.SetConfigFile(name)
@@ -279,6 +289,9 @@ func checkFileKeys(name string) error {
 		return slices.ContainsFunc(keys, func(known string) bool { return strings.HasPrefix(known, k+".") })
 	}
 	for _, k := range file.AllKeys() {
+		if k == "hosts" || strings.HasPrefix(k, "hosts.") {
+			continue
+		}
 		if !slices.Contains(keys, k) && (!section(k) || file.Get(k) != nil) {
 			errs = append(errs, fmt.Errorf("%w: unknown key %q in %s", errInvalidConfig, k, name))
 		}

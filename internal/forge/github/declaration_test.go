@@ -84,6 +84,8 @@ var _ = Describe("the declaration", func() {
 			AwaitingConclusions: []string{"ACTION_REQUIRED"},
 			RunningStatuses:     []string{"IN_PROGRESS"},
 			AwaitingStatuses:    []string{"WAITING"},
+			// The digest's words before a provider declared them.
+			Awaiting: forge.Nouns{One: "check awaiting approval", Many: "checks awaiting approval"},
 		}))
 
 		// internal/digest/facts.go:538-548; internal/differ/diff.go:254-262.
@@ -111,6 +113,14 @@ var _ = Describe("the declaration", func() {
 
 		// internal/forge/commits.go:13-16.
 		Expect(d.Commits).To(Equal(&forge.CommitReports{Batch: 20}))
+	})
+
+	It("declares none of the parts a forge unlike GitHub needs", func() {
+		Expect(d.Unmetered).To(BeFalse(), "Unmetered")
+		Expect(d.Reread).To(BeZero(), "Reread")
+		Expect(d.Lookup).To(BeNil(), "Lookup")
+		Expect(d.Withdrawal).To(BeNil(), "Withdrawal")
+		Expect(d.CI.NeutralRollups).To(BeNil(), "CI.NeutralRollups")
 	})
 
 	It("renders v0.6.0's three backport headers from the derived phrases", func() {

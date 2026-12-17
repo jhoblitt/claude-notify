@@ -1,6 +1,8 @@
 package forge_test
 
 import (
+	"strings"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -42,6 +44,13 @@ var _ = Describe("NewRegistry", func() {
 		Expect(p).To(BeIdenticalTo(t))
 		_, ok = r.Provider("gitlab")
 		Expect(ok).To(BeFalse(), "gitlab")
+	})
+
+	It("names its providers, sorted", func() {
+		r, err := forge.NewRegistry(toy.New(), github.New())
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(r.Names()).To(Equal([]string{"github", "toy"}))
 	})
 })
 
@@ -107,6 +116,8 @@ var _ = DescribeTable("ValidWeb",
 	Entry("a trailing slash", "https://git.example.com/", false),
 	Entry("another scheme", "ftp://git.example.com", false),
 	Entry("no host", "https://", false),
+	Entry("a base of the most bytes allowed, 512", "https://h.test/"+strings.Repeat("a", 497), true),
+	Entry("a base of 513 bytes", "https://h.test/"+strings.Repeat("a", 498), false),
 )
 
 var _ = Describe("Host.WebBase", func() {

@@ -400,3 +400,137 @@ var _ = Describe("Running", func() {
 		Entry("in progress with a conclusion already", forge.Check{Status: "IN_PROGRESS", Conclusion: "FAILURE"}, false),
 	)
 })
+
+var _ = Describe("Diff on CI results under a neutral rollup", func() {
+	var in differ.Input
+	cycle := func(at time.Time, rollup string, checks ...forge.Check) []differ.Fact {
+		in.Now = at
+		in.Cur.Rollup = rollup
+		in.Checks = append([]forge.Check{}, checks...)
+		facts, next := diff(in)
+		in.Prev = next
+		return facts
+	}
+	arrived := func(name string) forge.Check { return check(name, "DOCKED", "ARRIVED") }
+	sunk := func(name string) forge.Check { return check(name, "DOCKED", "SUNK") }
+	toyPassed := func(awaiting int) differ.Fact {
+		return differ.Fact{Kind: differ.CIPassed, Thread: toyRef, HeadOID: "head1", Count: awaiting}
+	}
+	toyFailing := func(names ...string) differ.Fact {
+		return differ.Fact{Kind: differ.CIFailing, Thread: toyRef, Names: names, HeadOID: "head1"}
+	}
+
+	// The toy, amended with BECALMED, a rollup under which its proposal is
+	// neither green nor failing.
+	BeforeEach(func() {
+		in = toyInput(func(in *differ.Input) {
+			amendToy(in, func(d *forge.Declaration) {
+				d.CI.Rollups = append(d.CI.Rollups, "BECALMED")
+				d.CI.NeutralRollups = []string{"BECALMED"}
+			})
+		})
+	})
+
+	It("reports no pass however long every check passes, and judges afresh once the rollup leaves it", func() {
+		Expect(cycle(now, "BECALMED", arrived("crew"))).To(BeEmpty())
+		Expect(cycle(now.Add(grace), "BECALMED", arrived("crew"))).To(BeEmpty())
+		Expect(cycle(now.Add(fewerWait), "BECALMED", arrived("crew"))).To(BeEmpty())
+		Expect(in.Prev.HeadChecks).To(BeNil(), "HeadChecks")
+		Expect(in.Prev.GreenSince).To(BeZero(), "GreenSince")
+		Expect(in.Prev.SettledSince).To(BeZero(), "SettledSince")
+
+		calm := now.Add(fewerWait + time.Minute)
+		Expect(cycle(calm, "CALM", arrived("crew"))).To(BeEmpty(), "green first seen")
+		Expect(cycle(calm.Add(grace), "CALM", arrived("crew"))).To(Equal([]differ.Fact{toyPassed(0)}))
+	})
+
+	It("reports no failure under it, and the same failure once the rollup fails", func() {
+		Expect(cycle(now, "BECALMED", sunk("hull"), arrived("crew"))).To(BeEmpty())
+		Expect(in.Prev.FailingChecks).To(BeEmpty())
+		Expect(cycle(now.Add(time.Minute), "STORM", sunk("hull"), arrived("crew"))).To(Equal([]differ.Fact{toyFailing("hull")}))
+	})
+
+	It("keeps the level last judged when a failed run is followed by a canceled one", func() {
+		Expect(cycle(now, "STORM", sunk("hull"))).To(Equal([]differ.Fact{toyFailing("hull")}))
+		judged := in.Prev.Clone()
+
+		Expect(cycle(now.Add(time.Minute), "BECALMED", check("hull", "SAILING", ""))).To(BeEmpty())
+
+		Expect(in.Prev).To(Equal(judged))
+		Expect(differ.Level(toyRef, in.Prev)).To(SatisfyAll(
+			HaveField("CI", differ.CIStateFailing),
+			HaveField("Names", []string{"hull"}),
+		))
+	})
+
+	It("still resets the record on a new head", func() {
+		Expect(cycle(now, "STORM", sunk("hull"))).To(Equal([]differ.Fact{toyFailing("hull")}))
+		in.Cur.HeadOID, in.ChecksHeadOID = "head2", "head2"
+
+		Expect(cycle(now.Add(time.Minute), "BECALMED", sunk("hull"))).To(Equal([]differ.Fact{
+			{Kind: differ.HeadChanged, Thread: toyRef, Value: differ.ValuePushed, HeadOID: "head2"},
+		}))
+		Expect(in.Prev.FailingChecks).To(BeNil(), "FailingChecks")
+		Expect(in.Prev.PrevHeadChecks).To(Equal([]string{"hull"}), "PrevHeadChecks")
+		Expect(differ.Level(toyRef, in.Prev).CI).To(Equal(differ.CIStateUnknown))
+	})
+
+	DescribeTable("a baseline under it records no judgement and states CI pending",
+		func(checks []forge.Check) {
+			in.HavePrev = false
+			in.Prev = differ.Delivered{}
+
+			Expect(cycle(now, "BECALMED", checks...)).To(Equal([]differ.Fact{{
+				Kind: differ.LevelStated, Thread: toyRef, Value: "active", HeadOID: "head1", CI: differ.CIStatePending,
+			}}))
+			Expect(in.Prev.HeadChecks).To(BeNil(), "HeadChecks")
+			Expect(in.Prev.FailingChecks).To(BeNil(), "FailingChecks")
+			Expect(in.Prev.FailingRollup).To(BeEmpty(), "FailingRollup")
+			Expect(in.Prev.GreenSince).To(BeZero(), "GreenSince")
+			Expect(in.Prev.SettledSince).To(BeZero(), "SettledSince")
+			Expect(in.Prev.GreenReported).To(BeFalse(), "GreenReported")
+		},
+		Entry("with every check passing", []forge.Check{arrived("crew")}),
+		Entry("with a failing check", []forge.Check{sunk("hull"), arrived("crew")}),
+	)
+
+	Describe("with GitLab's CI shape", func() {
+		BeforeEach(func() {
+			amendToy(&in, func(d *forge.Declaration) {
+				statuses := []string{
+					"CREATED", "WAITING_FOR_RESOURCE", "PREPARING", "WAITING_FOR_CALLBACK", "PENDING", "RUNNING",
+					"FAILED", "SUCCESS", "CANCELED", "CANCELING", "SKIPPED", "MANUAL", "SCHEDULED",
+				}
+				d.CI = &forge.CI{
+					Statuses:       statuses,
+					Rollups:        append([]string{""}, statuses...),
+					Conclusions:    []string{"SUCCESS", "FAILED", "ALLOWED_FAILURE", "CANCELED", "SKIPPED", "OPTIONAL"},
+					Passing:        []string{"SUCCESS", "ALLOWED_FAILURE", "SKIPPED", "OPTIONAL"},
+					Failing:        []string{"FAILED"},
+					FailingRollups: []string{"FAILED"},
+					NeutralRollups: []string{"CANCELED", "SKIPPED"},
+					RunningStatuses: []string{
+						"CREATED", "WAITING_FOR_RESOURCE", "PREPARING", "WAITING_FOR_CALLBACK",
+						"PENDING", "RUNNING", "SCHEDULED", "CANCELING",
+					},
+					AwaitingStatuses: []string{"MANUAL"},
+					Awaiting:         forge.Nouns{One: "manual job waiting to be started", Many: "manual jobs waiting to be started"},
+				}
+			})
+		})
+
+		It("passes beside an optional manual job, counting nothing awaiting", func() {
+			checks := []forge.Check{check("build", "SUCCESS", "SUCCESS"), check("deploy", "SKIPPED", "OPTIONAL")}
+
+			Expect(cycle(now, "SUCCESS", checks...)).To(BeEmpty())
+			Expect(cycle(now.Add(grace), "SUCCESS", checks...)).To(Equal([]differ.Fact{toyPassed(0)}))
+		})
+
+		It("passes under a pipeline waiting on a blocking manual job, counting it awaiting", func() {
+			checks := []forge.Check{check("build", "SUCCESS", "SUCCESS"), check("deploy", "MANUAL", "")}
+
+			Expect(cycle(now, "MANUAL", checks...)).To(BeEmpty())
+			Expect(cycle(now.Add(grace), "MANUAL", checks...)).To(Equal([]differ.Fact{toyPassed(1)}))
+		})
+	})
+})

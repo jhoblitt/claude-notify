@@ -30,8 +30,8 @@ var errNoSelect = errors.New("the daemon did not limit status to one session: it
 func newStatusCmd(v *viper.Viper, e edges) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Show bindings by session, the last sweep, the GitHub budget and delivery state",
-		Long: "Show bindings by session, the last sweep, the GitHub budget and delivery state. " +
+		Short: "Show bindings by session, the last sweep, the GitHub budget, each GitLab host's pace and delivery state",
+		Long: "Show bindings by session, the last sweep, the GitHub budget, each GitLab host's pace and delivery state. " +
 			"--pending adds, under each session with facts waiting or in flight, a preview of the digest its " +
 			"waiting facts would make now, as its next prompt hook would compose it, and of the facts each " +
 			"digest in flight carries; it changes nothing and delivers nothing. " +
@@ -48,6 +48,10 @@ func newStatusCmd(v *viper.Viper, e edges) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("reading --session: %w", err)
 			}
+			reg, hosts, _, err := e.configuredHosts(v)
+			if err != nil {
+				return err
+			}
 			req := daemon.StatusBody{Pending: pending, Session: only}
 			st, err := fetchStatus(cmd.Context(), v, req)
 			if err != nil {
@@ -56,7 +60,6 @@ func newStatusCmd(v *viper.Viper, e edges) *cobra.Command {
 			if req.Session != "" && st.Session == "" {
 				return errNoSelect
 			}
-			reg, hosts := e.hosts()
 			printStatus(cmd.OutOrStdout(), st, req.Pending, reg, hosts)
 			return nil
 		},
@@ -90,7 +93,7 @@ func fetchStatus(ctx context.Context, v *viper.Viper, req daemon.StatusBody) (da
 		return daemon.StatusResult{}, fmt.Errorf("%w: more than one session's id begins with %s; give more of the id (%s)",
 			errRefused, reduced(req.Session), daemon.OutcomeAmbiguous)
 	default:
-		return daemon.StatusResult{}, fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome))
+		return daemon.StatusResult{}, fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome, ""))
 	}
 	var st daemon.StatusResult
 	if err := json.Unmarshal(resp.Body, &st); err != nil {
@@ -104,17 +107,23 @@ func fetchStatus(ctx context.Context, v *viper.Viper, req daemon.StatusBody) (da
 // the daemon already did to it, and a session's name is quoted as well. The
 // one exception is a preview's text, which is digest text printed with only
 // its printable characters. A binding's words are its host's declaration's,
-// as reg and hosts give it.
+// as reg and hosts give it. The budget and wake-associations lines are the
+// legacy host's, left out when the daemon does not read it.
 func printStatus(w io.Writer, st daemon.StatusResult, pending bool, reg *forge.Registry, hosts []forge.Host) {
 	sw := st.Sweep
+	legacy := readsLegacy(st.Hosts)
 	fmt.Fprintf(w, "last sweep: %s (%s)\n", when(sw.At), reduced(sw.Outcome))
-	if sw.BudgetResetAt.IsZero() {
+	switch {
+	case !legacy:
+	case sw.BudgetResetAt.IsZero():
 		fmt.Fprintln(w, "github budget: not read yet")
-	} else {
+	default:
 		fmt.Fprintf(w, "github budget: %d remaining, resets %s\n", sw.BudgetRemaining, when(sw.BudgetResetAt))
 	}
 	printHosts(w, st.Hosts)
-	printWakeAssociations(w, st.WakeAssociations)
+	if legacy {
+		printWakeAssociations(w, st.WakeAssociations)
+	}
 	if st.Recovery.BindingsRestored {
 		fmt.Fprintln(w, "at start: bindings were restored from their backup")
 	}
@@ -145,13 +154,23 @@ func printStatus(w io.Writer, st daemon.StatusResult, pending bool, reg *forge.R
 	}
 }
 
+// readsLegacy reports whether the daemon whose hosts these are reads the
+// legacy host. A daemon that predates hosts sends none, and read only the
+// legacy host.
+func readsLegacy(hosts []daemon.HostStatus) bool {
+	return hosts == nil || slices.ContainsFunc(hosts, func(h daemon.HostStatus) bool { return isLegacy(h.Host) })
+}
+
 // printHosts writes a line for each host, except for a daemon whose one
-// host is available, whose failures the last sweep line already shows.
+// host is the legacy host and available, whose failures the last sweep line
+// already shows. A paced host's line gives its pace in place of a budget,
+// and its hold while it lasts.
 func printHosts(w io.Writer, hosts []daemon.HostStatus) {
-	if len(hosts) == 1 && hosts[0].Available {
+	if len(hosts) == 1 && hosts[0].Available && isLegacy(hosts[0].Host) {
 		return
 	}
-	for _, h := range hosts {
+	for i := range hosts {
+		h := &hosts[i]
 		if !h.Available {
 			fmt.Fprintf(w, "host %s: unavailable since %s; its threads are not read\n", reduced(h.Host), when(h.Since))
 			continue
@@ -160,11 +179,24 @@ func printHosts(w io.Writer, hosts []daemon.HostStatus) {
 		if h.Outcome != daemon.SweepOK && h.Outcome != daemon.SweepNone {
 			fmt.Fprintf(w, "; last read %s", reduced(h.Outcome))
 		}
-		if h.BudgetResetAt.IsZero() {
-			fmt.Fprintln(w, "; budget not read yet")
-		} else {
-			fmt.Fprintf(w, "; budget %d remaining, resets %s\n", h.BudgetRemaining, when(h.BudgetResetAt))
+		switch {
+		case h.Pace > 0:
+			fmt.Fprintf(w, "; pace %d requests a minute", h.Pace)
+			if !h.HeldUntil.IsZero() {
+				fmt.Fprintf(w, "; held back until %s", when(h.HeldUntil))
+			}
+		case h.BudgetResetAt.IsZero():
+			fmt.Fprint(w, "; budget not read yet")
+		default:
+			fmt.Fprintf(w, "; budget %d remaining, resets %s", h.BudgetRemaining, when(h.BudgetResetAt))
 		}
+		switch {
+		case h.Skipped == 1:
+			fmt.Fprint(w, "; due reads of 1 thread skipped")
+		case h.Skipped > 1:
+			fmt.Fprintf(w, "; due reads of %d threads skipped", h.Skipped)
+		}
+		fmt.Fprintln(w)
 	}
 }
 

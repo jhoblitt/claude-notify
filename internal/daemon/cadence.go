@@ -13,7 +13,20 @@ import (
 // every thread in full.
 type threadMemory struct {
 	contentRead bool
-	updatedAt   time.Time // the thread's updatedAt at the last content read used
+	// The thread's updatedAt and fingerprint at the last content read used,
+	// and when that read was made.
+	updatedAt   time.Time
+	fingerprint string
+	contentAt   time.Time
+
+	// contentReadAt and ciReadAt are when a content or CI read of the thread
+	// last came back, used or not; reads are taken least recently read
+	// first by them on a host whose reads are ordered.
+	contentReadAt, ciReadAt time.Time
+	// membersAt is when the thread's member lookups were last all answered;
+	// of threads whose content was read equally recently, the least recently
+	// answered is read first on such a host.
+	membersAt time.Time
 
 	// The head and rollup the last detection showed, and when either was
 	// last seen to change.
@@ -30,6 +43,9 @@ type threadMemory struct {
 
 	// misses counts the consecutive sweeps without a usable read.
 	misses int
+	// postponed counts the consecutive sweeps whose reads of the thread were
+	// skipped or deferred.
+	postponed int
 }
 
 // see notes the head and rollup det shows, and when either changed.
@@ -55,11 +71,17 @@ func (m *threadMemory) readChecks(decl *forge.Declaration, det forge.Detection, 
 	}
 }
 
-// contentDue: updatedAt moved since the last content read, none was made
-// since start, or a binding needs a baseline. Labels, pushes and state
-// changes all move updatedAt, so none of them is diffed without content.
-func (m *threadMemory) contentDue(det forge.Detection, baseline bool) bool {
-	return baseline || !m.contentRead || !det.UpdatedAt.Equal(m.updatedAt)
+// contentDue: updatedAt or a fingerprint moved since the last content read,
+// none was made since start, reread (when not zero) has passed since it, or a
+// binding needs a baseline. On GitHub labels, pushes and state changes all
+// move updatedAt, so none of them is diffed without content; a provider
+// whose updatedAt misses a change it reports gives a fingerprint that moves
+// with it, or a reread to catch it within. A detection with no fingerprint
+// never makes content due by it.
+func (m *threadMemory) contentDue(det forge.Detection, baseline bool, reread time.Duration, now time.Time) bool {
+	return baseline || !m.contentRead || !det.UpdatedAt.Equal(m.updatedAt) ||
+		det.Fingerprint != "" && det.Fingerprint != m.fingerprint ||
+		reread > 0 && now.Sub(m.contentAt) >= reread
 }
 
 // records is what a thread's bindings' observed records say about reading

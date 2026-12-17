@@ -100,6 +100,21 @@ type FakeForge struct {
 		result2 forge.Budget
 		result3 error
 	}
+	MemberStub        func(context.Context, string, string) (forge.Membership, error)
+	memberMutex       sync.RWMutex
+	memberArgsForCall []struct {
+		arg1 context.Context
+		arg2 string
+		arg3 string
+	}
+	memberReturns struct {
+		result1 forge.Membership
+		result2 error
+	}
+	memberReturnsOnCall map[int]struct {
+		result1 forge.Membership
+		result2 error
+	}
 	OriginalByStub        func(context.Context, forge.ThreadRef, string) (forge.Original, error)
 	originalByMutex       sync.RWMutex
 	originalByArgsForCall []struct {
@@ -547,6 +562,72 @@ func (fake *FakeForge) DetectReturnsOnCall(i int, result1 []forge.Detection, res
 		result2 forge.Budget
 		result3 error
 	}{result1, result2, result3}
+}
+
+func (fake *FakeForge) Member(arg1 context.Context, arg2 string, arg3 string) (forge.Membership, error) {
+	fake.memberMutex.Lock()
+	ret, specificReturn := fake.memberReturnsOnCall[len(fake.memberArgsForCall)]
+	fake.memberArgsForCall = append(fake.memberArgsForCall, struct {
+		arg1 context.Context
+		arg2 string
+		arg3 string
+	}{arg1, arg2, arg3})
+	stub := fake.MemberStub
+	fakeReturns := fake.memberReturns
+	fake.recordInvocation("Member", []interface{}{arg1, arg2, arg3})
+	fake.memberMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *FakeForge) MemberCallCount() int {
+	fake.memberMutex.RLock()
+	defer fake.memberMutex.RUnlock()
+	return len(fake.memberArgsForCall)
+}
+
+func (fake *FakeForge) MemberCalls(stub func(context.Context, string, string) (forge.Membership, error)) {
+	fake.memberMutex.Lock()
+	defer fake.memberMutex.Unlock()
+	fake.MemberStub = stub
+}
+
+func (fake *FakeForge) MemberArgsForCall(i int) (context.Context, string, string) {
+	fake.memberMutex.RLock()
+	defer fake.memberMutex.RUnlock()
+	argsForCall := fake.memberArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *FakeForge) MemberReturns(result1 forge.Membership, result2 error) {
+	fake.memberMutex.Lock()
+	defer fake.memberMutex.Unlock()
+	fake.MemberStub = nil
+	fake.memberReturns = struct {
+		result1 forge.Membership
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *FakeForge) MemberReturnsOnCall(i int, result1 forge.Membership, result2 error) {
+	fake.memberMutex.Lock()
+	defer fake.memberMutex.Unlock()
+	fake.MemberStub = nil
+	if fake.memberReturnsOnCall == nil {
+		fake.memberReturnsOnCall = make(map[int]struct {
+			result1 forge.Membership
+			result2 error
+		})
+	}
+	fake.memberReturnsOnCall[i] = struct {
+		result1 forge.Membership
+		result2 error
+	}{result1, result2}
 }
 
 func (fake *FakeForge) OriginalBy(arg1 context.Context, arg2 forge.ThreadRef, arg3 string) (forge.Original, error) {

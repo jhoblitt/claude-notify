@@ -119,7 +119,11 @@ func baseline(in Input) ([]Fact, Delivered) {
 	if in.Cur.HeadOID != "" {
 		level.CI = CIStateUnknown
 	}
-	if cs, ok := d.freshChecks(); ok {
+	cs, ok := d.freshChecks()
+	if ok && d.neutralRollup() {
+		// Nothing is judged or recorded, so the next read judges afresh.
+		level.CI = CIStatePending
+	} else if ok {
 		l := cs.level(d.decl.CI)
 		rollup := d.failingRollup()
 		settled, green := d.judged(l)
@@ -199,14 +203,20 @@ func (d *differ) reviewDecision() {
 
 // reviewStates takes each reviewer's latest review in the window, seen
 // before or not, so a dismissal of a known review is noticed. A reviewer
-// with no review in the window keeps the state last delivered.
+// with no review in the window keeps the state last delivered, unless
+// withdraw moves it.
 func (d *differ) reviewStates() {
 	items := d.in.Content.Items
 	latest := map[string]*forge.Item{}
+	reviewed := map[string]bool{}
 	var order []string
 	for i := range items {
 		it := &items[i]
-		if it.Kind != forge.Review || d.unsubmitted(it) {
+		if it.Kind != forge.Review {
+			continue
+		}
+		reviewed[it.Actor.Login] = true
+		if d.unsubmitted(it) {
 			continue
 		}
 		if _, ok := latest[it.Actor.Login]; !ok {
@@ -224,6 +234,25 @@ func (d *differ) reviewStates() {
 		}
 		d.next.ReviewStates[login] = it.ReviewState
 		d.add(Fact{Kind: ReviewStateChanged, Actor: it.Actor, Value: it.ReviewState, Count: it.InlineCount})
+	}
+	d.withdraw(reviewed)
+}
+
+// withdraw moves to the declaration's withdrawn verdict, in order of login,
+// each reviewer the record holds at a verdict withdrawn by absence who has
+// no review in a read that holds every review. An absence names no actor
+// beyond the login.
+func (d *differ) withdraw(reviewed map[string]bool) {
+	w := d.decl.Withdrawal
+	if w == nil || !d.in.Content.ReviewsComplete {
+		return
+	}
+	for _, login := range slices.Sorted(maps.Keys(d.next.ReviewStates)) {
+		if reviewed[login] || !slices.Contains(w.Of, d.next.ReviewStates[login]) {
+			continue
+		}
+		d.next.ReviewStates[login] = w.As
+		d.add(Fact{Kind: ReviewStateChanged, Actor: forge.Actor{Login: login}, Value: w.As})
 	}
 }
 

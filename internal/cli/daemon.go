@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -23,11 +22,8 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/session"
 )
 
-// httpTimeout bounds one request to GitHub.
+// httpTimeout bounds one request to a host.
 const httpTimeout = 30 * time.Second
-
-// accountTimeout bounds the account read at start, the token included.
-const accountTimeout = 30 * time.Second
 
 func newDaemonCmd(v *viper.Viper, e edges) *cobra.Command {
 	cmd := &cobra.Command{
@@ -35,7 +31,7 @@ func newDaemonCmd(v *viper.Viper, e edges) *cobra.Command {
 		Short: "Sweep bound threads and deliver to their sessions until interrupted",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := loadConfig(v)
+			cfg, err := loadConfig(v, e.providerRegistry())
 			if err != nil {
 				return err
 			}
@@ -66,8 +62,8 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		}
 	}()
 
-	reg, table := e.hosts()
-	hosts, unread, err := daemonHosts(ctx, e, reg, table)
+	reg, table := e.hosts(cfg.Hosts)
+	hosts, unread, err := daemonHosts(ctx, e, reg, table, cfg)
 	if ctx.Err() != nil {
 		// Interrupted while starting: a stop, not a failure.
 		return nil
@@ -93,7 +89,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	}
 	defer func() { err = errors.Join(err, store.Close()) }()
 	lister := deliver.LiveLister{Run: e.run}
-	pol := policy.New(policyHosts(reg, table, cfg.Policy), cfg.Policy.Budgets, daemon.GitCommitFinder{})
+	pol := policy.New(policyHosts(reg, table, cfg), cfg.Policy.Budgets, daemon.GitCommitFinder{})
 	for _, h := range hosts {
 		if !h.Unavailable {
 			pol.SetViewer(h.Name, h.Account)
@@ -152,12 +148,15 @@ type unread struct {
 	err  error
 }
 
-// daemonHosts opens a client for each host in table through the boundary
-// and reads its account, in order. A host whose account cannot be read is
-// passed unavailable, and listed in unread. With none read, it fails with
-// the first host's error unchanged, so a daemon of one host exits as it
-// always has; a provider or client that cannot be had fails it at once.
-func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forge.Host) (
+// daemonHosts makes the daemon's host for each host in table, as cfg's hosts
+// block configures it (newHostConn), and reads its account, in order, each
+// read bounded by cfg.Daemon.AccountTimeout, the token included. Each host's
+// client is opened through the boundary on first use (boundary.Lazy), so a
+// client that cannot be opened fails that read. A host whose account cannot
+// be read is passed unavailable, and listed in unread. With none read, it
+// fails with the first host's error unchanged, so a daemon of one host exits
+// as it always has; a provider that is not registered fails it at once.
+func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forge.Host, cfg config) (
 	[]daemon.Host, []unread, error,
 ) {
 	out := make([]daemon.Host, 0, len(table))
@@ -167,12 +166,13 @@ func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forg
 		if err != nil {
 			return nil, nil, err
 		}
-		client, err := boundary.Open(p, hostConfig(e, h, httpTimeout), slog.Default())
-		if err != nil {
-			return nil, nil, err
+		conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, httpTimeout, time.Now)
+		client := boundary.Lazy(h.Name, p.Declaration(), conn.open, slog.Default())
+		dh := daemon.Host{Name: h.Name, Provider: p, Reader: client, Legacy: isLegacy(h.Name), Prepare: conn.prepare}
+		if conn.pace != nil {
+			dh.Pace = conn.pace
 		}
-		dh := daemon.Host{Name: h.Name, Provider: p, Reader: client, Legacy: isLegacy(h.Name)}
-		account, err := readAccount(ctx, client)
+		account, err := readAccount(ctx, client, cfg.Daemon.AccountTimeout)
 		switch {
 		case err == nil:
 			dh.Account = account.Login
@@ -191,36 +191,30 @@ func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forg
 }
 
 // policyHosts returns the policy's rules for each host in table, in order:
-// the legacy host's from the top-level keys, any other host's from its
-// declaration's defaults.
-func policyHosts(reg *forge.Registry, table []forge.Host, cfg policy.Config) []policy.Host {
+// the legacy host's from the top-level keys, any other host's from its entry
+// in the hosts block, else its declaration's defaults.
+func policyHosts(reg *forge.Registry, table []forge.Host, cfg config) []policy.Host {
 	out := make([]policy.Host, len(table))
 	for i, h := range table {
 		decl := declarationOf(reg, table, h.Name)
-		if isLegacy(h.Name) {
-			out[i] = policy.HostFromConfig(h.Name, h.Web, decl, cfg)
-		} else {
+		s := settingsOf(cfg.Hosts, h.Name)
+		switch {
+		case isLegacy(h.Name):
+			out[i] = policy.HostFromConfig(h.Name, h.Web, decl, cfg.Policy)
+		case s.Name == "":
 			out[i] = policy.DefaultHost(h.Name, h.Web, decl)
+		default:
+			out[i] = policy.Host{
+				Name: h.Name, Web: h.Web, Decl: decl, TrustedPaths: s.Trusted, WakeLogins: s.WakeLogins,
+				BotLogins: s.BotLogins, WakeList: s.Wake,
+			}
 		}
 	}
 	return out
 }
 
-// hostConfig is what h's provider is given to reach h, each request bounded
-// by timeout: the configured GitHub API root goes to the legacy host alone,
-// so no other host's provider is told to talk to GitHub's API.
-func hostConfig(e edges, h forge.Host, timeout time.Duration) forge.HostConfig {
-	c := forge.HostConfig{Name: h.Name, Web: h.Web, HTTP: &http.Client{Timeout: timeout}, Run: e.run}
-	if isLegacy(h.Name) {
-		c.API = e.githubAPI
-	}
-	return c
-}
-
-// readAccount reads the token's account within accountTimeout, getting the
-// token included.
-func readAccount(ctx context.Context, c forge.Client) (forge.Account, error) {
-	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
+func readAccount(ctx context.Context, c forge.Client, timeout time.Duration) (forge.Account, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return c.Account(ctx)
 }

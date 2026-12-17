@@ -1,0 +1,161 @@
+{
+  "item": 15,
+  "how": "glab 1.114.0 with env -i HOME=/WORKTREE/.gitlab-live/glab-alice/home (a fresh, empty directory), PATH=/usr/bin:/bin, GLAB_CONFIG_DIR=/WORKTREE/.gitlab-live/glab-alice/config (a fresh directory), GLAB_SEND_TELEMETRY=false and GLAB_CHECK_UPDATE=false, in user, mount and pid namespaces with /run/user and /run/dbus masked: config set ca_cert; auth login --stdin with the token of alice; auth status; then, in a clone of grp/sub/app whose origin is the instance and whose branch alice pushed, mr create --source-branch <branch> --target-branch main --title \"item 15\" --description probe --yes. config set ca_cert ran with no network; the other three with the host network. git (clone, push) ran with env -i HOME set to the same home.",
+  "runs": [
+    {
+      "run": "i15-set-ca",
+      "exit": "0",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "",
+        "What's new in glab 1.114.0",
+        "  Run: glab whatsnew"
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"config\", \"set\", \"ca_cert\", \"/WORKTREE/.gitlab-live/ca.pem\", \"--host\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--show-toplevel\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "i15-login",
+      "exit": "137",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "WARNING: The operating system keyring is unavailable. Storing credentials as plaintext in the configuration file.",
+        "\u2713 Logged in as alice",
+        "\u2713 Stored your credentials in the configuration file."
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [
+        {
+          "port": "0",
+          "addr": "127.0.0.1"
+        },
+        {
+          "port": "8943",
+          "addr": "127.0.0.1"
+        }
+      ],
+      "unix_connects": [
+        "/dev/log",
+        "/run/systemd/journal/stdout",
+        "/tmp/dbus-JvTOM4B7YT"
+      ],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"auth\", \"login\", \"--hostname\", \"gitlab.instance.invalid:8943\", \"--stdin\", \"--api-protocol\", \"https\", \"--git-protocol\", \"https\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/dbus-launch\", [\"dbus-launch\"]",
+        "   execve(\"/usr/bin/dbus-daemon\", [\"/usr/bin/dbus-daemon\", \"--syslog\", \"--fork\", \"--print-pid\", \"4\", \"--print-address\", \"6\", \"--session\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]",
+        "   execve(\"/usr/bin/gnome-keyring-daemon\", [\"/usr/bin/gnome-keyring-daemon\", \"--start\", \"--foreground\", \"--components=secrets\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "i15-status",
+      "exit": "0",
+      "stdout": "",
+      "stderr_without_resolver_debug": [
+        "gitlab.instance.invalid:8943",
+        "  \u2713 Logged in to gitlab.instance.invalid:8943 as alice (/WORKTREE/.gitlab-live/glab-alice/config/config.yml)",
+        "  \u2713 Git operations for gitlab.instance.invalid:8943 configured to use https protocol.",
+        "  \u2713 API calls for gitlab.instance.invalid:8943 are made over https protocol.",
+        "  \u2713 REST API Endpoint: https://gitlab.instance.invalid:8943/api/v4/",
+        "  \u2713 GraphQL Endpoint: https://gitlab.instance.invalid:8943/api/graphql/",
+        "  \u2713 Token found in configuration file (plaintext): **************************",
+        "  ! To store this token more securely, run glab auth login --hostname gitlab.instance.invalid:8943 to move it into the operating system keyring."
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [
+        {
+          "port": "0",
+          "addr": "127.0.0.1"
+        },
+        {
+          "port": "8943",
+          "addr": "127.0.0.1"
+        }
+      ],
+      "unix_connects": [],
+      "urls_named": [
+        "https://gitlab.instance.invalid:8943/api/graphql/",
+        "https://gitlab.instance.invalid:8943/api/v4/"
+      ],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"auth\", \"status\", \"--hostname\", \"gitlab.instance.invalid:8943\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]"
+      ],
+      "files_written_under_home": []
+    },
+    {
+      "run": "i15-mr-create",
+      "exit": "0",
+      "stdout": "https://gitlab.instance.invalid:8943/grp/sub/app/-/merge_requests/5",
+      "stderr_without_resolver_debug": [
+        "",
+        "Creating merge request for item15-161125 into main in grp/sub/app",
+        ""
+      ],
+      "hosts_looked_up": [],
+      "inet_connects": [
+        {
+          "port": "0",
+          "addr": "127.0.0.1"
+        },
+        {
+          "port": "8943",
+          "addr": "127.0.0.1"
+        }
+      ],
+      "unix_connects": [],
+      "urls_named": [],
+      "programs_started": [
+        "    execve(\"/usr/bin/glab\", [\"glab\", \"mr\", \"create\", \"--source-branch\", \"item15-161125\", \"--target-branch\", \"main\", \"--title\", \"item 15\", \"--description\", \"probe\", \"--yes\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"rev-parse\", \"--git-dir\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"remote\", \"-v\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-regexp\", \"^remote\\\\..*\\\\.glab-resolved(-base|-head)?$\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--get-all\", \"remote.origin.glab-resolved-head\"]",
+        "   execve(\"/usr/bin/git\", [\"git\", \"config\", \"--add\", \"remote.origin.glab-resolved-head\", \"head\"]"
+      ],
+      "files_written_under_home": []
+    }
+  ],
+  "mr_create_stdout": [
+    "https://gitlab.instance.invalid:8943/grp/sub/app/-/merge_requests/5"
+  ],
+  "mr_create_stderr": [
+    "",
+    "Creating merge request for item15-161125 into main in grp/sub/app",
+    ""
+  ]
+}

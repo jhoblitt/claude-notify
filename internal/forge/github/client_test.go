@@ -59,6 +59,17 @@ var _ = Describe("Client", func() {
 		Entry("DELETE", http.MethodDelete),
 	)
 
+	It("answers Member with forge.ErrNotFound without looking up a token or making a request", func(ctx SpecContext) {
+		token := &forgefakes.FakeTokenSource{}
+		client = github.NewClient(server.Client(), server.URL, token)
+
+		_, err := client.Member(ctx, "octo/repo", "octocat")
+
+		Expect(err).To(MatchError(forge.ErrNotFound))
+		Expect(token.TokenCallCount()).To(BeZero())
+		Expect(server.authHeaders()).To(BeEmpty())
+	})
+
 	It("lets a REST GET through", func(ctx SpecContext) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/repos/octo/repo/pulls/1/comments", http.NoBody)
 		Expect(err).NotTo(HaveOccurred())

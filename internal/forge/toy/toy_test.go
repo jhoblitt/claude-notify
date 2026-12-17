@@ -31,6 +31,39 @@ var _ = Describe("Provider", func() {
 		Expect([]string{d.Name, d.Title}).To(Equal([]string{"toy", "Toy"}))
 	})
 
+	Describe("Amend", func() {
+		It("is needed for any part a forge unlike GitHub declares", func() {
+			d := p.Declaration()
+
+			Expect(d.Unmetered).To(BeFalse(), "Unmetered")
+			Expect(d.Reread).To(BeZero(), "Reread")
+			Expect(d.Lookup).To(BeNil(), "Lookup")
+			Expect(d.Withdrawal).To(BeNil(), "Withdrawal")
+			Expect(d.CI.NeutralRollups).To(BeNil(), "CI.NeutralRollups")
+		})
+
+		It("applies each amendment, in order, to every later declaration", func() {
+			p.Amend(func(d *forge.Declaration) { d.Reread = time.Minute })
+			p.Amend(func(d *forge.Declaration) { d.Reread *= 2; d.Unmetered = true })
+
+			for range 2 {
+				d := p.Declaration()
+				Expect(d.Reread).To(Equal(2 * time.Minute))
+				Expect(d.Unmetered).To(BeTrue())
+			}
+		})
+
+		It("amends a fresh declaration each time, and no other provider's", func() {
+			p.Amend(func(d *forge.Declaration) { d.CI.Rollups = append(d.CI.Rollups, "BECALMED") })
+
+			first := p.Declaration()
+			first.CI.Rollups[0] = "changed"
+
+			Expect(p.Declaration().CI.Rollups).To(Equal([]string{"", "CALM", "STORM", "BECALMED"}))
+			Expect(toy.New().Declaration().CI.Rollups).To(Equal([]string{"", "CALM", "STORM"}))
+		})
+	})
+
 	DescribeTable("Recognize reads a deep path in either space",
 		func(s string, want forge.ThreadRef) {
 			got, ok := p.Recognize(s, []forge.Host{host})
@@ -379,6 +412,39 @@ var _ = Describe("Reader", func() {
 		})
 	})
 
+	Describe("Member", func() {
+		It("returns the membership put for the path and login, and forge.ErrNotFound for any other", func(ctx SpecContext) {
+			m := forge.Membership{Standing: "deckhand", Bot: true}
+			r.PutMember("a/a", "ben", m)
+
+			Expect(r.Member(ctx, "a/a", "ben")).To(Equal(m))
+			_, err := r.Member(ctx, "b/b", "ben")
+			Expect(err).To(MatchError(forge.ErrNotFound))
+			_, err = r.Member(ctx, "a/a", "ann")
+			Expect(err).To(MatchError(forge.ErrNotFound))
+		})
+
+		It("fails with the error it was given, for every path and login", func(ctx SpecContext) {
+			r.PutMember("a/a", "ben", forge.Membership{Standing: "deckhand"})
+			r.FailMember(boom)
+
+			_, err := r.Member(ctx, "a/a", "ben")
+			Expect(err).To(MatchError(boom))
+			_, err = r.Member(ctx, "b/b", "ann")
+			Expect(err).To(MatchError(boom))
+		})
+
+		It("records the path and login of each call", func(ctx SpecContext) {
+			_, err := r.Member(ctx, "a/a", "ben")
+			Expect(err).To(MatchError(forge.ErrNotFound))
+			r.FailMember(boom)
+			_, err = r.Member(ctx, "b/b/c", "ann")
+			Expect(err).To(MatchError(boom))
+
+			Expect(r.Calls()).To(Equal([]string{"Member:a/a@ben", "Member:b/b/c@ann"}))
+		})
+	})
+
 	It("OriginalBy returns what was put for the ref and ErrNotFound otherwise", func(ctx SpecContext) {
 		o := forge.Original{Detection: detA, MergedByAccount: true}
 		r.PutOriginal(refA, o)
@@ -417,5 +483,67 @@ var _ = Describe("Reader", func() {
 			"CommitsBy:toy.test/a/a!1,toy.test/b/b#2@sailor",
 			"OriginalBy:toy.test/a/a!1@deckhand",
 		}))
+	})
+
+	Describe("Gate", func() {
+		type passed struct{ method, nodeID string }
+
+		It("is passed by every later read, with its method and the thread's node id, after the call is recorded",
+			func(ctx SpecContext) {
+				r.Put(detA, forge.Content{})
+				var got []passed
+				r.Gate(func(gctx context.Context, method, nodeID string) error {
+					Expect(gctx).To(Equal(context.Context(ctx)), "the read's own context")
+					Expect(r.Calls()).NotTo(BeEmpty(), "recorded first")
+					got = append(got, passed{method, nodeID})
+					return nil
+				})
+
+				_, err := r.Account(ctx)
+				Expect(err).NotTo(HaveOccurred())
+				_, err = r.Resolve(ctx, refA)
+				Expect(err).NotTo(HaveOccurred())
+				_, _, err = r.Detect(ctx, []string{"A"})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(r.Content(ctx, detA, 10)).To(Equal(forge.Content{}))
+				_, err = r.Checks(ctx, []forge.Detection{detA})
+				Expect(err).NotTo(HaveOccurred())
+				_, err = r.Derived(ctx, nil, "", time.Second)
+				Expect(err).NotTo(HaveOccurred())
+				_, err = r.CommitsBy(ctx, nil, "")
+				Expect(err).NotTo(HaveOccurred())
+				_, err = r.OriginalBy(ctx, refA, "")
+				Expect(err).To(MatchError(forge.ErrNotFound))
+				_, err = r.Member(ctx, "a/a", "ann")
+				Expect(err).To(MatchError(forge.ErrNotFound))
+
+				Expect(got).To(Equal([]passed{
+					{"Account", ""},
+					{"Resolve", ""},
+					{"Detect", ""},
+					{"Content", "A"},
+					{"Checks", ""},
+					{"Derived", ""},
+					{"CommitsBy", ""},
+					{"OriginalBy", ""},
+					{"Member", ""},
+				}))
+			})
+
+		It("fails a read with the error it answers, and records the read", func(ctx SpecContext) {
+			r.Put(detA, forge.Content{})
+			r.Gate(func(_ context.Context, method, _ string) error {
+				if method == "Content" {
+					return boom
+				}
+				return nil
+			})
+
+			_, err := r.Content(ctx, detA, 10)
+			Expect(err).To(MatchError(boom))
+			_, _, err = r.Detect(ctx, []string{"A"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(r.Calls()).To(Equal([]string{"Content", "Detect:A"}))
+		})
 	})
 })

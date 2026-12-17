@@ -80,5 +80,18 @@ test: ## Run every suite with the race detector
 test-integration: ## Run every suite and the integration specs, which read GitHub
 	@for m in $(MODULES); do (cd "$$m" && go test -tags integration -race -count=1 ./...) || exit 1; done
 
+.PHONY: gitlab-up
+gitlab-up: ## Bring up the disposable GitLab the live GitLab specs read (podman, 127.0.0.1:8943)
+	go run ./tools/gitlab-instance up
+
+.PHONY: gitlab-down
+gitlab-down: ## Remove the disposable GitLab and everything gitlab-up made; the images stay
+	go run ./tools/gitlab-instance down
+
+.PHONY: test-gitlab
+test-gitlab: ## Run every suite and the live GitLab specs against the disposable GitLab
+	@test -f .gitlab-live/env || { echo "no .gitlab-live/env: run make gitlab-up first"; exit 1; }
+	CLAUDE_NOTIFY_GITLAB_LIVE=$(CURDIR)/.gitlab-live/env go test -tags gitlab -race -count=1 ./...
+
 .PHONY: check
 check: generate-check fmt-check vet lint fix-check tidy-check test ## The local gate

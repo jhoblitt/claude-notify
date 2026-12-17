@@ -69,6 +69,13 @@ func (d *differ) failingRollup() string {
 	return ""
 }
 
+// neutralRollup reports whether the provider counts the current head's
+// rollup as neither green nor failing. Call it only when the declaration
+// has CI.
+func (d *differ) neutralRollup() bool {
+	return d.decl.CI.NeutralRollup(d.in.Cur.Rollup)
+}
+
 // judged reports whether the head counts as settled, and as green, which
 // is settled with at least one check passed: l must be settled, the
 // provider's rollup must not be failing, and every check must have been
@@ -100,11 +107,12 @@ func (d *differ) freshChecks() (checkSet, bool) {
 // appeared, after the head has been settled for fewerChecksWait and either
 // has no checks at all or has held green for grace. A head is never green
 // while its rollup fails or some of its checks were not read.
-// Pending is never reported. Runs after head, which resets the record on a
-// new head.
+// Pending is never reported. Under a neutral rollup nothing is reported and
+// the record keeps the level last judged, a failed check included. Runs
+// after head, which resets the record on a new head.
 func (d *differ) ci(grace, fewerChecksWait time.Duration) {
 	cs, ok := d.freshChecks()
-	if !ok {
+	if !ok || d.neutralRollup() {
 		return
 	}
 	l := cs.level(d.decl.CI)

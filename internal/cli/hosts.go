@@ -5,9 +5,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/spf13/viper"
+
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/gitlab"
 )
 
 // legacyHost is the host the top-level configuration keys configure, whose
@@ -15,28 +18,62 @@ import (
 // host takes.
 const legacyHost = github.DefaultHost
 
-// providers returns the provider registry and the host table: github.com
-// alone, read by GitHub, with its web base resolved.
-func providers() (*forge.Registry, []forge.Host) {
-	reg, err := forge.NewRegistry(github.New())
+// realRegistry returns the providers this build registers: GitHub, then
+// GitLab.
+func realRegistry() *forge.Registry {
+	reg, err := forge.NewRegistry(github.New(), gitlab.New())
 	if err != nil {
-		// GitHub's declaration is fixed, and its own specs validate it.
-		panic(fmt.Sprintf("registering the GitHub provider: %v", err))
+		// The declarations are fixed, and each provider's specs validate it.
+		panic(fmt.Sprintf("registering the providers: %v", err))
 	}
-	hosts := []forge.Host{{Name: github.DefaultHost, Provider: "github"}}
-	for i := range hosts {
-		hosts[i].Web = hosts[i].WebBase()
+	return reg
+}
+
+// providers returns the real registry and the host table of a configuration
+// with no hosts block: github.com alone, read by GitHub, with its web base
+// resolved.
+func providers() (*forge.Registry, []forge.Host) {
+	return realRegistry(), hostTable(nil)
+}
+
+// providerRegistry returns the registry a hosts block is checked against:
+// the one the edges' providers carry, else the edges' registry, else the
+// real one.
+func (e edges) providerRegistry() *forge.Registry {
+	switch {
+	case e.providers != nil:
+		reg, _ := e.providers()
+		return reg
+	case e.registry != nil:
+		return e.registry
 	}
-	return reg, hosts
+	return realRegistry()
 }
 
 // hosts returns the registry and host table the commands use: the ones the
-// edges carry, or the real ones.
-func (e edges) hosts() (*forge.Registry, []forge.Host) {
+// edges' providers carry, else providerRegistry and the table settings
+// configure.
+func (e edges) hosts(settings []hostSettings) (*forge.Registry, []forge.Host) {
 	if e.providers != nil {
 		return e.providers()
 	}
-	return providers()
+	return e.providerRegistry(), hostTable(settings)
+}
+
+// configuredHosts is hosts for the hosts block of the config file v read,
+// for a command that loads no other configuration, and the hosts the block
+// switches off, which only a reference is recognized on; none with the
+// edges' providers.
+func (e edges) configuredHosts(v *viper.Viper) (reg *forge.Registry, table, off []forge.Host, err error) {
+	settings, err := loadHosts(v, e.providerRegistry())
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	reg, table = e.hosts(settings)
+	if e.providers == nil {
+		off = switchedOff(settings)
+	}
+	return reg, table, off, nil
 }
 
 // isLegacy reports whether name is the legacy host.
