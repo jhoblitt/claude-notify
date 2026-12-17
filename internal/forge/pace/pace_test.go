@@ -242,6 +242,7 @@ var _ = Describe("Limiter", func() {
 		}
 		Eventually(func() int { return clk.Waiting(time.Minute) }).
 			WithTimeout(timeout).WithPolling(poll).Should(Equal(5))
+		Eventually(h.started).WithTimeout(timeout).WithPolling(poll).Should(Equal(int32(5)))
 		Consistently(h.started).WithTimeout(settle).WithPolling(poll).Should(Equal(int32(5)))
 
 		cancel()
