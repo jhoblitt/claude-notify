@@ -16,6 +16,10 @@ func (d *Daemon) LimitTouched(n int) { d.inf.touchedCap = n }
 // remembered, so the specs can reach the cap.
 func (d *Daemon) LimitOriginals(n int) { d.inf.originalsCap = n }
 
+// ReadsPerSession is the bound New set on the reads inference makes for one
+// session's pull requests in a run.
+func (d *Daemon) ReadsPerSession() int { return d.cfg.MaxReadsPerSession }
+
 // SetAfter replaces the timer the retry loops wait on.
 func (d *Daemon) SetAfter(after func(time.Duration) <-chan time.Time) { d.after = after }
 

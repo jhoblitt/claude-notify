@@ -86,6 +86,20 @@ var _ = Describe("New", func() {
 		Expect(daemon.Defaults().Validate()).To(Succeed())
 	})
 
+	It("caps a session's inferred bindings at 1000 by default, and its inference reads a run at four times "+
+		"the cap unless set", func() {
+		cfg := daemon.Defaults()
+		Expect(cfg.MaxInferredPerSession).To(Equal(1000))
+		d, err := daemon.New(newHarness().deps(), cfg)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(d.ReadsPerSession()).To(Equal(4000))
+
+		cfg.MaxReadsPerSession = 7
+		d, err = daemon.New(newHarness().deps(), cfg)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(d.ReadsPerSession()).To(Equal(7))
+	})
+
 	DescribeTable("refuses an inference setting it cannot run with",
 		func(change func(*daemon.Config), want string) {
 			cfg := daemon.Defaults()

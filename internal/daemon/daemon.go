@@ -296,7 +296,7 @@ func Defaults() Config {
 
 		InferEvery:            2 * time.Minute,
 		MaxInferReads:         20,
-		MaxInferredPerSession: 20,
+		MaxInferredPerSession: 1000,
 		LookupTimeout:         10 * time.Second,
 		AccountTimeout:        30 * time.Second,
 	}

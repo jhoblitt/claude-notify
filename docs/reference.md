@@ -181,7 +181,7 @@ default 8s, at most 9s, below the control connection's own 10s limit),
 `ack-deadline`, `status-interval`, `send-timeout` and `list-timeout`; every
 delivery value must be more than zero. Owner inference reads `infer`
 (default `true`), `infer-every` (default 2m) and `max-inferred-per-session`
-(default 20); the last two must be more than zero. `--log-level` and
+(default 1000); the last two must be more than zero. `--log-level` and
 `--log-format` set the log's level and format.
 
 ### wake-associations
