@@ -98,7 +98,10 @@ type Detection struct {
 	// characters, of what the subject's content depends on; "" for a
 	// provider that reports none. Content is due when it moves.
 	Fingerprint string
-	Err         error // set when this thread alone failed
+	// CreatedAt is when the subject was created; only a resolve reports it,
+	// and it is zero when the provider did not.
+	CreatedAt time.Time
+	Err       error // set when this thread alone failed
 }
 
 // Actor is the author of an item or event.

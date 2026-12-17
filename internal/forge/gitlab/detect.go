@@ -26,10 +26,11 @@ const snapshotFragment = `fragment snapshot on MergeRequest {
 }
 `
 
-// resolveQuery reads one merge request by its project's path and number.
+// resolveQuery reads one merge request by its project's path and number, and
+// when it was created, which only a resolve asks for.
 const resolveQuery = `query($path: ID!, $iid: String!) {
   currentUser { username }
-  project(fullPath: $path) { id fullPath mergeRequest(iid: $iid) { ...snapshot } }
+  project(fullPath: $path) { id fullPath mergeRequest(iid: $iid) { ...snapshot createdAt } }
 }
 ` + snapshotFragment
 
@@ -358,6 +359,11 @@ type resolveProject struct {
 	MergeRequest json.RawMessage `json:"mergeRequest"`
 }
 
+// createdNode is the creation time a resolve selects beside the snapshot.
+type createdNode struct {
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 type resolveAnswer struct {
 	CurrentUser *currentUser    `json:"currentUser"`
 	Project     *resolveProject `json:"project"`
@@ -385,11 +391,16 @@ func (c *Client) Resolve(ctx context.Context, t forge.ThreadRef) (forge.Detectio
 	if err != nil || project < 1 || projectGID(project) != out.Project.ID {
 		return forge.Detection{}, fmt.Errorf("resolving a merge request: %w: a project id", forge.ErrMalformed)
 	}
+	var created createdNode
+	if err = decode(out.Project.MergeRequest, &created); err != nil {
+		return forge.Detection{}, fmt.Errorf("resolving a merge request: %w", err)
+	}
 	var r read
 	d, err := c.detection(ctx, &r, project, t.Number, out.Project.FullPath, out.Project.MergeRequest, login)
 	if err != nil {
 		return forge.Detection{}, fmt.Errorf("resolving a merge request: %w", err)
 	}
+	d.CreatedAt = created.CreatedAt
 	return d, nil
 }
 
