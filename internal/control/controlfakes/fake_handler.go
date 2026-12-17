@@ -11,27 +11,28 @@ import (
 type FakeHandler struct {
 	HandleStub        func(context.Context, control.Request) control.Response
 	handleMutex       sync.RWMutex
-	handleArgsForCall []struct {
-		arg1 context.Context
-		arg2 control.Request
-	}
-	handleReturns struct {
+	handleArgsForCall []FakeHandlerHandleArgs
+	handleReturns     struct {
 		result1 control.Response
 	}
 	handleReturnsOnCall map[int]struct {
 		result1 control.Response
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeHandlerHandleArgs holds the arguments of one call to Handle.
+type FakeHandlerHandleArgs struct {
+	Arg1 context.Context
+	Arg2 control.Request
 }
 
 func (fake *FakeHandler) Handle(arg1 context.Context, arg2 control.Request) control.Response {
 	fake.handleMutex.Lock()
 	ret, specificReturn := fake.handleReturnsOnCall[len(fake.handleArgsForCall)]
-	fake.handleArgsForCall = append(fake.handleArgsForCall, struct {
-		arg1 context.Context
-		arg2 control.Request
-	}{arg1, arg2})
+	fake.handleArgsForCall = append(fake.handleArgsForCall, FakeHandlerHandleArgs{arg1, arg2})
 	stub := fake.HandleStub
 	fakeReturns := fake.handleReturns
 	fake.recordInvocation("Handle", []interface{}{arg1, arg2})
@@ -61,7 +62,15 @@ func (fake *FakeHandler) HandleArgsForCall(i int) (context.Context, control.Requ
 	fake.handleMutex.RLock()
 	defer fake.handleMutex.RUnlock()
 	argsForCall := fake.handleArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeHandler) HandleArgs() []FakeHandlerHandleArgs {
+	fake.handleMutex.RLock()
+	defer fake.handleMutex.RUnlock()
+	args := make([]FakeHandlerHandleArgs, len(fake.handleArgsForCall))
+	copy(args, fake.handleArgsForCall)
+	return args
 }
 
 func (fake *FakeHandler) HandleReturns(result1 control.Response) {
@@ -97,9 +106,18 @@ func (fake *FakeHandler) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeHandler) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeHandler) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

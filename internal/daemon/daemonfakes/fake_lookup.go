@@ -12,10 +12,8 @@ import (
 type FakeLookup struct {
 	LinkedStub        func(context.Context) (map[string][]lookup.Reference, error)
 	linkedMutex       sync.RWMutex
-	linkedArgsForCall []struct {
-		arg1 context.Context
-	}
-	linkedReturns struct {
+	linkedArgsForCall []FakeLookupLinkedArgs
+	linkedReturns     struct {
 		result1 map[string][]lookup.Reference
 		result2 error
 	}
@@ -24,15 +22,19 @@ type FakeLookup struct {
 		result2 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeLookupLinkedArgs holds the arguments of one call to Linked.
+type FakeLookupLinkedArgs struct {
+	Arg1 context.Context
 }
 
 func (fake *FakeLookup) Linked(arg1 context.Context) (map[string][]lookup.Reference, error) {
 	fake.linkedMutex.Lock()
 	ret, specificReturn := fake.linkedReturnsOnCall[len(fake.linkedArgsForCall)]
-	fake.linkedArgsForCall = append(fake.linkedArgsForCall, struct {
-		arg1 context.Context
-	}{arg1})
+	fake.linkedArgsForCall = append(fake.linkedArgsForCall, FakeLookupLinkedArgs{arg1})
 	stub := fake.LinkedStub
 	fakeReturns := fake.linkedReturns
 	fake.recordInvocation("Linked", []interface{}{arg1})
@@ -62,7 +64,15 @@ func (fake *FakeLookup) LinkedArgsForCall(i int) context.Context {
 	fake.linkedMutex.RLock()
 	defer fake.linkedMutex.RUnlock()
 	argsForCall := fake.linkedArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeLookup) LinkedArgs() []FakeLookupLinkedArgs {
+	fake.linkedMutex.RLock()
+	defer fake.linkedMutex.RUnlock()
+	args := make([]FakeLookupLinkedArgs, len(fake.linkedArgsForCall))
+	copy(args, fake.linkedArgsForCall)
+	return args
 }
 
 func (fake *FakeLookup) LinkedReturns(result1 map[string][]lookup.Reference, result2 error) {
@@ -101,9 +111,18 @@ func (fake *FakeLookup) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeLookup) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeLookup) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

@@ -11,12 +11,8 @@ import (
 type FakeCommitFinder struct {
 	HasCommitStub        func(context.Context, string, string) (bool, error)
 	hasCommitMutex       sync.RWMutex
-	hasCommitArgsForCall []struct {
-		arg1 context.Context
-		arg2 string
-		arg3 string
-	}
-	hasCommitReturns struct {
+	hasCommitArgsForCall []FakeCommitFinderHasCommitArgs
+	hasCommitReturns     struct {
 		result1 bool
 		result2 error
 	}
@@ -25,17 +21,21 @@ type FakeCommitFinder struct {
 		result2 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeCommitFinderHasCommitArgs holds the arguments of one call to HasCommit.
+type FakeCommitFinderHasCommitArgs struct {
+	Arg1 context.Context
+	Arg2 string
+	Arg3 string
 }
 
 func (fake *FakeCommitFinder) HasCommit(arg1 context.Context, arg2 string, arg3 string) (bool, error) {
 	fake.hasCommitMutex.Lock()
 	ret, specificReturn := fake.hasCommitReturnsOnCall[len(fake.hasCommitArgsForCall)]
-	fake.hasCommitArgsForCall = append(fake.hasCommitArgsForCall, struct {
-		arg1 context.Context
-		arg2 string
-		arg3 string
-	}{arg1, arg2, arg3})
+	fake.hasCommitArgsForCall = append(fake.hasCommitArgsForCall, FakeCommitFinderHasCommitArgs{arg1, arg2, arg3})
 	stub := fake.HasCommitStub
 	fakeReturns := fake.hasCommitReturns
 	fake.recordInvocation("HasCommit", []interface{}{arg1, arg2, arg3})
@@ -65,7 +65,15 @@ func (fake *FakeCommitFinder) HasCommitArgsForCall(i int) (context.Context, stri
 	fake.hasCommitMutex.RLock()
 	defer fake.hasCommitMutex.RUnlock()
 	argsForCall := fake.hasCommitArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeCommitFinder) HasCommitArgs() []FakeCommitFinderHasCommitArgs {
+	fake.hasCommitMutex.RLock()
+	defer fake.hasCommitMutex.RUnlock()
+	args := make([]FakeCommitFinderHasCommitArgs, len(fake.hasCommitArgsForCall))
+	copy(args, fake.hasCommitArgsForCall)
+	return args
 }
 
 func (fake *FakeCommitFinder) HasCommitReturns(result1 bool, result2 error) {
@@ -104,9 +112,18 @@ func (fake *FakeCommitFinder) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeCommitFinder) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeCommitFinder) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

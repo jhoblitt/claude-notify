@@ -11,12 +11,8 @@ import (
 type FakeCommandRunner struct {
 	OutputStub        func(context.Context, string, ...string) ([]byte, error)
 	outputMutex       sync.RWMutex
-	outputArgsForCall []struct {
-		arg1 context.Context
-		arg2 string
-		arg3 []string
-	}
-	outputReturns struct {
+	outputArgsForCall []FakeCommandRunnerOutputArgs
+	outputReturns     struct {
 		result1 []byte
 		result2 error
 	}
@@ -25,20 +21,29 @@ type FakeCommandRunner struct {
 		result2 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
 }
 
+// FakeCommandRunnerOutputArgs holds the arguments of one call to Output.
+type FakeCommandRunnerOutputArgs struct {
+	Arg1 context.Context
+	Arg2 string
+	Arg3 []string
+}
+
 func (fake *FakeCommandRunner) Output(arg1 context.Context, arg2 string, arg3 ...string) ([]byte, error) {
+	var arg3Copy []string
+	if arg3 != nil {
+		arg3Copy = make([]string, len(arg3))
+		copy(arg3Copy, arg3)
+	}
 	fake.outputMutex.Lock()
 	ret, specificReturn := fake.outputReturnsOnCall[len(fake.outputArgsForCall)]
-	fake.outputArgsForCall = append(fake.outputArgsForCall, struct {
-		arg1 context.Context
-		arg2 string
-		arg3 []string
-	}{arg1, arg2, arg3})
+	fake.outputArgsForCall = append(fake.outputArgsForCall, FakeCommandRunnerOutputArgs{arg1, arg2, arg3Copy})
 	stub := fake.OutputStub
 	fakeReturns := fake.outputReturns
-	fake.recordInvocation("Output", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("Output", []interface{}{arg1, arg2, arg3Copy})
 	fake.outputMutex.Unlock()
 	if stub != nil {
 		return stub(arg1, arg2, arg3...)
@@ -65,7 +70,15 @@ func (fake *FakeCommandRunner) OutputArgsForCall(i int) (context.Context, string
 	fake.outputMutex.RLock()
 	defer fake.outputMutex.RUnlock()
 	argsForCall := fake.outputArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeCommandRunner) OutputArgs() []FakeCommandRunnerOutputArgs {
+	fake.outputMutex.RLock()
+	defer fake.outputMutex.RUnlock()
+	args := make([]FakeCommandRunnerOutputArgs, len(fake.outputArgsForCall))
+	copy(args, fake.outputArgsForCall)
+	return args
 }
 
 func (fake *FakeCommandRunner) OutputReturns(result1 []byte, result2 error) {
@@ -104,9 +117,18 @@ func (fake *FakeCommandRunner) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeCommandRunner) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeCommandRunner) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

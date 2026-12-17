@@ -13,9 +13,8 @@ import (
 type FakeStore struct {
 	BindingsStub        func() []registry.Binding
 	bindingsMutex       sync.RWMutex
-	bindingsArgsForCall []struct {
-	}
-	bindingsReturns struct {
+	bindingsArgsForCall []struct{}
+	bindingsReturns     struct {
 		result1 []registry.Binding
 	}
 	bindingsReturnsOnCall map[int]struct {
@@ -23,11 +22,8 @@ type FakeStore struct {
 	}
 	DeliveredStub        func(string, forge.ThreadRef) (differ.Delivered, bool)
 	deliveredMutex       sync.RWMutex
-	deliveredArgsForCall []struct {
-		arg1 string
-		arg2 forge.ThreadRef
-	}
-	deliveredReturns struct {
+	deliveredArgsForCall []FakeStoreDeliveredArgs
+	deliveredReturns     struct {
 		result1 differ.Delivered
 		result2 bool
 	}
@@ -37,10 +33,8 @@ type FakeStore struct {
 	}
 	PendingStub        func(string) []differ.Fact
 	pendingMutex       sync.RWMutex
-	pendingArgsForCall []struct {
-		arg1 string
-	}
-	pendingReturns struct {
+	pendingArgsForCall []FakeStorePendingArgs
+	pendingReturns     struct {
 		result1 []differ.Fact
 	}
 	pendingReturnsOnCall map[int]struct {
@@ -48,25 +42,39 @@ type FakeStore struct {
 	}
 	SetPendingStub        func(string, []differ.Fact) error
 	setPendingMutex       sync.RWMutex
-	setPendingArgsForCall []struct {
-		arg1 string
-		arg2 []differ.Fact
-	}
-	setPendingReturns struct {
+	setPendingArgsForCall []FakeStoreSetPendingArgs
+	setPendingReturns     struct {
 		result1 error
 	}
 	setPendingReturnsOnCall map[int]struct {
 		result1 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeStoreDeliveredArgs holds the arguments of one call to Delivered.
+type FakeStoreDeliveredArgs struct {
+	Arg1 string
+	Arg2 forge.ThreadRef
+}
+
+// FakeStorePendingArgs holds the arguments of one call to Pending.
+type FakeStorePendingArgs struct {
+	Arg1 string
+}
+
+// FakeStoreSetPendingArgs holds the arguments of one call to SetPending.
+type FakeStoreSetPendingArgs struct {
+	Arg1 string
+	Arg2 []differ.Fact
 }
 
 func (fake *FakeStore) Bindings() []registry.Binding {
 	fake.bindingsMutex.Lock()
 	ret, specificReturn := fake.bindingsReturnsOnCall[len(fake.bindingsArgsForCall)]
-	fake.bindingsArgsForCall = append(fake.bindingsArgsForCall, struct {
-	}{})
+	fake.bindingsArgsForCall = append(fake.bindingsArgsForCall, struct{}{})
 	stub := fake.BindingsStub
 	fakeReturns := fake.bindingsReturns
 	fake.recordInvocation("Bindings", []interface{}{})
@@ -118,10 +126,7 @@ func (fake *FakeStore) BindingsReturnsOnCall(i int, result1 []registry.Binding) 
 func (fake *FakeStore) Delivered(arg1 string, arg2 forge.ThreadRef) (differ.Delivered, bool) {
 	fake.deliveredMutex.Lock()
 	ret, specificReturn := fake.deliveredReturnsOnCall[len(fake.deliveredArgsForCall)]
-	fake.deliveredArgsForCall = append(fake.deliveredArgsForCall, struct {
-		arg1 string
-		arg2 forge.ThreadRef
-	}{arg1, arg2})
+	fake.deliveredArgsForCall = append(fake.deliveredArgsForCall, FakeStoreDeliveredArgs{arg1, arg2})
 	stub := fake.DeliveredStub
 	fakeReturns := fake.deliveredReturns
 	fake.recordInvocation("Delivered", []interface{}{arg1, arg2})
@@ -151,7 +156,15 @@ func (fake *FakeStore) DeliveredArgsForCall(i int) (string, forge.ThreadRef) {
 	fake.deliveredMutex.RLock()
 	defer fake.deliveredMutex.RUnlock()
 	argsForCall := fake.deliveredArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeStore) DeliveredArgs() []FakeStoreDeliveredArgs {
+	fake.deliveredMutex.RLock()
+	defer fake.deliveredMutex.RUnlock()
+	args := make([]FakeStoreDeliveredArgs, len(fake.deliveredArgsForCall))
+	copy(args, fake.deliveredArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) DeliveredReturns(result1 differ.Delivered, result2 bool) {
@@ -183,9 +196,7 @@ func (fake *FakeStore) DeliveredReturnsOnCall(i int, result1 differ.Delivered, r
 func (fake *FakeStore) Pending(arg1 string) []differ.Fact {
 	fake.pendingMutex.Lock()
 	ret, specificReturn := fake.pendingReturnsOnCall[len(fake.pendingArgsForCall)]
-	fake.pendingArgsForCall = append(fake.pendingArgsForCall, struct {
-		arg1 string
-	}{arg1})
+	fake.pendingArgsForCall = append(fake.pendingArgsForCall, FakeStorePendingArgs{arg1})
 	stub := fake.PendingStub
 	fakeReturns := fake.pendingReturns
 	fake.recordInvocation("Pending", []interface{}{arg1})
@@ -215,7 +226,15 @@ func (fake *FakeStore) PendingArgsForCall(i int) string {
 	fake.pendingMutex.RLock()
 	defer fake.pendingMutex.RUnlock()
 	argsForCall := fake.pendingArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeStore) PendingArgs() []FakeStorePendingArgs {
+	fake.pendingMutex.RLock()
+	defer fake.pendingMutex.RUnlock()
+	args := make([]FakeStorePendingArgs, len(fake.pendingArgsForCall))
+	copy(args, fake.pendingArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) PendingReturns(result1 []differ.Fact) {
@@ -249,10 +268,7 @@ func (fake *FakeStore) SetPending(arg1 string, arg2 []differ.Fact) error {
 	}
 	fake.setPendingMutex.Lock()
 	ret, specificReturn := fake.setPendingReturnsOnCall[len(fake.setPendingArgsForCall)]
-	fake.setPendingArgsForCall = append(fake.setPendingArgsForCall, struct {
-		arg1 string
-		arg2 []differ.Fact
-	}{arg1, arg2Copy})
+	fake.setPendingArgsForCall = append(fake.setPendingArgsForCall, FakeStoreSetPendingArgs{arg1, arg2Copy})
 	stub := fake.SetPendingStub
 	fakeReturns := fake.setPendingReturns
 	fake.recordInvocation("SetPending", []interface{}{arg1, arg2Copy})
@@ -282,7 +298,15 @@ func (fake *FakeStore) SetPendingArgsForCall(i int) (string, []differ.Fact) {
 	fake.setPendingMutex.RLock()
 	defer fake.setPendingMutex.RUnlock()
 	argsForCall := fake.setPendingArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeStore) SetPendingArgs() []FakeStoreSetPendingArgs {
+	fake.setPendingMutex.RLock()
+	defer fake.setPendingMutex.RUnlock()
+	args := make([]FakeStoreSetPendingArgs, len(fake.setPendingArgsForCall))
+	copy(args, fake.setPendingArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) SetPendingReturns(result1 error) {
@@ -318,9 +342,18 @@ func (fake *FakeStore) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeStore) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeStore) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

@@ -11,11 +11,8 @@ import (
 type FakeAuthors struct {
 	IsViewerStub        func(forge.Actor, string) bool
 	isViewerMutex       sync.RWMutex
-	isViewerArgsForCall []struct {
-		arg1 forge.Actor
-		arg2 string
-	}
-	isViewerReturns struct {
+	isViewerArgsForCall []FakeAuthorsIsViewerArgs
+	isViewerReturns     struct {
 		result1 bool
 	}
 	isViewerReturnsOnCall map[int]struct {
@@ -23,11 +20,8 @@ type FakeAuthors struct {
 	}
 	ListedBotStub        func(string, string) bool
 	listedBotMutex       sync.RWMutex
-	listedBotArgsForCall []struct {
-		arg1 string
-		arg2 string
-	}
-	listedBotReturns struct {
+	listedBotArgsForCall []FakeAuthorsListedBotArgs
+	listedBotReturns     struct {
 		result1 bool
 	}
 	listedBotReturnsOnCall map[int]struct {
@@ -35,12 +29,8 @@ type FakeAuthors struct {
 	}
 	NamedStub        func(forge.Actor, string, string) bool
 	namedMutex       sync.RWMutex
-	namedArgsForCall []struct {
-		arg1 forge.Actor
-		arg2 string
-		arg3 string
-	}
-	namedReturns struct {
+	namedArgsForCall []FakeAuthorsNamedArgs
+	namedReturns     struct {
 		result1 bool
 	}
 	namedReturnsOnCall map[int]struct {
@@ -48,9 +38,8 @@ type FakeAuthors struct {
 	}
 	ProvidersStub        func() []forge.Declaration
 	providersMutex       sync.RWMutex
-	providersArgsForCall []struct {
-	}
-	providersReturns struct {
+	providersArgsForCall []struct{}
+	providersReturns     struct {
 		result1 []forge.Declaration
 	}
 	providersReturnsOnCall map[int]struct {
@@ -58,11 +47,8 @@ type FakeAuthors struct {
 	}
 	WakeLoginStub        func(string, string) bool
 	wakeLoginMutex       sync.RWMutex
-	wakeLoginArgsForCall []struct {
-		arg1 string
-		arg2 string
-	}
-	wakeLoginReturns struct {
+	wakeLoginArgsForCall []FakeAuthorsWakeLoginArgs
+	wakeLoginReturns     struct {
 		result1 bool
 	}
 	wakeLoginReturnsOnCall map[int]struct {
@@ -70,10 +56,8 @@ type FakeAuthors struct {
 	}
 	WordingStub        func(string) (forge.Declaration, string, bool)
 	wordingMutex       sync.RWMutex
-	wordingArgsForCall []struct {
-		arg1 string
-	}
-	wordingReturns struct {
+	wordingArgsForCall []FakeAuthorsWordingArgs
+	wordingReturns     struct {
 		result1 forge.Declaration
 		result2 string
 		result3 bool
@@ -84,16 +68,44 @@ type FakeAuthors struct {
 		result3 bool
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeAuthorsIsViewerArgs holds the arguments of one call to IsViewer.
+type FakeAuthorsIsViewerArgs struct {
+	Arg1 forge.Actor
+	Arg2 string
+}
+
+// FakeAuthorsListedBotArgs holds the arguments of one call to ListedBot.
+type FakeAuthorsListedBotArgs struct {
+	Arg1 string
+	Arg2 string
+}
+
+// FakeAuthorsNamedArgs holds the arguments of one call to Named.
+type FakeAuthorsNamedArgs struct {
+	Arg1 forge.Actor
+	Arg2 string
+	Arg3 string
+}
+
+// FakeAuthorsWakeLoginArgs holds the arguments of one call to WakeLogin.
+type FakeAuthorsWakeLoginArgs struct {
+	Arg1 string
+	Arg2 string
+}
+
+// FakeAuthorsWordingArgs holds the arguments of one call to Wording.
+type FakeAuthorsWordingArgs struct {
+	Arg1 string
 }
 
 func (fake *FakeAuthors) IsViewer(arg1 forge.Actor, arg2 string) bool {
 	fake.isViewerMutex.Lock()
 	ret, specificReturn := fake.isViewerReturnsOnCall[len(fake.isViewerArgsForCall)]
-	fake.isViewerArgsForCall = append(fake.isViewerArgsForCall, struct {
-		arg1 forge.Actor
-		arg2 string
-	}{arg1, arg2})
+	fake.isViewerArgsForCall = append(fake.isViewerArgsForCall, FakeAuthorsIsViewerArgs{arg1, arg2})
 	stub := fake.IsViewerStub
 	fakeReturns := fake.isViewerReturns
 	fake.recordInvocation("IsViewer", []interface{}{arg1, arg2})
@@ -123,7 +135,15 @@ func (fake *FakeAuthors) IsViewerArgsForCall(i int) (forge.Actor, string) {
 	fake.isViewerMutex.RLock()
 	defer fake.isViewerMutex.RUnlock()
 	argsForCall := fake.isViewerArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeAuthors) IsViewerArgs() []FakeAuthorsIsViewerArgs {
+	fake.isViewerMutex.RLock()
+	defer fake.isViewerMutex.RUnlock()
+	args := make([]FakeAuthorsIsViewerArgs, len(fake.isViewerArgsForCall))
+	copy(args, fake.isViewerArgsForCall)
+	return args
 }
 
 func (fake *FakeAuthors) IsViewerReturns(result1 bool) {
@@ -152,10 +172,7 @@ func (fake *FakeAuthors) IsViewerReturnsOnCall(i int, result1 bool) {
 func (fake *FakeAuthors) ListedBot(arg1 string, arg2 string) bool {
 	fake.listedBotMutex.Lock()
 	ret, specificReturn := fake.listedBotReturnsOnCall[len(fake.listedBotArgsForCall)]
-	fake.listedBotArgsForCall = append(fake.listedBotArgsForCall, struct {
-		arg1 string
-		arg2 string
-	}{arg1, arg2})
+	fake.listedBotArgsForCall = append(fake.listedBotArgsForCall, FakeAuthorsListedBotArgs{arg1, arg2})
 	stub := fake.ListedBotStub
 	fakeReturns := fake.listedBotReturns
 	fake.recordInvocation("ListedBot", []interface{}{arg1, arg2})
@@ -185,7 +202,15 @@ func (fake *FakeAuthors) ListedBotArgsForCall(i int) (string, string) {
 	fake.listedBotMutex.RLock()
 	defer fake.listedBotMutex.RUnlock()
 	argsForCall := fake.listedBotArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeAuthors) ListedBotArgs() []FakeAuthorsListedBotArgs {
+	fake.listedBotMutex.RLock()
+	defer fake.listedBotMutex.RUnlock()
+	args := make([]FakeAuthorsListedBotArgs, len(fake.listedBotArgsForCall))
+	copy(args, fake.listedBotArgsForCall)
+	return args
 }
 
 func (fake *FakeAuthors) ListedBotReturns(result1 bool) {
@@ -214,11 +239,7 @@ func (fake *FakeAuthors) ListedBotReturnsOnCall(i int, result1 bool) {
 func (fake *FakeAuthors) Named(arg1 forge.Actor, arg2 string, arg3 string) bool {
 	fake.namedMutex.Lock()
 	ret, specificReturn := fake.namedReturnsOnCall[len(fake.namedArgsForCall)]
-	fake.namedArgsForCall = append(fake.namedArgsForCall, struct {
-		arg1 forge.Actor
-		arg2 string
-		arg3 string
-	}{arg1, arg2, arg3})
+	fake.namedArgsForCall = append(fake.namedArgsForCall, FakeAuthorsNamedArgs{arg1, arg2, arg3})
 	stub := fake.NamedStub
 	fakeReturns := fake.namedReturns
 	fake.recordInvocation("Named", []interface{}{arg1, arg2, arg3})
@@ -248,7 +269,15 @@ func (fake *FakeAuthors) NamedArgsForCall(i int) (forge.Actor, string, string) {
 	fake.namedMutex.RLock()
 	defer fake.namedMutex.RUnlock()
 	argsForCall := fake.namedArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeAuthors) NamedArgs() []FakeAuthorsNamedArgs {
+	fake.namedMutex.RLock()
+	defer fake.namedMutex.RUnlock()
+	args := make([]FakeAuthorsNamedArgs, len(fake.namedArgsForCall))
+	copy(args, fake.namedArgsForCall)
+	return args
 }
 
 func (fake *FakeAuthors) NamedReturns(result1 bool) {
@@ -277,8 +306,7 @@ func (fake *FakeAuthors) NamedReturnsOnCall(i int, result1 bool) {
 func (fake *FakeAuthors) Providers() []forge.Declaration {
 	fake.providersMutex.Lock()
 	ret, specificReturn := fake.providersReturnsOnCall[len(fake.providersArgsForCall)]
-	fake.providersArgsForCall = append(fake.providersArgsForCall, struct {
-	}{})
+	fake.providersArgsForCall = append(fake.providersArgsForCall, struct{}{})
 	stub := fake.ProvidersStub
 	fakeReturns := fake.providersReturns
 	fake.recordInvocation("Providers", []interface{}{})
@@ -330,10 +358,7 @@ func (fake *FakeAuthors) ProvidersReturnsOnCall(i int, result1 []forge.Declarati
 func (fake *FakeAuthors) WakeLogin(arg1 string, arg2 string) bool {
 	fake.wakeLoginMutex.Lock()
 	ret, specificReturn := fake.wakeLoginReturnsOnCall[len(fake.wakeLoginArgsForCall)]
-	fake.wakeLoginArgsForCall = append(fake.wakeLoginArgsForCall, struct {
-		arg1 string
-		arg2 string
-	}{arg1, arg2})
+	fake.wakeLoginArgsForCall = append(fake.wakeLoginArgsForCall, FakeAuthorsWakeLoginArgs{arg1, arg2})
 	stub := fake.WakeLoginStub
 	fakeReturns := fake.wakeLoginReturns
 	fake.recordInvocation("WakeLogin", []interface{}{arg1, arg2})
@@ -363,7 +388,15 @@ func (fake *FakeAuthors) WakeLoginArgsForCall(i int) (string, string) {
 	fake.wakeLoginMutex.RLock()
 	defer fake.wakeLoginMutex.RUnlock()
 	argsForCall := fake.wakeLoginArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeAuthors) WakeLoginArgs() []FakeAuthorsWakeLoginArgs {
+	fake.wakeLoginMutex.RLock()
+	defer fake.wakeLoginMutex.RUnlock()
+	args := make([]FakeAuthorsWakeLoginArgs, len(fake.wakeLoginArgsForCall))
+	copy(args, fake.wakeLoginArgsForCall)
+	return args
 }
 
 func (fake *FakeAuthors) WakeLoginReturns(result1 bool) {
@@ -392,9 +425,7 @@ func (fake *FakeAuthors) WakeLoginReturnsOnCall(i int, result1 bool) {
 func (fake *FakeAuthors) Wording(arg1 string) (forge.Declaration, string, bool) {
 	fake.wordingMutex.Lock()
 	ret, specificReturn := fake.wordingReturnsOnCall[len(fake.wordingArgsForCall)]
-	fake.wordingArgsForCall = append(fake.wordingArgsForCall, struct {
-		arg1 string
-	}{arg1})
+	fake.wordingArgsForCall = append(fake.wordingArgsForCall, FakeAuthorsWordingArgs{arg1})
 	stub := fake.WordingStub
 	fakeReturns := fake.wordingReturns
 	fake.recordInvocation("Wording", []interface{}{arg1})
@@ -424,7 +455,15 @@ func (fake *FakeAuthors) WordingArgsForCall(i int) string {
 	fake.wordingMutex.RLock()
 	defer fake.wordingMutex.RUnlock()
 	argsForCall := fake.wordingArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeAuthors) WordingArgs() []FakeAuthorsWordingArgs {
+	fake.wordingMutex.RLock()
+	defer fake.wordingMutex.RUnlock()
+	args := make([]FakeAuthorsWordingArgs, len(fake.wordingArgsForCall))
+	copy(args, fake.wordingArgsForCall)
+	return args
 }
 
 func (fake *FakeAuthors) WordingReturns(result1 forge.Declaration, result2 string, result3 bool) {
@@ -466,9 +505,18 @@ func (fake *FakeAuthors) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeAuthors) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeAuthors) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

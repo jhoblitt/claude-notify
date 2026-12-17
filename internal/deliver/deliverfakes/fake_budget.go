@@ -14,13 +14,8 @@ import (
 type FakeBudget struct {
 	CheckWakeStub        func(string, forge.ThreadRef, differ.Fact, time.Time) bool
 	checkWakeMutex       sync.RWMutex
-	checkWakeArgsForCall []struct {
-		arg1 string
-		arg2 forge.ThreadRef
-		arg3 differ.Fact
-		arg4 time.Time
-	}
-	checkWakeReturns struct {
+	checkWakeArgsForCall []FakeBudgetCheckWakeArgs
+	checkWakeReturns     struct {
 		result1 bool
 	}
 	checkWakeReturnsOnCall map[int]struct {
@@ -28,24 +23,31 @@ type FakeBudget struct {
 	}
 	CommitWakeStub        func(string, []policy.ThreadWake, time.Time)
 	commitWakeMutex       sync.RWMutex
-	commitWakeArgsForCall []struct {
-		arg1 string
-		arg2 []policy.ThreadWake
-		arg3 time.Time
-	}
-	invocations      map[string][][]interface{}
-	invocationsMutex sync.RWMutex
+	commitWakeArgsForCall []FakeBudgetCommitWakeArgs
+	invocations           map[string][][]interface{}
+	callOrder             []string
+	invocationsMutex      sync.RWMutex
+}
+
+// FakeBudgetCheckWakeArgs holds the arguments of one call to CheckWake.
+type FakeBudgetCheckWakeArgs struct {
+	Arg1 string
+	Arg2 forge.ThreadRef
+	Arg3 differ.Fact
+	Arg4 time.Time
+}
+
+// FakeBudgetCommitWakeArgs holds the arguments of one call to CommitWake.
+type FakeBudgetCommitWakeArgs struct {
+	Arg1 string
+	Arg2 []policy.ThreadWake
+	Arg3 time.Time
 }
 
 func (fake *FakeBudget) CheckWake(arg1 string, arg2 forge.ThreadRef, arg3 differ.Fact, arg4 time.Time) bool {
 	fake.checkWakeMutex.Lock()
 	ret, specificReturn := fake.checkWakeReturnsOnCall[len(fake.checkWakeArgsForCall)]
-	fake.checkWakeArgsForCall = append(fake.checkWakeArgsForCall, struct {
-		arg1 string
-		arg2 forge.ThreadRef
-		arg3 differ.Fact
-		arg4 time.Time
-	}{arg1, arg2, arg3, arg4})
+	fake.checkWakeArgsForCall = append(fake.checkWakeArgsForCall, FakeBudgetCheckWakeArgs{arg1, arg2, arg3, arg4})
 	stub := fake.CheckWakeStub
 	fakeReturns := fake.checkWakeReturns
 	fake.recordInvocation("CheckWake", []interface{}{arg1, arg2, arg3, arg4})
@@ -75,7 +77,15 @@ func (fake *FakeBudget) CheckWakeArgsForCall(i int) (string, forge.ThreadRef, di
 	fake.checkWakeMutex.RLock()
 	defer fake.checkWakeMutex.RUnlock()
 	argsForCall := fake.checkWakeArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3, argsForCall.Arg4
+}
+
+func (fake *FakeBudget) CheckWakeArgs() []FakeBudgetCheckWakeArgs {
+	fake.checkWakeMutex.RLock()
+	defer fake.checkWakeMutex.RUnlock()
+	args := make([]FakeBudgetCheckWakeArgs, len(fake.checkWakeArgsForCall))
+	copy(args, fake.checkWakeArgsForCall)
+	return args
 }
 
 func (fake *FakeBudget) CheckWakeReturns(result1 bool) {
@@ -108,16 +118,12 @@ func (fake *FakeBudget) CommitWake(arg1 string, arg2 []policy.ThreadWake, arg3 t
 		copy(arg2Copy, arg2)
 	}
 	fake.commitWakeMutex.Lock()
-	fake.commitWakeArgsForCall = append(fake.commitWakeArgsForCall, struct {
-		arg1 string
-		arg2 []policy.ThreadWake
-		arg3 time.Time
-	}{arg1, arg2Copy, arg3})
+	fake.commitWakeArgsForCall = append(fake.commitWakeArgsForCall, FakeBudgetCommitWakeArgs{arg1, arg2Copy, arg3})
 	stub := fake.CommitWakeStub
 	fake.recordInvocation("CommitWake", []interface{}{arg1, arg2Copy, arg3})
 	fake.commitWakeMutex.Unlock()
 	if stub != nil {
-		fake.CommitWakeStub(arg1, arg2, arg3)
+		stub(arg1, arg2, arg3)
 	}
 }
 
@@ -137,7 +143,15 @@ func (fake *FakeBudget) CommitWakeArgsForCall(i int) (string, []policy.ThreadWak
 	fake.commitWakeMutex.RLock()
 	defer fake.commitWakeMutex.RUnlock()
 	argsForCall := fake.commitWakeArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeBudget) CommitWakeArgs() []FakeBudgetCommitWakeArgs {
+	fake.commitWakeMutex.RLock()
+	defer fake.commitWakeMutex.RUnlock()
+	args := make([]FakeBudgetCommitWakeArgs, len(fake.commitWakeArgsForCall))
+	copy(args, fake.commitWakeArgsForCall)
+	return args
 }
 
 func (fake *FakeBudget) Invocations() map[string][][]interface{} {
@@ -150,9 +164,18 @@ func (fake *FakeBudget) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeBudget) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeBudget) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

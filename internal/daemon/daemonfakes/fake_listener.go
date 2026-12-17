@@ -12,27 +12,28 @@ import (
 type FakeListener struct {
 	ServeStub        func(context.Context, control.Handler) error
 	serveMutex       sync.RWMutex
-	serveArgsForCall []struct {
-		arg1 context.Context
-		arg2 control.Handler
-	}
-	serveReturns struct {
+	serveArgsForCall []FakeListenerServeArgs
+	serveReturns     struct {
 		result1 error
 	}
 	serveReturnsOnCall map[int]struct {
 		result1 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeListenerServeArgs holds the arguments of one call to Serve.
+type FakeListenerServeArgs struct {
+	Arg1 context.Context
+	Arg2 control.Handler
 }
 
 func (fake *FakeListener) Serve(arg1 context.Context, arg2 control.Handler) error {
 	fake.serveMutex.Lock()
 	ret, specificReturn := fake.serveReturnsOnCall[len(fake.serveArgsForCall)]
-	fake.serveArgsForCall = append(fake.serveArgsForCall, struct {
-		arg1 context.Context
-		arg2 control.Handler
-	}{arg1, arg2})
+	fake.serveArgsForCall = append(fake.serveArgsForCall, FakeListenerServeArgs{arg1, arg2})
 	stub := fake.ServeStub
 	fakeReturns := fake.serveReturns
 	fake.recordInvocation("Serve", []interface{}{arg1, arg2})
@@ -62,7 +63,15 @@ func (fake *FakeListener) ServeArgsForCall(i int) (context.Context, control.Hand
 	fake.serveMutex.RLock()
 	defer fake.serveMutex.RUnlock()
 	argsForCall := fake.serveArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeListener) ServeArgs() []FakeListenerServeArgs {
+	fake.serveMutex.RLock()
+	defer fake.serveMutex.RUnlock()
+	args := make([]FakeListenerServeArgs, len(fake.serveArgsForCall))
+	copy(args, fake.serveArgsForCall)
+	return args
 }
 
 func (fake *FakeListener) ServeReturns(result1 error) {
@@ -98,9 +107,18 @@ func (fake *FakeListener) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeListener) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeListener) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}
