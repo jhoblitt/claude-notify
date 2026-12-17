@@ -173,6 +173,9 @@ var _ = Describe("Diff", func() {
 			{Kind: differ.ItemsAdded, Thread: ref, Actor: bob, Count: 2, ItemKind: forge.Comment},
 			{Kind: differ.ItemsAdded, Thread: ref, Actor: alice, Count: 2, ItemKind: forge.InlineComment},
 		}),
+		Entry("a comment created in the same second as the newest one read", func(in *differ.Input) {
+			addItems(in, forge.Item{ID: "c2", Kind: forge.Comment, Actor: bob, CreatedAt: hourAgo})
+		}, []differ.Fact{{Kind: differ.ItemsAdded, Thread: ref, Actor: bob, Count: 1, ItemKind: forge.Comment}}),
 		Entry("a known comment edited", func(in *differ.Input) {
 			in.Content.Items[0].EditedAt = now.Add(-time.Minute)
 		}, []differ.Fact{{Kind: differ.ItemsEdited, Thread: ref, Actor: alice, Count: 1, ItemKind: forge.Comment}}),
@@ -582,6 +585,188 @@ var _ = Describe("Diff", func() {
 		c.PrevHeadChecks[0] = "x"
 
 		Expect(orig).To(Equal(want))
+	})
+})
+
+// Forge timestamps are whole seconds, so two items can share one creation
+// time and a read can fall between them.
+var _ = Describe("Diff of an item created in the same second as the newest one read", func() {
+	It("reports the second of two comments made in one second as added, by its author", func() {
+		in := input(func(in *differ.Input) {
+			addItems(in, forge.Item{ID: "c2", Kind: forge.Comment, Actor: bob, CreatedAt: hourAgo})
+		})
+
+		got, next := diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{
+			{Kind: differ.ItemsAdded, Thread: ref, Actor: bob, Count: 1, ItemKind: forge.Comment},
+		}), "explained by the addition, not reported as unexamined activity")
+		Expect(next.NewestItemAt).To(Equal(hourAgo))
+	})
+
+	It("reports it as added where the read gives no total for its kind", func() {
+		in := toyInput(func(in *differ.Input) {
+			in.Prev.Totals = nil
+			in.Content.Totals = nil
+			in.Content.Items = append(in.Content.Items, forge.Item{ID: "n2", Kind: forge.Comment, Actor: ben, CreatedAt: hourAgo})
+		})
+
+		got, _ := diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{
+			{Kind: differ.ItemsAdded, Thread: toyRef, Actor: ben, Count: 1, ItemKind: forge.Comment},
+		}))
+	})
+
+	It("still does not report an unseen item one second older as added", func() {
+		in := input(func(in *differ.Input) {
+			addItems(in, forge.Item{ID: "c0", Kind: forge.Comment, Actor: bob, CreatedAt: hourAgo.Add(-time.Second)})
+		})
+
+		got, _ := diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{{Kind: differ.ActivityUnexamined, Thread: ref, Count: 1}}))
+	})
+
+	It("does not report a known item at the same instant again", func() {
+		in := input(func(in *differ.Input) {
+			in.Prev.SeenItems["c2"] = time.Time{}
+			in.Prev.Totals[forge.Comment] = 2
+			addItems(in, forge.Item{ID: "c2", Kind: forge.Comment, Actor: bob, CreatedAt: hourAgo})
+		})
+
+		got, _ := diff(in)
+
+		Expect(got).To(BeEmpty())
+	})
+
+	// The inline-comment window holds i10 and i11 of thirty, all created in
+	// the second the newest item read was, as a large review's are.
+	tiedWindow := func(in *differ.Input) {
+		inlineWindow(in)
+		for i := range in.Content.Items {
+			if in.Content.Items[i].Kind == forge.InlineComment {
+				in.Content.Items[i].CreatedAt = hourAgo
+			}
+		}
+	}
+	tied := func(id string) forge.Item {
+		it := inline(id)
+		it.CreatedAt = hourAgo
+		return it
+	}
+
+	It("reports only the deletion when it pulls items of that second into the window", func() {
+		in := input(func(in *differ.Input) {
+			tiedWindow(in)
+			in.Content.Items = append(in.Content.Items[:1], tied("i8"), tied("i9"))
+			in.Content.Totals[forge.InlineComment] = 28
+		})
+
+		got, _ := diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{{Kind: differ.ItemsDeleted, Thread: ref, Count: 2, ItemKind: forge.InlineComment}}))
+	})
+
+	It("reports nothing for a comment of that second whose id changed", func() {
+		in := input(func(in *differ.Input) {
+			in.Content.Items[0].ID = "c1-renamed"
+		})
+
+		got, _ := diff(in)
+
+		Expect(got).To(BeEmpty())
+	})
+
+	It("judges each kind's ties by that kind's own total", func() {
+		in := input(func(in *differ.Input) {
+			tiedWindow(in)
+			in.Content.Items = append(in.Content.Items,
+				tied("i8"), tied("i12"),
+				forge.Item{ID: "r1", Kind: forge.Review, Actor: bob, ReviewState: "COMMENTED", InlineCount: 1, CreatedAt: hourAgo},
+			)
+			in.Content.Totals[forge.InlineComment] = 31
+			in.Content.Totals[forge.Review] = 1
+		})
+
+		got, _ := diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{
+			{Kind: differ.ReviewStateChanged, Thread: ref, Actor: bob, Value: "COMMENTED", Count: 1},
+			{Kind: differ.ItemsAdded, Thread: ref, Actor: bob, Count: 1, ItemKind: forge.Review},
+			{Kind: differ.ItemsAdded, Thread: ref, Actor: bob, Count: 1, ItemKind: forge.InlineComment},
+		}))
+	})
+
+	It("lets ties and items submitted late share one kind's growth, newest first", func() {
+		carol := forge.Actor{Login: "carol", Standing: "MEMBER"}
+		in := input(func(in *differ.Input) {
+			tiedWindow(in)
+			older := inline("i5")
+			older.Actor = carol
+			in.Content.Items = append(in.Content.Items, older, tied("i8"), tied("i12"))
+			in.Content.Totals[forge.InlineComment] = 31
+		})
+
+		got, _ := diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{
+			{Kind: differ.ItemsAdded, Thread: ref, Actor: bob, Count: 1, ItemKind: forge.InlineComment},
+		}))
+	})
+
+	It("counts every tie where the read gives no total for its kind", func() {
+		in := toyInput(func(in *differ.Input) {
+			in.Prev.Totals = nil
+			in.Content.Totals = nil
+			in.Content.Items = append(in.Content.Items,
+				forge.Item{ID: "n2", Kind: forge.Comment, Actor: ben, CreatedAt: hourAgo},
+				forge.Item{ID: "n3", Kind: forge.Comment, Actor: ben, CreatedAt: hourAgo},
+			)
+		})
+
+		got, _ := diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{
+			{Kind: differ.ItemsAdded, Thread: toyRef, Actor: ben, Count: 2, ItemKind: forge.Comment},
+		}))
+	})
+
+	// GitLab's approvals are reviews made at no known time; a record that has
+	// seen no comment has no newest item either.
+	It("does not count an item with no creation time as added when no item was read before", func() {
+		in := toyInput(func(in *differ.Input) {
+			in.Prev.SeenItems = map[string]time.Time{}
+			in.Prev.Totals = nil
+			in.Prev.NewestItemAt = time.Time{}
+			in.Content.Items = []forge.Item{{ID: "v-ann", Kind: forge.Review, Actor: ann, ReviewState: "aye"}}
+			in.Content.Totals = nil
+		})
+
+		got, next := diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{
+			{Kind: differ.ReviewStateChanged, Thread: toyRef, Actor: ann, Value: "aye"},
+		}))
+		Expect(next.SeenItems).To(HaveKey("v-ann"))
+	})
+
+	It("baselines two comments made in one second as before", func() {
+		in := input(func(in *differ.Input) {
+			in.HavePrev = false
+			in.Prev = differ.Delivered{}
+			addItems(in, forge.Item{ID: "c2", Kind: forge.Comment, Actor: bob, CreatedAt: hourAgo})
+		})
+
+		got, next := diff(in)
+
+		Expect(got).To(Equal([]differ.Fact{{
+			Kind: differ.LevelStated, Thread: ref, Value: "OPEN", ReviewDecision: "REVIEW_REQUIRED",
+			HeadOID: "head1", CI: differ.CIStateUnknown,
+		}}))
+		Expect(next.SeenItems).To(Equal(map[string]time.Time{"c1": {}, "c2": {}}))
+		Expect(next.Totals).To(Equal(map[forge.ItemKind]int{forge.Comment: 2}))
+		Expect(next.NewestItemAt).To(Equal(hourAgo))
 	})
 })
 

@@ -303,14 +303,22 @@ func (t *tally) report(d *differ, kind FactKind) {
 }
 
 // items reports new and edited items, deletions, and growth the window did
-// not hold. An unseen item created after the newest item seen before is
-// new. An unseen item created no later is an older item entering the
-// window, for example after a deletion or, for inline comments, which are
-// read newest-updated first, after an edit. Items of a kind the declaration
-// says can be submitted late, drafted in an unsubmitted review and
-// submitted later, are the exception: they count as new up to the growth in
-// their kind's total that nothing else explains, newest first. An
-// unsubmitted review is ignored until submitted, in the totals as well.
+// not hold. An unseen item created after the newest item seen before is new.
+// An unseen item created earlier is an older item entering the window, for
+// example after a deletion or, for inline comments, which are read
+// newest-updated first, after an edit.
+//
+// Two kinds of unseen item count as new only up to the growth in their
+// kind's total that the later items do not explain, and share that growth,
+// ties first and each newest first. A tie, created in the same instant as
+// the newest item seen before, may be the second of two items made in one
+// second, since forge timestamps are whole seconds, or an item of that
+// second entering the window. An older item of a kind the declaration says
+// can be submitted late, drafted in an unsubmitted review and submitted
+// later, may be new. Where the read gives no total for a kind every tie
+// counts as new, as nothing tells the two apart, and no older item does.
+//
+// An unsubmitted review is ignored until submitted, in the totals as well.
 func (d *differ) items() {
 	c := d.in.Content
 	if d.next.SeenItems == nil {
@@ -318,6 +326,7 @@ func (d *differ) items() {
 	}
 	var added, edited tally
 	addedByKind := map[forge.ItemKind]int{}
+	ties := map[forge.ItemKind][]*forge.Item{}
 	olderLate := map[forge.ItemKind][]*forge.Item{}
 	unsubmitted := 0
 	for i := range c.Items {
@@ -335,6 +344,8 @@ func (d *differ) items() {
 		case it.CreatedAt.After(d.in.Prev.NewestItemAt):
 			added.count(it)
 			addedByKind[it.Kind]++
+		case d.tiedWithSeen(it):
+			ties[it.Kind] = append(ties[it.Kind], it)
 		case d.lateSubmitted(it.Kind):
 			olderLate[it.Kind] = append(olderLate[it.Kind], it)
 		}
@@ -347,15 +358,26 @@ func (d *differ) items() {
 	if n, ok := totals[forge.Review]; ok {
 		totals[forge.Review] = max(0, n-unsubmitted)
 	}
-	for _, kind := range slices.Sorted(maps.Keys(olderLate)) {
-		unexplained := totals[kind] - d.in.Prev.Totals[kind] - addedByKind[kind]
-		for _, it := range slices.Backward(olderLate[kind]) {
-			if unexplained <= 0 {
-				break
+	kinds := slices.Concat(slices.Collect(maps.Keys(ties)), slices.Collect(maps.Keys(olderLate)))
+	slices.Sort(kinds)
+	for _, kind := range slices.Compact(kinds) {
+		if _, ok := totals[kind]; !ok {
+			for _, it := range ties[kind] {
+				added.count(it)
+				addedByKind[kind]++
 			}
-			added.count(it)
-			addedByKind[kind]++
-			unexplained--
+			continue
+		}
+		unexplained := totals[kind] - d.in.Prev.Totals[kind] - addedByKind[kind]
+		for _, candidates := range [][]*forge.Item{ties[kind], olderLate[kind]} {
+			for _, it := range slices.Backward(candidates) {
+				if unexplained <= 0 {
+					break
+				}
+				added.count(it)
+				addedByKind[kind]++
+				unexplained--
+			}
 		}
 	}
 	d.next.Totals = totals
@@ -378,6 +400,14 @@ func (d *differ) items() {
 	if unexamined > 0 {
 		d.add(Fact{Kind: ActivityUnexamined, Count: unexamined})
 	}
+}
+
+// tiedWithSeen reports whether it was created in the same instant as the
+// newest item seen before. With no item seen before there is no tie: an item
+// of no known creation time, as GitLab's approvals are, is not taken for one.
+func (d *differ) tiedWithSeen(it *forge.Item) bool {
+	prev := d.in.Prev.NewestItemAt
+	return !prev.IsZero() && it.CreatedAt.Equal(prev)
 }
 
 // labels compares the current label set with the delivered one, naming as
