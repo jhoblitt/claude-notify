@@ -43,11 +43,12 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 
 - `cmd/claude-notify`: `main`; signal handling, then `internal/cli`.
 - `internal/cli`: the cobra command tree and viper configuration.
-- `internal/control`: the control socket; one JSON-line request and reply.
+- `internal/control`: the control socket; one JSON-line request and reply,
+  or, for a monitor, a reply and then a line per event.
 - `internal/daemon`: the sweep loop, owner inference, the judging of threads a tool's output nominated, and the control handler.
 - `internal/deliver`: per-session fact queues, digests over the socket or hooks, receipts, previews.
 - `internal/differ`: last-told state against current state, as facts; no I/O, no clock.
-- `internal/digest`: facts into the text a session reads; `Reduce`.
+- `internal/digest`: facts into the text a session reads, and into a monitor's fact lines; `Reduce`.
 - `internal/forge`: the neutral types every provider returns, and the provider seam: the declaration and its validation, the provider and client interfaces, the registry.
 - `internal/forge/boundary`: the one checked boundary that opening a provider's client, looking up its token and every read pass.
 - `internal/forge/github`: the read-only GitHub client and the token.
@@ -55,6 +56,8 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/forge/pace`: the request pace for a host that reports no rate budget, and the hold a 429 sets.
 - `internal/forge/toy`: a provider only specs use, with its own words and data a spec puts in.
 - `internal/lookup`: which pull requests each live session links, and which of them it created, from its transcripts.
+- `internal/monitor`: the daemon's bounded log of recent events, in memory
+  only, and the monitors attached to it.
 - `internal/policy`: wake, hold or drop for each fact; wake budgets; who is named.
 - `internal/registry`: `bindings.json` and `state.json` in the state directory.
 - `internal/session`: registered sessions, the live listing from `claude agents --json`, the socket writer.

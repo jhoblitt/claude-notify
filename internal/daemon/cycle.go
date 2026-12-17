@@ -268,6 +268,7 @@ func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 		outcome = worse(outcome, sweeps[h].outcome())
 	}
 	d.recordSweep(now, outcome, sweeps)
+	d.noteSwept(outcome, threads)
 	d.deps.Deliverer.Flush(ctx)
 	if len(errs) > 0 {
 		return fmt.Errorf("detecting bound threads: %w", errors.Join(errs...))
@@ -813,6 +814,7 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 			t.incomplete = true
 			return
 		}
+		d.noteDecided(b, decided)
 	}
 	if ok && sameRecord(prev, next) {
 		return

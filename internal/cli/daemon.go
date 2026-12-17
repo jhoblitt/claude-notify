@@ -17,6 +17,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge/boundary"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
+	"github.com/jhoblitt/claude-notify/internal/monitor"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -97,6 +98,8 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	}
 	dir := session.NewDirectory()
 	infer := inferLookup(cfg)
+	// One log, so a monitor sees what the deliverer does beside the sweep.
+	events := monitor.New(time.Now, monitor.Options{})
 	dl := deliver.New(deliver.Deps{
 		Sender:   deliver.SocketSender{},
 		Lister:   lister,
@@ -105,6 +108,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		Trust:    pol,
 		Store:    store,
 		Authors:  pol,
+		Events:   events,
 	}, cfg.Delivery)
 	d, err := daemon.New(daemon.Deps{
 		Hosts:     hosts,
@@ -117,6 +121,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		Reflog:    daemon.GitReflog{},
 		Clock:     daemon.SystemClock{},
 		Recovery:  rec,
+		Events:    events,
 	}, cfg.Daemon)
 	if err != nil {
 		return err

@@ -21,6 +21,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/monitor"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 	"github.com/jhoblitt/claude-notify/internal/session"
@@ -192,6 +193,8 @@ type Deps struct {
 	Clock    Clock
 	Authors  digest.Authors
 	Logger   *slog.Logger
+	// Events, when set, records what the deliverer does.
+	Events Events
 }
 
 // Deliverer holds every session's queue and open digests. It is safe for
@@ -207,6 +210,11 @@ type Deliverer struct {
 	// asOf holds, by host in lower case, the time of the host's last
 	// successful detection read, from Swept.
 	asOf map[string]time.Time
+	// names are the names the last live listing read gave sessions, by id;
+	// noListing is set once a flush's failed listing read was recorded,
+	// until a read succeeds.
+	names     map[string]string
+	noListing bool
 }
 
 // sessionState is one session's queue, open digests and socket state. In
@@ -231,6 +239,12 @@ type sessionState struct {
 	// idleFrom is when the session was first seen idle, on every status
 	// check since, while turnOpen; zero otherwise.
 	idleFrom time.Time
+	// noted and notedUntil are the last reason recorded for the session's
+	// wake facts getting no frame; budgetNoted the threads whose refusal by
+	// the wake budget was recorded. Each is forgotten once its state ends.
+	noted       monitor.Note
+	notedUntil  time.Time
+	budgetNoted map[forge.ThreadRef]bool
 }
 
 const maxReturned = 16
@@ -441,10 +455,13 @@ func (d *Deliverer) Flush(ctx context.Context) {
 	for _, id := range slices.Sorted(maps.Keys(d.sessions)) {
 		s := d.sessions[id]
 		if !s.wantsSocket(now) {
+			d.noteHeldBack(id, s, now)
 			continue
 		}
 		if reg, ok := d.deps.Sessions.Get(id); ok && !s.bypass(reg) {
 			cands = append(cands, candidate{id, reg})
+		} else {
+			d.noteUnregistered(id, s, ok)
 		}
 	}
 	d.mu.Unlock()
@@ -454,6 +471,7 @@ func (d *Deliverer) Flush(ctx context.Context) {
 	live, err := d.list(ctx)
 	if err != nil {
 		d.log.WarnContext(ctx, "reading the live listing failed; no frame written", slog.Any("error", err))
+		d.noteNoListing(len(cands))
 		return
 	}
 	for i := range cands {
@@ -462,10 +480,13 @@ func (d *Deliverer) Flush(ctx context.Context) {
 }
 
 func (d *Deliverer) flushSession(ctx context.Context, id string, reg session.Registration, live []session.Live) {
+	note := monitor.NoteNone
+	defer func() { d.noteFlushed(id, note) }()
 	entry, ok := liveEntry(live, id, reg.PID)
 	if !ok || entry.PID != reg.PID {
 		d.log.InfoContext(ctx, "session not confirmed in the live listing; no frame written",
 			slog.String("session", id), slog.Int("pid", reg.PID))
+		note = monitor.NoteNotListed
 		return
 	}
 	now := d.deps.Clock.Now()
@@ -488,6 +509,7 @@ func (d *Deliverer) flushSession(ctx context.Context, id string, reg session.Reg
 			allowed[asks[i].Thread] = true
 		}
 	}
+	d.noteBudget(id, asks, allowed)
 	if len(allowed) == 0 {
 		d.log.InfoContext(ctx, "wake budget refused every thread; no frame written", slog.String("session", id))
 		return
@@ -523,9 +545,11 @@ func (d *Deliverer) flushSession(ctx context.Context, id string, reg session.Reg
 	if err == nil {
 		d.deps.Budget.CommitWake(id, wakes, now)
 		d.log.InfoContext(ctx, "frame written", slog.String("session", id), slog.Int("facts", n))
+		d.emit(monitor.Event{Kind: monitor.Sent, Session: id, Count: n, Via: viaSocket.String()})
 		return
 	}
 	d.log.WarnContext(ctx, "writing frame failed", slog.String("session", id), slog.Any("error", err))
+	note = monitor.NoteWriteFailed
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if s = d.sessions[id]; s != nil && s.isOpen(od) && od.state == DigestWritten {
@@ -539,7 +563,11 @@ func (d *Deliverer) flushSession(ctx context.Context, id string, reg session.Reg
 func (d *Deliverer) list(ctx context.Context) ([]session.Live, error) {
 	ctx, cancel := context.WithTimeout(ctx, d.o.ListTimeout)
 	defer cancel()
-	return d.deps.Lister.Live(ctx)
+	live, err := d.deps.Lister.Live(ctx)
+	if err == nil {
+		d.listed(live)
+	}
+	return live, err
 }
 
 // liveEntry finds id in live, preferring the entry with pid.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
@@ -32,6 +33,65 @@ type FakePolicy struct {
 	expireArgsForCall []struct {
 		arg1 time.Time
 	}
+	ExplainStub        func([]policy.Decision, registry.Binding) []policy.Reason
+	explainMutex       sync.RWMutex
+	explainArgsForCall []struct {
+		arg1 []policy.Decision
+		arg2 registry.Binding
+	}
+	explainReturns struct {
+		result1 []policy.Reason
+	}
+	explainReturnsOnCall map[int]struct {
+		result1 []policy.Reason
+	}
+	IsViewerStub        func(forge.Actor, string) bool
+	isViewerMutex       sync.RWMutex
+	isViewerArgsForCall []struct {
+		arg1 forge.Actor
+		arg2 string
+	}
+	isViewerReturns struct {
+		result1 bool
+	}
+	isViewerReturnsOnCall map[int]struct {
+		result1 bool
+	}
+	ListedBotStub        func(string, string) bool
+	listedBotMutex       sync.RWMutex
+	listedBotArgsForCall []struct {
+		arg1 string
+		arg2 string
+	}
+	listedBotReturns struct {
+		result1 bool
+	}
+	listedBotReturnsOnCall map[int]struct {
+		result1 bool
+	}
+	NamedStub        func(forge.Actor, string, string) bool
+	namedMutex       sync.RWMutex
+	namedArgsForCall []struct {
+		arg1 forge.Actor
+		arg2 string
+		arg3 string
+	}
+	namedReturns struct {
+		result1 bool
+	}
+	namedReturnsOnCall map[int]struct {
+		result1 bool
+	}
+	ProvidersStub        func() []forge.Declaration
+	providersMutex       sync.RWMutex
+	providersArgsForCall []struct {
+	}
+	providersReturns struct {
+		result1 []forge.Declaration
+	}
+	providersReturnsOnCall map[int]struct {
+		result1 []forge.Declaration
+	}
 	RememberPushStub        func(string, string, string, bool, time.Time)
 	rememberPushMutex       sync.RWMutex
 	rememberPushArgsForCall []struct {
@@ -47,6 +107,18 @@ type FakePolicy struct {
 		arg1 string
 		arg2 string
 	}
+	TrustedStub        func(string, string) bool
+	trustedMutex       sync.RWMutex
+	trustedArgsForCall []struct {
+		arg1 string
+		arg2 string
+	}
+	trustedReturns struct {
+		result1 bool
+	}
+	trustedReturnsOnCall map[int]struct {
+		result1 bool
+	}
 	WakeAssociationsStub        func() []string
 	wakeAssociationsMutex       sync.RWMutex
 	wakeAssociationsArgsForCall []struct {
@@ -56,6 +128,33 @@ type FakePolicy struct {
 	}
 	wakeAssociationsReturnsOnCall map[int]struct {
 		result1 []string
+	}
+	WakeLoginStub        func(string, string) bool
+	wakeLoginMutex       sync.RWMutex
+	wakeLoginArgsForCall []struct {
+		arg1 string
+		arg2 string
+	}
+	wakeLoginReturns struct {
+		result1 bool
+	}
+	wakeLoginReturnsOnCall map[int]struct {
+		result1 bool
+	}
+	WordingStub        func(string) (forge.Declaration, string, bool)
+	wordingMutex       sync.RWMutex
+	wordingArgsForCall []struct {
+		arg1 string
+	}
+	wordingReturns struct {
+		result1 forge.Declaration
+		result2 string
+		result3 bool
+	}
+	wordingReturnsOnCall map[int]struct {
+		result1 forge.Declaration
+		result2 string
+		result3 bool
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
@@ -162,6 +261,313 @@ func (fake *FakePolicy) ExpireArgsForCall(i int) time.Time {
 	return argsForCall.arg1
 }
 
+func (fake *FakePolicy) Explain(arg1 []policy.Decision, arg2 registry.Binding) []policy.Reason {
+	var arg1Copy []policy.Decision
+	if arg1 != nil {
+		arg1Copy = make([]policy.Decision, len(arg1))
+		copy(arg1Copy, arg1)
+	}
+	fake.explainMutex.Lock()
+	ret, specificReturn := fake.explainReturnsOnCall[len(fake.explainArgsForCall)]
+	fake.explainArgsForCall = append(fake.explainArgsForCall, struct {
+		arg1 []policy.Decision
+		arg2 registry.Binding
+	}{arg1Copy, arg2})
+	stub := fake.ExplainStub
+	fakeReturns := fake.explainReturns
+	fake.recordInvocation("Explain", []interface{}{arg1Copy, arg2})
+	fake.explainMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakePolicy) ExplainCallCount() int {
+	fake.explainMutex.RLock()
+	defer fake.explainMutex.RUnlock()
+	return len(fake.explainArgsForCall)
+}
+
+func (fake *FakePolicy) ExplainCalls(stub func([]policy.Decision, registry.Binding) []policy.Reason) {
+	fake.explainMutex.Lock()
+	defer fake.explainMutex.Unlock()
+	fake.ExplainStub = stub
+}
+
+func (fake *FakePolicy) ExplainArgsForCall(i int) ([]policy.Decision, registry.Binding) {
+	fake.explainMutex.RLock()
+	defer fake.explainMutex.RUnlock()
+	argsForCall := fake.explainArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
+}
+
+func (fake *FakePolicy) ExplainReturns(result1 []policy.Reason) {
+	fake.explainMutex.Lock()
+	defer fake.explainMutex.Unlock()
+	fake.ExplainStub = nil
+	fake.explainReturns = struct {
+		result1 []policy.Reason
+	}{result1}
+}
+
+func (fake *FakePolicy) ExplainReturnsOnCall(i int, result1 []policy.Reason) {
+	fake.explainMutex.Lock()
+	defer fake.explainMutex.Unlock()
+	fake.ExplainStub = nil
+	if fake.explainReturnsOnCall == nil {
+		fake.explainReturnsOnCall = make(map[int]struct {
+			result1 []policy.Reason
+		})
+	}
+	fake.explainReturnsOnCall[i] = struct {
+		result1 []policy.Reason
+	}{result1}
+}
+
+func (fake *FakePolicy) IsViewer(arg1 forge.Actor, arg2 string) bool {
+	fake.isViewerMutex.Lock()
+	ret, specificReturn := fake.isViewerReturnsOnCall[len(fake.isViewerArgsForCall)]
+	fake.isViewerArgsForCall = append(fake.isViewerArgsForCall, struct {
+		arg1 forge.Actor
+		arg2 string
+	}{arg1, arg2})
+	stub := fake.IsViewerStub
+	fakeReturns := fake.isViewerReturns
+	fake.recordInvocation("IsViewer", []interface{}{arg1, arg2})
+	fake.isViewerMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakePolicy) IsViewerCallCount() int {
+	fake.isViewerMutex.RLock()
+	defer fake.isViewerMutex.RUnlock()
+	return len(fake.isViewerArgsForCall)
+}
+
+func (fake *FakePolicy) IsViewerCalls(stub func(forge.Actor, string) bool) {
+	fake.isViewerMutex.Lock()
+	defer fake.isViewerMutex.Unlock()
+	fake.IsViewerStub = stub
+}
+
+func (fake *FakePolicy) IsViewerArgsForCall(i int) (forge.Actor, string) {
+	fake.isViewerMutex.RLock()
+	defer fake.isViewerMutex.RUnlock()
+	argsForCall := fake.isViewerArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
+}
+
+func (fake *FakePolicy) IsViewerReturns(result1 bool) {
+	fake.isViewerMutex.Lock()
+	defer fake.isViewerMutex.Unlock()
+	fake.IsViewerStub = nil
+	fake.isViewerReturns = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakePolicy) IsViewerReturnsOnCall(i int, result1 bool) {
+	fake.isViewerMutex.Lock()
+	defer fake.isViewerMutex.Unlock()
+	fake.IsViewerStub = nil
+	if fake.isViewerReturnsOnCall == nil {
+		fake.isViewerReturnsOnCall = make(map[int]struct {
+			result1 bool
+		})
+	}
+	fake.isViewerReturnsOnCall[i] = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakePolicy) ListedBot(arg1 string, arg2 string) bool {
+	fake.listedBotMutex.Lock()
+	ret, specificReturn := fake.listedBotReturnsOnCall[len(fake.listedBotArgsForCall)]
+	fake.listedBotArgsForCall = append(fake.listedBotArgsForCall, struct {
+		arg1 string
+		arg2 string
+	}{arg1, arg2})
+	stub := fake.ListedBotStub
+	fakeReturns := fake.listedBotReturns
+	fake.recordInvocation("ListedBot", []interface{}{arg1, arg2})
+	fake.listedBotMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakePolicy) ListedBotCallCount() int {
+	fake.listedBotMutex.RLock()
+	defer fake.listedBotMutex.RUnlock()
+	return len(fake.listedBotArgsForCall)
+}
+
+func (fake *FakePolicy) ListedBotCalls(stub func(string, string) bool) {
+	fake.listedBotMutex.Lock()
+	defer fake.listedBotMutex.Unlock()
+	fake.ListedBotStub = stub
+}
+
+func (fake *FakePolicy) ListedBotArgsForCall(i int) (string, string) {
+	fake.listedBotMutex.RLock()
+	defer fake.listedBotMutex.RUnlock()
+	argsForCall := fake.listedBotArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
+}
+
+func (fake *FakePolicy) ListedBotReturns(result1 bool) {
+	fake.listedBotMutex.Lock()
+	defer fake.listedBotMutex.Unlock()
+	fake.ListedBotStub = nil
+	fake.listedBotReturns = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakePolicy) ListedBotReturnsOnCall(i int, result1 bool) {
+	fake.listedBotMutex.Lock()
+	defer fake.listedBotMutex.Unlock()
+	fake.ListedBotStub = nil
+	if fake.listedBotReturnsOnCall == nil {
+		fake.listedBotReturnsOnCall = make(map[int]struct {
+			result1 bool
+		})
+	}
+	fake.listedBotReturnsOnCall[i] = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakePolicy) Named(arg1 forge.Actor, arg2 string, arg3 string) bool {
+	fake.namedMutex.Lock()
+	ret, specificReturn := fake.namedReturnsOnCall[len(fake.namedArgsForCall)]
+	fake.namedArgsForCall = append(fake.namedArgsForCall, struct {
+		arg1 forge.Actor
+		arg2 string
+		arg3 string
+	}{arg1, arg2, arg3})
+	stub := fake.NamedStub
+	fakeReturns := fake.namedReturns
+	fake.recordInvocation("Named", []interface{}{arg1, arg2, arg3})
+	fake.namedMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakePolicy) NamedCallCount() int {
+	fake.namedMutex.RLock()
+	defer fake.namedMutex.RUnlock()
+	return len(fake.namedArgsForCall)
+}
+
+func (fake *FakePolicy) NamedCalls(stub func(forge.Actor, string, string) bool) {
+	fake.namedMutex.Lock()
+	defer fake.namedMutex.Unlock()
+	fake.NamedStub = stub
+}
+
+func (fake *FakePolicy) NamedArgsForCall(i int) (forge.Actor, string, string) {
+	fake.namedMutex.RLock()
+	defer fake.namedMutex.RUnlock()
+	argsForCall := fake.namedArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *FakePolicy) NamedReturns(result1 bool) {
+	fake.namedMutex.Lock()
+	defer fake.namedMutex.Unlock()
+	fake.NamedStub = nil
+	fake.namedReturns = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakePolicy) NamedReturnsOnCall(i int, result1 bool) {
+	fake.namedMutex.Lock()
+	defer fake.namedMutex.Unlock()
+	fake.NamedStub = nil
+	if fake.namedReturnsOnCall == nil {
+		fake.namedReturnsOnCall = make(map[int]struct {
+			result1 bool
+		})
+	}
+	fake.namedReturnsOnCall[i] = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakePolicy) Providers() []forge.Declaration {
+	fake.providersMutex.Lock()
+	ret, specificReturn := fake.providersReturnsOnCall[len(fake.providersArgsForCall)]
+	fake.providersArgsForCall = append(fake.providersArgsForCall, struct {
+	}{})
+	stub := fake.ProvidersStub
+	fakeReturns := fake.providersReturns
+	fake.recordInvocation("Providers", []interface{}{})
+	fake.providersMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakePolicy) ProvidersCallCount() int {
+	fake.providersMutex.RLock()
+	defer fake.providersMutex.RUnlock()
+	return len(fake.providersArgsForCall)
+}
+
+func (fake *FakePolicy) ProvidersCalls(stub func() []forge.Declaration) {
+	fake.providersMutex.Lock()
+	defer fake.providersMutex.Unlock()
+	fake.ProvidersStub = stub
+}
+
+func (fake *FakePolicy) ProvidersReturns(result1 []forge.Declaration) {
+	fake.providersMutex.Lock()
+	defer fake.providersMutex.Unlock()
+	fake.ProvidersStub = nil
+	fake.providersReturns = struct {
+		result1 []forge.Declaration
+	}{result1}
+}
+
+func (fake *FakePolicy) ProvidersReturnsOnCall(i int, result1 []forge.Declaration) {
+	fake.providersMutex.Lock()
+	defer fake.providersMutex.Unlock()
+	fake.ProvidersStub = nil
+	if fake.providersReturnsOnCall == nil {
+		fake.providersReturnsOnCall = make(map[int]struct {
+			result1 []forge.Declaration
+		})
+	}
+	fake.providersReturnsOnCall[i] = struct {
+		result1 []forge.Declaration
+	}{result1}
+}
+
 func (fake *FakePolicy) RememberPush(arg1 string, arg2 string, arg3 string, arg4 bool, arg5 time.Time) {
 	fake.rememberPushMutex.Lock()
 	fake.rememberPushArgsForCall = append(fake.rememberPushArgsForCall, struct {
@@ -231,6 +637,68 @@ func (fake *FakePolicy) SetViewerArgsForCall(i int) (string, string) {
 	return argsForCall.arg1, argsForCall.arg2
 }
 
+func (fake *FakePolicy) Trusted(arg1 string, arg2 string) bool {
+	fake.trustedMutex.Lock()
+	ret, specificReturn := fake.trustedReturnsOnCall[len(fake.trustedArgsForCall)]
+	fake.trustedArgsForCall = append(fake.trustedArgsForCall, struct {
+		arg1 string
+		arg2 string
+	}{arg1, arg2})
+	stub := fake.TrustedStub
+	fakeReturns := fake.trustedReturns
+	fake.recordInvocation("Trusted", []interface{}{arg1, arg2})
+	fake.trustedMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakePolicy) TrustedCallCount() int {
+	fake.trustedMutex.RLock()
+	defer fake.trustedMutex.RUnlock()
+	return len(fake.trustedArgsForCall)
+}
+
+func (fake *FakePolicy) TrustedCalls(stub func(string, string) bool) {
+	fake.trustedMutex.Lock()
+	defer fake.trustedMutex.Unlock()
+	fake.TrustedStub = stub
+}
+
+func (fake *FakePolicy) TrustedArgsForCall(i int) (string, string) {
+	fake.trustedMutex.RLock()
+	defer fake.trustedMutex.RUnlock()
+	argsForCall := fake.trustedArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
+}
+
+func (fake *FakePolicy) TrustedReturns(result1 bool) {
+	fake.trustedMutex.Lock()
+	defer fake.trustedMutex.Unlock()
+	fake.TrustedStub = nil
+	fake.trustedReturns = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakePolicy) TrustedReturnsOnCall(i int, result1 bool) {
+	fake.trustedMutex.Lock()
+	defer fake.trustedMutex.Unlock()
+	fake.TrustedStub = nil
+	if fake.trustedReturnsOnCall == nil {
+		fake.trustedReturnsOnCall = make(map[int]struct {
+			result1 bool
+		})
+	}
+	fake.trustedReturnsOnCall[i] = struct {
+		result1 bool
+	}{result1}
+}
+
 func (fake *FakePolicy) WakeAssociations() []string {
 	fake.wakeAssociationsMutex.Lock()
 	ret, specificReturn := fake.wakeAssociationsReturnsOnCall[len(fake.wakeAssociationsArgsForCall)]
@@ -282,6 +750,135 @@ func (fake *FakePolicy) WakeAssociationsReturnsOnCall(i int, result1 []string) {
 	fake.wakeAssociationsReturnsOnCall[i] = struct {
 		result1 []string
 	}{result1}
+}
+
+func (fake *FakePolicy) WakeLogin(arg1 string, arg2 string) bool {
+	fake.wakeLoginMutex.Lock()
+	ret, specificReturn := fake.wakeLoginReturnsOnCall[len(fake.wakeLoginArgsForCall)]
+	fake.wakeLoginArgsForCall = append(fake.wakeLoginArgsForCall, struct {
+		arg1 string
+		arg2 string
+	}{arg1, arg2})
+	stub := fake.WakeLoginStub
+	fakeReturns := fake.wakeLoginReturns
+	fake.recordInvocation("WakeLogin", []interface{}{arg1, arg2})
+	fake.wakeLoginMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakePolicy) WakeLoginCallCount() int {
+	fake.wakeLoginMutex.RLock()
+	defer fake.wakeLoginMutex.RUnlock()
+	return len(fake.wakeLoginArgsForCall)
+}
+
+func (fake *FakePolicy) WakeLoginCalls(stub func(string, string) bool) {
+	fake.wakeLoginMutex.Lock()
+	defer fake.wakeLoginMutex.Unlock()
+	fake.WakeLoginStub = stub
+}
+
+func (fake *FakePolicy) WakeLoginArgsForCall(i int) (string, string) {
+	fake.wakeLoginMutex.RLock()
+	defer fake.wakeLoginMutex.RUnlock()
+	argsForCall := fake.wakeLoginArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
+}
+
+func (fake *FakePolicy) WakeLoginReturns(result1 bool) {
+	fake.wakeLoginMutex.Lock()
+	defer fake.wakeLoginMutex.Unlock()
+	fake.WakeLoginStub = nil
+	fake.wakeLoginReturns = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakePolicy) WakeLoginReturnsOnCall(i int, result1 bool) {
+	fake.wakeLoginMutex.Lock()
+	defer fake.wakeLoginMutex.Unlock()
+	fake.WakeLoginStub = nil
+	if fake.wakeLoginReturnsOnCall == nil {
+		fake.wakeLoginReturnsOnCall = make(map[int]struct {
+			result1 bool
+		})
+	}
+	fake.wakeLoginReturnsOnCall[i] = struct {
+		result1 bool
+	}{result1}
+}
+
+func (fake *FakePolicy) Wording(arg1 string) (forge.Declaration, string, bool) {
+	fake.wordingMutex.Lock()
+	ret, specificReturn := fake.wordingReturnsOnCall[len(fake.wordingArgsForCall)]
+	fake.wordingArgsForCall = append(fake.wordingArgsForCall, struct {
+		arg1 string
+	}{arg1})
+	stub := fake.WordingStub
+	fakeReturns := fake.wordingReturns
+	fake.recordInvocation("Wording", []interface{}{arg1})
+	fake.wordingMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2, ret.result3
+	}
+	return fakeReturns.result1, fakeReturns.result2, fakeReturns.result3
+}
+
+func (fake *FakePolicy) WordingCallCount() int {
+	fake.wordingMutex.RLock()
+	defer fake.wordingMutex.RUnlock()
+	return len(fake.wordingArgsForCall)
+}
+
+func (fake *FakePolicy) WordingCalls(stub func(string) (forge.Declaration, string, bool)) {
+	fake.wordingMutex.Lock()
+	defer fake.wordingMutex.Unlock()
+	fake.WordingStub = stub
+}
+
+func (fake *FakePolicy) WordingArgsForCall(i int) string {
+	fake.wordingMutex.RLock()
+	defer fake.wordingMutex.RUnlock()
+	argsForCall := fake.wordingArgsForCall[i]
+	return argsForCall.arg1
+}
+
+func (fake *FakePolicy) WordingReturns(result1 forge.Declaration, result2 string, result3 bool) {
+	fake.wordingMutex.Lock()
+	defer fake.wordingMutex.Unlock()
+	fake.WordingStub = nil
+	fake.wordingReturns = struct {
+		result1 forge.Declaration
+		result2 string
+		result3 bool
+	}{result1, result2, result3}
+}
+
+func (fake *FakePolicy) WordingReturnsOnCall(i int, result1 forge.Declaration, result2 string, result3 bool) {
+	fake.wordingMutex.Lock()
+	defer fake.wordingMutex.Unlock()
+	fake.WordingStub = nil
+	if fake.wordingReturnsOnCall == nil {
+		fake.wordingReturnsOnCall = make(map[int]struct {
+			result1 forge.Declaration
+			result2 string
+			result3 bool
+		})
+	}
+	fake.wordingReturnsOnCall[i] = struct {
+		result1 forge.Declaration
+		result2 string
+		result3 bool
+	}{result1, result2, result3}
 }
 
 func (fake *FakePolicy) Invocations() map[string][][]interface{} {

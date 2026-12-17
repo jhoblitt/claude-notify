@@ -246,7 +246,7 @@ func serveConn(ctx context.Context, conn net.Conn, h Handler) {
 	if err := conn.SetDeadline(time.Now().Add(connTimeout)); err != nil {
 		slog.DebugContext(ctx, "control connection deadline not set", slog.Any("error", err))
 	}
-	resp := answer(ctx, conn, h)
+	resp, feed := answer(ctx, conn, h)
 	line, err := encodeLine(resp)
 	if errors.Is(err, ErrTooLarge) {
 		line, err = encodeLine(Response{Outcome: OutcomeResponseTooLarge})
@@ -256,28 +256,38 @@ func serveConn(ctx context.Context, conn net.Conn, h Handler) {
 	if err == nil {
 		_, err = conn.Write(line)
 	}
+	if feed != nil {
+		if err == nil {
+			stream(ctx, conn, feed)
+		}
+		feed.Close()
+	}
 	if err = errors.Join(err, conn.Close()); err != nil {
 		slog.DebugContext(ctx, "control response not delivered", slog.Any("error", err))
 	}
 }
 
-// answer reads the connection's one request and returns its response.
-func answer(ctx context.Context, conn net.Conn, h Handler) Response {
+// answer reads the connection's one request and returns its response, and
+// for a streaming request h opens, the feed that follows it.
+func answer(ctx context.Context, conn net.Conn, h Handler) (Response, Feed) {
 	line, err := readLine(conn)
 	if errors.Is(err, ErrTooLarge) {
-		return Response{Outcome: OutcomeTooLarge}
+		return Response{Outcome: OutcomeTooLarge}, nil
 	}
 	if err != nil {
-		return Response{Outcome: OutcomeMalformed}
+		return Response{Outcome: OutcomeMalformed}, nil
 	}
 	var r Request
 	if err := json.Unmarshal(line, &r); err != nil {
-		return Response{Outcome: OutcomeMalformed}
-	}
-	if !knownOp(r.Op) {
-		return Response{Outcome: OutcomeUnknownOp}
+		return Response{Outcome: OutcomeMalformed}, nil
 	}
 	hctx, cancel := context.WithTimeout(ctx, connTimeout)
 	defer cancel()
-	return h.Handle(hctx, r)
+	if s, ok := opener(h, r.Op); ok {
+		return s.Open(hctx, r)
+	}
+	if !knownOp(r.Op) {
+		return Response{Outcome: OutcomeUnknownOp}, nil
+	}
+	return h.Handle(hctx, r), nil
 }
