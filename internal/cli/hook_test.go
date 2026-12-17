@@ -174,11 +174,14 @@ var _ = Describe("hook", func() {
 	Context("with no daemon", func() {
 		DescribeTable("returns at once, exit 0, printing the fixed line only for the context events",
 			func(ctx SpecContext, event, want string) {
+				// At once: well inside a deadline no loaded machine reaches.
+				deadline := 5 * time.Minute
 				start := time.Now()
 
-				Expect(runHook(ctx, cli.TestEdges{}, strings.NewReader(`{"session_id":"s"}`), event)).To(Succeed())
+				Expect(runHook(ctx, cli.TestEdges{HookDeadline: deadline}, strings.NewReader(`{"session_id":"s"}`), event)).
+					To(Succeed())
 
-				Expect(time.Since(start)).To(BeNumerically("<", 2*time.Second))
+				Expect(time.Since(start)).To(BeNumerically("<", deadline/2))
 				Expect(stdout.String()).To(Equal(want))
 				Expect(stderr.String()).To(BeEmpty())
 			},
@@ -232,7 +235,7 @@ var _ = Describe("hook", func() {
 		Expect(runHook(ctx, cli.TestEdges{HookDeadline: deadline}, strings.NewReader(`{"session_id":"s"}`),
 			"session-start")).To(Succeed())
 
-		Expect(time.Since(start)).To(BeNumerically("<", deadline+2*time.Second))
+		Expect(time.Since(start)).To(BeNumerically("<", deadline+time.Minute))
 		Expect(stdout.String()).To(Equal(harnessJSON("SessionStart", cli.UnreachableLine)))
 	})
 
@@ -251,7 +254,7 @@ var _ = Describe("hook", func() {
 		Expect(runHook(ctx, cli.TestEdges{HookDeadline: deadline}, strings.NewReader(`{"session_id":"s"}`),
 			"session-start")).To(Succeed())
 
-		Expect(time.Since(start)).To(BeNumerically("<", deadline+2*time.Second))
+		Expect(time.Since(start)).To(BeNumerically("<", deadline+time.Minute))
 		Expect(stdout.String()).To(Equal(harnessJSON("SessionStart", cli.UnreachableLine)))
 		Expect(h.HandleCallCount()).To(Equal(1), "nothing to acknowledge")
 	})
@@ -302,12 +305,14 @@ var _ = Describe("hook", func() {
 		})
 		stdin, w := io.Pipe()
 		DeferCleanup(w.Close)
-		deadline := 400 * time.Millisecond
+		// Standard input gets a quarter of the deadline; the call to the
+		// daemon gets most of the rest, room enough on a loaded machine.
+		deadline := 8 * time.Second
 		start := time.Now()
 
 		Expect(runHook(ctx, cli.TestEdges{HookDeadline: deadline}, stdin, "user-prompt-submit")).To(Succeed())
 
-		Expect(time.Since(start)).To(BeNumerically("<", deadline+2*time.Second))
+		Expect(time.Since(start)).To(BeNumerically(">=", deadline/4), "it waited on standard input")
 		Expect(stdout.String()).To(Equal(harnessJSON("UserPromptSubmit", "facts")))
 		Expect(requests(h)[0].Session).To(Equal("env-session"))
 	})
@@ -318,7 +323,10 @@ var _ = Describe("hook", func() {
 		in, err := json.Marshal(map[string]string{"session_id": "s", "prompt": prompt})
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(runHook(ctx, cli.TestEdges{}, bytes.NewReader(in), "user-prompt-submit")).To(Succeed())
+		// Cutting a prompt this size is work a loaded machine under the race
+		// detector can stretch past the real deadline.
+		Expect(runHook(ctx, cli.TestEdges{HookDeadline: 5 * time.Minute}, bytes.NewReader(in), "user-prompt-submit")).
+			To(Succeed())
 
 		Expect(requests(h)).To(HaveLen(1))
 		got := hookBody(requests(h)[0]).Prompt

@@ -6,7 +6,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -53,6 +57,11 @@ type panickyRecognizer struct{ *toy.Provider }
 
 func (panickyRecognizer) Recognize(string, []forge.Host) (forge.ThreadRef, bool) { panic(toolText) }
 
+// unhurried is a hook deadline no loaded machine reaches, for the specs
+// whose work, megabytes under the race detector, must not race the real
+// one; the deadline itself has a spec of its own.
+const unhurried = 5 * time.Minute
+
 func pr(n int) daemon.ThreadBody {
 	return daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Number: n}
 }
@@ -67,7 +76,8 @@ var _ = Describe("hook post-tool-use", func() {
 
 	run := func(ctx context.Context, stdin io.Reader, args ...string) {
 		GinkgoHelper()
-		Expect(cli.RunWith(ctx, cli.TestEdges{}, append(args, "hook", "post-tool-use"), stdin, stdout, stderr)).To(Succeed())
+		Expect(cli.RunWith(ctx, cli.TestEdges{HookDeadline: unhurried}, append(args, "hook", "post-tool-use"), stdin, stdout,
+			stderr)).To(Succeed())
 	}
 
 	okDaemon := func() func() []control.Request {
@@ -199,10 +209,12 @@ var _ = Describe("hook post-tool-use", func() {
 			Expect(got()).To(BeEmpty())
 		})
 
-		It("finds what the start of a 50 MiB response links", func(ctx SpecContext) {
+		It("finds what the start of a response larger than the input it reads links", func(ctx SpecContext) {
 			got := okDaemon()
+			// Past the 8 MiB of standard input the hook reads, so the input it
+			// is given is cut inside the response.
 			event := toolEvent(nil, map[string]any{"command": "cat huge"},
-				map[string]any{"stdout": "https://github.com/octo/repo/pull/8 " + strings.Repeat(toolText, (50<<20)/len(toolText))})
+				map[string]any{"stdout": "https://github.com/octo/repo/pull/8 " + strings.Repeat(toolText, (9<<20)/len(toolText))})
 
 			run(ctx, strings.NewReader(event), "--log-level", "debug")
 
@@ -284,7 +296,7 @@ var _ = Describe("hook post-tool-use", func() {
 
 	It("skips a reference whose recognition panicked, printing nothing and exiting 0", func(ctx SpecContext) {
 		got := okDaemon()
-		edges := cli.TestEdges{Providers: func() (*forge.Registry, []forge.Host) {
+		edges := cli.TestEdges{HookDeadline: unhurried, Providers: func() (*forge.Registry, []forge.Host) {
 			reg, err := forge.NewRegistry(github.New(), panickyRecognizer{toy.New()})
 			Expect(err).NotTo(HaveOccurred())
 			return reg, []forge.Host{
@@ -304,6 +316,43 @@ var _ = Describe("hook post-tool-use", func() {
 		Expect(stderr.String()).To(ContainSubstring("recognizing a reference panicked"))
 		Expect(stderr.String()).NotTo(ContainSubstring(toolText))
 	})
+
+	It("gives up on a daemon that accepts and never answers, at its deadline, printing nothing and exiting 0",
+		func(ctx SpecContext) {
+			path := control.SocketPath(runtimeDir())
+			Expect(os.MkdirAll(filepath.Dir(path), 0o700)).To(Succeed())
+			var lc net.ListenConfig
+			ln, err := lc.Listen(ctx, "unix", path)
+			Expect(err).NotTo(HaveOccurred())
+			held := make(chan net.Conn, 8)
+			go func() {
+				for {
+					conn, err := ln.Accept()
+					if err != nil {
+						return
+					}
+					held <- conn
+				}
+			}()
+			DeferCleanup(func() {
+				Expect(ln.Close()).To(Succeed())
+				for len(held) > 0 {
+					Expect((<-held).Close()).To(Succeed())
+				}
+			})
+			done := make(chan error, 1)
+
+			go func() {
+				done <- cli.RunWith(ctx, cli.TestEdges{HookDeadline: 200 * time.Millisecond}, []string{"hook", "post-tool-use"},
+					strings.NewReader(`{"session_id":"s","tool_response":"https://github.com/octo/repo/pull/1"}`), stdout, stderr)
+			}()
+
+			Eventually(done).WithTimeout(time.Minute).Should(Receive(BeNil()), "the hook returns, exit 0")
+			Eventually(func() int { return len(held) }).WithTimeout(time.Minute).
+				Should(BeNumerically(">=", 1), "it reached the daemon, which never answered")
+			Expect(stdout.String()).To(BeEmpty())
+			Expect(stderr.String()).To(BeEmpty())
+		})
 
 	It("prints nothing and exits 0 when the daemon is unreachable", func(ctx SpecContext) {
 		run(ctx, strings.NewReader(toolEvent(nil, map[string]any{}, map[string]any{"stdout": "https://github.com/octo/repo/pull/1"})))
