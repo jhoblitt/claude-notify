@@ -211,7 +211,6 @@ budgets:
   thread-per-hour: 30
   session-per-hour: 30
 hosts:
-  github.com: {enabled: false}
   localhost:
     provider: gitlab
     web: %s
@@ -426,7 +425,7 @@ hosts:
 			Expect(st).To(ContainSubstring("\nhost localhost: reads as notify; pace 300 requests a minute\n"))
 			Expect(st).To(ContainSubstring(fmt.Sprintf("\n  owner localhost/grp/sub/app!%d (own, explicit)\n", iid)))
 			Expect(st).NotTo(ContainSubstring("github budget"))
-			Expect(st).NotTo(ContainSubstring("wake-associations"))
+			Expect(st).NotTo(ContainSubstring("wake ("))
 			raw, err := os.ReadFile(filepath.Join(state, "state.json"))
 			Expect(err).NotTo(HaveOccurred())
 			var version struct{ Version int }

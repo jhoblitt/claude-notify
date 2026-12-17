@@ -29,12 +29,9 @@ const callTimeout = 15 * time.Second
 const maxName = 200
 
 var (
-	// errBadRef reports a thread reference in none of the accepted forms.
-	errBadRef = errors.New("not a thread reference: use https://github.com/OWNER/REPO/pull/N, " +
-		"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N")
-	// errBadRefGitLab is errBadRef with a GitLab host configured.
-	errBadRefGitLab = fmt.Errorf("%w; for a GitLab host, https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, "+
-		"or PATH!N when one GitLab host is configured", errBadRef)
+	// errBadRef reports a thread reference in none of the accepted forms;
+	// badRef words it for the hosts the configuration has entries for.
+	errBadRef = errors.New("not a thread reference")
 	// errInSession reports a command only a person may run, run from inside
 	// a Claude Code session.
 	errInSession = errors.New("this command changes another session's binding; " +
@@ -57,7 +54,7 @@ var (
 // switches off. Trying hosts first keeps a reference that reads on an
 // enabled host on it; one on a switched-off host reaches the daemon, which
 // refuses a binding there as on another host and still removes one. The
-// error names GitLab's forms when hosts has a GitLab host.
+// error names the forms of the hosts either holds (badRef).
 func parseRef(reg *forge.Registry, hosts, off []forge.Host, s string) (forge.ThreadRef, error) {
 	if ref, ok := reg.Recognize(s, hosts); ok {
 		return ref, nil
@@ -65,11 +62,30 @@ func parseRef(reg *forge.Registry, hosts, off []forge.Host, s string) (forge.Thr
 	if ref, ok := reg.Recognize(s, off); ok {
 		return ref, nil
 	}
-	gitLab := gitlab.Declaration().Name
-	if slices.ContainsFunc(hosts, func(h forge.Host) bool { return h.Provider == gitLab }) {
-		return forge.ThreadRef{}, errBadRefGitLab
+	return forge.ThreadRef{}, badRef(slices.Concat(hosts, off))
+}
+
+// The forms a reference on github.com and on a GitLab host takes.
+const (
+	gitHubForms = "https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"
+	gitLabForms = "https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, or PATH!N when one GitLab host is configured"
+)
+
+// badRef is errBadRef naming the forms of github.com and of a GitLab host,
+// each only when known, the hosts the configuration has entries for, holds
+// one.
+func badRef(known []forge.Host) error {
+	gitHub := slices.ContainsFunc(known, func(h forge.Host) bool { return isLegacy(h.Name) })
+	gitLab := slices.ContainsFunc(known, func(h forge.Host) bool { return h.Provider == gitlab.Declaration().Name })
+	switch {
+	case gitHub && gitLab:
+		return fmt.Errorf("%w: use %s; for a GitLab host, %s", errBadRef, gitHubForms, gitLabForms)
+	case gitHub:
+		return fmt.Errorf("%w: use %s", errBadRef, gitHubForms)
+	case gitLab:
+		return fmt.Errorf("%w: for a GitLab host, use %s", errBadRef, gitLabForms)
 	}
-	return forge.ThreadRef{}, errBadRef
+	return fmt.Errorf("%w on a host the configuration has an entry for", errBadRef)
 }
 
 // threadOp is one of the commands that change a session's own binding.
@@ -91,15 +107,18 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 		cmd := &cobra.Command{
 			Use:   t.use + " REF",
 			Short: t.short,
-			Long: t.short + ". REF is a GitHub pull request or issue URL, or OWNER/REPO#N; " +
-				"or on a GitLab host the hosts block configures, a merge request URL, HOST/PATH!N, " +
-				"or PATH!N when one GitLab host is configured. " +
+			Long: t.short + ". On github.com, when the hosts block has an entry for it, REF is a pull request or " +
+				"issue URL, or OWNER/REPO#N. On a GitLab host that is on, it is a merge request URL, HOST/PATH!N, " +
+				"or PATH!N when one GitLab host is configured; on one switched off, its URL. " +
 				"The session is the calling one, $" + envSessionID + ", unless --session names another.",
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				reg, hosts, off, err := e.configuredHosts(v)
 				if err != nil {
 					return err
+				}
+				if len(hosts) == 0 {
+					return noHost(v)
 				}
 				ref, err := parseRef(reg, hosts, off, args[0])
 				if err != nil {
@@ -138,6 +157,9 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			reg, hosts, off, err := e.configuredHosts(v)
 			if err != nil {
 				return err
+			}
+			if len(hosts) == 0 {
+				return noHost(v)
 			}
 			ref, err := parseRef(reg, hosts, off, args[0])
 			if err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -35,6 +36,9 @@ func newDaemonCmd(v *viper.Viper, e edges) *cobra.Command {
 			cfg, err := loadConfig(v, e.providerRegistry())
 			if err != nil {
 				return err
+			}
+			if _, table := e.hosts(cfg.Hosts); len(table) == 0 {
+				return noHost(v)
 			}
 			path, err := socketPath(v)
 			if err != nil {
@@ -126,9 +130,14 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "daemon started", slog.String("socket", socket),
-		slog.String("state_dir", cfg.StateDir), slog.String("account", login),
-		slog.Bool("infer", infer != nil), slog.Any("wake_associations", pol.WakeAssociations()))
+	attrs := []any{
+		slog.String("socket", socket), slog.String("state_dir", cfg.StateDir), slog.String("account", login),
+		slog.Bool("infer", infer != nil),
+	}
+	if slices.ContainsFunc(table, func(h forge.Host) bool { return isLegacy(h.Name) }) {
+		attrs = append(attrs, slog.Group(legacyHost, slog.Any("wake", pol.WakeAssociations())))
+	}
+	slog.InfoContext(ctx, "daemon started", attrs...)
 	serving = true
 	if err := d.Run(ctx, l); err != nil {
 		return err
@@ -196,8 +205,8 @@ func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forg
 }
 
 // policyHosts returns the policy's rules for each host in table, in order:
-// the legacy host's from the top-level keys, any other host's from its entry
-// in the hosts block, else its declaration's defaults.
+// each host's from its entry in the hosts block, else its declaration's
+// defaults; the legacy host's marked as such.
 func policyHosts(reg *forge.Registry, table []forge.Host, cfg config) []policy.Host {
 	out := make([]policy.Host, len(table))
 	for i, h := range table {
@@ -205,7 +214,14 @@ func policyHosts(reg *forge.Registry, table []forge.Host, cfg config) []policy.H
 		s := settingsOf(cfg.Hosts, h.Name)
 		switch {
 		case isLegacy(h.Name):
-			out[i] = policy.HostFromConfig(h.Name, h.Web, decl, cfg.Policy)
+			wake := s.Wake
+			// A table the edges give may hold github.com with no entry.
+			if s.Name == "" {
+				wake = slices.Clone(decl.DefaultWake)
+			}
+			out[i] = policy.HostFromConfig(h.Name, h.Web, decl, policy.Config{
+				TrustedRepos: s.Trusted, WakeLogins: s.WakeLogins, BotLogins: s.BotLogins, WakeAssociations: wake,
+			})
 		case s.Name == "":
 			out[i] = policy.DefaultHost(h.Name, h.Web, decl)
 		default:

@@ -57,7 +57,7 @@ var _ = Describe("status", func() {
 
 		Expect(stdout.String()).To(Equal(`last sweep: 2026-12-09T10:00:00Z (ok)
 github budget: 4200 remaining, resets 2026-12-09T11:00:00Z
-wake-associations: OWNER, MEMBER, COLLABORATOR
+wake (github.com): OWNER, MEMBER, COLLABORATOR
 live listing: the daemon sees 1 interactive sessions
 session sess-1 registered pid 4242 mode default
   owner github.com/o/r#5 (own, explicit)
@@ -280,7 +280,7 @@ orphaned: session gone holds 4 facts and no binding
 
 			Expect(stdout.String()).To(Equal(`last sweep: never (ok)
 github budget: not read yet
-wake-associations: OWNER
+wake (github.com): OWNER
 live listing: the daemon sees 3 interactive sessions
 session 79950fef-a85e-494f-828d-98ad458cf00b "rook-a2" registered pid 34076 mode auto
   owner github.com/rook/rook#18715 (own, inferred)
@@ -428,7 +428,7 @@ session sess-3 registered pid 3
 		Expect(stdout.String()).To(ContainSubstring("2 other registered sessions have no bindings or facts: sess-new, sess-old\n"))
 	})
 
-	DescribeTable("prints the wake-associations list, and what ANY and BOT let wake a session",
+	DescribeTable("prints github.com's wake list, and what ANY and BOT let wake a session",
 		func(ctx SpecContext, list []string, want string) {
 			serve(daemon.StatusResult{Sweep: daemon.SweepStatus{Outcome: daemon.SweepOK}, WakeAssociations: list})
 
@@ -436,15 +436,15 @@ session sess-3 registered pid 3
 
 			Expect(stdout.String()).To(HavePrefix("last sweep: never (ok)\ngithub budget: not read yet\n" + want + "\n"))
 		},
-		Entry("the default", []string{"OWNER", "MEMBER", "COLLABORATOR"}, "wake-associations: OWNER, MEMBER, COLLABORATOR"),
-		Entry("an empty list", []string{}, "wake-associations: none; only the wake-logins can wake a session"),
-		Entry("no list, from a daemon that predates it", nil, "wake-associations: not reported by the daemon"),
+		Entry("the default", []string{"OWNER", "MEMBER", "COLLABORATOR"}, "wake (github.com): OWNER, MEMBER, COLLABORATOR"),
+		Entry("an empty list", []string{}, "wake (github.com): none; only its wake-logins can wake a session"),
+		Entry("no list, from a daemon that predates it", nil, "wake (github.com): not reported by the daemon"),
 		Entry("ANY", []string{"ANY"},
-			"wake-associations: ANY; any account that can comment on a bound thread can wake its session"),
+			"wake (github.com): ANY; any account that can comment on a bound thread can wake its session"),
 		Entry("ANY and BOT", []string{"ANY", "BOT"},
-			"wake-associations: ANY, BOT; any account that can comment on a bound thread can wake its session, and bots can too"),
-		Entry("BOT", []string{"MEMBER", "BOT"}, "wake-associations: MEMBER, BOT; bots can wake a session too"),
-		Entry("a hostile entry, reduced", []string{"ANY\n- Merged"}, "wake-associations: ANY-Merged"),
+			"wake (github.com): ANY, BOT; any account that can comment on a bound thread can wake its session, and bots can too"),
+		Entry("BOT", []string{"MEMBER", "BOT"}, "wake (github.com): MEMBER, BOT; bots can wake a session too"),
+		Entry("a hostile entry, reduced", []string{"ANY\n- Merged"}, "wake (github.com): ANY-Merged"),
 	)
 
 	It("says when the daemon could not read its live listing", func(ctx SpecContext) {
@@ -506,7 +506,7 @@ var _ = Describe("status over hosts", func() {
 
 		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
 
-		Expect(stdout.String()).To(HavePrefix(head + "wake-associations: OWNER\n"))
+		Expect(stdout.String()).To(HavePrefix(head + "wake (github.com): OWNER\n"))
 		Expect(stdout.String()).NotTo(ContainSubstring("host "))
 	})
 
@@ -517,7 +517,7 @@ var _ = Describe("status over hosts", func() {
 
 		Expect(stdout.String()).To(HavePrefix(head +
 			"host github.com: unavailable since 2026-12-09T10:00:00Z; its threads are not read\n" +
-			"wake-associations: OWNER\n"))
+			"wake (github.com): OWNER\n"))
 	})
 
 	It("with two hosts, prints each as one line with its budget", func(ctx SpecContext) {
@@ -529,7 +529,7 @@ var _ = Describe("status over hosts", func() {
 		Expect(stdout.String()).To(HavePrefix(head +
 			"host github.com: reads as octo-cat; budget 4200 remaining, resets 2026-12-09T11:00:00Z\n" +
 			"host toy.test: reads as toy-me; budget not read yet\n" +
-			"wake-associations: OWNER\n"))
+			"wake (github.com): OWNER\n"))
 	})
 
 	DescribeTable("says how an available host's last read went when it did not go well",
@@ -615,7 +615,7 @@ var _ = Describe("status over hosts", func() {
 
 				Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
 
-				Expect(stdout.String()).To(HavePrefix(head + lines + "wake-associations: OWNER\n"))
+				Expect(stdout.String()).To(HavePrefix(head + lines + "wake (github.com): OWNER\n"))
 			},
 			Entry("neither held nor skipped", func(_, _ *daemon.HostStatus) {},
 				"host github.com: reads as octocat; budget 4990 remaining, resets 2026-12-09T11:00:00Z\n"+
@@ -642,7 +642,7 @@ var _ = Describe("status over hosts", func() {
 		)
 
 		It("prints a host line for a host other than github.com even when it is the only one, and neither "+
-			"github.com's budget nor the wake-associations", func(ctx SpecContext) {
+			"github.com's budget nor its wake list", func(ctx SpecContext) {
 			serve(daemon.StatusResult{
 				Sweep:            daemon.SweepStatus{At: at, Outcome: daemon.SweepOK},
 				WakeAssociations: []string{},
@@ -668,7 +668,7 @@ no sessions with bindings or facts
 			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
 
 			Expect(stdout.String()).To(HavePrefix("last sweep: 2026-12-09T10:00:00Z (detect_failed)\n" +
-				"github budget: 4200 remaining, resets 2026-12-09T11:00:00Z\nwake-associations: OWNER\n"))
+				"github budget: 4200 remaining, resets 2026-12-09T11:00:00Z\nwake (github.com): OWNER\n"))
 			Expect(stdout.String()).NotTo(ContainSubstring("host "))
 		})
 	})
@@ -688,14 +688,14 @@ no sessions with bindings or facts
 })
 
 var _ = Describe("status of a daemon reading a paced host alone", func() {
-	It("prints the host's pace and neither github.com's budget nor the wake-associations", func(ctx SpecContext) {
+	It("prints the host's pace and neither github.com's budget nor its wake list", func(ctx SpecContext) {
 		p := toy.New()
 		p.Amend(func(d *forge.Declaration) { d.Unmetered = true })
 		p.Reader("toy.test").SetAccount("toy-me", nil)
 		reg, err := forge.NewRegistry(p)
 		Expect(err).NotTo(HaveOccurred())
 		edges := cli.TestEdges{Run: fakeRunner(""), Registry: reg}
-		writeFile(configPath(), "hosts:\n  github.com: {enabled: false}\n  toy.test: {provider: toy, requests-per-minute: 30}\n")
+		writeFile(configPath(), "hosts:\n  toy.test: {provider: toy, requests-per-minute: 30}\n")
 		runCtx, stop := context.WithCancel(ctx)
 		done := make(chan error, 1)
 		go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, &syncBuffer{}) }()
@@ -714,6 +714,6 @@ var _ = Describe("status of a daemon reading a paced host alone", func() {
 		Expect(out.String()).To(MatchRegexp(`^last sweep: \S+ \(\w+\)\nhost toy\.test: reads as toy-me; pace 30 requests a minute\n` +
 			`live listing: `))
 		Expect(out.String()).NotTo(ContainSubstring("github budget"))
-		Expect(out.String()).NotTo(ContainSubstring("wake-associations"))
+		Expect(out.String()).NotTo(ContainSubstring("wake ("))
 	})
 })

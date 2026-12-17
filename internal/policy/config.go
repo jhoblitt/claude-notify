@@ -93,7 +93,7 @@ func (b Budgets) withDefaults() Budgets {
 type Host struct {
 	Name   string // compared without regard to case
 	Web    string // the host's web base, never empty
-	Legacy bool   // the host the top-level configuration keys configure
+	Legacy bool   // github.com, whose wake list WakeAssociations reports
 	Decl   forge.Declaration
 	// TrustedPaths are trusted with every path below them.
 	TrustedPaths, WakeLogins, BotLogins []string

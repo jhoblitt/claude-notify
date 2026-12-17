@@ -33,12 +33,16 @@ repository and fail for anyone else.
 ## 1. Start a daemon of its own
 
 Give the demonstration its own state and runtime directories, so it never
-touches a daemon you already run. In `demo/config.yaml`:
+touches a daemon you already run, and name github.com, the one host it
+reads. In `demo/config.yaml`:
 
 ```yaml
 interval: 20s
 state-dir: /absolute/path/to/demo/state
 runtime-dir: /absolute/path/to/demo/run
+hosts:
+  github.com:
+    provider: github
 ```
 
 Start it in a clean environment. It must see the same `CLAUDE_CONFIG_DIR`

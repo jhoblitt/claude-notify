@@ -39,8 +39,9 @@ Two terms come up throughout:
 
 How it works:
 
-- A daemon reads the bound threads from GitHub every minute, and merge
-  requests from any GitLab host you configure (see
+- A daemon reads the bound threads every minute from each host its
+  configuration names and does not switch off: github.com, and any GitLab
+  host (see
   [GitLab](docs/reference.md#gitlab)). It only reads.
 - Three Claude Code hooks tell it which sessions exist and when each one
   starts and ends a turn; a fourth, after each tool, names the pull requests
@@ -65,7 +66,8 @@ archive for linux/amd64 or linux/arm64, whose `checksums.txt` is
 [signed](docs/reference.md#install-details):
 
 ```sh
-v=0.3.0 arch=amd64
+latest=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/jhoblitt/claude-notify/releases/latest)
+v=${latest##*/v} arch=amd64
 curl -fsSLO "https://github.com/jhoblitt/claude-notify/releases/download/v$v/claude-notify_${v}_linux_$arch.tar.gz"
 curl -fsSLO "https://github.com/jhoblitt/claude-notify/releases/download/v$v/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
@@ -74,6 +76,20 @@ tar -xzf "claude-notify_${v}_linux_$arch.tar.gz" claude-notify && install -D -m 
 
 claude-notify reads GitHub with the token in `CLAUDE_NOTIFY_GITHUB_TOKEN`,
 or else the one `gh auth token` prints. A read-only token is enough.
+
+### The configuration
+
+The daemon reads only the hosts its configuration file names, github.com
+included, and does not start without one. Write
+`~/.config/claude-notify/config.yaml` (under `$XDG_CONFIG_HOME` if set):
+
+```yaml
+hosts:
+  github.com:
+    provider: github
+```
+
+[Configuration](#configuration) below shows the settings most people add.
 
 ### The hooks
 
@@ -186,8 +202,9 @@ request, from binding the thread to waking the session.
 
 A pull request or merge request a session's tool creates, whether with
 `gh pr create`, `glab mr create`, a script, an MCP tool or a subagent, is
-bound to it, as owner, by itself, when the `PostToolUse` hook runs; without
-that hook, only a pull request the session opened with `gh pr create` is.
+bound to it, as owner, by itself, when the `PostToolUse` hook runs and the
+daemon reads its host; without that hook, only a pull request the session
+opened with `gh pr create` is.
 So is a backport the Mergify app opens of such a pull request, or one
 Mergify assigns to you of a pull request a session owns, or links and you
 opened, merged or approved, which then counts as a thread your account
@@ -219,7 +236,7 @@ what waits for it:
 ```text
 last sweep: 2026-12-09T10:00:00Z (ok)
 github budget: 4200 remaining, resets 2026-12-09T11:00:00Z
-wake-associations: OWNER, MEMBER, COLLABORATOR
+wake (github.com): OWNER, MEMBER, COLLABORATOR
 live listing: the daemon sees 1 interactive sessions
 session sess-1 registered pid 4242 mode default
   owner github.com/o/r#5 (own, explicit)
@@ -240,18 +257,31 @@ what the daemon generates, decides, queues and delivers; see
 ### Configuration
 
 The settings most people change, in `~/.config/claude-notify/config.yaml`
-(under `$XDG_CONFIG_HOME` if set):
+(under `$XDG_CONFIG_HOME` if set), are github.com's, in its entry under
+`hosts`:
 
 ```yaml
-trusted-repos: [my-org, other-org/project]   # owners or owner/name; your own are always trusted
-wake-logins: [alice]                          # may wake a session in any repository
-wake-associations: [OWNER, MEMBER, COLLABORATOR]
-bot-logins: [renovate-bot]                    # automation GitHub does not mark as a bot
+hosts:
+  github.com:
+    provider: github
+    trusted: [my-org, other-org/project]   # owners or owner/name; your own are always trusted
+    wake-logins: [alice]                    # may wake a session in any repository
+    wake: [OWNER, MEMBER, COLLABORATOR]
+    bot-logins: [renovate-bot]              # automation GitHub does not mark as a bot
 ```
 
-Environment variables work too: `wake-logins` is
-`CLAUDE_NOTIFY_WAKE_LOGINS`. Every key and default is in
+A host with no entry is not read; a GitLab host gets an entry of its own
+(see [hosts](docs/reference.md#hosts)). The `hosts` block is read only from
+a YAML file. Every other key and default is in
 [Configuration](docs/reference.md#configuration).
+
+Upgrading from a release that read github.com with no configuration: the
+top-level `trusted-repos`, `wake-logins`, `wake-associations` and
+`bot-logins` moved under `hosts.github.com`, as `trusted`, `wake-logins`,
+`wake` and `bot-logins`. A file that still holds them is refused with an
+error that prints the block to write in their place, and no file suits both
+releases; the order to upgrade in is in
+[Moving from the top-level keys](docs/reference.md#moving-from-the-top-level-keys).
 
 ### Who can wake a session
 
@@ -265,16 +295,16 @@ caused them:
 - in a trusted repository, a push the session did not make.
 
 A comment or review, on any thread, wakes it only when its author passes
-these rules; the first that fits decides:
+these rules, with github.com's lists; the first that fits decides:
 
 | Author | Can wake a session |
 |---|---|
 | your own account | never |
 | a login in `wake-logins` | always |
-| a bot, or a login in `bot-logins` | only if `wake-associations` has `BOT` |
-| anyone else | if `wake-associations` has `ANY`, or has their association with the repository |
+| a bot, or a login in `bot-logins` | only if `wake` has `BOT` |
+| anyone else | if `wake` has `ANY`, or has their association with the repository |
 
-The default `wake-associations` is `[OWNER, MEMBER, COLLABORATOR]`: the
+The default `wake` is `[OWNER, MEMBER, COLLABORATOR]`: the
 repository's owner, its organisation's members and its collaborators, and
 anyone GitHub reported able to push to it.
 

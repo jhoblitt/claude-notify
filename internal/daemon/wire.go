@@ -172,7 +172,7 @@ type StatusResult struct {
 	Recovery RecoveryStatus `json:"recovery"`
 	// Orphaned is every session known now to hold facts with no binding.
 	Orphaned []OrphanedPending `json:"orphaned,omitzero"`
-	// WakeAssociations is the legacy host's wake-associations list, never
+	// WakeAssociations is the legacy host's wake list, never
 	// null, and empty while that host is unavailable.
 	WakeAssociations []string `json:"wake_associations"`
 	// Pending is set when the request asked for previews; a daemon that

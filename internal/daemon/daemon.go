@@ -68,7 +68,7 @@ type Policy interface {
 	// SetViewer records login as the account on host.
 	SetViewer(host, login string)
 	DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []policy.Decision
-	// WakeAssociations returns the legacy host's wake-associations list;
+	// WakeAssociations returns the legacy host's wake list;
 	// status shows it.
 	WakeAssociations() []string
 	// Explain says why each of decided, b's facts as DecideAll decided

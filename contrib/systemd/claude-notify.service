@@ -1,4 +1,7 @@
-# An example systemd user unit for the claude-notify daemon. Install it with:
+# An example systemd user unit for the claude-notify daemon. First write the
+# configuration file, ~/.config/claude-notify/config.yaml, naming every host
+# the daemon reads, github.com included (see the README); then install the
+# unit with:
 #
 #   install -D -m 0644 claude-notify.service ~/.config/systemd/user/claude-notify.service
 #   systemctl --user daemon-reload
@@ -23,10 +26,12 @@ Type=simple
 Environment=PATH=%h/.local/bin:%h/go/bin:/usr/local/bin:/usr/bin:/bin
 # Where `go install` puts the binary by default; change it if yours is elsewhere.
 ExecStart=%h/go/bin/claude-notify daemon
-# It exits non-zero whenever it cannot start: GitHub unreadable, an invalid
-# configuration, no XDG_RUNTIME_DIR, a control socket or state directory
-# another daemon holds. The log says why. A configuration mistake therefore
-# restarts it every RestartSec until fixed. A clean stop exits 0.
+# The daemon exits non-zero whenever it cannot start: no host configured, no
+# configured host whose account it can read, an invalid configuration, no
+# XDG_RUNTIME_DIR, a control socket or state directory another daemon holds
+# (docs/reference.md, "The daemon"). The log says why. A configuration
+# mistake therefore restarts it every RestartSec until fixed. A clean stop
+# exits 0.
 Restart=on-failure
 RestartSec=30
 

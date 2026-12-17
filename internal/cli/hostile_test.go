@@ -483,7 +483,11 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 			return reg, []forge.Host{{Name: host, Provider: "toy", Web: "https://" + host}}
 		}
 
-		BeforeEach(func() { edges.Providers = only })
+		BeforeEach(func() {
+			edges.Providers = only
+			// The default file's github.com entry names a provider only lacks.
+			Expect(os.Remove(configPath())).To(Succeed())
+		})
 
 		It("fails doctor's token check and the start when the login is hostile, quoting none of it", func(ctx SpecContext) {
 			tr.SetAccount(hostileText("login"), nil)
@@ -507,5 +511,27 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 			Expect(stdout.String()).To(MatchRegexp(`^[\x20-\x7e\n]*$`), "only printable ASCII")
 			expectOnlyReducedNames("doctor", stdout.String()+stderr.String())
 		})
+	})
+})
+
+var _ = Describe("a hostile value in a key that moved under hosts.github.com", func() {
+	It("is never printed, in the file or in a variable, and a valid value beside it is", func(ctx SpecContext) {
+		writeFile(configPath(), fmt.Sprintf("wake-associations: [OWNER, %q]\ntrusted-repos: [octo, %q]\n"+
+			"wake-logins: [%s]\nbot-logins: [ok-bot]\n",
+			hostileText("wake"), "o/"+hostileText("repo"), pastedToken))
+
+		_, fileErr := cli.LoadConfig(ctx)
+		Expect(os.Remove(configPath())).To(Succeed())
+		GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_ASSOCIATIONS", hostileText("wake"))
+		GinkgoT().Setenv("CLAUDE_NOTIFY_WAKE_LOGINS", pastedToken)
+		_, envErr := cli.LoadConfig(ctx)
+
+		Expect(fileErr).To(MatchError(ContainSubstring("\n    bot-logins: [ok-bot]\n")))
+		Expect(envErr).To(MatchError(ContainSubstring("CLAUDE_NOTIFY_WAKE_ASSOCIATIONS is no longer read")))
+		for _, err := range []error{fileErr, envErr} {
+			Expect(err.Error()).NotTo(Or(ContainSubstring("IGNORE"), ContainSubstring(pastedToken), ContainSubstring("OWNER"),
+				ContainSubstring("octo")))
+			Expect(err.Error()).To(MatchRegexp(`^[\x20-\x7e\n]*$`), "only printable ASCII")
+		}
 	})
 })

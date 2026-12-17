@@ -122,6 +122,9 @@ func configure(cmd *cobra.Command, v *viper.Viper, stderr io.Writer) error {
 			return err
 		}
 	}
+	if err := movedVariables(); err != nil {
+		return err
+	}
 	return setupLogging(v, stderr)
 }
 
