@@ -513,14 +513,14 @@ func (c hostConn) prepare(ctx context.Context) error {
 func caTransport(path string) (*http.Transport, error) {
 	pem, err := os.ReadFile(path) //nolint:gosec // the ca-file the user configured
 	if err != nil {
-		return nil, fmt.Errorf("reading ca-file %s: %w", path, err)
+		return nil, forge.Mark(fmt.Errorf("reading ca-file %s: %w", path, err), forge.ErrCAFile)
 	}
 	roots, err := x509.SystemCertPool()
 	if err != nil {
 		roots = x509.NewCertPool()
 	}
 	if !roots.AppendCertsFromPEM(pem) {
-		return nil, fmt.Errorf("ca-file %s holds no certificate", path)
+		return nil, forge.Mark(fmt.Errorf("ca-file %s holds no certificate", path), forge.ErrCAFile)
 	}
 	t, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
@@ -539,11 +539,11 @@ func (e variableToken) Token(context.Context) (string, error) {
 	if !ok {
 		// A token pasted into token-env is shaped like a variable's name
 		// and names no set variable, so this error names none.
-		return "", errors.New("the variable token-env names is not set")
+		return "", forge.Mark(errors.New("the variable token-env names is not set"), forge.ErrNoToken)
 	}
 	tok := strings.TrimSpace(raw)
 	if tok == "" {
-		return "", fmt.Errorf("token variable %s is empty", string(e))
+		return "", forge.Mark(fmt.Errorf("token variable %s is empty", string(e)), forge.ErrNoToken)
 	}
 	return tok, nil
 }
@@ -555,15 +555,15 @@ func (f fileToken) Token(context.Context) (string, error) {
 	name := string(f)
 	file, err := os.Open(name) //nolint:gosec // the token-file the user configured
 	if err != nil {
-		return "", fmt.Errorf("reading token file %s: %w", name, err)
+		return "", forge.Mark(fmt.Errorf("reading token file %s: %w", name, err), forge.ErrNoToken)
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, maxTokenFile))
 	if err = errors.Join(err, file.Close()); err != nil {
-		return "", fmt.Errorf("reading token file %s: %w", name, err)
+		return "", forge.Mark(fmt.Errorf("reading token file %s: %w", name, err), forge.ErrNoToken)
 	}
 	tok := strings.TrimSpace(string(raw))
 	if tok == "" {
-		return "", fmt.Errorf("token file %s is empty", name)
+		return "", forge.Mark(fmt.Errorf("token file %s is empty", name), forge.ErrNoToken)
 	}
 	return tok, nil
 }
@@ -581,7 +581,7 @@ func (c checkedToken) Token(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if !forge.ValidToken(tok) {
-		return "", fmt.Errorf("token from %s is not a token", c.source)
+		return "", forge.Mark(fmt.Errorf("token from %s is not a token", c.source), forge.ErrNoToken)
 	}
 	return tok, nil
 }

@@ -23,7 +23,7 @@ const maxResponseBytes = 16 << 20
 
 // ErrRefused reports a request the client will not send because it could
 // write: a GraphQL mutation, or a REST method other than GET.
-var ErrRefused = errors.New("refused: the github client only reads")
+var ErrRefused = forge.Mark(errors.New("refused: the github client only reads"), forge.ErrRefused)
 
 // Client reads from one GitHub host.
 type Client struct {
@@ -85,6 +85,9 @@ func (e *QueryError) Error() string { return "graphql error " + e.Type }
 // Message returns the message GitHub wrote, verbatim and untrusted.
 func (e *QueryError) Message() string { return e.message }
 
+// GraphQLType returns Type, for forge.Classify.
+func (e *QueryError) GraphQLType() string { return e.Type }
+
 // Unwrap lets a NOT_FOUND error match forge.ErrNotFound.
 func (e *QueryError) Unwrap() error {
 	if e.Type == "NOT_FOUND" {
@@ -138,7 +141,7 @@ func (c *Client) graphQL(ctx context.Context, document string, variables map[str
 		return nil, nil, fmt.Errorf("reading github response: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("querying github: status %s", statusText(resp.StatusCode))
+		return nil, nil, &statusError{what: "querying github", code: resp.StatusCode}
 	}
 	var out struct {
 		Data   json.RawMessage `json:"data"`
@@ -188,7 +191,7 @@ func (c *Client) getRESTHeader(ctx context.Context, path string, query url.Value
 	case http.StatusNotFound:
 		return nil, fmt.Errorf("requesting %s: %w", path, forge.ErrNotFound)
 	default:
-		return nil, fmt.Errorf("requesting %s: status %s", path, statusText(resp.StatusCode))
+		return nil, &statusError{what: "requesting " + path, code: resp.StatusCode}
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
 		return nil, fmt.Errorf("decoding %s: %w: undecodable response", path, forge.ErrMalformed)
@@ -196,11 +199,21 @@ func (c *Client) getRESTHeader(ctx context.Context, path string, query url.Value
 	return resp.Header, nil
 }
 
-// statusText names a status by its code and Go's text for it, never by the
-// reason phrase the server sent.
-func statusText(code int) string {
-	return strconv.Itoa(code) + " " + http.StatusText(code)
+// statusError is a response the client did not want, named by what was
+// asked and the status's code and Go's text for it, never by the reason
+// phrase the server sent. Unlike GitLab's, a 404 does not match
+// forge.ErrNotFound: only a REST GET's 404 does, and getRESTHeader says so.
+type statusError struct {
+	what string
+	code int
 }
+
+func (e *statusError) Error() string {
+	return e.what + ": status " + strconv.Itoa(e.code) + " " + http.StatusText(e.code)
+}
+
+// HTTPStatus returns the status's code, for forge.Classify.
+func (e *statusError) HTTPStatus() int { return e.code }
 
 // Member answers forge.ErrNotFound without a request: GitHub reports every
 // actor's standing, so its declaration has no member lookup.
