@@ -308,6 +308,7 @@ func (s *Store) MoveSession(from, to string) error {
 	if fromBound && toBound {
 		return fmt.Errorf("moving session %q to %q: %w", from, to, ErrSessionInUse)
 	}
+	s.dropInFlight(from, to)
 
 	delivered := make(map[deliveredKey]differ.Delivered, len(s.delivered))
 	stateMoved := false

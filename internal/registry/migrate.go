@@ -25,7 +25,7 @@ func (s *Store) migrate(root *os.Root, rec *Recovery) error {
 	if err := s.loadJSON(root, rec); err != nil {
 		return err
 	}
-	state, err := yamlFormat.encodeState(encodeState(s.delivered, s.pending))
+	state, err := yamlFormat.encodeState(s.encodeState(s.delivered, s.pending))
 	if err != nil {
 		return fmt.Errorf("encoding state: %w", err)
 	}

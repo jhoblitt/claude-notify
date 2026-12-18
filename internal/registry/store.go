@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 )
@@ -67,9 +68,25 @@ type Store struct {
 	// changed in place, so a flush can encode them after releasing mu.
 	delivered map[deliveredKey]differ.Delivered
 	pending   map[string][]differ.Fact
-	// gen counts the changes to delivered and pending, and savedGen is the
-	// change state.yaml holds; they differ while a change is unsaved.
+	// gen counts the changes to delivered and pending, and to what the
+	// daemon learned that the next flush writes, and savedGen is the change
+	// state.yaml holds; they differ while a change is unsaved.
 	gen, savedGen uint64
+
+	// What the daemon learned (learned.go). The maps are replaced, never
+	// changed in place, except inflight and restored, which only Open,
+	// SetInFlight and the changes that drop them touch.
+	memory map[memoryKey]ThreadMemory
+	policy PolicyMemory
+	holds  map[string]time.Time
+	// inflight are the digests in flight to write; restored those Open
+	// read, until TakeInFlight.
+	inflight, restored map[string][]OpenDigest
+	// lazy counts the changes to what the daemon learned that wait for the
+	// next write, and savedLazy the one state.yaml holds.
+	lazy, savedLazy uint64
+	// savedPushes are the policy's pushes as state.yaml holds them.
+	savedPushes map[Push]time.Time
 }
 
 // Recovery is what Open had to repair or convert. A first run, with no
@@ -114,6 +131,7 @@ func Open(dir string) (*Store, Recovery, error) {
 		return nil, Recovery{}, err
 	}
 	s := &Store{dir: dir, lock: lock}
+	s.newLearned()
 	rec, err := s.load()
 	if err != nil {
 		return nil, Recovery{}, errors.Join(err, s.Close())
@@ -121,13 +139,14 @@ func Open(dir string) (*Store, Recovery, error) {
 	return s, rec, nil
 }
 
-// Close flushes the store, as Flush does, and releases the directory for
+// Close flushes the store, as Flush does, writing too the changes to what
+// the daemon learned that wait for a write, and releases the directory for
 // another store to open, even when the flush fails. The store must not be
 // written after it is closed. Closing a closed store does nothing.
 func (s *Store) Close() error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	flushErr := s.flush()
+	flushErr := s.flush(true)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.lock == nil {
@@ -150,31 +169,35 @@ func (s *Store) Close() error {
 func (s *Store) Flush() error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	return s.flush()
+	return s.flush(false)
 }
 
 // Changes counts the changes made to delivered state and pending facts,
-// whether or not they are saved: equal counts read at two moments mean
-// nothing changed between them.
+// and to what the daemon learned that the next flush writes, whether or not
+// they are saved: equal counts read at two moments mean nothing changed
+// between them.
 func (s *Store) Changes() uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.gen
 }
 
-// flush is Flush with s.writeMu held.
-func (s *Store) flush() error {
+// flush is Flush with s.writeMu held; with all set, changes waiting for
+// the next write are written too.
+func (s *Store) flush(all bool) error {
 	s.mu.Lock()
-	if s.lock == nil || s.gen == s.savedGen {
+	if s.lock == nil || s.gen == s.savedGen && (!all || s.lazy == s.savedLazy) {
 		s.mu.Unlock()
 		return nil
 	}
-	doc, gen := encodeState(s.delivered, s.pending), s.gen
+	doc, u := s.snapshotState(s.delivered, s.pending)
+	gen, lazy, pushes := s.gen, s.lazy, s.policy.Pushes
 	s.mu.Unlock()
+	u.sign(&doc)
 	written, err := s.writeState(doc)
 	if written {
 		s.mu.Lock()
-		s.savedGen = gen
+		s.savedGen, s.savedLazy, s.savedPushes = gen, lazy, pushes
 		s.mu.Unlock()
 	}
 	return err
@@ -276,11 +299,11 @@ func (s *Store) saveBindings(doc bindingsDoc) (bool, error) {
 // error is also returned. Once Open has returned, s.writeMu and s.mu must
 // be held.
 func (s *Store) saveState(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) (bool, error) {
-	written, err := s.writeState(encodeState(delivered, pending))
+	written, err := s.writeState(s.encodeState(delivered, pending))
 	if written {
 		s.delivered, s.pending = delivered, pending
 		s.gen++
-		s.savedGen = s.gen
+		s.savedGen, s.savedLazy, s.savedPushes = s.gen, s.lazy, s.policy.Pushes
 	}
 	return written, err
 }

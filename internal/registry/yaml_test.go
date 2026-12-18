@@ -217,8 +217,8 @@ var _ = Describe("the YAML files", func() {
 				"Edit only while the daemon is stopped.\n",
 			"bindings.yaml.bak": "# claude-notify: the threads bound to sessions, and the threads opted out. " +
 				"Edit only while the daemon is stopped.\n",
-			"state.yaml": "# claude-notify: what each session was last told, and the facts waiting to be told. " +
-				"Edit only while the daemon is stopped.\n",
+			"state.yaml": "# claude-notify: what each session was last told, the facts waiting to be told, " +
+				"and what the daemon learned while it ran. Edit only while the daemon is stopped.\n",
 		} {
 			Expect(string(readFile(filepath.Join(dir, name)))).To(HavePrefix(want), "file %s", name)
 		}

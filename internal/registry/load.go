@@ -15,8 +15,8 @@ import (
 // moved aside unread once the YAML files have loaded.
 func (s *Store) load() (Recovery, error) {
 	var (
-		rec        Recovery
-		writeState bool
+		rec                  Recovery
+		writeState, inFlight bool
 	)
 	err := s.inRoot(func(root *os.Root) error {
 		if err := removeTemps(root); err != nil {
@@ -37,7 +37,7 @@ func (s *Store) load() (Recovery, error) {
 		if err != nil {
 			return err
 		}
-		if writeState, err = s.loadState(root, existed, &rec); err != nil {
+		if writeState, inFlight, err = s.loadState(root, existed, &rec); err != nil {
 			return err
 		}
 		if inJSON {
@@ -50,10 +50,23 @@ func (s *Store) load() (Recovery, error) {
 	if err != nil {
 		return Recovery{}, err
 	}
-	if writeState {
+	switch {
+	case writeState:
 		// Once bindings are saved, a missing state file means it was lost.
 		if written, err := s.saveState(s.delivered, s.pending); !written {
 			return Recovery{}, err
+		}
+	case inFlight:
+		// The digests in flight a stop wrote come back once: a later start
+		// that read them again could complete a digest given back since.
+		// Unless the file is durably written without them they wait, and a
+		// write that did not happen is left for the next flush.
+		written, err := s.saveState(s.delivered, s.pending)
+		if !written || errors.Is(err, ErrNotDurable) {
+			clear(s.restored)
+		}
+		if !written {
+			s.gen++
 		}
 	}
 	return rec, nil
@@ -114,27 +127,28 @@ func readBindings(root *os.Root, f *format, name string) ([]byte, bindingsDoc, e
 }
 
 // loadState reads state.yaml, starting empty when it is missing, and
-// reports whether an empty state.yaml must be written. A file that is
-// present and does not load fails Open rather than opening as empty.
-func (s *Store) loadState(root *os.Root, bindingsExisted bool, rec *Recovery) (bool, error) {
+// reports whether an empty state.yaml must be written, and whether the file
+// held digests in flight, which it must then be written without. A file
+// that is present and does not load fails Open rather than opening as
+// empty.
+func (s *Store) loadState(root *os.Root, bindingsExisted bool, rec *Recovery) (empty, inFlight bool, err error) {
 	s.delivered = map[deliveredKey]differ.Delivered{}
 	s.pending = map[string][]differ.Fact{}
 	raw, err := root.ReadFile(yamlFormat.state)
 	if errors.Is(err, fs.ErrNotExist) {
 		rec.StateReset = bindingsExisted
-		return true, nil
+		return true, false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("reading state: %w", err)
+		return false, false, fmt.Errorf("reading state: %w", err)
 	}
 	stored, err := yamlFormat.decodeState(yamlFormat.state, raw)
 	if err != nil {
-		return false, s.refusal(yamlFormat.state, "reading state",
+		return false, false, s.refusal(yamlFormat.state, "reading state",
 			", or delete the file, after which every bound thread is read afresh and nothing already pending is delivered",
 			err)
 	}
-	s.useState(stored)
-	return false, nil
+	return false, s.useState(stored), nil
 }
 
 // refusal is the error for name when err stops it from loading. For a file
@@ -153,9 +167,10 @@ func (s *Store) refusal(name, op, remedy string, err error) error {
 	return fmt.Errorf("%s %w: %w; %s%s", filepath.Join(s.dir, name), ErrUnloadable, le, fix, remedy)
 }
 
-// useState makes stored the store's delivered state and pending facts,
-// dropping each delivered record left without a binding.
-func (s *Store) useState(stored storedState) {
+// useState makes stored the store's delivered state, pending facts and
+// what the daemon learned, dropping each delivered record left without a
+// binding, and reports whether stored held digests in flight.
+func (s *Store) useState(stored storedState) bool {
 	for i := range stored.Delivered {
 		r := &stored.Delivered[i]
 		t := r.Thread.ref()
@@ -168,4 +183,5 @@ func (s *Store) useState(stored storedState) {
 			s.pending[session] = loadFacts(facts)
 		}
 	}
+	return s.useLearned(&stored)
 }

@@ -198,7 +198,10 @@ renamed into place, the bindings before the state (the conversion from JSON,
 below, is the one exception: it writes the state first, so that writing the
 bindings completes it). Each begins with a
 comment line saying what it holds and `Edit only while the daemon is
-stopped.`, then `version: 3`. The same state is always written as the same
+stopped.`, then its format version: `version: 3` for `bindings.yaml` and
+`version: 4` for `state.yaml`. A `state.yaml` at version 3, as releases
+before this one wrote it, is read as it was and written as version 4 at
+its next write. The same state is always written as the same
 bytes, so two files can be compared with `diff`: keys in a fixed order, the
 keys of a map sorted, times in RFC 3339. A text is written without quotes
 when it is a word YAML takes for nothing but text, as base64 after
@@ -245,7 +248,11 @@ what the files hold but not your comments or layout; `bindings.yaml.bak`
 keeps the bindings file as it was read until the write after.
 
 A file that is present and does not load stops the daemon from starting;
-nothing is restored or reset behind your back. A file does not load when it
+nothing is restored or reset behind your back. Under the systemd unit, stop
+the unit before you edit the file (`systemctl --user stop claude-notify`):
+the unit starts the daemon again every 30 seconds, so the first save that
+loads would start it in the middle of your edit, and a start that reads
+`digests` rewrites the file at once. A file does not load when it
 is not YAML, holds a second document or an alias, has a key the file does
 not have or the same key twice, a value of the wrong type, no version or a
 version below 3, or a binding that breaks a rule every binding keeps (an
@@ -262,13 +269,34 @@ opening the registry in DIR: DIR/state.yaml does not load: line 40: wrong type: 
 ```
 
 Without a backup the first ends at `fix that line`; when the parser names
-no line, the line is left out and it says `fix the file`. A file whose
-version is above 3 is refused as `file written by a newer version`. A
+no line, the line is left out and it says `fix the file`. When the line
+named is in one of the sections of what the daemon learned (`threads`,
+`wakes`, `pushes`, `holds` or `digests`), deleting that section is
+enough, and costs only what the daemon learns again: the threads read
+afresh, the budgets started empty, the facts in flight sent again. A `bindings.yaml`
+whose version is above 3, or a `state.yaml` whose version is above 4, is
+refused as `file written by a newer version`. A
 missing `bindings.yaml` is restored from `bindings.yaml.bak`, which the
 daemon logs and `status` shows. A missing `state.yaml` opens as empty; when
 `bindings.yaml` or its backup is there, the daemon also logs that the
 observed state and pending facts were lost, `status` shows it, and every
 binding is read afresh. On a first start, with neither, nothing is logged.
+
+The releases that write YAML format version 3 (v0.13.0 to v0.14.0) refuse
+to start on a `state.yaml` at version 4, with `format version 4, this build
+reads 3: file written by a newer version`; under the systemd unit such a
+release keeps restarting and failing. To go back to one, stop the daemon
+(under the systemd unit, `systemctl --user stop claude-notify`, since it is
+in a restart loop), then in `state.yaml` change `version: 4` to `version:
+3`, remove the `threads`, `wakes`, `pushes`, `holds` and `digests`
+sections, and remove every `in:` line of a pending fact (a clean stop with
+digests in flight writes them; those releases refuse each as an unknown
+key). What that costs is what those
+sections kept: the older release reads every bound thread afresh, starts
+its budgets empty, and sends again the facts that were in flight. Moving
+`state.yaml` aside instead costs more: every bound thread is baselined
+afresh and nothing already pending is delivered. `bindings.yaml` needs
+nothing. Then start the older release.
 
 Releases up to v0.12.0, and any later one that does not write
 `bindings.yaml`, keep the state in JSON: `bindings.json`, `bindings.json.bak`
