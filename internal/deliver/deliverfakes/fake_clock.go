@@ -11,23 +11,22 @@ import (
 type FakeClock struct {
 	NowStub        func() time.Time
 	nowMutex       sync.RWMutex
-	nowArgsForCall []struct {
-	}
-	nowReturns struct {
+	nowArgsForCall []struct{}
+	nowReturns     struct {
 		result1 time.Time
 	}
 	nowReturnsOnCall map[int]struct {
 		result1 time.Time
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
 }
 
 func (fake *FakeClock) Now() time.Time {
 	fake.nowMutex.Lock()
 	ret, specificReturn := fake.nowReturnsOnCall[len(fake.nowArgsForCall)]
-	fake.nowArgsForCall = append(fake.nowArgsForCall, struct {
-	}{})
+	fake.nowArgsForCall = append(fake.nowArgsForCall, struct{}{})
 	stub := fake.NowStub
 	fakeReturns := fake.nowReturns
 	fake.recordInvocation("Now", []interface{}{})
@@ -86,9 +85,18 @@ func (fake *FakeClock) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeClock) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeClock) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

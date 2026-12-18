@@ -13,10 +13,8 @@ import (
 type FakeStore struct {
 	BindStub        func(registry.Binding) error
 	bindMutex       sync.RWMutex
-	bindArgsForCall []struct {
-		arg1 registry.Binding
-	}
-	bindReturns struct {
+	bindArgsForCall []FakeStoreBindArgs
+	bindReturns     struct {
 		result1 error
 	}
 	bindReturnsOnCall map[int]struct {
@@ -24,9 +22,8 @@ type FakeStore struct {
 	}
 	BindingsStub        func() []registry.Binding
 	bindingsMutex       sync.RWMutex
-	bindingsArgsForCall []struct {
-	}
-	bindingsReturns struct {
+	bindingsArgsForCall []struct{}
+	bindingsReturns     struct {
 		result1 []registry.Binding
 	}
 	bindingsReturnsOnCall map[int]struct {
@@ -34,9 +31,8 @@ type FakeStore struct {
 	}
 	ChangesStub        func() uint64
 	changesMutex       sync.RWMutex
-	changesArgsForCall []struct {
-	}
-	changesReturns struct {
+	changesArgsForCall []struct{}
+	changesReturns     struct {
 		result1 uint64
 	}
 	changesReturnsOnCall map[int]struct {
@@ -44,11 +40,8 @@ type FakeStore struct {
 	}
 	DeliveredStub        func(string, forge.ThreadRef) (differ.Delivered, bool)
 	deliveredMutex       sync.RWMutex
-	deliveredArgsForCall []struct {
-		arg1 string
-		arg2 forge.ThreadRef
-	}
-	deliveredReturns struct {
+	deliveredArgsForCall []FakeStoreDeliveredArgs
+	deliveredReturns     struct {
 		result1 differ.Delivered
 		result2 bool
 	}
@@ -58,9 +51,8 @@ type FakeStore struct {
 	}
 	FlushStub        func() error
 	flushMutex       sync.RWMutex
-	flushArgsForCall []struct {
-	}
-	flushReturns struct {
+	flushArgsForCall []struct{}
+	flushReturns     struct {
 		result1 error
 	}
 	flushReturnsOnCall map[int]struct {
@@ -68,11 +60,8 @@ type FakeStore struct {
 	}
 	MoveSessionStub        func(string, string) error
 	moveSessionMutex       sync.RWMutex
-	moveSessionArgsForCall []struct {
-		arg1 string
-		arg2 string
-	}
-	moveSessionReturns struct {
+	moveSessionArgsForCall []FakeStoreMoveSessionArgs
+	moveSessionReturns     struct {
 		result1 error
 	}
 	moveSessionReturnsOnCall map[int]struct {
@@ -80,10 +69,8 @@ type FakeStore struct {
 	}
 	OptedOutStub        func(forge.ThreadRef) bool
 	optedOutMutex       sync.RWMutex
-	optedOutArgsForCall []struct {
-		arg1 forge.ThreadRef
-	}
-	optedOutReturns struct {
+	optedOutArgsForCall []FakeStoreOptedOutArgs
+	optedOutReturns     struct {
 		result1 bool
 	}
 	optedOutReturnsOnCall map[int]struct {
@@ -91,10 +78,8 @@ type FakeStore struct {
 	}
 	PendingStub        func(string) []differ.Fact
 	pendingMutex       sync.RWMutex
-	pendingArgsForCall []struct {
-		arg1 string
-	}
-	pendingReturns struct {
+	pendingArgsForCall []FakeStorePendingArgs
+	pendingReturns     struct {
 		result1 []differ.Fact
 	}
 	pendingReturnsOnCall map[int]struct {
@@ -102,9 +87,8 @@ type FakeStore struct {
 	}
 	PendingSessionsStub        func() []string
 	pendingSessionsMutex       sync.RWMutex
-	pendingSessionsArgsForCall []struct {
-	}
-	pendingSessionsReturns struct {
+	pendingSessionsArgsForCall []struct{}
+	pendingSessionsReturns     struct {
 		result1 []string
 	}
 	pendingSessionsReturnsOnCall map[int]struct {
@@ -112,12 +96,8 @@ type FakeStore struct {
 	}
 	RebindStub        func(forge.ThreadRef, string, string) error
 	rebindMutex       sync.RWMutex
-	rebindArgsForCall []struct {
-		arg1 forge.ThreadRef
-		arg2 string
-		arg3 string
-	}
-	rebindReturns struct {
+	rebindArgsForCall []FakeStoreRebindArgs
+	rebindReturns     struct {
 		result1 error
 	}
 	rebindReturnsOnCall map[int]struct {
@@ -125,12 +105,8 @@ type FakeStore struct {
 	}
 	SetDeliveredStub        func(string, forge.ThreadRef, differ.Delivered) error
 	setDeliveredMutex       sync.RWMutex
-	setDeliveredArgsForCall []struct {
-		arg1 string
-		arg2 forge.ThreadRef
-		arg3 differ.Delivered
-	}
-	setDeliveredReturns struct {
+	setDeliveredArgsForCall []FakeStoreSetDeliveredArgs
+	setDeliveredReturns     struct {
 		result1 error
 	}
 	setDeliveredReturnsOnCall map[int]struct {
@@ -138,26 +114,69 @@ type FakeStore struct {
 	}
 	UnbindStub        func(string, forge.ThreadRef) error
 	unbindMutex       sync.RWMutex
-	unbindArgsForCall []struct {
-		arg1 string
-		arg2 forge.ThreadRef
-	}
-	unbindReturns struct {
+	unbindArgsForCall []FakeStoreUnbindArgs
+	unbindReturns     struct {
 		result1 error
 	}
 	unbindReturnsOnCall map[int]struct {
 		result1 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeStoreBindArgs holds the arguments of one call to Bind.
+type FakeStoreBindArgs struct {
+	Arg1 registry.Binding
+}
+
+// FakeStoreDeliveredArgs holds the arguments of one call to Delivered.
+type FakeStoreDeliveredArgs struct {
+	Arg1 string
+	Arg2 forge.ThreadRef
+}
+
+// FakeStoreMoveSessionArgs holds the arguments of one call to MoveSession.
+type FakeStoreMoveSessionArgs struct {
+	Arg1 string
+	Arg2 string
+}
+
+// FakeStoreOptedOutArgs holds the arguments of one call to OptedOut.
+type FakeStoreOptedOutArgs struct {
+	Arg1 forge.ThreadRef
+}
+
+// FakeStorePendingArgs holds the arguments of one call to Pending.
+type FakeStorePendingArgs struct {
+	Arg1 string
+}
+
+// FakeStoreRebindArgs holds the arguments of one call to Rebind.
+type FakeStoreRebindArgs struct {
+	Arg1 forge.ThreadRef
+	Arg2 string
+	Arg3 string
+}
+
+// FakeStoreSetDeliveredArgs holds the arguments of one call to SetDelivered.
+type FakeStoreSetDeliveredArgs struct {
+	Arg1 string
+	Arg2 forge.ThreadRef
+	Arg3 differ.Delivered
+}
+
+// FakeStoreUnbindArgs holds the arguments of one call to Unbind.
+type FakeStoreUnbindArgs struct {
+	Arg1 string
+	Arg2 forge.ThreadRef
 }
 
 func (fake *FakeStore) Bind(arg1 registry.Binding) error {
 	fake.bindMutex.Lock()
 	ret, specificReturn := fake.bindReturnsOnCall[len(fake.bindArgsForCall)]
-	fake.bindArgsForCall = append(fake.bindArgsForCall, struct {
-		arg1 registry.Binding
-	}{arg1})
+	fake.bindArgsForCall = append(fake.bindArgsForCall, FakeStoreBindArgs{arg1})
 	stub := fake.BindStub
 	fakeReturns := fake.bindReturns
 	fake.recordInvocation("Bind", []interface{}{arg1})
@@ -187,7 +206,15 @@ func (fake *FakeStore) BindArgsForCall(i int) registry.Binding {
 	fake.bindMutex.RLock()
 	defer fake.bindMutex.RUnlock()
 	argsForCall := fake.bindArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeStore) BindArgs() []FakeStoreBindArgs {
+	fake.bindMutex.RLock()
+	defer fake.bindMutex.RUnlock()
+	args := make([]FakeStoreBindArgs, len(fake.bindArgsForCall))
+	copy(args, fake.bindArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) BindReturns(result1 error) {
@@ -216,8 +243,7 @@ func (fake *FakeStore) BindReturnsOnCall(i int, result1 error) {
 func (fake *FakeStore) Bindings() []registry.Binding {
 	fake.bindingsMutex.Lock()
 	ret, specificReturn := fake.bindingsReturnsOnCall[len(fake.bindingsArgsForCall)]
-	fake.bindingsArgsForCall = append(fake.bindingsArgsForCall, struct {
-	}{})
+	fake.bindingsArgsForCall = append(fake.bindingsArgsForCall, struct{}{})
 	stub := fake.BindingsStub
 	fakeReturns := fake.bindingsReturns
 	fake.recordInvocation("Bindings", []interface{}{})
@@ -269,8 +295,7 @@ func (fake *FakeStore) BindingsReturnsOnCall(i int, result1 []registry.Binding) 
 func (fake *FakeStore) Changes() uint64 {
 	fake.changesMutex.Lock()
 	ret, specificReturn := fake.changesReturnsOnCall[len(fake.changesArgsForCall)]
-	fake.changesArgsForCall = append(fake.changesArgsForCall, struct {
-	}{})
+	fake.changesArgsForCall = append(fake.changesArgsForCall, struct{}{})
 	stub := fake.ChangesStub
 	fakeReturns := fake.changesReturns
 	fake.recordInvocation("Changes", []interface{}{})
@@ -322,10 +347,7 @@ func (fake *FakeStore) ChangesReturnsOnCall(i int, result1 uint64) {
 func (fake *FakeStore) Delivered(arg1 string, arg2 forge.ThreadRef) (differ.Delivered, bool) {
 	fake.deliveredMutex.Lock()
 	ret, specificReturn := fake.deliveredReturnsOnCall[len(fake.deliveredArgsForCall)]
-	fake.deliveredArgsForCall = append(fake.deliveredArgsForCall, struct {
-		arg1 string
-		arg2 forge.ThreadRef
-	}{arg1, arg2})
+	fake.deliveredArgsForCall = append(fake.deliveredArgsForCall, FakeStoreDeliveredArgs{arg1, arg2})
 	stub := fake.DeliveredStub
 	fakeReturns := fake.deliveredReturns
 	fake.recordInvocation("Delivered", []interface{}{arg1, arg2})
@@ -355,7 +377,15 @@ func (fake *FakeStore) DeliveredArgsForCall(i int) (string, forge.ThreadRef) {
 	fake.deliveredMutex.RLock()
 	defer fake.deliveredMutex.RUnlock()
 	argsForCall := fake.deliveredArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeStore) DeliveredArgs() []FakeStoreDeliveredArgs {
+	fake.deliveredMutex.RLock()
+	defer fake.deliveredMutex.RUnlock()
+	args := make([]FakeStoreDeliveredArgs, len(fake.deliveredArgsForCall))
+	copy(args, fake.deliveredArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) DeliveredReturns(result1 differ.Delivered, result2 bool) {
@@ -387,8 +417,7 @@ func (fake *FakeStore) DeliveredReturnsOnCall(i int, result1 differ.Delivered, r
 func (fake *FakeStore) Flush() error {
 	fake.flushMutex.Lock()
 	ret, specificReturn := fake.flushReturnsOnCall[len(fake.flushArgsForCall)]
-	fake.flushArgsForCall = append(fake.flushArgsForCall, struct {
-	}{})
+	fake.flushArgsForCall = append(fake.flushArgsForCall, struct{}{})
 	stub := fake.FlushStub
 	fakeReturns := fake.flushReturns
 	fake.recordInvocation("Flush", []interface{}{})
@@ -440,10 +469,7 @@ func (fake *FakeStore) FlushReturnsOnCall(i int, result1 error) {
 func (fake *FakeStore) MoveSession(arg1 string, arg2 string) error {
 	fake.moveSessionMutex.Lock()
 	ret, specificReturn := fake.moveSessionReturnsOnCall[len(fake.moveSessionArgsForCall)]
-	fake.moveSessionArgsForCall = append(fake.moveSessionArgsForCall, struct {
-		arg1 string
-		arg2 string
-	}{arg1, arg2})
+	fake.moveSessionArgsForCall = append(fake.moveSessionArgsForCall, FakeStoreMoveSessionArgs{arg1, arg2})
 	stub := fake.MoveSessionStub
 	fakeReturns := fake.moveSessionReturns
 	fake.recordInvocation("MoveSession", []interface{}{arg1, arg2})
@@ -473,7 +499,15 @@ func (fake *FakeStore) MoveSessionArgsForCall(i int) (string, string) {
 	fake.moveSessionMutex.RLock()
 	defer fake.moveSessionMutex.RUnlock()
 	argsForCall := fake.moveSessionArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeStore) MoveSessionArgs() []FakeStoreMoveSessionArgs {
+	fake.moveSessionMutex.RLock()
+	defer fake.moveSessionMutex.RUnlock()
+	args := make([]FakeStoreMoveSessionArgs, len(fake.moveSessionArgsForCall))
+	copy(args, fake.moveSessionArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) MoveSessionReturns(result1 error) {
@@ -502,9 +536,7 @@ func (fake *FakeStore) MoveSessionReturnsOnCall(i int, result1 error) {
 func (fake *FakeStore) OptedOut(arg1 forge.ThreadRef) bool {
 	fake.optedOutMutex.Lock()
 	ret, specificReturn := fake.optedOutReturnsOnCall[len(fake.optedOutArgsForCall)]
-	fake.optedOutArgsForCall = append(fake.optedOutArgsForCall, struct {
-		arg1 forge.ThreadRef
-	}{arg1})
+	fake.optedOutArgsForCall = append(fake.optedOutArgsForCall, FakeStoreOptedOutArgs{arg1})
 	stub := fake.OptedOutStub
 	fakeReturns := fake.optedOutReturns
 	fake.recordInvocation("OptedOut", []interface{}{arg1})
@@ -534,7 +566,15 @@ func (fake *FakeStore) OptedOutArgsForCall(i int) forge.ThreadRef {
 	fake.optedOutMutex.RLock()
 	defer fake.optedOutMutex.RUnlock()
 	argsForCall := fake.optedOutArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeStore) OptedOutArgs() []FakeStoreOptedOutArgs {
+	fake.optedOutMutex.RLock()
+	defer fake.optedOutMutex.RUnlock()
+	args := make([]FakeStoreOptedOutArgs, len(fake.optedOutArgsForCall))
+	copy(args, fake.optedOutArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) OptedOutReturns(result1 bool) {
@@ -563,9 +603,7 @@ func (fake *FakeStore) OptedOutReturnsOnCall(i int, result1 bool) {
 func (fake *FakeStore) Pending(arg1 string) []differ.Fact {
 	fake.pendingMutex.Lock()
 	ret, specificReturn := fake.pendingReturnsOnCall[len(fake.pendingArgsForCall)]
-	fake.pendingArgsForCall = append(fake.pendingArgsForCall, struct {
-		arg1 string
-	}{arg1})
+	fake.pendingArgsForCall = append(fake.pendingArgsForCall, FakeStorePendingArgs{arg1})
 	stub := fake.PendingStub
 	fakeReturns := fake.pendingReturns
 	fake.recordInvocation("Pending", []interface{}{arg1})
@@ -595,7 +633,15 @@ func (fake *FakeStore) PendingArgsForCall(i int) string {
 	fake.pendingMutex.RLock()
 	defer fake.pendingMutex.RUnlock()
 	argsForCall := fake.pendingArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeStore) PendingArgs() []FakeStorePendingArgs {
+	fake.pendingMutex.RLock()
+	defer fake.pendingMutex.RUnlock()
+	args := make([]FakeStorePendingArgs, len(fake.pendingArgsForCall))
+	copy(args, fake.pendingArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) PendingReturns(result1 []differ.Fact) {
@@ -624,8 +670,7 @@ func (fake *FakeStore) PendingReturnsOnCall(i int, result1 []differ.Fact) {
 func (fake *FakeStore) PendingSessions() []string {
 	fake.pendingSessionsMutex.Lock()
 	ret, specificReturn := fake.pendingSessionsReturnsOnCall[len(fake.pendingSessionsArgsForCall)]
-	fake.pendingSessionsArgsForCall = append(fake.pendingSessionsArgsForCall, struct {
-	}{})
+	fake.pendingSessionsArgsForCall = append(fake.pendingSessionsArgsForCall, struct{}{})
 	stub := fake.PendingSessionsStub
 	fakeReturns := fake.pendingSessionsReturns
 	fake.recordInvocation("PendingSessions", []interface{}{})
@@ -677,11 +722,7 @@ func (fake *FakeStore) PendingSessionsReturnsOnCall(i int, result1 []string) {
 func (fake *FakeStore) Rebind(arg1 forge.ThreadRef, arg2 string, arg3 string) error {
 	fake.rebindMutex.Lock()
 	ret, specificReturn := fake.rebindReturnsOnCall[len(fake.rebindArgsForCall)]
-	fake.rebindArgsForCall = append(fake.rebindArgsForCall, struct {
-		arg1 forge.ThreadRef
-		arg2 string
-		arg3 string
-	}{arg1, arg2, arg3})
+	fake.rebindArgsForCall = append(fake.rebindArgsForCall, FakeStoreRebindArgs{arg1, arg2, arg3})
 	stub := fake.RebindStub
 	fakeReturns := fake.rebindReturns
 	fake.recordInvocation("Rebind", []interface{}{arg1, arg2, arg3})
@@ -711,7 +752,15 @@ func (fake *FakeStore) RebindArgsForCall(i int) (forge.ThreadRef, string, string
 	fake.rebindMutex.RLock()
 	defer fake.rebindMutex.RUnlock()
 	argsForCall := fake.rebindArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeStore) RebindArgs() []FakeStoreRebindArgs {
+	fake.rebindMutex.RLock()
+	defer fake.rebindMutex.RUnlock()
+	args := make([]FakeStoreRebindArgs, len(fake.rebindArgsForCall))
+	copy(args, fake.rebindArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) RebindReturns(result1 error) {
@@ -740,11 +789,7 @@ func (fake *FakeStore) RebindReturnsOnCall(i int, result1 error) {
 func (fake *FakeStore) SetDelivered(arg1 string, arg2 forge.ThreadRef, arg3 differ.Delivered) error {
 	fake.setDeliveredMutex.Lock()
 	ret, specificReturn := fake.setDeliveredReturnsOnCall[len(fake.setDeliveredArgsForCall)]
-	fake.setDeliveredArgsForCall = append(fake.setDeliveredArgsForCall, struct {
-		arg1 string
-		arg2 forge.ThreadRef
-		arg3 differ.Delivered
-	}{arg1, arg2, arg3})
+	fake.setDeliveredArgsForCall = append(fake.setDeliveredArgsForCall, FakeStoreSetDeliveredArgs{arg1, arg2, arg3})
 	stub := fake.SetDeliveredStub
 	fakeReturns := fake.setDeliveredReturns
 	fake.recordInvocation("SetDelivered", []interface{}{arg1, arg2, arg3})
@@ -774,7 +819,15 @@ func (fake *FakeStore) SetDeliveredArgsForCall(i int) (string, forge.ThreadRef, 
 	fake.setDeliveredMutex.RLock()
 	defer fake.setDeliveredMutex.RUnlock()
 	argsForCall := fake.setDeliveredArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeStore) SetDeliveredArgs() []FakeStoreSetDeliveredArgs {
+	fake.setDeliveredMutex.RLock()
+	defer fake.setDeliveredMutex.RUnlock()
+	args := make([]FakeStoreSetDeliveredArgs, len(fake.setDeliveredArgsForCall))
+	copy(args, fake.setDeliveredArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) SetDeliveredReturns(result1 error) {
@@ -803,10 +856,7 @@ func (fake *FakeStore) SetDeliveredReturnsOnCall(i int, result1 error) {
 func (fake *FakeStore) Unbind(arg1 string, arg2 forge.ThreadRef) error {
 	fake.unbindMutex.Lock()
 	ret, specificReturn := fake.unbindReturnsOnCall[len(fake.unbindArgsForCall)]
-	fake.unbindArgsForCall = append(fake.unbindArgsForCall, struct {
-		arg1 string
-		arg2 forge.ThreadRef
-	}{arg1, arg2})
+	fake.unbindArgsForCall = append(fake.unbindArgsForCall, FakeStoreUnbindArgs{arg1, arg2})
 	stub := fake.UnbindStub
 	fakeReturns := fake.unbindReturns
 	fake.recordInvocation("Unbind", []interface{}{arg1, arg2})
@@ -836,7 +886,15 @@ func (fake *FakeStore) UnbindArgsForCall(i int) (string, forge.ThreadRef) {
 	fake.unbindMutex.RLock()
 	defer fake.unbindMutex.RUnlock()
 	argsForCall := fake.unbindArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeStore) UnbindArgs() []FakeStoreUnbindArgs {
+	fake.unbindMutex.RLock()
+	defer fake.unbindMutex.RUnlock()
+	args := make([]FakeStoreUnbindArgs, len(fake.unbindArgsForCall))
+	copy(args, fake.unbindArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) UnbindReturns(result1 error) {
@@ -872,9 +930,18 @@ func (fake *FakeStore) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeStore) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeStore) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

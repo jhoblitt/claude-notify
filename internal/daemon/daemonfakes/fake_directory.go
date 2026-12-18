@@ -11,10 +11,8 @@ import (
 type FakeDirectory struct {
 	GetStub        func(string) (session.Registration, bool)
 	getMutex       sync.RWMutex
-	getArgsForCall []struct {
-		arg1 string
-	}
-	getReturns struct {
+	getArgsForCall []FakeDirectoryGetArgs
+	getReturns     struct {
 		result1 session.Registration
 		result2 bool
 	}
@@ -24,26 +22,33 @@ type FakeDirectory struct {
 	}
 	RegisterStub        func(session.Registration, string) string
 	registerMutex       sync.RWMutex
-	registerArgsForCall []struct {
-		arg1 session.Registration
-		arg2 string
-	}
-	registerReturns struct {
+	registerArgsForCall []FakeDirectoryRegisterArgs
+	registerReturns     struct {
 		result1 string
 	}
 	registerReturnsOnCall map[int]struct {
 		result1 string
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeDirectoryGetArgs holds the arguments of one call to Get.
+type FakeDirectoryGetArgs struct {
+	Arg1 string
+}
+
+// FakeDirectoryRegisterArgs holds the arguments of one call to Register.
+type FakeDirectoryRegisterArgs struct {
+	Arg1 session.Registration
+	Arg2 string
 }
 
 func (fake *FakeDirectory) Get(arg1 string) (session.Registration, bool) {
 	fake.getMutex.Lock()
 	ret, specificReturn := fake.getReturnsOnCall[len(fake.getArgsForCall)]
-	fake.getArgsForCall = append(fake.getArgsForCall, struct {
-		arg1 string
-	}{arg1})
+	fake.getArgsForCall = append(fake.getArgsForCall, FakeDirectoryGetArgs{arg1})
 	stub := fake.GetStub
 	fakeReturns := fake.getReturns
 	fake.recordInvocation("Get", []interface{}{arg1})
@@ -73,7 +78,15 @@ func (fake *FakeDirectory) GetArgsForCall(i int) string {
 	fake.getMutex.RLock()
 	defer fake.getMutex.RUnlock()
 	argsForCall := fake.getArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeDirectory) GetArgs() []FakeDirectoryGetArgs {
+	fake.getMutex.RLock()
+	defer fake.getMutex.RUnlock()
+	args := make([]FakeDirectoryGetArgs, len(fake.getArgsForCall))
+	copy(args, fake.getArgsForCall)
+	return args
 }
 
 func (fake *FakeDirectory) GetReturns(result1 session.Registration, result2 bool) {
@@ -105,10 +118,7 @@ func (fake *FakeDirectory) GetReturnsOnCall(i int, result1 session.Registration,
 func (fake *FakeDirectory) Register(arg1 session.Registration, arg2 string) string {
 	fake.registerMutex.Lock()
 	ret, specificReturn := fake.registerReturnsOnCall[len(fake.registerArgsForCall)]
-	fake.registerArgsForCall = append(fake.registerArgsForCall, struct {
-		arg1 session.Registration
-		arg2 string
-	}{arg1, arg2})
+	fake.registerArgsForCall = append(fake.registerArgsForCall, FakeDirectoryRegisterArgs{arg1, arg2})
 	stub := fake.RegisterStub
 	fakeReturns := fake.registerReturns
 	fake.recordInvocation("Register", []interface{}{arg1, arg2})
@@ -138,7 +148,15 @@ func (fake *FakeDirectory) RegisterArgsForCall(i int) (session.Registration, str
 	fake.registerMutex.RLock()
 	defer fake.registerMutex.RUnlock()
 	argsForCall := fake.registerArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeDirectory) RegisterArgs() []FakeDirectoryRegisterArgs {
+	fake.registerMutex.RLock()
+	defer fake.registerMutex.RUnlock()
+	args := make([]FakeDirectoryRegisterArgs, len(fake.registerArgsForCall))
+	copy(args, fake.registerArgsForCall)
+	return args
 }
 
 func (fake *FakeDirectory) RegisterReturns(result1 string) {
@@ -174,9 +192,18 @@ func (fake *FakeDirectory) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeDirectory) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeDirectory) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

@@ -12,10 +12,8 @@ import (
 type FakeLister struct {
 	LiveStub        func(context.Context) ([]session.Live, error)
 	liveMutex       sync.RWMutex
-	liveArgsForCall []struct {
-		arg1 context.Context
-	}
-	liveReturns struct {
+	liveArgsForCall []FakeListerLiveArgs
+	liveReturns     struct {
 		result1 []session.Live
 		result2 error
 	}
@@ -24,15 +22,19 @@ type FakeLister struct {
 		result2 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeListerLiveArgs holds the arguments of one call to Live.
+type FakeListerLiveArgs struct {
+	Arg1 context.Context
 }
 
 func (fake *FakeLister) Live(arg1 context.Context) ([]session.Live, error) {
 	fake.liveMutex.Lock()
 	ret, specificReturn := fake.liveReturnsOnCall[len(fake.liveArgsForCall)]
-	fake.liveArgsForCall = append(fake.liveArgsForCall, struct {
-		arg1 context.Context
-	}{arg1})
+	fake.liveArgsForCall = append(fake.liveArgsForCall, FakeListerLiveArgs{arg1})
 	stub := fake.LiveStub
 	fakeReturns := fake.liveReturns
 	fake.recordInvocation("Live", []interface{}{arg1})
@@ -62,7 +64,15 @@ func (fake *FakeLister) LiveArgsForCall(i int) context.Context {
 	fake.liveMutex.RLock()
 	defer fake.liveMutex.RUnlock()
 	argsForCall := fake.liveArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeLister) LiveArgs() []FakeListerLiveArgs {
+	fake.liveMutex.RLock()
+	defer fake.liveMutex.RUnlock()
+	args := make([]FakeListerLiveArgs, len(fake.liveArgsForCall))
+	copy(args, fake.liveArgsForCall)
+	return args
 }
 
 func (fake *FakeLister) LiveReturns(result1 []session.Live, result2 error) {
@@ -101,9 +111,18 @@ func (fake *FakeLister) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeLister) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeLister) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

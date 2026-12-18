@@ -11,12 +11,8 @@ import (
 type FakeReflog struct {
 	MadeHereStub        func(context.Context, string, []string) (bool, error)
 	madeHereMutex       sync.RWMutex
-	madeHereArgsForCall []struct {
-		arg1 context.Context
-		arg2 string
-		arg3 []string
-	}
-	madeHereReturns struct {
+	madeHereArgsForCall []FakeReflogMadeHereArgs
+	madeHereReturns     struct {
 		result1 bool
 		result2 error
 	}
@@ -25,7 +21,15 @@ type FakeReflog struct {
 		result2 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeReflogMadeHereArgs holds the arguments of one call to MadeHere.
+type FakeReflogMadeHereArgs struct {
+	Arg1 context.Context
+	Arg2 string
+	Arg3 []string
 }
 
 func (fake *FakeReflog) MadeHere(arg1 context.Context, arg2 string, arg3 []string) (bool, error) {
@@ -36,11 +40,7 @@ func (fake *FakeReflog) MadeHere(arg1 context.Context, arg2 string, arg3 []strin
 	}
 	fake.madeHereMutex.Lock()
 	ret, specificReturn := fake.madeHereReturnsOnCall[len(fake.madeHereArgsForCall)]
-	fake.madeHereArgsForCall = append(fake.madeHereArgsForCall, struct {
-		arg1 context.Context
-		arg2 string
-		arg3 []string
-	}{arg1, arg2, arg3Copy})
+	fake.madeHereArgsForCall = append(fake.madeHereArgsForCall, FakeReflogMadeHereArgs{arg1, arg2, arg3Copy})
 	stub := fake.MadeHereStub
 	fakeReturns := fake.madeHereReturns
 	fake.recordInvocation("MadeHere", []interface{}{arg1, arg2, arg3Copy})
@@ -70,7 +70,15 @@ func (fake *FakeReflog) MadeHereArgsForCall(i int) (context.Context, string, []s
 	fake.madeHereMutex.RLock()
 	defer fake.madeHereMutex.RUnlock()
 	argsForCall := fake.madeHereArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeReflog) MadeHereArgs() []FakeReflogMadeHereArgs {
+	fake.madeHereMutex.RLock()
+	defer fake.madeHereMutex.RUnlock()
+	args := make([]FakeReflogMadeHereArgs, len(fake.madeHereArgsForCall))
+	copy(args, fake.madeHereArgsForCall)
+	return args
 }
 
 func (fake *FakeReflog) MadeHereReturns(result1 bool, result2 error) {
@@ -109,9 +117,18 @@ func (fake *FakeReflog) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeReflog) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeReflog) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

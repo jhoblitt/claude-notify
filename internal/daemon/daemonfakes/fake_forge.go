@@ -13,10 +13,8 @@ import (
 type FakeForge struct {
 	AccountStub        func(context.Context) (forge.Account, error)
 	accountMutex       sync.RWMutex
-	accountArgsForCall []struct {
-		arg1 context.Context
-	}
-	accountReturns struct {
+	accountArgsForCall []FakeForgeAccountArgs
+	accountReturns     struct {
 		result1 forge.Account
 		result2 error
 	}
@@ -26,11 +24,8 @@ type FakeForge struct {
 	}
 	ChecksStub        func(context.Context, []forge.Detection) (map[string]forge.HeadChecks, error)
 	checksMutex       sync.RWMutex
-	checksArgsForCall []struct {
-		arg1 context.Context
-		arg2 []forge.Detection
-	}
-	checksReturns struct {
+	checksArgsForCall []FakeForgeChecksArgs
+	checksReturns     struct {
 		result1 map[string]forge.HeadChecks
 		result2 error
 	}
@@ -40,12 +35,8 @@ type FakeForge struct {
 	}
 	CommitsByStub        func(context.Context, []forge.ThreadRef, string) ([]forge.Commits, error)
 	commitsByMutex       sync.RWMutex
-	commitsByArgsForCall []struct {
-		arg1 context.Context
-		arg2 []forge.ThreadRef
-		arg3 string
-	}
-	commitsByReturns struct {
+	commitsByArgsForCall []FakeForgeCommitsByArgs
+	commitsByReturns     struct {
 		result1 []forge.Commits
 		result2 error
 	}
@@ -55,12 +46,8 @@ type FakeForge struct {
 	}
 	ContentStub        func(context.Context, forge.Detection, int) (forge.Content, error)
 	contentMutex       sync.RWMutex
-	contentArgsForCall []struct {
-		arg1 context.Context
-		arg2 forge.Detection
-		arg3 int
-	}
-	contentReturns struct {
+	contentArgsForCall []FakeForgeContentArgs
+	contentReturns     struct {
 		result1 forge.Content
 		result2 error
 	}
@@ -70,13 +57,8 @@ type FakeForge struct {
 	}
 	DerivedStub        func(context.Context, [][]string, string, time.Duration) (forge.DerivedSearch, error)
 	derivedMutex       sync.RWMutex
-	derivedArgsForCall []struct {
-		arg1 context.Context
-		arg2 [][]string
-		arg3 string
-		arg4 time.Duration
-	}
-	derivedReturns struct {
+	derivedArgsForCall []FakeForgeDerivedArgs
+	derivedReturns     struct {
 		result1 forge.DerivedSearch
 		result2 error
 	}
@@ -86,11 +68,8 @@ type FakeForge struct {
 	}
 	DetectStub        func(context.Context, []string) ([]forge.Detection, forge.Budget, error)
 	detectMutex       sync.RWMutex
-	detectArgsForCall []struct {
-		arg1 context.Context
-		arg2 []string
-	}
-	detectReturns struct {
+	detectArgsForCall []FakeForgeDetectArgs
+	detectReturns     struct {
 		result1 []forge.Detection
 		result2 forge.Budget
 		result3 error
@@ -102,12 +81,8 @@ type FakeForge struct {
 	}
 	MemberStub        func(context.Context, string, string) (forge.Membership, error)
 	memberMutex       sync.RWMutex
-	memberArgsForCall []struct {
-		arg1 context.Context
-		arg2 string
-		arg3 string
-	}
-	memberReturns struct {
+	memberArgsForCall []FakeForgeMemberArgs
+	memberReturns     struct {
 		result1 forge.Membership
 		result2 error
 	}
@@ -117,12 +92,8 @@ type FakeForge struct {
 	}
 	OriginalByStub        func(context.Context, forge.ThreadRef, string) (forge.Original, error)
 	originalByMutex       sync.RWMutex
-	originalByArgsForCall []struct {
-		arg1 context.Context
-		arg2 forge.ThreadRef
-		arg3 string
-	}
-	originalByReturns struct {
+	originalByArgsForCall []FakeForgeOriginalByArgs
+	originalByReturns     struct {
 		result1 forge.Original
 		result2 error
 	}
@@ -132,11 +103,8 @@ type FakeForge struct {
 	}
 	ResolveStub        func(context.Context, forge.ThreadRef) (forge.Detection, error)
 	resolveMutex       sync.RWMutex
-	resolveArgsForCall []struct {
-		arg1 context.Context
-		arg2 forge.ThreadRef
-	}
-	resolveReturns struct {
+	resolveArgsForCall []FakeForgeResolveArgs
+	resolveReturns     struct {
 		result1 forge.Detection
 		result2 error
 	}
@@ -145,15 +113,73 @@ type FakeForge struct {
 		result2 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeForgeAccountArgs holds the arguments of one call to Account.
+type FakeForgeAccountArgs struct {
+	Arg1 context.Context
+}
+
+// FakeForgeChecksArgs holds the arguments of one call to Checks.
+type FakeForgeChecksArgs struct {
+	Arg1 context.Context
+	Arg2 []forge.Detection
+}
+
+// FakeForgeCommitsByArgs holds the arguments of one call to CommitsBy.
+type FakeForgeCommitsByArgs struct {
+	Arg1 context.Context
+	Arg2 []forge.ThreadRef
+	Arg3 string
+}
+
+// FakeForgeContentArgs holds the arguments of one call to Content.
+type FakeForgeContentArgs struct {
+	Arg1 context.Context
+	Arg2 forge.Detection
+	Arg3 int
+}
+
+// FakeForgeDerivedArgs holds the arguments of one call to Derived.
+type FakeForgeDerivedArgs struct {
+	Arg1 context.Context
+	Arg2 [][]string
+	Arg3 string
+	Arg4 time.Duration
+}
+
+// FakeForgeDetectArgs holds the arguments of one call to Detect.
+type FakeForgeDetectArgs struct {
+	Arg1 context.Context
+	Arg2 []string
+}
+
+// FakeForgeMemberArgs holds the arguments of one call to Member.
+type FakeForgeMemberArgs struct {
+	Arg1 context.Context
+	Arg2 string
+	Arg3 string
+}
+
+// FakeForgeOriginalByArgs holds the arguments of one call to OriginalBy.
+type FakeForgeOriginalByArgs struct {
+	Arg1 context.Context
+	Arg2 forge.ThreadRef
+	Arg3 string
+}
+
+// FakeForgeResolveArgs holds the arguments of one call to Resolve.
+type FakeForgeResolveArgs struct {
+	Arg1 context.Context
+	Arg2 forge.ThreadRef
 }
 
 func (fake *FakeForge) Account(arg1 context.Context) (forge.Account, error) {
 	fake.accountMutex.Lock()
 	ret, specificReturn := fake.accountReturnsOnCall[len(fake.accountArgsForCall)]
-	fake.accountArgsForCall = append(fake.accountArgsForCall, struct {
-		arg1 context.Context
-	}{arg1})
+	fake.accountArgsForCall = append(fake.accountArgsForCall, FakeForgeAccountArgs{arg1})
 	stub := fake.AccountStub
 	fakeReturns := fake.accountReturns
 	fake.recordInvocation("Account", []interface{}{arg1})
@@ -183,7 +209,15 @@ func (fake *FakeForge) AccountArgsForCall(i int) context.Context {
 	fake.accountMutex.RLock()
 	defer fake.accountMutex.RUnlock()
 	argsForCall := fake.accountArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeForge) AccountArgs() []FakeForgeAccountArgs {
+	fake.accountMutex.RLock()
+	defer fake.accountMutex.RUnlock()
+	args := make([]FakeForgeAccountArgs, len(fake.accountArgsForCall))
+	copy(args, fake.accountArgsForCall)
+	return args
 }
 
 func (fake *FakeForge) AccountReturns(result1 forge.Account, result2 error) {
@@ -220,10 +254,7 @@ func (fake *FakeForge) Checks(arg1 context.Context, arg2 []forge.Detection) (map
 	}
 	fake.checksMutex.Lock()
 	ret, specificReturn := fake.checksReturnsOnCall[len(fake.checksArgsForCall)]
-	fake.checksArgsForCall = append(fake.checksArgsForCall, struct {
-		arg1 context.Context
-		arg2 []forge.Detection
-	}{arg1, arg2Copy})
+	fake.checksArgsForCall = append(fake.checksArgsForCall, FakeForgeChecksArgs{arg1, arg2Copy})
 	stub := fake.ChecksStub
 	fakeReturns := fake.checksReturns
 	fake.recordInvocation("Checks", []interface{}{arg1, arg2Copy})
@@ -253,7 +284,15 @@ func (fake *FakeForge) ChecksArgsForCall(i int) (context.Context, []forge.Detect
 	fake.checksMutex.RLock()
 	defer fake.checksMutex.RUnlock()
 	argsForCall := fake.checksArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeForge) ChecksArgs() []FakeForgeChecksArgs {
+	fake.checksMutex.RLock()
+	defer fake.checksMutex.RUnlock()
+	args := make([]FakeForgeChecksArgs, len(fake.checksArgsForCall))
+	copy(args, fake.checksArgsForCall)
+	return args
 }
 
 func (fake *FakeForge) ChecksReturns(result1 map[string]forge.HeadChecks, result2 error) {
@@ -290,11 +329,7 @@ func (fake *FakeForge) CommitsBy(arg1 context.Context, arg2 []forge.ThreadRef, a
 	}
 	fake.commitsByMutex.Lock()
 	ret, specificReturn := fake.commitsByReturnsOnCall[len(fake.commitsByArgsForCall)]
-	fake.commitsByArgsForCall = append(fake.commitsByArgsForCall, struct {
-		arg1 context.Context
-		arg2 []forge.ThreadRef
-		arg3 string
-	}{arg1, arg2Copy, arg3})
+	fake.commitsByArgsForCall = append(fake.commitsByArgsForCall, FakeForgeCommitsByArgs{arg1, arg2Copy, arg3})
 	stub := fake.CommitsByStub
 	fakeReturns := fake.commitsByReturns
 	fake.recordInvocation("CommitsBy", []interface{}{arg1, arg2Copy, arg3})
@@ -324,7 +359,15 @@ func (fake *FakeForge) CommitsByArgsForCall(i int) (context.Context, []forge.Thr
 	fake.commitsByMutex.RLock()
 	defer fake.commitsByMutex.RUnlock()
 	argsForCall := fake.commitsByArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeForge) CommitsByArgs() []FakeForgeCommitsByArgs {
+	fake.commitsByMutex.RLock()
+	defer fake.commitsByMutex.RUnlock()
+	args := make([]FakeForgeCommitsByArgs, len(fake.commitsByArgsForCall))
+	copy(args, fake.commitsByArgsForCall)
+	return args
 }
 
 func (fake *FakeForge) CommitsByReturns(result1 []forge.Commits, result2 error) {
@@ -356,11 +399,7 @@ func (fake *FakeForge) CommitsByReturnsOnCall(i int, result1 []forge.Commits, re
 func (fake *FakeForge) Content(arg1 context.Context, arg2 forge.Detection, arg3 int) (forge.Content, error) {
 	fake.contentMutex.Lock()
 	ret, specificReturn := fake.contentReturnsOnCall[len(fake.contentArgsForCall)]
-	fake.contentArgsForCall = append(fake.contentArgsForCall, struct {
-		arg1 context.Context
-		arg2 forge.Detection
-		arg3 int
-	}{arg1, arg2, arg3})
+	fake.contentArgsForCall = append(fake.contentArgsForCall, FakeForgeContentArgs{arg1, arg2, arg3})
 	stub := fake.ContentStub
 	fakeReturns := fake.contentReturns
 	fake.recordInvocation("Content", []interface{}{arg1, arg2, arg3})
@@ -390,7 +429,15 @@ func (fake *FakeForge) ContentArgsForCall(i int) (context.Context, forge.Detecti
 	fake.contentMutex.RLock()
 	defer fake.contentMutex.RUnlock()
 	argsForCall := fake.contentArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeForge) ContentArgs() []FakeForgeContentArgs {
+	fake.contentMutex.RLock()
+	defer fake.contentMutex.RUnlock()
+	args := make([]FakeForgeContentArgs, len(fake.contentArgsForCall))
+	copy(args, fake.contentArgsForCall)
+	return args
 }
 
 func (fake *FakeForge) ContentReturns(result1 forge.Content, result2 error) {
@@ -427,12 +474,7 @@ func (fake *FakeForge) Derived(arg1 context.Context, arg2 [][]string, arg3 strin
 	}
 	fake.derivedMutex.Lock()
 	ret, specificReturn := fake.derivedReturnsOnCall[len(fake.derivedArgsForCall)]
-	fake.derivedArgsForCall = append(fake.derivedArgsForCall, struct {
-		arg1 context.Context
-		arg2 [][]string
-		arg3 string
-		arg4 time.Duration
-	}{arg1, arg2Copy, arg3, arg4})
+	fake.derivedArgsForCall = append(fake.derivedArgsForCall, FakeForgeDerivedArgs{arg1, arg2Copy, arg3, arg4})
 	stub := fake.DerivedStub
 	fakeReturns := fake.derivedReturns
 	fake.recordInvocation("Derived", []interface{}{arg1, arg2Copy, arg3, arg4})
@@ -462,7 +504,15 @@ func (fake *FakeForge) DerivedArgsForCall(i int) (context.Context, [][]string, s
 	fake.derivedMutex.RLock()
 	defer fake.derivedMutex.RUnlock()
 	argsForCall := fake.derivedArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3, argsForCall.Arg4
+}
+
+func (fake *FakeForge) DerivedArgs() []FakeForgeDerivedArgs {
+	fake.derivedMutex.RLock()
+	defer fake.derivedMutex.RUnlock()
+	args := make([]FakeForgeDerivedArgs, len(fake.derivedArgsForCall))
+	copy(args, fake.derivedArgsForCall)
+	return args
 }
 
 func (fake *FakeForge) DerivedReturns(result1 forge.DerivedSearch, result2 error) {
@@ -499,10 +549,7 @@ func (fake *FakeForge) Detect(arg1 context.Context, arg2 []string) ([]forge.Dete
 	}
 	fake.detectMutex.Lock()
 	ret, specificReturn := fake.detectReturnsOnCall[len(fake.detectArgsForCall)]
-	fake.detectArgsForCall = append(fake.detectArgsForCall, struct {
-		arg1 context.Context
-		arg2 []string
-	}{arg1, arg2Copy})
+	fake.detectArgsForCall = append(fake.detectArgsForCall, FakeForgeDetectArgs{arg1, arg2Copy})
 	stub := fake.DetectStub
 	fakeReturns := fake.detectReturns
 	fake.recordInvocation("Detect", []interface{}{arg1, arg2Copy})
@@ -532,7 +579,15 @@ func (fake *FakeForge) DetectArgsForCall(i int) (context.Context, []string) {
 	fake.detectMutex.RLock()
 	defer fake.detectMutex.RUnlock()
 	argsForCall := fake.detectArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeForge) DetectArgs() []FakeForgeDetectArgs {
+	fake.detectMutex.RLock()
+	defer fake.detectMutex.RUnlock()
+	args := make([]FakeForgeDetectArgs, len(fake.detectArgsForCall))
+	copy(args, fake.detectArgsForCall)
+	return args
 }
 
 func (fake *FakeForge) DetectReturns(result1 []forge.Detection, result2 forge.Budget, result3 error) {
@@ -567,11 +622,7 @@ func (fake *FakeForge) DetectReturnsOnCall(i int, result1 []forge.Detection, res
 func (fake *FakeForge) Member(arg1 context.Context, arg2 string, arg3 string) (forge.Membership, error) {
 	fake.memberMutex.Lock()
 	ret, specificReturn := fake.memberReturnsOnCall[len(fake.memberArgsForCall)]
-	fake.memberArgsForCall = append(fake.memberArgsForCall, struct {
-		arg1 context.Context
-		arg2 string
-		arg3 string
-	}{arg1, arg2, arg3})
+	fake.memberArgsForCall = append(fake.memberArgsForCall, FakeForgeMemberArgs{arg1, arg2, arg3})
 	stub := fake.MemberStub
 	fakeReturns := fake.memberReturns
 	fake.recordInvocation("Member", []interface{}{arg1, arg2, arg3})
@@ -601,7 +652,15 @@ func (fake *FakeForge) MemberArgsForCall(i int) (context.Context, string, string
 	fake.memberMutex.RLock()
 	defer fake.memberMutex.RUnlock()
 	argsForCall := fake.memberArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeForge) MemberArgs() []FakeForgeMemberArgs {
+	fake.memberMutex.RLock()
+	defer fake.memberMutex.RUnlock()
+	args := make([]FakeForgeMemberArgs, len(fake.memberArgsForCall))
+	copy(args, fake.memberArgsForCall)
+	return args
 }
 
 func (fake *FakeForge) MemberReturns(result1 forge.Membership, result2 error) {
@@ -633,11 +692,7 @@ func (fake *FakeForge) MemberReturnsOnCall(i int, result1 forge.Membership, resu
 func (fake *FakeForge) OriginalBy(arg1 context.Context, arg2 forge.ThreadRef, arg3 string) (forge.Original, error) {
 	fake.originalByMutex.Lock()
 	ret, specificReturn := fake.originalByReturnsOnCall[len(fake.originalByArgsForCall)]
-	fake.originalByArgsForCall = append(fake.originalByArgsForCall, struct {
-		arg1 context.Context
-		arg2 forge.ThreadRef
-		arg3 string
-	}{arg1, arg2, arg3})
+	fake.originalByArgsForCall = append(fake.originalByArgsForCall, FakeForgeOriginalByArgs{arg1, arg2, arg3})
 	stub := fake.OriginalByStub
 	fakeReturns := fake.originalByReturns
 	fake.recordInvocation("OriginalBy", []interface{}{arg1, arg2, arg3})
@@ -667,7 +722,15 @@ func (fake *FakeForge) OriginalByArgsForCall(i int) (context.Context, forge.Thre
 	fake.originalByMutex.RLock()
 	defer fake.originalByMutex.RUnlock()
 	argsForCall := fake.originalByArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeForge) OriginalByArgs() []FakeForgeOriginalByArgs {
+	fake.originalByMutex.RLock()
+	defer fake.originalByMutex.RUnlock()
+	args := make([]FakeForgeOriginalByArgs, len(fake.originalByArgsForCall))
+	copy(args, fake.originalByArgsForCall)
+	return args
 }
 
 func (fake *FakeForge) OriginalByReturns(result1 forge.Original, result2 error) {
@@ -699,10 +762,7 @@ func (fake *FakeForge) OriginalByReturnsOnCall(i int, result1 forge.Original, re
 func (fake *FakeForge) Resolve(arg1 context.Context, arg2 forge.ThreadRef) (forge.Detection, error) {
 	fake.resolveMutex.Lock()
 	ret, specificReturn := fake.resolveReturnsOnCall[len(fake.resolveArgsForCall)]
-	fake.resolveArgsForCall = append(fake.resolveArgsForCall, struct {
-		arg1 context.Context
-		arg2 forge.ThreadRef
-	}{arg1, arg2})
+	fake.resolveArgsForCall = append(fake.resolveArgsForCall, FakeForgeResolveArgs{arg1, arg2})
 	stub := fake.ResolveStub
 	fakeReturns := fake.resolveReturns
 	fake.recordInvocation("Resolve", []interface{}{arg1, arg2})
@@ -732,7 +792,15 @@ func (fake *FakeForge) ResolveArgsForCall(i int) (context.Context, forge.ThreadR
 	fake.resolveMutex.RLock()
 	defer fake.resolveMutex.RUnlock()
 	argsForCall := fake.resolveArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeForge) ResolveArgs() []FakeForgeResolveArgs {
+	fake.resolveMutex.RLock()
+	defer fake.resolveMutex.RUnlock()
+	args := make([]FakeForgeResolveArgs, len(fake.resolveArgsForCall))
+	copy(args, fake.resolveArgsForCall)
+	return args
 }
 
 func (fake *FakeForge) ResolveReturns(result1 forge.Detection, result2 error) {
@@ -771,9 +839,18 @@ func (fake *FakeForge) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeForge) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeForge) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

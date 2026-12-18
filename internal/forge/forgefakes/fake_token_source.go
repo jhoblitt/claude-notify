@@ -11,10 +11,8 @@ import (
 type FakeTokenSource struct {
 	TokenStub        func(context.Context) (string, error)
 	tokenMutex       sync.RWMutex
-	tokenArgsForCall []struct {
-		arg1 context.Context
-	}
-	tokenReturns struct {
+	tokenArgsForCall []FakeTokenSourceTokenArgs
+	tokenReturns     struct {
 		result1 string
 		result2 error
 	}
@@ -23,15 +21,19 @@ type FakeTokenSource struct {
 		result2 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeTokenSourceTokenArgs holds the arguments of one call to Token.
+type FakeTokenSourceTokenArgs struct {
+	Arg1 context.Context
 }
 
 func (fake *FakeTokenSource) Token(arg1 context.Context) (string, error) {
 	fake.tokenMutex.Lock()
 	ret, specificReturn := fake.tokenReturnsOnCall[len(fake.tokenArgsForCall)]
-	fake.tokenArgsForCall = append(fake.tokenArgsForCall, struct {
-		arg1 context.Context
-	}{arg1})
+	fake.tokenArgsForCall = append(fake.tokenArgsForCall, FakeTokenSourceTokenArgs{arg1})
 	stub := fake.TokenStub
 	fakeReturns := fake.tokenReturns
 	fake.recordInvocation("Token", []interface{}{arg1})
@@ -61,7 +63,15 @@ func (fake *FakeTokenSource) TokenArgsForCall(i int) context.Context {
 	fake.tokenMutex.RLock()
 	defer fake.tokenMutex.RUnlock()
 	argsForCall := fake.tokenArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeTokenSource) TokenArgs() []FakeTokenSourceTokenArgs {
+	fake.tokenMutex.RLock()
+	defer fake.tokenMutex.RUnlock()
+	args := make([]FakeTokenSourceTokenArgs, len(fake.tokenArgsForCall))
+	copy(args, fake.tokenArgsForCall)
+	return args
 }
 
 func (fake *FakeTokenSource) TokenReturns(result1 string, result2 error) {
@@ -100,9 +110,18 @@ func (fake *FakeTokenSource) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeTokenSource) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeTokenSource) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

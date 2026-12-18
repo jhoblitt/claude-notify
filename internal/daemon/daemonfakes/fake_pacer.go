@@ -11,9 +11,8 @@ import (
 type FakePacer struct {
 	HeldUntilStub        func() time.Time
 	heldUntilMutex       sync.RWMutex
-	heldUntilArgsForCall []struct {
-	}
-	heldUntilReturns struct {
+	heldUntilArgsForCall []struct{}
+	heldUntilReturns     struct {
 		result1 time.Time
 	}
 	heldUntilReturnsOnCall map[int]struct {
@@ -21,23 +20,22 @@ type FakePacer struct {
 	}
 	PerMinuteStub        func() int
 	perMinuteMutex       sync.RWMutex
-	perMinuteArgsForCall []struct {
-	}
-	perMinuteReturns struct {
+	perMinuteArgsForCall []struct{}
+	perMinuteReturns     struct {
 		result1 int
 	}
 	perMinuteReturnsOnCall map[int]struct {
 		result1 int
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
 }
 
 func (fake *FakePacer) HeldUntil() time.Time {
 	fake.heldUntilMutex.Lock()
 	ret, specificReturn := fake.heldUntilReturnsOnCall[len(fake.heldUntilArgsForCall)]
-	fake.heldUntilArgsForCall = append(fake.heldUntilArgsForCall, struct {
-	}{})
+	fake.heldUntilArgsForCall = append(fake.heldUntilArgsForCall, struct{}{})
 	stub := fake.HeldUntilStub
 	fakeReturns := fake.heldUntilReturns
 	fake.recordInvocation("HeldUntil", []interface{}{})
@@ -89,8 +87,7 @@ func (fake *FakePacer) HeldUntilReturnsOnCall(i int, result1 time.Time) {
 func (fake *FakePacer) PerMinute() int {
 	fake.perMinuteMutex.Lock()
 	ret, specificReturn := fake.perMinuteReturnsOnCall[len(fake.perMinuteArgsForCall)]
-	fake.perMinuteArgsForCall = append(fake.perMinuteArgsForCall, struct {
-	}{})
+	fake.perMinuteArgsForCall = append(fake.perMinuteArgsForCall, struct{}{})
 	stub := fake.PerMinuteStub
 	fakeReturns := fake.perMinuteReturns
 	fake.recordInvocation("PerMinute", []interface{}{})
@@ -149,9 +146,18 @@ func (fake *FakePacer) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakePacer) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakePacer) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

@@ -10,27 +10,28 @@ import (
 type FakeTrust struct {
 	TrustedStub        func(string, string) bool
 	trustedMutex       sync.RWMutex
-	trustedArgsForCall []struct {
-		arg1 string
-		arg2 string
-	}
-	trustedReturns struct {
+	trustedArgsForCall []FakeTrustTrustedArgs
+	trustedReturns     struct {
 		result1 bool
 	}
 	trustedReturnsOnCall map[int]struct {
 		result1 bool
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeTrustTrustedArgs holds the arguments of one call to Trusted.
+type FakeTrustTrustedArgs struct {
+	Arg1 string
+	Arg2 string
 }
 
 func (fake *FakeTrust) Trusted(arg1 string, arg2 string) bool {
 	fake.trustedMutex.Lock()
 	ret, specificReturn := fake.trustedReturnsOnCall[len(fake.trustedArgsForCall)]
-	fake.trustedArgsForCall = append(fake.trustedArgsForCall, struct {
-		arg1 string
-		arg2 string
-	}{arg1, arg2})
+	fake.trustedArgsForCall = append(fake.trustedArgsForCall, FakeTrustTrustedArgs{arg1, arg2})
 	stub := fake.TrustedStub
 	fakeReturns := fake.trustedReturns
 	fake.recordInvocation("Trusted", []interface{}{arg1, arg2})
@@ -60,7 +61,15 @@ func (fake *FakeTrust) TrustedArgsForCall(i int) (string, string) {
 	fake.trustedMutex.RLock()
 	defer fake.trustedMutex.RUnlock()
 	argsForCall := fake.trustedArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeTrust) TrustedArgs() []FakeTrustTrustedArgs {
+	fake.trustedMutex.RLock()
+	defer fake.trustedMutex.RUnlock()
+	args := make([]FakeTrustTrustedArgs, len(fake.trustedArgsForCall))
+	copy(args, fake.trustedArgsForCall)
+	return args
 }
 
 func (fake *FakeTrust) TrustedReturns(result1 bool) {
@@ -96,9 +105,18 @@ func (fake *FakeTrust) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeTrust) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeTrust) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

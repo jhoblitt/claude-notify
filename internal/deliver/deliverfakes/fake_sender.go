@@ -12,31 +12,30 @@ import (
 type FakeSender struct {
 	SendStub        func(context.Context, session.Registration, string, string) error
 	sendMutex       sync.RWMutex
-	sendArgsForCall []struct {
-		arg1 context.Context
-		arg2 session.Registration
-		arg3 string
-		arg4 string
-	}
-	sendReturns struct {
+	sendArgsForCall []FakeSenderSendArgs
+	sendReturns     struct {
 		result1 error
 	}
 	sendReturnsOnCall map[int]struct {
 		result1 error
 	}
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeSenderSendArgs holds the arguments of one call to Send.
+type FakeSenderSendArgs struct {
+	Arg1 context.Context
+	Arg2 session.Registration
+	Arg3 string
+	Arg4 string
 }
 
 func (fake *FakeSender) Send(arg1 context.Context, arg2 session.Registration, arg3 string, arg4 string) error {
 	fake.sendMutex.Lock()
 	ret, specificReturn := fake.sendReturnsOnCall[len(fake.sendArgsForCall)]
-	fake.sendArgsForCall = append(fake.sendArgsForCall, struct {
-		arg1 context.Context
-		arg2 session.Registration
-		arg3 string
-		arg4 string
-	}{arg1, arg2, arg3, arg4})
+	fake.sendArgsForCall = append(fake.sendArgsForCall, FakeSenderSendArgs{arg1, arg2, arg3, arg4})
 	stub := fake.SendStub
 	fakeReturns := fake.sendReturns
 	fake.recordInvocation("Send", []interface{}{arg1, arg2, arg3, arg4})
@@ -66,7 +65,15 @@ func (fake *FakeSender) SendArgsForCall(i int) (context.Context, session.Registr
 	fake.sendMutex.RLock()
 	defer fake.sendMutex.RUnlock()
 	argsForCall := fake.sendArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3, argsForCall.Arg4
+}
+
+func (fake *FakeSender) SendArgs() []FakeSenderSendArgs {
+	fake.sendMutex.RLock()
+	defer fake.sendMutex.RUnlock()
+	args := make([]FakeSenderSendArgs, len(fake.sendArgsForCall))
+	copy(args, fake.sendArgsForCall)
+	return args
 }
 
 func (fake *FakeSender) SendReturns(result1 error) {
@@ -102,9 +109,18 @@ func (fake *FakeSender) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeSender) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeSender) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}

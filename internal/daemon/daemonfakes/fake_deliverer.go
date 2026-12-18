@@ -15,12 +15,8 @@ import (
 type FakeDeliverer struct {
 	DropStub        func(context.Context, string, forge.ThreadRef) error
 	dropMutex       sync.RWMutex
-	dropArgsForCall []struct {
-		arg1 context.Context
-		arg2 string
-		arg3 forge.ThreadRef
-	}
-	dropReturns struct {
+	dropArgsForCall []FakeDelivererDropArgs
+	dropReturns     struct {
 		result1 error
 	}
 	dropReturnsOnCall map[int]struct {
@@ -28,17 +24,11 @@ type FakeDeliverer struct {
 	}
 	FlushStub        func(context.Context)
 	flushMutex       sync.RWMutex
-	flushArgsForCall []struct {
-		arg1 context.Context
-	}
-	HoldStub        func(context.Context, string, forge.ThreadRef) error
-	holdMutex       sync.RWMutex
-	holdArgsForCall []struct {
-		arg1 context.Context
-		arg2 string
-		arg3 forge.ThreadRef
-	}
-	holdReturns struct {
+	flushArgsForCall []FakeDelivererFlushArgs
+	HoldStub         func(context.Context, string, forge.ThreadRef) error
+	holdMutex        sync.RWMutex
+	holdArgsForCall  []FakeDelivererHoldArgs
+	holdReturns      struct {
 		result1 error
 	}
 	holdReturnsOnCall map[int]struct {
@@ -46,10 +36,8 @@ type FakeDeliverer struct {
 	}
 	ListedNameStub        func(string) string
 	listedNameMutex       sync.RWMutex
-	listedNameArgsForCall []struct {
-		arg1 string
-	}
-	listedNameReturns struct {
+	listedNameArgsForCall []FakeDelivererListedNameArgs
+	listedNameReturns     struct {
 		result1 string
 	}
 	listedNameReturnsOnCall map[int]struct {
@@ -57,18 +45,11 @@ type FakeDeliverer struct {
 	}
 	MovedStub        func(string, string)
 	movedMutex       sync.RWMutex
-	movedArgsForCall []struct {
-		arg1 string
-		arg2 string
-	}
+	movedArgsForCall []FakeDelivererMovedArgs
 	OfferStub        func(context.Context, string, []policy.Decision) error
 	offerMutex       sync.RWMutex
-	offerArgsForCall []struct {
-		arg1 context.Context
-		arg2 string
-		arg3 []policy.Decision
-	}
-	offerReturns struct {
+	offerArgsForCall []FakeDelivererOfferArgs
+	offerReturns     struct {
 		result1 error
 	}
 	offerReturnsOnCall map[int]struct {
@@ -76,11 +57,8 @@ type FakeDeliverer struct {
 	}
 	OnHookStub        func(context.Context, deliver.HookEvent) deliver.HookReply
 	onHookMutex       sync.RWMutex
-	onHookArgsForCall []struct {
-		arg1 context.Context
-		arg2 deliver.HookEvent
-	}
-	onHookReturns struct {
+	onHookArgsForCall []FakeDelivererOnHookArgs
+	onHookReturns     struct {
 		result1 deliver.HookReply
 	}
 	onHookReturnsOnCall map[int]struct {
@@ -88,9 +66,8 @@ type FakeDeliverer struct {
 	}
 	StatusStub        func() []deliver.SessionStatus
 	statusMutex       sync.RWMutex
-	statusArgsForCall []struct {
-	}
-	statusReturns struct {
+	statusArgsForCall []struct{}
+	statusReturns     struct {
 		result1 []deliver.SessionStatus
 	}
 	statusReturnsOnCall map[int]struct {
@@ -98,10 +75,8 @@ type FakeDeliverer struct {
 	}
 	StatusPreviewingStub        func(func(id string) bool) []deliver.SessionStatus
 	statusPreviewingMutex       sync.RWMutex
-	statusPreviewingArgsForCall []struct {
-		arg1 func(id string) bool
-	}
-	statusPreviewingReturns struct {
+	statusPreviewingArgsForCall []FakeDelivererStatusPreviewingArgs
+	statusPreviewingReturns     struct {
 		result1 []deliver.SessionStatus
 	}
 	statusPreviewingReturnsOnCall map[int]struct {
@@ -109,27 +84,78 @@ type FakeDeliverer struct {
 	}
 	SweptStub        func(string, time.Time)
 	sweptMutex       sync.RWMutex
-	sweptArgsForCall []struct {
-		arg1 string
-		arg2 time.Time
-	}
-	TickStub        func(context.Context)
-	tickMutex       sync.RWMutex
-	tickArgsForCall []struct {
-		arg1 context.Context
-	}
+	sweptArgsForCall []FakeDelivererSweptArgs
+	TickStub         func(context.Context)
+	tickMutex        sync.RWMutex
+	tickArgsForCall  []FakeDelivererTickArgs
 	invocations      map[string][][]interface{}
+	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeDelivererDropArgs holds the arguments of one call to Drop.
+type FakeDelivererDropArgs struct {
+	Arg1 context.Context
+	Arg2 string
+	Arg3 forge.ThreadRef
+}
+
+// FakeDelivererFlushArgs holds the arguments of one call to Flush.
+type FakeDelivererFlushArgs struct {
+	Arg1 context.Context
+}
+
+// FakeDelivererHoldArgs holds the arguments of one call to Hold.
+type FakeDelivererHoldArgs struct {
+	Arg1 context.Context
+	Arg2 string
+	Arg3 forge.ThreadRef
+}
+
+// FakeDelivererListedNameArgs holds the arguments of one call to ListedName.
+type FakeDelivererListedNameArgs struct {
+	Arg1 string
+}
+
+// FakeDelivererMovedArgs holds the arguments of one call to Moved.
+type FakeDelivererMovedArgs struct {
+	Arg1 string
+	Arg2 string
+}
+
+// FakeDelivererOfferArgs holds the arguments of one call to Offer.
+type FakeDelivererOfferArgs struct {
+	Arg1 context.Context
+	Arg2 string
+	Arg3 []policy.Decision
+}
+
+// FakeDelivererOnHookArgs holds the arguments of one call to OnHook.
+type FakeDelivererOnHookArgs struct {
+	Arg1 context.Context
+	Arg2 deliver.HookEvent
+}
+
+// FakeDelivererStatusPreviewingArgs holds the arguments of one call to StatusPreviewing.
+type FakeDelivererStatusPreviewingArgs struct {
+	Arg1 func(id string) bool
+}
+
+// FakeDelivererSweptArgs holds the arguments of one call to Swept.
+type FakeDelivererSweptArgs struct {
+	Arg1 string
+	Arg2 time.Time
+}
+
+// FakeDelivererTickArgs holds the arguments of one call to Tick.
+type FakeDelivererTickArgs struct {
+	Arg1 context.Context
 }
 
 func (fake *FakeDeliverer) Drop(arg1 context.Context, arg2 string, arg3 forge.ThreadRef) error {
 	fake.dropMutex.Lock()
 	ret, specificReturn := fake.dropReturnsOnCall[len(fake.dropArgsForCall)]
-	fake.dropArgsForCall = append(fake.dropArgsForCall, struct {
-		arg1 context.Context
-		arg2 string
-		arg3 forge.ThreadRef
-	}{arg1, arg2, arg3})
+	fake.dropArgsForCall = append(fake.dropArgsForCall, FakeDelivererDropArgs{arg1, arg2, arg3})
 	stub := fake.DropStub
 	fakeReturns := fake.dropReturns
 	fake.recordInvocation("Drop", []interface{}{arg1, arg2, arg3})
@@ -159,7 +185,15 @@ func (fake *FakeDeliverer) DropArgsForCall(i int) (context.Context, string, forg
 	fake.dropMutex.RLock()
 	defer fake.dropMutex.RUnlock()
 	argsForCall := fake.dropArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeDeliverer) DropArgs() []FakeDelivererDropArgs {
+	fake.dropMutex.RLock()
+	defer fake.dropMutex.RUnlock()
+	args := make([]FakeDelivererDropArgs, len(fake.dropArgsForCall))
+	copy(args, fake.dropArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) DropReturns(result1 error) {
@@ -187,14 +221,12 @@ func (fake *FakeDeliverer) DropReturnsOnCall(i int, result1 error) {
 
 func (fake *FakeDeliverer) Flush(arg1 context.Context) {
 	fake.flushMutex.Lock()
-	fake.flushArgsForCall = append(fake.flushArgsForCall, struct {
-		arg1 context.Context
-	}{arg1})
+	fake.flushArgsForCall = append(fake.flushArgsForCall, FakeDelivererFlushArgs{arg1})
 	stub := fake.FlushStub
 	fake.recordInvocation("Flush", []interface{}{arg1})
 	fake.flushMutex.Unlock()
 	if stub != nil {
-		fake.FlushStub(arg1)
+		stub(arg1)
 	}
 }
 
@@ -214,17 +246,21 @@ func (fake *FakeDeliverer) FlushArgsForCall(i int) context.Context {
 	fake.flushMutex.RLock()
 	defer fake.flushMutex.RUnlock()
 	argsForCall := fake.flushArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeDeliverer) FlushArgs() []FakeDelivererFlushArgs {
+	fake.flushMutex.RLock()
+	defer fake.flushMutex.RUnlock()
+	args := make([]FakeDelivererFlushArgs, len(fake.flushArgsForCall))
+	copy(args, fake.flushArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) Hold(arg1 context.Context, arg2 string, arg3 forge.ThreadRef) error {
 	fake.holdMutex.Lock()
 	ret, specificReturn := fake.holdReturnsOnCall[len(fake.holdArgsForCall)]
-	fake.holdArgsForCall = append(fake.holdArgsForCall, struct {
-		arg1 context.Context
-		arg2 string
-		arg3 forge.ThreadRef
-	}{arg1, arg2, arg3})
+	fake.holdArgsForCall = append(fake.holdArgsForCall, FakeDelivererHoldArgs{arg1, arg2, arg3})
 	stub := fake.HoldStub
 	fakeReturns := fake.holdReturns
 	fake.recordInvocation("Hold", []interface{}{arg1, arg2, arg3})
@@ -254,7 +290,15 @@ func (fake *FakeDeliverer) HoldArgsForCall(i int) (context.Context, string, forg
 	fake.holdMutex.RLock()
 	defer fake.holdMutex.RUnlock()
 	argsForCall := fake.holdArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeDeliverer) HoldArgs() []FakeDelivererHoldArgs {
+	fake.holdMutex.RLock()
+	defer fake.holdMutex.RUnlock()
+	args := make([]FakeDelivererHoldArgs, len(fake.holdArgsForCall))
+	copy(args, fake.holdArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) HoldReturns(result1 error) {
@@ -283,9 +327,7 @@ func (fake *FakeDeliverer) HoldReturnsOnCall(i int, result1 error) {
 func (fake *FakeDeliverer) ListedName(arg1 string) string {
 	fake.listedNameMutex.Lock()
 	ret, specificReturn := fake.listedNameReturnsOnCall[len(fake.listedNameArgsForCall)]
-	fake.listedNameArgsForCall = append(fake.listedNameArgsForCall, struct {
-		arg1 string
-	}{arg1})
+	fake.listedNameArgsForCall = append(fake.listedNameArgsForCall, FakeDelivererListedNameArgs{arg1})
 	stub := fake.ListedNameStub
 	fakeReturns := fake.listedNameReturns
 	fake.recordInvocation("ListedName", []interface{}{arg1})
@@ -315,7 +357,15 @@ func (fake *FakeDeliverer) ListedNameArgsForCall(i int) string {
 	fake.listedNameMutex.RLock()
 	defer fake.listedNameMutex.RUnlock()
 	argsForCall := fake.listedNameArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeDeliverer) ListedNameArgs() []FakeDelivererListedNameArgs {
+	fake.listedNameMutex.RLock()
+	defer fake.listedNameMutex.RUnlock()
+	args := make([]FakeDelivererListedNameArgs, len(fake.listedNameArgsForCall))
+	copy(args, fake.listedNameArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) ListedNameReturns(result1 string) {
@@ -343,15 +393,12 @@ func (fake *FakeDeliverer) ListedNameReturnsOnCall(i int, result1 string) {
 
 func (fake *FakeDeliverer) Moved(arg1 string, arg2 string) {
 	fake.movedMutex.Lock()
-	fake.movedArgsForCall = append(fake.movedArgsForCall, struct {
-		arg1 string
-		arg2 string
-	}{arg1, arg2})
+	fake.movedArgsForCall = append(fake.movedArgsForCall, FakeDelivererMovedArgs{arg1, arg2})
 	stub := fake.MovedStub
 	fake.recordInvocation("Moved", []interface{}{arg1, arg2})
 	fake.movedMutex.Unlock()
 	if stub != nil {
-		fake.MovedStub(arg1, arg2)
+		stub(arg1, arg2)
 	}
 }
 
@@ -371,7 +418,15 @@ func (fake *FakeDeliverer) MovedArgsForCall(i int) (string, string) {
 	fake.movedMutex.RLock()
 	defer fake.movedMutex.RUnlock()
 	argsForCall := fake.movedArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeDeliverer) MovedArgs() []FakeDelivererMovedArgs {
+	fake.movedMutex.RLock()
+	defer fake.movedMutex.RUnlock()
+	args := make([]FakeDelivererMovedArgs, len(fake.movedArgsForCall))
+	copy(args, fake.movedArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) Offer(arg1 context.Context, arg2 string, arg3 []policy.Decision) error {
@@ -382,11 +437,7 @@ func (fake *FakeDeliverer) Offer(arg1 context.Context, arg2 string, arg3 []polic
 	}
 	fake.offerMutex.Lock()
 	ret, specificReturn := fake.offerReturnsOnCall[len(fake.offerArgsForCall)]
-	fake.offerArgsForCall = append(fake.offerArgsForCall, struct {
-		arg1 context.Context
-		arg2 string
-		arg3 []policy.Decision
-	}{arg1, arg2, arg3Copy})
+	fake.offerArgsForCall = append(fake.offerArgsForCall, FakeDelivererOfferArgs{arg1, arg2, arg3Copy})
 	stub := fake.OfferStub
 	fakeReturns := fake.offerReturns
 	fake.recordInvocation("Offer", []interface{}{arg1, arg2, arg3Copy})
@@ -416,7 +467,15 @@ func (fake *FakeDeliverer) OfferArgsForCall(i int) (context.Context, string, []p
 	fake.offerMutex.RLock()
 	defer fake.offerMutex.RUnlock()
 	argsForCall := fake.offerArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeDeliverer) OfferArgs() []FakeDelivererOfferArgs {
+	fake.offerMutex.RLock()
+	defer fake.offerMutex.RUnlock()
+	args := make([]FakeDelivererOfferArgs, len(fake.offerArgsForCall))
+	copy(args, fake.offerArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) OfferReturns(result1 error) {
@@ -445,10 +504,7 @@ func (fake *FakeDeliverer) OfferReturnsOnCall(i int, result1 error) {
 func (fake *FakeDeliverer) OnHook(arg1 context.Context, arg2 deliver.HookEvent) deliver.HookReply {
 	fake.onHookMutex.Lock()
 	ret, specificReturn := fake.onHookReturnsOnCall[len(fake.onHookArgsForCall)]
-	fake.onHookArgsForCall = append(fake.onHookArgsForCall, struct {
-		arg1 context.Context
-		arg2 deliver.HookEvent
-	}{arg1, arg2})
+	fake.onHookArgsForCall = append(fake.onHookArgsForCall, FakeDelivererOnHookArgs{arg1, arg2})
 	stub := fake.OnHookStub
 	fakeReturns := fake.onHookReturns
 	fake.recordInvocation("OnHook", []interface{}{arg1, arg2})
@@ -478,7 +534,15 @@ func (fake *FakeDeliverer) OnHookArgsForCall(i int) (context.Context, deliver.Ho
 	fake.onHookMutex.RLock()
 	defer fake.onHookMutex.RUnlock()
 	argsForCall := fake.onHookArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeDeliverer) OnHookArgs() []FakeDelivererOnHookArgs {
+	fake.onHookMutex.RLock()
+	defer fake.onHookMutex.RUnlock()
+	args := make([]FakeDelivererOnHookArgs, len(fake.onHookArgsForCall))
+	copy(args, fake.onHookArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) OnHookReturns(result1 deliver.HookReply) {
@@ -507,8 +571,7 @@ func (fake *FakeDeliverer) OnHookReturnsOnCall(i int, result1 deliver.HookReply)
 func (fake *FakeDeliverer) Status() []deliver.SessionStatus {
 	fake.statusMutex.Lock()
 	ret, specificReturn := fake.statusReturnsOnCall[len(fake.statusArgsForCall)]
-	fake.statusArgsForCall = append(fake.statusArgsForCall, struct {
-	}{})
+	fake.statusArgsForCall = append(fake.statusArgsForCall, struct{}{})
 	stub := fake.StatusStub
 	fakeReturns := fake.statusReturns
 	fake.recordInvocation("Status", []interface{}{})
@@ -560,9 +623,7 @@ func (fake *FakeDeliverer) StatusReturnsOnCall(i int, result1 []deliver.SessionS
 func (fake *FakeDeliverer) StatusPreviewing(arg1 func(id string) bool) []deliver.SessionStatus {
 	fake.statusPreviewingMutex.Lock()
 	ret, specificReturn := fake.statusPreviewingReturnsOnCall[len(fake.statusPreviewingArgsForCall)]
-	fake.statusPreviewingArgsForCall = append(fake.statusPreviewingArgsForCall, struct {
-		arg1 func(id string) bool
-	}{arg1})
+	fake.statusPreviewingArgsForCall = append(fake.statusPreviewingArgsForCall, FakeDelivererStatusPreviewingArgs{arg1})
 	stub := fake.StatusPreviewingStub
 	fakeReturns := fake.statusPreviewingReturns
 	fake.recordInvocation("StatusPreviewing", []interface{}{arg1})
@@ -592,7 +653,15 @@ func (fake *FakeDeliverer) StatusPreviewingArgsForCall(i int) func(id string) bo
 	fake.statusPreviewingMutex.RLock()
 	defer fake.statusPreviewingMutex.RUnlock()
 	argsForCall := fake.statusPreviewingArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeDeliverer) StatusPreviewingArgs() []FakeDelivererStatusPreviewingArgs {
+	fake.statusPreviewingMutex.RLock()
+	defer fake.statusPreviewingMutex.RUnlock()
+	args := make([]FakeDelivererStatusPreviewingArgs, len(fake.statusPreviewingArgsForCall))
+	copy(args, fake.statusPreviewingArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) StatusPreviewingReturns(result1 []deliver.SessionStatus) {
@@ -620,15 +689,12 @@ func (fake *FakeDeliverer) StatusPreviewingReturnsOnCall(i int, result1 []delive
 
 func (fake *FakeDeliverer) Swept(arg1 string, arg2 time.Time) {
 	fake.sweptMutex.Lock()
-	fake.sweptArgsForCall = append(fake.sweptArgsForCall, struct {
-		arg1 string
-		arg2 time.Time
-	}{arg1, arg2})
+	fake.sweptArgsForCall = append(fake.sweptArgsForCall, FakeDelivererSweptArgs{arg1, arg2})
 	stub := fake.SweptStub
 	fake.recordInvocation("Swept", []interface{}{arg1, arg2})
 	fake.sweptMutex.Unlock()
 	if stub != nil {
-		fake.SweptStub(arg1, arg2)
+		stub(arg1, arg2)
 	}
 }
 
@@ -648,19 +714,25 @@ func (fake *FakeDeliverer) SweptArgsForCall(i int) (string, time.Time) {
 	fake.sweptMutex.RLock()
 	defer fake.sweptMutex.RUnlock()
 	argsForCall := fake.sweptArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.Arg1, argsForCall.Arg2
+}
+
+func (fake *FakeDeliverer) SweptArgs() []FakeDelivererSweptArgs {
+	fake.sweptMutex.RLock()
+	defer fake.sweptMutex.RUnlock()
+	args := make([]FakeDelivererSweptArgs, len(fake.sweptArgsForCall))
+	copy(args, fake.sweptArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) Tick(arg1 context.Context) {
 	fake.tickMutex.Lock()
-	fake.tickArgsForCall = append(fake.tickArgsForCall, struct {
-		arg1 context.Context
-	}{arg1})
+	fake.tickArgsForCall = append(fake.tickArgsForCall, FakeDelivererTickArgs{arg1})
 	stub := fake.TickStub
 	fake.recordInvocation("Tick", []interface{}{arg1})
 	fake.tickMutex.Unlock()
 	if stub != nil {
-		fake.TickStub(arg1)
+		stub(arg1)
 	}
 }
 
@@ -680,7 +752,15 @@ func (fake *FakeDeliverer) TickArgsForCall(i int) context.Context {
 	fake.tickMutex.RLock()
 	defer fake.tickMutex.RUnlock()
 	argsForCall := fake.tickArgsForCall[i]
-	return argsForCall.arg1
+	return argsForCall.Arg1
+}
+
+func (fake *FakeDeliverer) TickArgs() []FakeDelivererTickArgs {
+	fake.tickMutex.RLock()
+	defer fake.tickMutex.RUnlock()
+	args := make([]FakeDelivererTickArgs, len(fake.tickArgsForCall))
+	copy(args, fake.tickArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) Invocations() map[string][][]interface{} {
@@ -693,9 +773,18 @@ func (fake *FakeDeliverer) Invocations() map[string][][]interface{} {
 	return copiedInvocations
 }
 
+func (fake *FakeDeliverer) CallOrder() []string {
+	fake.invocationsMutex.RLock()
+	defer fake.invocationsMutex.RUnlock()
+	order := make([]string, len(fake.callOrder))
+	copy(order, fake.callOrder)
+	return order
+}
+
 func (fake *FakeDeliverer) recordInvocation(key string, args []interface{}) {
 	fake.invocationsMutex.Lock()
 	defer fake.invocationsMutex.Unlock()
+	fake.callOrder = append(fake.callOrder, key)
 	if fake.invocations == nil {
 		fake.invocations = map[string][][]interface{}{}
 	}
