@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/control"
@@ -43,13 +44,17 @@ type Forge interface {
 }
 
 // Store holds the bindings and the observed records: *registry.Store. The
-// daemon is its only writer.
+// daemon is its only writer. SetDelivered, like the deliverer's SetPending,
+// changes the store's memory; Flush writes what changed, and Changes counts
+// the changes.
 //
 //counterfeiter:generate . Store
 type Store interface {
 	Bindings() []registry.Binding
 	Delivered(session string, t forge.ThreadRef) (differ.Delivered, bool)
 	SetDelivered(session string, t forge.ThreadRef, d differ.Delivered) error
+	Flush() error
+	Changes() uint64
 	Pending(session string) []differ.Fact
 	PendingSessions() []string
 	Bind(b registry.Binding) error
@@ -418,6 +423,9 @@ type Daemon struct {
 	// sweep.
 	noms *nominations
 
+	// flushFailing is set while writes of the state fail.
+	flushFailing atomic.Bool
+
 	mu         sync.Mutex
 	registered map[string]bool
 	sweep      SweepStatus
@@ -497,7 +505,7 @@ func (d *Daemon) Run(ctx context.Context, l Listener) error {
 
 	var wg sync.WaitGroup
 	wg.Go(func() { d.every(ctx, d.cfg.Interval, d.sweepOnce) })
-	wg.Go(func() { d.every(ctx, d.cfg.TickInterval, d.deps.Deliverer.Tick) })
+	wg.Go(func() { d.every(ctx, d.cfg.TickInterval, d.tick) })
 	wg.Go(func() { d.retryUnavailable(ctx) })
 	wg.Go(func() { d.judgeNominations(ctx) })
 	err := <-served

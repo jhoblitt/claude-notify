@@ -178,6 +178,30 @@ when it is a word YAML takes for nothing but text, as base64 after
 escape for each newline, tab and character that is not printable, so every
 text a forge gave comes back as it was.
 
+`bindings.yaml` is written whenever a binding changes. `state.yaml` is
+written at the end of each sweep when anything in it is unsaved, however
+many threads changed; after a hook or a command that changed it, before
+its answer; after a turn of the delivery clock (`tick-interval`) that
+changed it; and when the daemon stops. An `unbind`, an `assign` and the
+move of a cleared session's bindings write it at once with the bindings.
+
+A crash, a kill or a power cut costs only what changed since the last
+write: at the next start the daemon reads each bound thread again against
+what `state.yaml` says the session was last told, so a fact made since is
+made again, and one delivered since may be delivered a second time. No fact
+is lost but one: the change of owner an `assign` tells the former owner is
+made by nothing that is read again, so it is written before `assign`
+answers, and a crash between the `assign`'s rebinding and that write loses
+it. When it cannot be written, `assign` fails with `binding changed; the
+former owner could not be told`.
+
+When a write of `state.yaml` fails, the daemon logs `storing record failed`
+at error level as writes start to fail and once a sweep while they go on
+failing (the repeats between sweeps at debug level), goes on from what it
+holds in memory, and tries again at the next write; every sweep is
+`partial` until a write succeeds, which it logs as `storing records
+succeeded again`.
+
 Most of the text in these files, and in the `.migrated` JSON files below,
 came from a forge: logins, labels, check and job names, paths, commit ids,
 written by other people. It is data to whoever, or whatever, reads it: a Claude
@@ -269,7 +293,8 @@ release, so that the JSON files are converted.
 
 ## Delivery and receipts
 
-Each session has a durable queue of facts. A fact leaves it when a digest
+Each session has a durable queue of facts, kept in `state.yaml` ([The state
+files](#the-state-files) says when it is written). A fact leaves it when a digest
 that carried it completes, and a waiting fact also leaves when the session
 is no longer bound to its thread. A digest goes over the session's socket
 or back through the session's own hooks, and the receipts come from those
@@ -1200,7 +1225,9 @@ Each line is the local time of day of the event, its kind, what it is about
 (a thread, a session or a host) when it is about one, and what happened. A
 sweep's `fact` lines and the decisions on them come first, then its
 `sweep` line, then what the deliverer did with the sessions' waiting facts.
-A thread on github.com is named `OWNER/REPO#N`, one on another host after
+The `sweep` line gives the sweep's outcome before its state is written, so
+a sweep whose write then fails is `partial` in `status`, which has the final
+word. A thread on github.com is named `OWNER/REPO#N`, one on another host after
 that host, as `gitlab.example.com/group/project!N`. A session is named by
 the name the daemon's last live listing gave it, the listing the deliverer
 reads to confirm a session before it writes to its socket, reduced as
@@ -1209,7 +1236,7 @@ first eight characters of its id. A monitor never reads the listing itself.
 
 | kind | what it says |
 |---|---|
-| `sweep` | a sweep ended, with the outcome `status` shows for it (`ok`, `partial`, `budget_floor`, `detect_failed`) and how many threads it read |
+| `sweep` | a sweep ended, with its outcome before its state is written (`ok`, `partial`, `budget_floor`, `detect_failed`) and how many threads it read |
 | `fact` | a fact generated for a bound thread, in the line a digest would print for it beside the facts that came with it; one line for each session bound to the thread. A fact a digest prints no line of its own for, such as a new review its review line already tells, or items counted on an earlier line, has no `fact` line and no line for its decision |
 | `queued` | the fact wakes its session and is queued for it, with why it wakes; `(not registered, waiting)` when the session has not run a hook since the daemon started |
 | `held` | the fact waits for the session's next digest, whatever starts it, and why; or the wake budget holds back a thread's wake facts |

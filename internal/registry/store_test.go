@@ -215,6 +215,7 @@ var _ = Describe("Store", func() {
 		s := open(dir)
 		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 		Expect(s.SetPending("s1", facts())).To(Succeed())
+		Expect(s.Flush()).To(Succeed())
 		path := filepath.Join(dir, "state.yaml")
 		raw := readFile(path)
 		stripped := bytes.ReplaceAll(raw, []byte("\n      wake: true"), nil)
@@ -255,6 +256,7 @@ var _ = Describe("Store", func() {
 			s := open(dir)
 			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
+			Expect(s.Flush()).To(Succeed())
 			before := readFile(filepath.Join(dir, "state.yaml"))
 			d := fullDelivered()
 			d.SeenItems["IC_9"] = time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -283,14 +285,18 @@ var _ = Describe("Store", func() {
 
 	It("stores a fact whose actor's bot-ness is unknown as one whose is known, keeping its decided wake", func() {
 		known := filepath.Join(GinkgoT().TempDir(), "known")
-		Expect(open(known).SetPending("s1", facts())).To(Succeed())
+		k := open(known)
+		Expect(k.SetPending("s1", facts())).To(Succeed())
+		Expect(k.Flush()).To(Succeed())
 		want := readFile(filepath.Join(known, "state.yaml"))
 		marked := facts()
 		for i := range marked {
 			marked[i].Actor.BotUnknown = true
 		}
 
-		Expect(open(dir).SetPending("s1", marked)).To(Succeed())
+		s := open(dir)
+		Expect(s.SetPending("s1", marked)).To(Succeed())
+		Expect(s.Flush()).To(Succeed())
 
 		Expect(readFile(filepath.Join(dir, "state.yaml"))).To(Equal(want))
 		Expect(open(dir).Pending("s1")).To(Equal(facts()))
@@ -309,6 +315,7 @@ var _ = Describe("Store", func() {
 		Expect(s.Unbind("s1", ref(2))).To(Succeed())
 		Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 		Expect(s.SetPending("s1", facts())).To(Succeed())
+		Expect(s.Flush()).To(Succeed())
 
 		for _, name := range []string{"bindings.yaml", "state.yaml"} {
 			want := readFile(filepath.Join("testdata", name+".golden"))
@@ -439,6 +446,7 @@ var _ = Describe("Store", func() {
 			s := open(dir)
 			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 			Expect(s.SetPending("s1", facts())).To(Succeed())
+			Expect(s.Flush()).To(Succeed())
 			path := filepath.Join(dir, "state.yaml")
 			corrupt(path)
 
@@ -458,6 +466,7 @@ var _ = Describe("Store", func() {
 			b := binding("s1", 1, registry.Owner)
 			Expect(s.Bind(b)).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
+			Expect(s.Flush()).To(Succeed())
 			Expect(os.Remove(filepath.Join(dir, "state.yaml"))).To(Succeed())
 
 			r, rec := openRec(dir)
@@ -548,6 +557,7 @@ var _ = Describe("Store", func() {
 		s := open(dir)
 		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 		Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
+		Expect(s.Flush()).To(Succeed())
 		stale := readFile(filepath.Join(dir, "state.yaml"))
 		Expect(s.Unbind("s1", ref(1))).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(dir, "state.yaml"), stale, 0o600)).To(Succeed())
@@ -568,6 +578,7 @@ var _ = Describe("Store", func() {
 			s = open(dir)
 			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
+			Expect(s.Flush()).To(Succeed())
 			Expect(os.Chmod(dir, 0o500)).To(Succeed())
 			DeferCleanup(os.Chmod, dir, os.FileMode(0o700))
 		})
@@ -577,15 +588,22 @@ var _ = Describe("Store", func() {
 			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Owner)}))
 		})
 
-		It("leaves the delivered state unchanged", func() {
-			Expect(s.SetDelivered("s1", ref(1), differ.Delivered{State: "MERGED"})).NotTo(Succeed())
-			got, _ := s.Delivered("s1", ref(1))
-			Expect(got).To(Equal(fullDelivered()))
+		It("keeps the delivered state set, unsaved until a flush can write it", func() {
+			Expect(s.SetDelivered("s1", ref(1), differ.Delivered{State: "MERGED"})).To(Succeed())
+			Expect(s.Flush()).NotTo(Succeed())
+			Expect(deliveredOf(s, "s1", ref(1))).To(Equal(differ.Delivered{State: "MERGED"}))
+
+			Expect(os.Chmod(dir, 0o700)).To(Succeed())
+			Expect(deliveredOf(open(dir), "s1", ref(1))).To(Equal(differ.Delivered{State: "MERGED"}))
 		})
 
-		It("leaves the pending facts unchanged", func() {
-			Expect(s.SetPending("s1", facts())).NotTo(Succeed())
-			Expect(s.Pending("s1")).To(BeEmpty())
+		It("keeps the pending facts set, unsaved until a flush can write them", func() {
+			Expect(s.SetPending("s1", facts())).To(Succeed())
+			Expect(s.Flush()).NotTo(Succeed())
+			Expect(s.Pending("s1")).To(Equal(facts()))
+
+			Expect(os.Chmod(dir, 0o700)).To(Succeed())
+			Expect(open(dir).Pending("s1")).To(Equal(facts()))
 		})
 	})
 
@@ -614,7 +632,8 @@ var _ = Describe("Store", func() {
 		})
 
 		It("keeps pending facts that reached the file and says they may not be durable", func() {
-			Expect(s.SetPending("s1", facts())).To(MatchError(registry.ErrNotDurable))
+			Expect(s.SetPending("s1", facts())).To(Succeed())
+			Expect(s.Flush()).To(MatchError(registry.ErrNotDurable))
 			Expect(s.Pending("s1")).To(Equal(facts()))
 			Expect(open(dir).Pending("s1")).To(Equal(facts()), "after reopen")
 		})

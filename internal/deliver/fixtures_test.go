@@ -344,10 +344,18 @@ func (h *harness) frame(i int) string {
 	return text
 }
 
-// onDisk is the session's queue as a freshly opened store reads it.
+// onDisk is the session's queue as a store opened on a copy of the state
+// directory reads it, once the deliverer's store is flushed as the daemon
+// flushes it after the deliverer's work.
 func (h *harness) onDisk(session string) []differ.Fact {
 	GinkgoHelper()
-	return h.openStore().Pending(session)
+	Expect(h.reg.Flush()).To(Succeed())
+	dir := filepath.Join(GinkgoT().TempDir(), "copy")
+	Expect(os.CopyFS(dir, os.DirFS(h.dir))).To(Succeed())
+	s, _, err := registry.Open(dir)
+	Expect(err).NotTo(HaveOccurred())
+	defer func() { Expect(s.Close()).To(Succeed()) }()
+	return s.Pending(session)
 }
 
 func (h *harness) status(session string) deliver.SessionStatus {

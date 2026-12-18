@@ -73,6 +73,8 @@ type thread struct {
 	// reread is set when a binding the sweep listed was gone by its turn:
 	// nothing failed, but the reads are made again next sweep.
 	reread bool
+	// stored is set when the sweep set a binding's record.
+	stored bool
 }
 
 // postponement is why a thread's reads were put off for a sweep.
@@ -270,6 +272,9 @@ func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 	d.recordSweep(now, outcome, sweeps)
 	d.noteSwept(outcome, threads)
 	d.deps.Deliverer.Flush(ctx)
+	if !d.flushState(ctx, true) {
+		d.unsaved(sweeps, threads)
+	}
 	if len(errs) > 0 {
 		return fmt.Errorf("detecting bound threads: %w", errors.Join(errs...))
 	}
@@ -819,17 +824,13 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 	if ok && sameRecord(prev, next) {
 		return
 	}
-	err := d.deps.Store.SetDelivered(b.Session, b.Thread, next)
-	switch {
-	case err == nil:
-	case errors.Is(err, registry.ErrNotDurable):
-		d.log.WarnContext(ctx, "record written but not synced",
-			slog.String("session", b.Session), slog.String("thread", b.Thread.String()), slog.Any("error", err))
-	default:
+	if err := d.deps.Store.SetDelivered(b.Session, b.Thread, next); err != nil {
 		d.log.ErrorContext(ctx, "storing record failed",
 			slog.String("session", b.Session), slog.String("thread", b.Thread.String()), slog.Any("error", err))
 		t.incomplete = true
+		return
 	}
+	t.stored = true
 }
 
 // remember commits what the sweep read of t to the daemon's memory, but only

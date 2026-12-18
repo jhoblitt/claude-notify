@@ -46,10 +46,16 @@ var (
 // Store is the registry held in one directory. It is safe for use from
 // several goroutines. A write that fails leaves the store as it was, except
 // one whose error wraps ErrNotDurable, which has taken effect, and where a
-// method says otherwise.
+// method says otherwise. Delivered state and pending facts are set in
+// memory and written to state.yaml by Flush and Close, and by the bindings
+// changes that write the state with them.
 type Store struct {
 	dir  string
 	lock *os.File // holds the directory; nil once closed
+
+	// writeMu orders the writes of state.yaml, so that a flush cannot put
+	// an older state in place after a newer one. It is taken before mu.
+	writeMu sync.Mutex
 
 	mu       sync.Mutex
 	bindings bindingsDoc
@@ -57,8 +63,13 @@ type Store struct {
 	// the next write keeps as the backup. It is never re-read from disk, so
 	// a bindings.yaml changed since cannot replace a good backup.
 	savedBindings []byte
-	delivered     map[deliveredKey]differ.Delivered
-	pending       map[string][]differ.Fact
+	// The records and facts in delivered and pending are replaced, never
+	// changed in place, so a flush can encode them after releasing mu.
+	delivered map[deliveredKey]differ.Delivered
+	pending   map[string][]differ.Fact
+	// gen counts the changes to delivered and pending, and savedGen is the
+	// change state.yaml holds; they differ while a change is unsaved.
+	gen, savedGen uint64
 }
 
 // Recovery is what Open had to repair or convert. A first run, with no
@@ -110,9 +121,13 @@ func Open(dir string) (*Store, Recovery, error) {
 	return s, rec, nil
 }
 
-// Close releases the directory for another store to open. The store must
-// not be written after it is closed. Closing a closed store does nothing.
+// Close flushes the store, as Flush does, and releases the directory for
+// another store to open, even when the flush fails. The store must not be
+// written after it is closed. Closing a closed store does nothing.
 func (s *Store) Close() error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	flushErr := s.flush()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.lock == nil {
@@ -121,9 +136,48 @@ func (s *Store) Close() error {
 	err := s.lock.Close()
 	s.lock = nil
 	if err != nil {
-		return fmt.Errorf("releasing registry directory %s: %w", s.dir, err)
+		return errors.Join(flushErr, fmt.Errorf("releasing registry directory %s: %w", s.dir, err))
 	}
-	return nil
+	return flushErr
+}
+
+// Flush writes state.yaml when delivered state or pending facts have
+// changed since it was last written, and does nothing otherwise or once the
+// store is closed. The store's lock is held only while the state is copied,
+// not while it is written, and a change made meanwhile is left for the next
+// flush. A write that fails leaves the changes unsaved, for the next flush
+// to write; one whose error wraps ErrNotDurable has taken effect.
+func (s *Store) Flush() error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.flush()
+}
+
+// Changes counts the changes made to delivered state and pending facts,
+// whether or not they are saved: equal counts read at two moments mean
+// nothing changed between them.
+func (s *Store) Changes() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen
+}
+
+// flush is Flush with s.writeMu held.
+func (s *Store) flush() error {
+	s.mu.Lock()
+	if s.lock == nil || s.gen == s.savedGen {
+		s.mu.Unlock()
+		return nil
+	}
+	doc, gen := encodeState(s.delivered, s.pending), s.gen
+	s.mu.Unlock()
+	written, err := s.writeState(doc)
+	if written {
+		s.mu.Lock()
+		s.savedGen = gen
+		s.mu.Unlock()
+	}
+	return err
 }
 
 // lockDir takes the exclusive lock on dir's lock file. The lock lives as
@@ -216,11 +270,25 @@ func (s *Store) saveBindings(doc bindingsDoc) (bool, error) {
 	return written, err
 }
 
-// saveState writes delivered and pending. It reports whether they reached
-// state.yaml; if so, they are now the store's state, even when an error is
-// also returned.
+// saveState writes delivered and pending, which hold every change the
+// store has not saved. It reports whether they reached state.yaml; if so,
+// they are now the store's state and nothing is unsaved, even when an
+// error is also returned. Once Open has returned, s.writeMu and s.mu must
+// be held.
 func (s *Store) saveState(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) (bool, error) {
-	raw, err := yamlFormat.encodeState(encodeState(delivered, pending))
+	written, err := s.writeState(encodeState(delivered, pending))
+	if written {
+		s.delivered, s.pending = delivered, pending
+		s.gen++
+		s.savedGen = s.gen
+	}
+	return written, err
+}
+
+// writeState writes doc to state.yaml and reports whether it reached the
+// file, even when an error is also returned.
+func (s *Store) writeState(doc storedState) (bool, error) {
+	raw, err := yamlFormat.encodeState(doc)
 	if err != nil {
 		return false, fmt.Errorf("encoding state: %w", err)
 	}
@@ -233,21 +301,19 @@ func (s *Store) saveState(delivered map[deliveredKey]differ.Delivered, pending m
 		}
 		return nil
 	})
-	if written {
-		s.delivered, s.pending = delivered, pending
-	}
 	return written, err
 }
 
 // followBindings makes delivered and pending the store's state after a
 // bindings change has been written, and saves them. The state is kept even
-// when the save fails: the bindings it follows are already on disk, the
-// next state write catches up, and Open drops a delivered record left
-// without a binding.
+// when the save fails, unsaved for the next flush: the bindings it follows
+// are already on disk, and Open drops a delivered record left without a
+// binding.
 func (s *Store) followBindings(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) error {
 	written, err := s.saveState(delivered, pending)
 	if !written {
 		s.delivered, s.pending = delivered, pending
+		s.gen++
 		return fmt.Errorf("bindings saved: %w", err)
 	}
 	return err

@@ -8,7 +8,6 @@ package deliver
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -342,7 +341,7 @@ func (d *Deliverer) Offer(ctx context.Context, sessionID string, decided []polic
 	if sameFacts(s.queue, next) {
 		return nil
 	}
-	if err := d.save(ctx, sessionID, next); err != nil {
+	if err := d.save(sessionID, next); err != nil {
 		return fmt.Errorf("queueing facts for session %s: %w", sessionID, err)
 	}
 	s.queue = next
@@ -383,22 +382,16 @@ func (d *Deliverer) rewrite(ctx context.Context, sessionID string, change func([
 	if sameFacts(s.queue, next) {
 		return nil
 	}
-	if err := d.save(ctx, sessionID, next); err != nil {
+	if err := d.save(sessionID, next); err != nil {
 		return fmt.Errorf("saving the queue of session %s: %w", sessionID, err)
 	}
 	s.queue = next
 	return nil
 }
 
-// save writes q as session's queue. A write that took effect but was not
-// synced is logged and counts as done.
-func (d *Deliverer) save(ctx context.Context, sessionID string, q []queued) error {
-	err := d.deps.Store.SetPending(sessionID, factsOf(q))
-	if errors.Is(err, registry.ErrNotDurable) {
-		d.log.WarnContext(ctx, "queue written but not synced", slog.String("session", sessionID), slog.Any("error", err))
-		return nil
-	}
-	return err
+// save sets q as session's queue in the store, which the daemon flushes.
+func (d *Deliverer) save(sessionID string, q []queued) error {
+	return d.deps.Store.SetPending(sessionID, factsOf(q))
 }
 
 // settle readies s's waiting facts after some came back or left, or before
@@ -415,7 +408,7 @@ func (d *Deliverer) settle(ctx context.Context, sessionID string, s *sessionStat
 	if reflect.DeepEqual(before, factsOf(s.queue)) {
 		return
 	}
-	if err := d.save(ctx, sessionID, s.queue); err != nil {
+	if err := d.save(sessionID, s.queue); err != nil {
 		d.log.ErrorContext(ctx, "saving queue failed", slog.String("session", sessionID), slog.Any("error", err))
 	}
 }

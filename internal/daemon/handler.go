@@ -49,17 +49,17 @@ const statusLimit = control.MaxMessageSize - 1024
 func (d *Daemon) Handle(ctx context.Context, r control.Request) control.Response {
 	switch r.Op {
 	case control.OpHook:
-		return d.hook(ctx, r)
+		return d.flushedAfter(ctx, func() control.Response { return d.hook(ctx, r) })
 	case control.OpBind:
-		return d.bind(ctx, r, registry.Owner)
+		return d.flushedAfter(ctx, func() control.Response { return d.bind(ctx, r, registry.Owner) })
 	case control.OpWatch:
-		return d.bind(ctx, r, registry.Watcher)
+		return d.flushedAfter(ctx, func() control.Response { return d.bind(ctx, r, registry.Watcher) })
 	case control.OpUnbind:
-		return d.unbind(ctx, r)
+		return d.flushedAfter(ctx, func() control.Response { return d.unbind(ctx, r) })
 	case control.OpMute:
-		return d.mute(ctx, r, true)
+		return d.flushedAfter(ctx, func() control.Response { return d.mute(ctx, r, true) })
 	case control.OpUnmute:
-		return d.mute(ctx, r, false)
+		return d.flushedAfter(ctx, func() control.Response { return d.mute(ctx, r, false) })
 	case control.OpAssign:
 		return d.assign(ctx, r)
 	case control.OpNominate:
@@ -497,8 +497,10 @@ func (d *Daemon) mute(ctx context.Context, r control.Request, muted bool) contro
 
 // assign moves a thread's ownership to body.Target, whoever owns it now,
 // drops the former owner's waiting facts for it and tells the former owner:
-// its binding was moved by a request naming another session. Naming the
-// current owner changes nothing.
+// its binding was moved by a request naming another session. The notice is
+// written before the answer, since nothing would make it again after a
+// crash; when it cannot be, the answer says so. Naming the current owner
+// changes nothing.
 func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response {
 	body, ok := threadBody(r)
 	if !ok || body.Target == "" {
@@ -536,6 +538,10 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 	if err := d.tellBindingChanged(ctx, former); err != nil {
 		d.log.ErrorContext(ctx, "queueing binding change failed",
 			slog.String("session", former.Session), slog.String("thread", former.Thread.String()), slog.Any("error", err))
+		d.flushState(ctx, false)
+		return d.boundFor(body.Target, reply(OutcomeNoticeFailed, nil))
+	}
+	if !d.flushState(ctx, false) {
 		return d.boundFor(body.Target, reply(OutcomeNoticeFailed, nil))
 	}
 	return d.boundFor(body.Target, reply(OutcomeOK, nil))

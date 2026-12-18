@@ -223,6 +223,8 @@ func (s *Store) Bind(b Binding) error {
 // If the bindings are saved but the state is not, the error says so and
 // the binding stays removed.
 func (s *Store) Unbind(session string, t forge.ThreadRef) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	doc := s.bindings.clone()
@@ -259,6 +261,8 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	if to == "" || to == from {
 		return fmt.Errorf("moving %s from %q to %q: %w", t, from, to, ErrInvalid)
 	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	doc := s.bindings.clone()
@@ -296,6 +300,8 @@ func (s *Store) MoveSession(from, to string) error {
 	if from == "" || to == "" || from == to {
 		return fmt.Errorf("moving session %q to %q: %w", from, to, ErrInvalid)
 	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	fromBound, toBound := s.hasBindings(from), s.hasBindings(to)
