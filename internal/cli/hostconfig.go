@@ -415,7 +415,10 @@ type hostConn struct {
 	// source is the token source in doctor's words, reduced.
 	source string
 	// pace is nil for a provider that reports a budget.
-	pace    *pace.Limiter
+	pace *pace.Limiter
+	// memory is what the client keeps of its reads, also in config; nil for
+	// a provider whose clients keep none.
+	memory  forge.Memory
 	caFile  string
 	timeout time.Duration
 }
@@ -425,8 +428,9 @@ type hostConn struct {
 // from s's variable or file, else p's own source, checked by
 // forge.ValidToken and kept for interval by the time now reads; and for a
 // provider that reports no budget, a pace of s's requests per minute
-// (defaultPerMinute when s does not set it). Each request is bounded by
-// timeout.
+// (defaultPerMinute when s does not set it); and for a provider whose
+// clients keep a memory, the one its client keeps. Each request is bounded
+// by timeout.
 func newHostConn(e edges, p forge.Provider, h forge.Host, s hostSettings, interval, timeout time.Duration,
 	now func() time.Time,
 ) hostConn {
@@ -456,6 +460,10 @@ func newHostConn(e edges, p forge.Provider, h forge.Host, s hostSettings, interv
 			perMinute = defaultPerMinute
 		}
 		c.pace = pace.New(perMinute)
+	}
+	if r, ok := p.(forge.Remembering); ok {
+		c.memory = r.NewMemory()
+		c.config.Memory = c.memory
 	}
 	return c
 }

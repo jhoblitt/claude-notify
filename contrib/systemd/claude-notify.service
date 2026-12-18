@@ -29,8 +29,8 @@ ExecStart=%h/go/bin/claude-notify daemon
 # The daemon exits non-zero whenever it cannot start, and the log says why;
 # docs/reference.md, "The daemon", "The state files" and "Configuration",
 # gives the cases. A cause a restart does not cure, such as a configuration
-# mistake or a state file that does not load, therefore restarts it every
-# RestartSec until someone fixes it. A clean stop exits 0.
+# mistake or a bindings.yaml or state.yaml that does not load, therefore
+# restarts it every RestartSec until someone fixes it. A clean stop exits 0.
 Restart=on-failure
 RestartSec=30
 

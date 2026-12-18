@@ -312,6 +312,8 @@ type Reader struct {
 	memberBlocked chan struct{}
 	// answers are what the Answer methods stated, each set or nil.
 	answers answers
+	// memory, when set, answers Content (SetMemory).
+	memory *Memory
 }
 
 // answers are the exact answers a spec stated, which stand in for what the
@@ -636,16 +638,21 @@ func (r *Reader) Detect(ctx context.Context, ids []string) ([]forge.Detection, f
 	return out, r.budget, nil
 }
 
-// Content returns the content put for d's node.
+// Content returns the content put for d's node, as the memory SetMemory
+// gave answers it.
 func (r *Reader) Content(ctx context.Context, d forge.Detection, _ int) (forge.Content, error) {
 	if err := r.enter(ctx, "Content", "Content", d.NodeID); err != nil {
 		return forge.Content{}, err
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	c, ok := r.content[d.NodeID]
+	m := r.memory
+	r.mu.Unlock()
 	if !ok {
 		return forge.Content{}, forge.ErrNotFound
+	}
+	if m != nil {
+		return m.read(d, c)
 	}
 	return c, nil
 }

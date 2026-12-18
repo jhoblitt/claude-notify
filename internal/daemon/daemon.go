@@ -70,6 +70,11 @@ type Store interface {
 	SetPolicyMemory(m registry.PolicyMemory)
 	Holds() map[string]time.Time
 	SetHolds(holds map[string]time.Time)
+	// TakeEventMemory, WriteEventMemory and Dir are the hosts' memories'
+	// own file, events.yaml, a cache no flush writes (memories.go).
+	TakeEventMemory() map[string][]forge.Remembered
+	WriteEventMemory(byHost map[string][]forge.Remembered) error
+	Dir() string
 }
 
 // Policy decides facts and remembers push access: *policy.Policy.
@@ -217,6 +222,9 @@ type Host struct {
 	// read that sweep and its threads count a miss. A daemon of one host
 	// never calls it.
 	Prepare func(ctx context.Context) error
+	// Memory is the memory the host's client keeps of what it read, which a
+	// restart keeps; nil for a client that keeps none.
+	Memory forge.Memory
 }
 
 // Deps are the daemon's collaborators. Hosts are the hosts it reads, in
@@ -432,11 +440,13 @@ type Daemon struct {
 	// after is time.After; specs replace it to drive the retry loops.
 	after func(time.Duration) <-chan time.Time
 
-	// cycleMu runs one Cycle at a time and guards memory, inf and members.
-	cycleMu sync.Mutex
-	memory  map[nodeKey]threadMemory
-	inf     inference
-	members map[memberKey]memberEntry
+	// cycleMu runs one Cycle at a time and guards memory, inf, members and
+	// memoriesFailing, which is set while writes of the hosts' memories fail.
+	cycleMu         sync.Mutex
+	memory          map[nodeKey]threadMemory
+	inf             inference
+	members         map[memberKey]memberEntry
+	memoriesFailing bool
 
 	// bindMu orders binding changes against a cycle's writes, so a cycle
 	// never offers or stores for a binding a request has just changed.

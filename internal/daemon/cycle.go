@@ -276,6 +276,7 @@ func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 	if !d.flushState(ctx, true) {
 		d.unsaved(sweeps, threads)
 	}
+	d.writeMemories(ctx)
 	if len(errs) > 0 {
 		return fmt.Errorf("detecting bound threads: %w", errors.Join(errs...))
 	}

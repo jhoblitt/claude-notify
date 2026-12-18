@@ -40,8 +40,8 @@ func (d *Daemon) keep() {
 // restoreLearned takes back what the store kept of what the daemon learned: the
 // read memory of each node still bound on a host in the table, each time
 // after now dropped; the policy's memory, which the policy prunes as of
-// now, of the threads still bound; and the hold of each paced host, while
-// it lasts.
+// now, of the threads still bound; the hold of each paced host, while it
+// lasts; and each host's memory of the nodes still bound on it.
 func (d *Daemon) restoreLearned(now time.Time) {
 	bound := d.boundNodes()
 	kept := d.deps.Store.ReadMemory()
@@ -63,16 +63,18 @@ func (d *Daemon) restoreLearned(now time.Time) {
 			}
 		}
 	}
+	d.restoreMemories(bound)
 }
 
 // stopped is what Run does once its loops have ended, before the store is
 // closed: it hands the store what a restart keeps, the digests in flight
-// with it.
+// with it, and writes the hosts' memories.
 func (d *Daemon) stopped(ctx context.Context) {
 	d.cycleMu.Lock()
 	defer d.cycleMu.Unlock()
 	d.keep()
 	d.deps.Deliverer.KeepInFlight(ctx)
+	d.writeMemories(ctx)
 }
 
 func (d *Daemon) boundNodes() map[nodeKey]bool {

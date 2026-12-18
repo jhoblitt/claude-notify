@@ -50,6 +50,15 @@ type FakeStore struct {
 		result1 differ.Delivered
 		result2 bool
 	}
+	DirStub        func() string
+	dirMutex       sync.RWMutex
+	dirArgsForCall []struct{}
+	dirReturns     struct {
+		result1 string
+	}
+	dirReturnsOnCall map[int]struct {
+		result1 string
+	}
 	FlushStub        func() error
 	flushMutex       sync.RWMutex
 	flushArgsForCall []struct{}
@@ -149,13 +158,31 @@ type FakeStore struct {
 	SetReadMemoryStub          func([]registry.ThreadMemory)
 	setReadMemoryMutex         sync.RWMutex
 	setReadMemoryArgsForCall   []FakeStoreSetReadMemoryArgs
-	UnbindStub                 func(string, forge.ThreadRef) error
-	unbindMutex                sync.RWMutex
-	unbindArgsForCall          []FakeStoreUnbindArgs
-	unbindReturns              struct {
+	TakeEventMemoryStub        func() map[string][]forge.Remembered
+	takeEventMemoryMutex       sync.RWMutex
+	takeEventMemoryArgsForCall []struct{}
+	takeEventMemoryReturns     struct {
+		result1 map[string][]forge.Remembered
+	}
+	takeEventMemoryReturnsOnCall map[int]struct {
+		result1 map[string][]forge.Remembered
+	}
+	UnbindStub        func(string, forge.ThreadRef) error
+	unbindMutex       sync.RWMutex
+	unbindArgsForCall []FakeStoreUnbindArgs
+	unbindReturns     struct {
 		result1 error
 	}
 	unbindReturnsOnCall map[int]struct {
+		result1 error
+	}
+	WriteEventMemoryStub        func(map[string][]forge.Remembered) error
+	writeEventMemoryMutex       sync.RWMutex
+	writeEventMemoryArgsForCall []FakeStoreWriteEventMemoryArgs
+	writeEventMemoryReturns     struct {
+		result1 error
+	}
+	writeEventMemoryReturnsOnCall map[int]struct {
 		result1 error
 	}
 	invocations      map[string][][]interface{}
@@ -223,6 +250,11 @@ type FakeStoreSetReadMemoryArgs struct {
 type FakeStoreUnbindArgs struct {
 	Arg1 string
 	Arg2 forge.ThreadRef
+}
+
+// FakeStoreWriteEventMemoryArgs holds the arguments of one call to WriteEventMemory.
+type FakeStoreWriteEventMemoryArgs struct {
+	Arg1 map[string][]forge.Remembered
 }
 
 func (fake *FakeStore) Bind(arg1 registry.Binding) error {
@@ -464,6 +496,58 @@ func (fake *FakeStore) DeliveredReturnsOnCall(i int, result1 differ.Delivered, r
 		result1 differ.Delivered
 		result2 bool
 	}{result1, result2}
+}
+
+func (fake *FakeStore) Dir() string {
+	fake.dirMutex.Lock()
+	ret, specificReturn := fake.dirReturnsOnCall[len(fake.dirArgsForCall)]
+	fake.dirArgsForCall = append(fake.dirArgsForCall, struct{}{})
+	stub := fake.DirStub
+	fakeReturns := fake.dirReturns
+	fake.recordInvocation("Dir", []interface{}{})
+	fake.dirMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) DirCallCount() int {
+	fake.dirMutex.RLock()
+	defer fake.dirMutex.RUnlock()
+	return len(fake.dirArgsForCall)
+}
+
+func (fake *FakeStore) DirCalls(stub func() string) {
+	fake.dirMutex.Lock()
+	defer fake.dirMutex.Unlock()
+	fake.DirStub = stub
+}
+
+func (fake *FakeStore) DirReturns(result1 string) {
+	fake.dirMutex.Lock()
+	defer fake.dirMutex.Unlock()
+	fake.DirStub = nil
+	fake.dirReturns = struct {
+		result1 string
+	}{result1}
+}
+
+func (fake *FakeStore) DirReturnsOnCall(i int, result1 string) {
+	fake.dirMutex.Lock()
+	defer fake.dirMutex.Unlock()
+	fake.DirStub = nil
+	if fake.dirReturnsOnCall == nil {
+		fake.dirReturnsOnCall = make(map[int]struct {
+			result1 string
+		})
+	}
+	fake.dirReturnsOnCall[i] = struct {
+		result1 string
+	}{result1}
 }
 
 func (fake *FakeStore) Flush() error {
@@ -1180,6 +1264,58 @@ func (fake *FakeStore) SetReadMemoryArgs() []FakeStoreSetReadMemoryArgs {
 	return args
 }
 
+func (fake *FakeStore) TakeEventMemory() map[string][]forge.Remembered {
+	fake.takeEventMemoryMutex.Lock()
+	ret, specificReturn := fake.takeEventMemoryReturnsOnCall[len(fake.takeEventMemoryArgsForCall)]
+	fake.takeEventMemoryArgsForCall = append(fake.takeEventMemoryArgsForCall, struct{}{})
+	stub := fake.TakeEventMemoryStub
+	fakeReturns := fake.takeEventMemoryReturns
+	fake.recordInvocation("TakeEventMemory", []interface{}{})
+	fake.takeEventMemoryMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) TakeEventMemoryCallCount() int {
+	fake.takeEventMemoryMutex.RLock()
+	defer fake.takeEventMemoryMutex.RUnlock()
+	return len(fake.takeEventMemoryArgsForCall)
+}
+
+func (fake *FakeStore) TakeEventMemoryCalls(stub func() map[string][]forge.Remembered) {
+	fake.takeEventMemoryMutex.Lock()
+	defer fake.takeEventMemoryMutex.Unlock()
+	fake.TakeEventMemoryStub = stub
+}
+
+func (fake *FakeStore) TakeEventMemoryReturns(result1 map[string][]forge.Remembered) {
+	fake.takeEventMemoryMutex.Lock()
+	defer fake.takeEventMemoryMutex.Unlock()
+	fake.TakeEventMemoryStub = nil
+	fake.takeEventMemoryReturns = struct {
+		result1 map[string][]forge.Remembered
+	}{result1}
+}
+
+func (fake *FakeStore) TakeEventMemoryReturnsOnCall(i int, result1 map[string][]forge.Remembered) {
+	fake.takeEventMemoryMutex.Lock()
+	defer fake.takeEventMemoryMutex.Unlock()
+	fake.TakeEventMemoryStub = nil
+	if fake.takeEventMemoryReturnsOnCall == nil {
+		fake.takeEventMemoryReturnsOnCall = make(map[int]struct {
+			result1 map[string][]forge.Remembered
+		})
+	}
+	fake.takeEventMemoryReturnsOnCall[i] = struct {
+		result1 map[string][]forge.Remembered
+	}{result1}
+}
+
 func (fake *FakeStore) Unbind(arg1 string, arg2 forge.ThreadRef) error {
 	fake.unbindMutex.Lock()
 	ret, specificReturn := fake.unbindReturnsOnCall[len(fake.unbindArgsForCall)]
@@ -1243,6 +1379,73 @@ func (fake *FakeStore) UnbindReturnsOnCall(i int, result1 error) {
 		})
 	}
 	fake.unbindReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *FakeStore) WriteEventMemory(arg1 map[string][]forge.Remembered) error {
+	fake.writeEventMemoryMutex.Lock()
+	ret, specificReturn := fake.writeEventMemoryReturnsOnCall[len(fake.writeEventMemoryArgsForCall)]
+	fake.writeEventMemoryArgsForCall = append(fake.writeEventMemoryArgsForCall, FakeStoreWriteEventMemoryArgs{arg1})
+	stub := fake.WriteEventMemoryStub
+	fakeReturns := fake.writeEventMemoryReturns
+	fake.recordInvocation("WriteEventMemory", []interface{}{arg1})
+	fake.writeEventMemoryMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) WriteEventMemoryCallCount() int {
+	fake.writeEventMemoryMutex.RLock()
+	defer fake.writeEventMemoryMutex.RUnlock()
+	return len(fake.writeEventMemoryArgsForCall)
+}
+
+func (fake *FakeStore) WriteEventMemoryCalls(stub func(map[string][]forge.Remembered) error) {
+	fake.writeEventMemoryMutex.Lock()
+	defer fake.writeEventMemoryMutex.Unlock()
+	fake.WriteEventMemoryStub = stub
+}
+
+func (fake *FakeStore) WriteEventMemoryArgsForCall(i int) map[string][]forge.Remembered {
+	fake.writeEventMemoryMutex.RLock()
+	defer fake.writeEventMemoryMutex.RUnlock()
+	argsForCall := fake.writeEventMemoryArgsForCall[i]
+	return argsForCall.Arg1
+}
+
+func (fake *FakeStore) WriteEventMemoryArgs() []FakeStoreWriteEventMemoryArgs {
+	fake.writeEventMemoryMutex.RLock()
+	defer fake.writeEventMemoryMutex.RUnlock()
+	args := make([]FakeStoreWriteEventMemoryArgs, len(fake.writeEventMemoryArgsForCall))
+	copy(args, fake.writeEventMemoryArgsForCall)
+	return args
+}
+
+func (fake *FakeStore) WriteEventMemoryReturns(result1 error) {
+	fake.writeEventMemoryMutex.Lock()
+	defer fake.writeEventMemoryMutex.Unlock()
+	fake.WriteEventMemoryStub = nil
+	fake.writeEventMemoryReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *FakeStore) WriteEventMemoryReturnsOnCall(i int, result1 error) {
+	fake.writeEventMemoryMutex.Lock()
+	defer fake.writeEventMemoryMutex.Unlock()
+	fake.WriteEventMemoryStub = nil
+	if fake.writeEventMemoryReturnsOnCall == nil {
+		fake.writeEventMemoryReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.writeEventMemoryReturnsOnCall[i] = struct {
 		result1 error
 	}{result1}
 }

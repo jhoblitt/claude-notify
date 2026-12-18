@@ -198,11 +198,13 @@ the `PostToolUse` hook (see [Owner inference](#owner-inference)).
 The state directory holds `bindings.yaml`, the bindings and opt-outs;
 `bindings.yaml.bak`, its previous version; `state.yaml`, what each session
 was last told about each thread, the facts waiting to be told, and what the
-daemon learned while it ran (below); and `lock`. Only you can read them.
+daemon learned while it ran (below); `events.yaml`, once a GitLab host is
+read, what its merge requests' events were (below); and `lock`. Only you
+can read them.
 Each file is written whole beside itself and
 renamed into place, the bindings before the state (the conversion from JSON,
 below, is the one exception: it writes the state first, so that writing the
-bindings completes it). Each begins with a
+bindings completes it). `bindings.yaml` and `state.yaml` each begin with a
 comment line saying what it holds and `Edit only while the daemon is
 stopped.`, then its format version: `version: 3` for `bindings.yaml` and
 `version: 4` for `state.yaml`. A `state.yaml` at version 3, as releases
@@ -301,6 +303,50 @@ reports their push access again: a wake that was due is held instead. A
 hold ends at most an hour after the start. A digest in flight dated after
 the start is not opened again, so its facts are sent again.
 
+`events.yaml` is a cache, kept apart from `state.yaml` and outside its
+rules. For each bound merge request on a GitLab host it holds what the last
+content read saw (the merge request's `updated_at`, state and labels) and
+the state and label events read for them, each its kind, who acted and the
+label's name, so that the first read after a start need not read the events
+again (see [What is read](#what-is-read)). Its comment line says what it
+holds, not to edit it, and that deleting it is safe; its format version is
+`version: 1`; it is written as the other files are, whole beside itself,
+only you able to read it, with the same quoting. The daemon writes it
+itself, after the end of a sweep and when the daemon stops, each only when
+what it holds changed since its last write, never for a hook, a command or a
+turn of the delivery clock; a sweep that read no events and found no merge
+request moved writes nothing. A write that fails changes nothing else: no
+sweep's outcome, no answer and no write of `state.yaml`. The daemon logs
+`storing the event memory failed; it is tried again at each sweep, and until
+it succeeds a restart may read events again` once as writes start to fail,
+and `storing the event memory succeeded again` once one works, trying again
+at each sweep.
+
+At start the daemon uses no entry of a merge request no longer bound or of a
+host not configured (the next write leaves them out), and none that no
+client could have made: more than 200 events or 1,000 labels, or a login, a
+label or another text longer than 255 characters. An entry answers a read
+only for a merge request whose `updated_at`, state and labels are still what
+it holds; any other is read afresh. A file that does not load is not used
+and is removed, and the daemon logs `events.yaml in the state directory did
+not load and was removed; reads start without it`. It does not load for the
+reasons given below for the other files, those about their versions and
+their bindings apart, and also when its version is not 1, when it holds an
+entry with no host or node id, an entry given twice or an event of a kind it
+does not know, or when it is larger than 64 MiB. One that is not a regular
+file of yours, or that cannot be read or removed, is not used and is left as
+it is: the daemon logs `events.yaml in the state directory is not a regular
+file of yours, or could not be read or removed; it is not used and was left
+as it is`. Remove what is there yourself if it should not be: once the path
+is free, the next write makes the file anew. Neither warning quotes the
+file, and the daemon starts. Losing the file, by deleting it, by a crash
+that leaves it as of its last write, or by a file that does not load, costs
+only reads: each merge request it does not describe is read as one the
+daemon never read (see [Pace](#pace)). A file deleted while the daemon runs
+is written again from memory at the next write; to have the events read
+afresh, delete it while the daemon is stopped. An older release never reads
+it, so going back to one needs nothing for it.
+
 When a write of `state.yaml` fails, the daemon logs `storing record failed`
 at error level as writes start to fail and once a sweep while they go on
 failing (the repeats between sweeps at debug level), goes on from what it
@@ -314,16 +360,18 @@ written by other people. It is data to whoever, or whatever, reads it: a Claude
 Code session you ask to fix a line reads it as it reads any text it is
 given, and text on a forge can carry instructions aimed at a session.
 
-With the daemon stopped you can edit either file by hand, in any YAML: block
-or flow style, comments, keys in any order, values quoted or not. An
+With the daemon stopped you can edit `bindings.yaml` and `state.yaml` by
+hand, in any YAML: block or flow style, comments, keys in any order, values
+quoted or not. An
 unquoted null in any of YAML's spellings (`null`, `Null`, `NULL`, `~`) or an
 empty value is read as empty; any other unquoted value of a text field is
 read as you wrote it. The daemon's next write keeps
 what the files hold but not your comments or layout; `bindings.yaml.bak`
 keeps the bindings file as it was read until the write after.
 
-A file that is present and does not load stops the daemon from starting;
-nothing is restored or reset behind your back. Under the systemd unit, stop
+A file that is present and does not load stops the daemon from starting
+(`events.yaml`, above, is the one exception); nothing is restored or reset
+behind your back. Under the systemd unit, stop
 the unit before you edit the file (`systemctl --user stop claude-notify`):
 the unit starts the daemon again every 30 seconds, so the first save that
 loads would start it in the middle of your edit, and a start that reads
@@ -416,8 +464,9 @@ Upgrading again after running a JSON release without removing the YAML
 files finds the JSON files beside them: the daemon keeps the YAML, moves the
 JSON aside unread with the warning above, and so drops anything bound under
 the JSON release in between; it survives only in the newest `.migrated`
-copy. To keep it, remove the three YAML files before starting the new
-release, so that the JSON files are converted.
+copy. To keep it, remove `bindings.yaml`, `bindings.yaml.bak` and
+`state.yaml` before starting the new release, so that the JSON files are
+converted.
 
 ## Delivery and receipts
 
@@ -1147,8 +1196,9 @@ Comments and inline comments (diff notes) are read, the newest
 as "added 1 commit" or "marked this merge request as draft", are never read.
 Who closed, reopened or merged a merge request, and who added or removed a
 label, come from GitLab's state and label events, the newest 100 of each,
-read when the state or the labels changed, and once for a merge request the
-daemon has not read since it started.
+read when the state or the labels changed, and once for a merge request
+whose events the daemon does not remember (see [The state
+files](#the-state-files)).
 
 A merge request's facts read as on GitHub, in GitLab's words:
 
@@ -1246,8 +1296,9 @@ What the reads cost:
 - its CI, when it is read: one request per three projects;
 - a merge request's comments: 1 request, or 3 to 7 when its state and label
   events are read too;
-- a merge request the daemon has not read since it started: up to 7 more
-  requests once, at most 4 such merge requests a minute;
+- a merge request whose events the daemon does not remember (see [What is
+  read](#what-is-read)): its events are 2 to 6 of those requests, read for
+  at most 4 such merge requests a minute;
 - a member lookup: 1 to 3 requests, its answer kept ten minutes;
 - at most 1,000 labels and 1,000 approvers of a merge request are read.
 
@@ -1681,9 +1732,8 @@ collapsed to one and `-` trimmed from both ends. At most 5 check names and
   reads are ordered, which thread it read least recently, and how many
   sweeps in a row each thread's reads failed or were put off, so those
   counts start again; each session's delivery retry counts, so a session
-  whose frames went undelivered may be sent one more; the GitLab provider's
-  memory of each merge request's events, so a restart costs a few extra
-  reads; the events a [monitor](#monitor) replays; and the reads and caps
+  whose frames went undelivered may be sent one more; the events a
+  [monitor](#monitor) replays; and the reads and caps
   [Owner inference](#owner-inference) keeps until the daemon restarts. What
   it keeps is in [The state files](#the-state-files).
 - On GitLab:
