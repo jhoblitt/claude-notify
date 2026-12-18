@@ -122,9 +122,9 @@ func (b ThreadBody) String() string {
 
 // BindResult is the body of a successful bind, watch or assign response.
 type BindResult struct {
-	// NotRegistered is set when the session the binding is for has run no
-	// hook since the daemon started: the binding stands, and takes effect
-	// for that session once it does.
+	// NotRegistered is set when the session the binding is for is not
+	// registered: the binding stands, and takes effect for that session
+	// once it runs a hook or its kept registration is confirmed.
 	NotRegistered bool `json:"not_registered,omitzero"`
 }
 

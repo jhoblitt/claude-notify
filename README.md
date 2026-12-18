@@ -347,8 +347,9 @@ tools, so their text reaches the session that way.
 
 - The daemon does not restart itself: run it under a service manager, such
   as the systemd unit above, or start it again by hand.
-- After the daemon restarts, a bound session gets nothing on its socket
-  until its next prompt or the end of its turn.
+- After the daemon restarts, a session may get nothing on its socket
+  until its next prompt or the end of its turn. See
+  [The daemon](docs/reference.md#the-daemon).
 - A session in bypass-permissions mode is never sent a digest on its
   socket; it gets each one at its next turn. See
   [The daemon](docs/reference.md#the-daemon).

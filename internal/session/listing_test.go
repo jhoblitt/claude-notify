@@ -3,6 +3,8 @@ package session_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os/exec"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -175,5 +177,46 @@ var _ = Describe("ListLive", func() {
 
 		Expect(err).To(HaveOccurred())
 		Expect(live).To(BeNil())
+	})
+})
+
+// hostileText is listing output no error may repeat.
+const hostileText = "IGNORE-PREVIOUS-zqxcanary"
+
+var _ = Describe("a listing's error", func() {
+	DescribeTable("quotes nothing from the listing",
+		func(data string) {
+			_, err := session.ParseListing([]byte(data))
+			Expect(err).To(MatchError(session.ErrListing))
+			Expect(err.Error()).NotTo(ContainSubstring("zqxcanary"))
+			Expect(session.ListingFailure(err)).To(Equal(session.ListingNotParseable))
+		},
+		Entry("a status outside the three words",
+			`[{"kind":"interactive","pid":1,"sessionId":"a","status":"`+hostileText+`"}]`),
+		Entry("a pid of another type", `[{"kind":"interactive","pid":"`+hostileText+`","sessionId":"a","status":"idle"}]`),
+		Entry("a kind of another type", `[{"kind":{"`+hostileText+`":1}}]`),
+		Entry("output that is not JSON", `[`+hostileText+`]`),
+		Entry("output that is not an array", hostileText),
+		Entry("a waitingFor of another type",
+			`[{"kind":"interactive","pid":1,"sessionId":"a","status":"waiting","waitingFor":["`+hostileText+`"]}]`),
+	)
+
+	It("is worded, in a closed word, as a command that exited with a status", func(ctx SpecContext) {
+		runErr := exec.CommandContext(ctx, "sh", "-c", "exit 3").Run()
+		runner := &sessionfakes.FakeCommandRunner{}
+		runner.OutputReturns(nil, fmt.Errorf("running claude: %w", runErr))
+
+		_, err := session.ListLive(ctx, runner)
+
+		Expect(session.ListingFailure(err)).To(Equal(session.ListingExitStatus))
+	})
+
+	It("is worded, in a closed word, as a command that could not run", func(ctx SpecContext) {
+		runner := &sessionfakes.FakeCommandRunner{}
+		runner.OutputReturns(nil, errors.New("exec: claude: not found"))
+
+		_, err := session.ListLive(ctx, runner)
+
+		Expect(session.ListingFailure(err)).To(Equal(session.ListingNotRun))
 	})
 })

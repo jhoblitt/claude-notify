@@ -197,6 +197,24 @@ var _ = Describe("socket digests", func() {
 		Expect(h.budget.CheckWakeCallCount()).To(BeZero())
 	})
 
+	It("logs a listing that fails, at a flush and at a tick, in a closed word that quotes none of its output", func() {
+		h.offer(s1, wake(state(1, "CLOSED")))
+		h.flush()
+		Expect(h.sender.SendCallCount()).To(Equal(1), "a frame is open, so a tick reads the listing")
+		h.lister.LiveStub = nil
+		h.lister.LiveReturns(nil, errors.Join(session.ErrListing, errors.New("status zqx-hostile-output unknown")))
+		h.offer(s2, wake(state(2, "CLOSED")))
+
+		h.flush()
+		h.advance(time.Minute)
+		h.tick()
+
+		out := h.logs.String()
+		Expect(out).To(ContainSubstring(`"msg":"reading the live listing failed; no frame written","reason":"not_parseable"`))
+		Expect(out).To(ContainSubstring(`"msg":"reading the live listing failed","reason":"not_parseable"`))
+		Expect(out).NotTo(ContainSubstring("zqx-hostile"))
+	})
+
 	It("writes nothing for a session that is not registered", func() {
 		h.offer("s9", wake(state(1, "CLOSED")))
 

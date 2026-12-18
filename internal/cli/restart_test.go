@@ -1,0 +1,381 @@
+package cli_test
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/jhoblitt/claude-notify/internal/cli"
+	"github.com/jhoblitt/claude-notify/internal/cli/clifakes"
+	"github.com/jhoblitt/claude-notify/internal/control"
+	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/deliver"
+	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/toy"
+	"github.com/jhoblitt/claude-notify/internal/monitor"
+	"github.com/jhoblitt/claude-notify/internal/session"
+)
+
+// listingRunner answers `gh auth token` with "tok" and `claude agents
+// --json` with the listing last set, failing while none is.
+type listingRunner struct {
+	mu      sync.Mutex
+	listing string
+}
+
+func (l *listingRunner) set(listing string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.listing = listing
+}
+
+func (l *listingRunner) runner() *clifakes.FakeCommandRunner {
+	run := &clifakes.FakeCommandRunner{}
+	run.OutputStub = func(_ context.Context, name string, args ...string) ([]byte, error) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		switch {
+		case name == "gh" && slices.Equal(args, []string{"auth", "token"}):
+			return []byte("tok\n"), nil
+		case name == "claude" && slices.Equal(args, []string{"agents", "--json"}) && l.listing != "":
+			return []byte(l.listing), nil
+		}
+		return nil, errors.New("no such program here")
+	}
+	return run
+}
+
+var _ = Describe("a session registered before the daemon restarts", func() {
+	const (
+		sessionID = "6d1e0c4a-2b7f-4f3e-9c55-1a8e3b2d7f90"
+		cleared   = "9f2a7c13-4e8d-4b6a-8f01-c3d5e7a9b2f4"
+		pid       = 4242
+	)
+
+	var (
+		token  string
+		thread forge.ThreadRef
+		tr     *toy.Reader
+		runner *listingRunner
+		edges  cli.TestEdges
+		ctl    string
+		sock   string
+		cwd    string
+		// frames are what was written to the session's socket, one a
+		// connection.
+		frames chan string
+		// logs are what the daemons and the commands logged; outputs every
+		// reply, command output and monitor line.
+		logs    []*syncBuffer
+		outputs []string
+	)
+
+	// put makes the thread, the account's own, read in state with head,
+	// whose checks are none.
+	put := func(state, head string) {
+		tr.Put(forge.Detection{
+			Ref: thread, NodeID: "T_1", RepoID: "R_fleet", Kind: forge.Change, State: state,
+			UpdatedAt: time.Now().Add(-time.Hour), HeadOID: head, ViewerIsAuthor: true,
+		}, forge.Content{Totals: map[forge.ItemKind]int{}})
+		tr.PutChecks("T_1", forge.HeadChecks{HeadOID: head, Checks: []forge.Check{}})
+	}
+
+	listed := func(id string) string {
+		return `[{"kind":"interactive","pid":` + strconv.Itoa(pid) + `,"sessionId":"` + id + `","status":"idle"}]`
+	}
+
+	git := func(args ...string) string {
+		GinkgoHelper()
+		cmd := exec.Command("git", append([]string{
+			"-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+		}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+		out, err := cmd.CombinedOutput()
+		Expect(err).NotTo(HaveOccurred(), "git %v: %s", args, out)
+		return strings.TrimSpace(string(out))
+	}
+
+	BeforeEach(func() {
+		// Assembled at run time, and unlike anything else a spec writes.
+		token = "zqx-" + strconv.Itoa(os.Getpid()) + "-session-socket-token-qzx"
+		GinkgoT().Setenv("CLAUDE_NOTIFY_INTERVAL", "100ms")
+		GinkgoT().Setenv("CLAUDE_NOTIFY_LOG_LEVEL", "debug")
+		thread = forge.ThreadRef{Host: "toy.test", Repo: "fleet/east", Space: "change", Number: 1}
+		p := toy.New()
+		tr = p.Reader("toy.test")
+		tr.SetAccount("toy-me", nil)
+		tr.SetBudget(forge.Budget{Remaining: 5000, ResetAt: time.Now().Add(time.Hour)})
+		put("active", strings.Repeat("1", 40))
+		gh := newFakeGitHub(nil)
+		runner = &listingRunner{}
+		edges = cli.TestEdges{Run: runner.runner(), GitHubAPI: gh.URL, Providers: func() (*forge.Registry, []forge.Host) {
+			reg, err := forge.NewRegistry(github.New(), p)
+			Expect(err).NotTo(HaveOccurred())
+			return reg, []forge.Host{
+				{Name: "github.com", Provider: "github", Web: "https://github.com"},
+				{Name: "toy.test", Provider: "toy", Web: "https://toy.test"},
+			}
+		}}
+		ctl = control.SocketPath(runtimeDir())
+		logs, outputs = nil, nil
+
+		cwd = filepath.Join(home, "work")
+		Expect(os.Mkdir(cwd, 0o700)).To(Succeed())
+		git("init", "-q")
+		git("commit", "-q", "--allow-empty", "-m", "work")
+
+		socks := filepath.Join(home, "cc")
+		Expect(os.Mkdir(socks, 0o700)).To(Succeed())
+		sock = filepath.Join(socks, strconv.Itoa(pid)+".sock")
+		var lc net.ListenConfig
+		ln, err := lc.Listen(context.Background(), "unix", sock)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(ln.Close)
+		frames = make(chan string, 8)
+		go func() {
+			for {
+				conn, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				raw, _ := bufio.NewReader(conn).ReadString(0) //nolint:errcheck // EOF ends the frame
+				_ = conn.Close()                              //nolint:errcheck // read to the end already
+				frames <- raw
+			}
+		}()
+	})
+
+	// start runs the daemon command until the returned stop is called, and
+	// waits until it answers.
+	start := func(ctx context.Context) (stop func()) {
+		GinkgoHelper()
+		runCtx, cancel := context.WithCancel(ctx)
+		buf := &syncBuffer{}
+		logs = append(logs, buf)
+		done := make(chan error, 1)
+		go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, buf) }()
+		Eventually(func() error {
+			_, err := control.Call(ctx, ctl, control.Request{Op: control.OpStatus})
+			return err
+		}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+		stopped := false
+		stop = func() {
+			if stopped {
+				return
+			}
+			stopped = true
+			cancel()
+			Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+		}
+		DeferCleanup(stop)
+		return stop
+	}
+
+	call := func(ctx context.Context, op, id string, body any) control.Response {
+		GinkgoHelper()
+		raw, err := json.Marshal(body)
+		Expect(err).NotTo(HaveOccurred())
+		resp, err := control.Call(ctx, ctl, control.Request{Op: op, Session: id, Body: raw})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp.OK).To(BeTrue(), "%s: %s", op, resp.Outcome)
+		outputs = append(outputs, string(resp.Body))
+		return resp
+	}
+
+	hook := func(event, source, mode string) daemon.HookBody {
+		return daemon.HookBody{Event: event, Source: source, Socket: sock, Token: token, Cwd: cwd, Mode: mode}
+	}
+
+	status := func(ctx context.Context) daemon.StatusResult {
+		GinkgoHelper()
+		resp := call(ctx, control.OpStatus, "", nil)
+		var st daemon.StatusResult
+		Expect(json.Unmarshal(resp.Body, &st)).To(Succeed())
+		out, errs := &syncBuffer{}, &syncBuffer{}
+		// The command installs the process's default logger, writing to errs.
+		logs = append(logs, errs)
+		Expect(cli.Run(ctx, []string{"status", "--pending"}, nil, out, errs)).To(Succeed())
+		outputs = append(outputs, out.String())
+		return st
+	}
+
+	sessionIn := func(st daemon.StatusResult, id string) daemon.SessionStatus {
+		for _, s := range st.Sessions {
+			if s.Session == id {
+				return s
+			}
+		}
+		return daemon.SessionStatus{}
+	}
+
+	detects := func() int {
+		n := 0
+		for _, c := range tr.Calls() {
+			if c == "Detect:T_1" {
+				n++
+			}
+		}
+		return n
+	}
+
+	// sweeps waits for n more sweeps that read the thread to begin, so the
+	// sweep before them has ended.
+	sweeps := func(n int) {
+		GinkgoHelper()
+		from := detects()
+		Eventually(detects).WithTimeout(timeout).WithPolling(polling).Should(BeNumerically(">=", from+n))
+	}
+
+	// register runs the first daemon: the session registers with mode,
+	// binds the thread, and the thread is baselined; then the daemon stops.
+	register := func(ctx context.Context, mode string) {
+		GinkgoHelper()
+		runner.set(listed(sessionID))
+		stop := start(ctx)
+		call(ctx, control.OpHook, sessionID, hook(deliver.EventSessionStart, session.SourceStartup, mode))
+		call(ctx, control.OpBind, sessionID,
+			daemon.ThreadBody{Host: thread.Host, Repo: thread.Repo, Space: thread.Space, Number: thread.Number})
+		sweeps(2)
+		stop()
+		Expect(frames).NotTo(Receive(), "nothing woke the session before the restart")
+	}
+
+	file := func() string { return filepath.Join(runtimeDir(), "claude-notify", session.RegistrationsFile) }
+
+	// tokenNowhere checks the token is in no log line, no reply, no output
+	// and no file but the registrations file.
+	tokenNowhere := func() {
+		GinkgoHelper()
+		var all strings.Builder
+		for _, l := range logs {
+			all.WriteString(l.String())
+		}
+		Expect(all.String()).To(ContainSubstring(`"level":"DEBUG"`), "logged at debug level")
+		Expect(strings.Contains(all.String(), token)).To(BeFalse(), "the token is in it")
+		for _, out := range outputs {
+			Expect(strings.Contains(out, token)).To(BeFalse(), "the token is in it")
+		}
+		Expect(filepath.WalkDir(home, func(path string, e fs.DirEntry, err error) error {
+			if err != nil || !e.Type().IsRegular() || path == file() {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(strings.Contains(string(raw), token)).To(BeFalse(), "file %s", path)
+			return nil
+		})).To(Succeed())
+	}
+
+	// monitorUntil reads a monitor's lines, the replay first, until each of
+	// want is in one of them.
+	monitorUntil := func(ctx context.Context, want ...string) {
+		GinkgoHelper()
+		raw, err := json.Marshal(daemon.MonitorBody{Replay: monitor.Keep})
+		Expect(err).NotTo(HaveOccurred())
+		readCtx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		_, st, err := control.Open(readCtx, ctl, control.Request{Op: control.OpMonitor, Body: raw})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(st.Close)
+		var lines []string
+		seen := func(w string) bool {
+			return slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, w) })
+		}
+		for slices.ContainsFunc(want, func(w string) bool { return !seen(w) }) {
+			var fr daemon.MonitorFrame
+			Expect(st.Next(&fr)).To(Succeed(), "lines so far: %v", lines)
+			lines = append(lines, fr.Kind+": "+fr.Subject+" "+fr.Text)
+			outputs = append(outputs, lines[len(lines)-1])
+		}
+	}
+
+	It("is written to once a live listing confirms it, with no hook in between, and nothing is written before",
+		func(ctx SpecContext) {
+			register(ctx, "default")
+			fi, err := os.Lstat(file())
+			Expect(err).NotTo(HaveOccurred(), "a clean stop leaves the file")
+			Expect(fi.Mode()).To(Equal(fs.FileMode(0o600)))
+			put("done", strings.Repeat("1", 40))
+			runner.set("")
+
+			start(ctx)
+			sweeps(3)
+
+			Expect(frames).NotTo(Receive(), "nothing is written before a listing confirms the session")
+			Expect(sessionIn(status(ctx), sessionID).Registered).To(BeFalse())
+
+			runner.set(listed(sessionID))
+			var frame string
+			Eventually(frames).WithTimeout(timeout).WithPolling(polling).Should(Receive(&frame))
+			auth, rest, _ := strings.Cut(frame, "\n")
+			// Compared so that a failure prints no token.
+			Expect(strings.Compare(auth, `{"type":"auth","token":"`+token+`"}`)).To(BeZero(),
+				"the frame opens with the token's auth line")
+			Expect(rest).To(ContainSubstring(`"type":"user"`))
+			Expect(rest).To(ContainSubstring("fleet/east"))
+			st := sessionIn(status(ctx), sessionID)
+			Expect(st.Registered).To(BeTrue())
+			Expect(st.PID).To(Equal(pid))
+			Expect(st.Mode).To(Equal("default"))
+
+			// The session's own push, its head a commit in its directory, is
+			// suppressed: the restored working directory is used.
+			put("done", git("rev-parse", "HEAD"))
+			monitorUntil(ctx, "over its socket", "for "+sessionID[:8]+": the session's own push; never shown")
+
+			// A /clear in the session moves its bindings to its new id.
+			call(ctx, control.OpHook, cleared, hook(deliver.EventSessionStart, session.SourceClear, "default"))
+			after := status(ctx)
+			Expect(sessionIn(after, cleared).Bindings).To(HaveLen(1))
+			Expect(sessionIn(after, sessionID).Bindings).To(BeEmpty())
+
+			tokenNowhere()
+			raw, err := os.ReadFile(file())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(strings.Contains(string(raw), `"id":"`+cleared+`"`)).To(BeTrue(), "the hook's registration replaced the entry")
+			Expect(strings.Contains(string(raw), sessionID)).To(BeFalse(), "the cleared session's entry is gone")
+		})
+
+	It("keeps a recorded bypass-permissions mode, which gets no socket digest", func(ctx SpecContext) {
+		register(ctx, deliver.ModeBypass)
+		put("done", strings.Repeat("1", 40))
+
+		start(ctx)
+		Eventually(func() bool { return sessionIn(status(ctx), sessionID).Registered }).
+			WithTimeout(timeout).WithPolling(polling).Should(BeTrue())
+		sweeps(3)
+
+		Expect(sessionIn(status(ctx), sessionID).Mode).To(Equal(deliver.ModeBypass))
+		Expect(frames).NotTo(Receive(), "a bypass-permissions session gets nothing on its socket")
+		tokenNowhere()
+	})
+
+	It("starts with no registrations when the file does not load, removing it with a warning that quotes nothing",
+		func(ctx SpecContext) {
+			Expect(os.MkdirAll(filepath.Dir(file()), 0o700)).To(Succeed())
+			Expect(os.WriteFile(file(), []byte(`{"version":1,"sessions":"`+token+`"}`), 0o600)).To(Succeed())
+
+			start(ctx)
+
+			Expect(sessionIn(status(ctx), sessionID).Registered).To(BeFalse())
+			_, err := os.Lstat(file())
+			Expect(err).To(MatchError(fs.ErrNotExist))
+			Expect(logs[0].String()).To(ContainSubstring(`"level":"WARN","msg":"session registrations file did not load; removed"`))
+			Expect(strings.Contains(logs[0].String(), token)).To(BeFalse(), "the token is in it")
+		})
+})

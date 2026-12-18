@@ -463,7 +463,8 @@ func (d *Deliverer) Flush(ctx context.Context) {
 	}
 	live, err := d.list(ctx)
 	if err != nil {
-		d.log.WarnContext(ctx, "reading the live listing failed; no frame written", slog.Any("error", err))
+		d.log.WarnContext(ctx, "reading the live listing failed; no frame written",
+			slog.String("reason", session.ListingFailure(err)))
 		d.noteNoListing(len(cands))
 		return
 	}

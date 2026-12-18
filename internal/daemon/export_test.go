@@ -27,5 +27,8 @@ func (d *Daemon) SetAfter(after func(time.Duration) <-chan time.Time) { d.after 
 // host they retry is available.
 func (d *Daemon) RetryUnavailable(ctx context.Context) { d.retryUnavailable(ctx) }
 
+// SweepOnce is one turn of the loop Run runs every Config.Interval.
+func (d *Daemon) SweepOnce(ctx context.Context) { d.sweepOnce(ctx) }
+
 // Tick is one turn of the loop Run runs every Config.TickInterval.
 func (d *Daemon) Tick(ctx context.Context) { d.tick(ctx) }

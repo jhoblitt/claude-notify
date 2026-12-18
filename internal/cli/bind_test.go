@@ -196,7 +196,9 @@ var _ = Describe("binding commands", func() {
 		lines := strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
 		Expect(lines).To(HaveLen(2))
 		Expect(lines[0]).To(Equal("subscribed github.com/o/r#5 for session sess-typo"))
-		Expect(lines[1]).To(HavePrefix("note: the daemon has not seen session sess-typo since it started; "))
+		Expect(lines[1]).To(Equal("note: the daemon has not seen session sess-typo since it started; " +
+			"the binding takes effect when that session next runs a hook or its kept registration is confirmed " +
+			`(see "The daemon" in the reference; check the id with ` + "`claude-notify status`)"))
 	})
 
 	It("reports an unknown refusal by its outcome, reduced", func(ctx SpecContext) {

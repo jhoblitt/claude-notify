@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -108,7 +109,9 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 			pol.SetViewer(h.Name, h.Account)
 		}
 	}
-	dir := session.NewDirectory()
+	// Beside the control socket, in the directory Listen made the user's
+	// own: the file holds the sessions' socket tokens.
+	dir := session.OpenDirectory(filepath.Join(filepath.Dir(socket), session.RegistrationsFile), slog.Default())
 	infer := inferLookup(cfg)
 	// One log, so a monitor sees what the deliverer does beside the sweep.
 	events := monitor.New(time.Now, monitor.Options{})

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/exec"
 )
 
 //go:generate go tool counterfeiter -generate
@@ -53,6 +54,29 @@ func ListLive(ctx context.Context, run CommandRunner) ([]Live, error) {
 	return ParseListing(out)
 }
 
+// Why a live listing could not be read, as ListingFailure words it.
+const (
+	ListingNotRun       = "could_not_run"
+	ListingExitStatus   = "exit_status"
+	ListingNotParseable = "not_parseable"
+)
+
+// ListingFailure words in a closed word why reading the live listing failed
+// with err: ListingNotParseable for output ParseListing refused,
+// ListingExitStatus for a command that ran and failed, else ListingNotRun.
+// A log line gives the word, never err's text, which may carry what the
+// command or its runner reported.
+func ListingFailure(err error) string {
+	var exit *exec.ExitError
+	switch {
+	case errors.Is(err, ErrListing):
+		return ListingNotParseable
+	case errors.As(err, &exit):
+		return ListingExitStatus
+	}
+	return ListingNotRun
+}
+
 // ParseListing parses the output of `claude agents --json` into its
 // interactive sessions. The listing is an array of objects, each with a
 // string kind: interactive sessions carry a pid, a sessionId and a status,
@@ -64,7 +88,8 @@ func ListLive(ctx context.Context, run CommandRunner) ([]Live, error) {
 // listing, since a silent mis-parse would send a message to the wrong
 // session. A name is only ever shown, so one that is absent or not a string
 // is taken as no name and fails nothing. Fields it does not use are
-// ignored.
+// ignored. Its error wraps ErrListing and says in fixed words what was
+// wrong, quoting nothing from data.
 func ParseListing(data []byte) ([]Live, error) {
 	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
 		return nil, fmt.Errorf("parsing live listing: %w: not a JSON array", ErrListing)
@@ -72,8 +97,8 @@ func ParseListing(data []byte) ([]Live, error) {
 	// Objects decode to maps, not structs, because encoding/json matches
 	// struct fields case-insensitively and a renamed "PID" must not pass.
 	var entries []map[string]json.RawMessage
-	if err := json.Unmarshal(data, &entries); err != nil {
-		return nil, fmt.Errorf("parsing live listing: %w: %w", ErrListing, err)
+	if json.Unmarshal(data, &entries) != nil {
+		return nil, fmt.Errorf("parsing live listing: %w: not an array of objects", ErrListing)
 	}
 	live := make([]Live, 0, len(entries))
 	for i, e := range entries {
@@ -89,7 +114,7 @@ func ParseListing(data []byte) ([]Live, error) {
 }
 
 // liveEntry parses one listing entry; ok is false for an entry of a kind
-// other than interactive, which is skipped.
+// other than interactive, which is skipped. Its error is in fixed words.
 func liveEntry(e map[string]json.RawMessage) (Live, bool, error) {
 	if e == nil {
 		return Live{}, false, errors.New("entry is null")
@@ -120,7 +145,7 @@ func liveEntry(e map[string]json.RawMessage) (Live, bool, error) {
 	switch l.Status {
 	case StatusIdle, StatusBusy, StatusWaiting:
 	default:
-		return Live{}, false, fmt.Errorf("status %q unknown", l.Status)
+		return Live{}, false, errors.New("status not one of idle, busy and waiting")
 	}
 	if raw, ok := e["waitingFor"]; ok && !isNull(raw) {
 		var waitingFor string
@@ -138,14 +163,15 @@ func liveEntry(e map[string]json.RawMessage) (Live, bool, error) {
 	return l, true, nil
 }
 
-// field decodes the required, non-null field name of e into v.
+// field decodes the required, non-null field name of e into v. Its error
+// names the field, one of the caller's, and nothing the field held.
 func field(e map[string]json.RawMessage, name string, v any) error {
 	raw, ok := e[name]
 	if !ok || isNull(raw) {
 		return fmt.Errorf("%s missing", name)
 	}
-	if err := json.Unmarshal(raw, v); err != nil {
-		return fmt.Errorf("decoding %s: %w", name, err)
+	if json.Unmarshal(raw, v) != nil {
+		return fmt.Errorf("%s of the wrong type", name)
 	}
 	return nil
 }

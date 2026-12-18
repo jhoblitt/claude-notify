@@ -33,6 +33,15 @@ carry instructions aimed at the session that reads it.
   queries and REST GETs. The GitLab client's transport enforces that by
   building each request it sends from the parts it judged.
 
+A session's messaging token lets whoever holds it write to that session.
+It reaches the daemon in a hook's request and leaves it only in a frame
+written to that session's own socket; on disk it is only in the runtime
+directory's `sessions.json` and the temporary file each write of that file
+goes through ("The daemon" in `docs/reference.md`). No log line at any
+level, no error and no command's output may carry it; a type that holds it
+renders without it (`session.Registration`'s String, GoString and
+LogValue); and a spec uses a made-up token, never a live one.
+
 A change that prints a field of a fact, a forge type or an API response
 directly, or builds session text outside `internal/digest`, is a defect,
 whatever the field holds today. The property specs in `internal/digest`,
@@ -60,7 +69,9 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
   only, and the monitors attached to it.
 - `internal/policy`: wake, hold or drop for each fact; wake budgets; who is named.
 - `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, and their conversion from the JSON files of earlier releases.
-- `internal/session`: registered sessions, the live listing from `claude agents --json`, the socket writer.
+- `internal/session`: registered sessions and the runtime directory's
+  `sessions.json` that keeps them, socket tokens included, across a
+  restart; the live listing from `claude agents --json`; the socket writer.
 - `internal/version`: the version the toolchain stamped into the binary.
 - `plugins/thread-notify`: the Claude Code plugin that
   `.claude-plugin/marketplace.json` lists: the four hooks and the

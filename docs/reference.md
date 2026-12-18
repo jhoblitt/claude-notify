@@ -120,6 +120,34 @@ the account again after an `interval`, then after twice the last wait, at
 most 30 minutes, until it can, when it logs `host available`. It exits only
 when it can read no host's account, with the first host's error.
 
+Beside its control socket the daemon keeps the sessions' registrations, in
+`$XDG_RUNTIME_DIR/claude-notify/sessions.json`: for each registered session
+its id, process id, working directory, permission mode, messaging socket
+and that socket's token. The token lets anything that has it write to the
+session, so the file is the daemon's own, mode 0600 in the 0700 directory,
+and the token is written nowhere else but, for the instant of each write,
+a temporary file beside it, which a crash can leave until the daemon's next
+start removes it. By default the directory is your runtime directory,
+which the system clears at logout or reboot; with `runtime-dir` set to a
+directory on disk, the file stays until the daemon rewrites or removes it.
+The daemon writes the file when a registration is added, changed, moved by
+a `/clear` or dropped, and leaves it when it stops; it holds only
+registrations whose socket is still there.
+
+At start the daemon reads the file back. It drops at once a registration
+whose socket is not there under its process id, and uses one only once a
+live listing it reads after starting shows that session with the same
+process id, the socket is still there and is a socket of yours, and no
+session that registered since holds that process id or socket: until then
+the session is not registered, and the daemon reads the listing again at
+each sweep and at each `status`. A registration the listing does not confirm
+is dropped; a listing that cannot be read confirms and drops nothing. A
+session's next hook registers it as before, whatever the file held. A file
+that is not a regular file of yours with mode 0600, in a directory of yours
+that no one else may enter, or that does not read as this version's, is
+removed with the warning `session registrations file did not load; removed`,
+and the daemon starts with no registrations.
+
 With more than one host, each host's reads in a sweep end at a deadline of
 `sweep-timeout` divided by twice the number of hosts, so one slow host costs
 the others none of their share; a host with reads due has its token looked
@@ -671,7 +699,8 @@ control: any process running as you outside the sandbox can reach the
 control socket and the state files.
 
 A binding for a session id the daemon has not seen since it started is
-made, with a note: it takes effect when that session next runs a hook, or
+made, with a note: it takes effect when that session next runs a hook or
+its kept registration is confirmed (see [The daemon](#the-daemon)), or
 never, if the id is wrong.
 
 ### Owner inference
@@ -679,7 +708,8 @@ never, if the id is wrong.
 When the daemon reads github.com, a session is also bound, as owner and
 with no command, to the pull requests it creates with `gh pr create`. Every
 `infer-every`, and at the next sweep after a session first registers or
-starts, the daemon reads which pull
+starts, or after a listing confirms registrations kept from before a
+restart, the daemon reads which pull
 requests the running sessions created and binds each one that is open, that
 GitHub reports your account authored, that no session owns, and that no
 `unsubscribe` opted out, to the session that created it, once that session
@@ -1238,7 +1268,7 @@ first eight characters of its id. A monitor never reads the listing itself.
 |---|---|
 | `sweep` | a sweep ended, with its outcome before its state is written (`ok`, `partial`, `budget_floor`, `detect_failed`) and how many threads it read |
 | `fact` | a fact generated for a bound thread, in the line a digest would print for it beside the facts that came with it; one line for each session bound to the thread. A fact a digest prints no line of its own for, such as a new review its review line already tells, or items counted on an earlier line, has no `fact` line and no line for its decision |
-| `queued` | the fact wakes its session and is queued for it, with why it wakes; `(not registered, waiting)` when the session has not run a hook since the daemon started |
+| `queued` | the fact wakes its session and is queued for it, with why it wakes; `(not registered, waiting)` when the session has not run a hook since the daemon started and no registration it had before is confirmed |
 | `held` | the fact waits for the session's next digest, whatever starts it, and why; or the wake budget holds back a thread's wake facts |
 | `dropped` | the fact is the session's or the account's own action coming back, and is never shown |
 | `waiting` | wake facts wait for a session and no frame goes to its socket, and why |
@@ -1297,7 +1327,8 @@ a ninth fails with `the daemon already has 8 monitors attached; close one
 and try again (too_many_monitors)`. When the daemon goes away, `monitor`
 says so in one line and tries again every 3 seconds until it is back, then
 says so and prints its replay as on a first attach. A restarted daemon
-knows a session only once it is bound or has run a hook: when it does not
+knows a session only once it is bound, has run a hook or has its
+registration from before the restart confirmed: when it does not
 know the `--session` a monitor attached with before, `monitor` says `the
 daemon does not know session ID yet; trying again every 3s` once and keeps
 trying; when the id now begins more than one session's, or a first attach
@@ -1516,17 +1547,17 @@ collapsed to one and `-` trimmed from both ends. At most 5 check names and
   wake.
 - Restarting itself: the daemon exits when it can read no host's account at
   start, so a service manager or a person must start it again.
-- Keeping state in memory across a restart: a restarted daemon forgets which
-  digests were in flight, so their facts are sent again, and each session's
-  permission mode until that session's next turn. Wake budgets start again
+- Picking up where it left off after a restart: a restarted daemon forgets which
+  digests were in flight, so their facts are sent again. Wake budgets start again
   and remembered push access is forgotten, so an author whose push access
   GitHub reports only with a review wakes nothing until their next review.
-  It also forgets which sessions registered, so a bound session gets nothing
-  on its socket until one of its hooks runs again (its next prompt or the
-  end of its turn); what waited is delivered then. A `/clear` in a session
-  before then, or while the daemon is down, leaves the old session's
-  bindings under its old id: the daemon logs a warning, `status` shows that
-  id as `not registered (bindings can be moved with assign)`, and
+  A session gets nothing on its socket until its kept registration is
+  confirmed (see [The daemon](#the-daemon)) or, when it is not, until one of
+  its hooks runs again (its next prompt or the end of its turn); what waited
+  is delivered then. A `/clear` in a session before its registration is
+  confirmed, or while the daemon is down, leaves the old session's bindings
+  under its old id: the daemon logs a warning, `status` shows that id as
+  `not registered (bindings can be moved with assign)`, and
   `claude-notify assign` moves each thread to the new id.
 - On GitLab:
   - merged-results and merge-train pipelines: CI from them is not reported;

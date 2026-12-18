@@ -247,13 +247,14 @@ func refusal(resp control.Response, title string) error {
 	return fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome, title))
 }
 
-// noteUnregistered prints a line when the daemon has not seen session
-// register: the binding stands and takes effect once the session runs a
-// hook, or never, if the id is wrong.
+// noteUnregistered prints a line when session is not registered with the
+// daemon: the binding stands and takes effect once the session runs a hook
+// or its kept registration is confirmed, or never, if the id is wrong.
 func noteUnregistered(w io.Writer, res daemon.BindResult, session string) {
 	if res.NotRegistered {
 		fmt.Fprintf(w, "note: the daemon has not seen session %s since it started; "+
-			"the binding takes effect when that session next runs a hook (check the id with `claude-notify status`)\n",
+			"the binding takes effect when that session next runs a hook or its kept registration is confirmed "+
+			"(see \"The daemon\" in the reference; check the id with `claude-notify status`)\n",
 			digest.Reduce(session, maxName))
 	}
 }
