@@ -62,6 +62,10 @@ type Store interface {
 	Rebind(t forge.ThreadRef, from, to string) error
 	OptedOut(t forge.ThreadRef) bool
 	MoveSession(from, to string) error
+	// ReadMemory and SetReadMemory hold the read memory a restart keeps
+	// (learned.go).
+	ReadMemory() []registry.ThreadMemory
+	SetReadMemory(entries []registry.ThreadMemory)
 }
 
 // Policy decides facts and remembers push access: *policy.Policy.
@@ -495,6 +499,7 @@ func New(deps Deps, cfg Config) (*Daemon, error) {
 		sweep:      SweepStatus{Outcome: SweepNone},
 	}
 	d.noteUnavailable()
+	d.restoreLearned(deps.Clock.Now())
 	return d, nil
 }
 
@@ -519,6 +524,7 @@ func (d *Daemon) Run(ctx context.Context, l Listener) error {
 	err := <-served
 	cancel()
 	wg.Wait()
+	d.stopped()
 	if err != nil {
 		return fmt.Errorf("serving control socket: %w", err)
 	}

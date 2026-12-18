@@ -272,6 +272,7 @@ func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 	d.recordSweep(now, outcome, sweeps)
 	d.noteSwept(outcome, threads)
 	d.deps.Deliverer.Flush(ctx)
+	d.keep()
 	if !d.flushState(ctx, true) {
 		d.unsaved(sweeps, threads)
 	}

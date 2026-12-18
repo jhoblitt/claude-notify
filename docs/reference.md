@@ -192,8 +192,9 @@ the `PostToolUse` hook (see [Owner inference](#owner-inference)).
 
 The state directory holds `bindings.yaml`, the bindings and opt-outs;
 `bindings.yaml.bak`, its previous version; `state.yaml`, what each session
-was last told about each thread and the facts waiting to be told; and
-`lock`. Only you can read them. Each file is written whole beside itself and
+was last told about each thread, the facts waiting to be told, and what the
+daemon learned while it ran (below); and `lock`. Only you can read them.
+Each file is written whole beside itself and
 renamed into place, the bindings before the state (the conversion from JSON,
 below, is the one exception: it writes the state first, so that writing the
 bindings completes it). Each begins with a
@@ -210,21 +211,48 @@ escape for each newline, tab and character that is not printable, so every
 text a forge gave comes back as it was.
 
 `bindings.yaml` is written whenever a binding changes. `state.yaml` is
-written at the end of each sweep when anything in it is unsaved, however
-many threads changed; after a hook or a command that changed it, before
+written at the end of each sweep when anything in it is unsaved (some
+changes to what the daemon learned wait for the next write: see below),
+however many threads changed; after a hook or a command that changed it, before
 its answer; after a turn of the delivery clock (`tick-interval`) that
 changed it; and when the daemon stops. An `unbind`, an `assign` and the
 move of a cleared session's bindings write it at once with the bindings.
 
 A crash, a kill or a power cut costs only what changed since the last
-write: at the next start the daemon reads each bound thread again against
-what `state.yaml` says the session was last told, so a fact made since is
-made again, and one delivered since may be delivered a second time. No fact
+write: the next start goes on from what `state.yaml` held then, the records
+and what the daemon had learned with them, so a thread that changed since
+is read again and one that did not is not, a fact made since is made again,
+and one delivered since may be delivered a second time. No fact
 is lost but one: the change of owner an `assign` tells the former owner is
 made by nothing that is read again, so it is written before `assign`
 answers, and a crash between the `assign`'s rebinding and that write loses
 it. When it cannot be written, `assign` fails with `binding changed; the
 former owner could not be told`.
+
+What the daemon learned while it ran is kept in `state.yaml` with the
+records, so that a stop and a start lose none of it:
+
+- `threads`: for each bound thread, what its last content read and its last
+  check read saw (the thread's `updated_at` and `fingerprint`, its head and
+  rollup) and when each was made, since when a check has been running on
+  that head, and the head and rollup its last
+  detection showed and when either last changed. After a start, a thread
+  whose detection still shows what its last content read saw is not read
+  again, and its checks are read when they would have been had the daemon
+  not stopped, a push just before the stop keeping its `fast-ci-window`.
+  Each entry carries a `check`, a digest of the entry and of the records
+  of the thread's bindings as they were written. At start the daemon drops
+  an entry whose `check` no longer matches, because a person edited the
+  entry or a record of the thread, one whose thread is no longer bound, and
+  one whose host is not configured, and reads those threads afresh; it
+  drops a time later than the start.
+
+A change that only forgets something, or only moves the time of a read, is
+written with the next write and when the daemon stops, so a sweep that
+changes nothing still writes nothing. After a crash, what the daemon learned
+is as of the last write, like the records it was written with: a thread is
+at worst read once more than it would have been, never skipped, since a
+thread's entry is never written ahead of its records.
 
 When a write of `state.yaml` fails, the daemon logs `storing record failed`
 at error level as writes start to fail and once a sweep while they go on

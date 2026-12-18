@@ -94,6 +94,15 @@ type FakeStore struct {
 	pendingSessionsReturnsOnCall map[int]struct {
 		result1 []string
 	}
+	ReadMemoryStub        func() []registry.ThreadMemory
+	readMemoryMutex       sync.RWMutex
+	readMemoryArgsForCall []struct{}
+	readMemoryReturns     struct {
+		result1 []registry.ThreadMemory
+	}
+	readMemoryReturnsOnCall map[int]struct {
+		result1 []registry.ThreadMemory
+	}
 	RebindStub        func(forge.ThreadRef, string, string) error
 	rebindMutex       sync.RWMutex
 	rebindArgsForCall []FakeStoreRebindArgs
@@ -112,10 +121,13 @@ type FakeStore struct {
 	setDeliveredReturnsOnCall map[int]struct {
 		result1 error
 	}
-	UnbindStub        func(string, forge.ThreadRef) error
-	unbindMutex       sync.RWMutex
-	unbindArgsForCall []FakeStoreUnbindArgs
-	unbindReturns     struct {
+	SetReadMemoryStub        func([]registry.ThreadMemory)
+	setReadMemoryMutex       sync.RWMutex
+	setReadMemoryArgsForCall []FakeStoreSetReadMemoryArgs
+	UnbindStub               func(string, forge.ThreadRef) error
+	unbindMutex              sync.RWMutex
+	unbindArgsForCall        []FakeStoreUnbindArgs
+	unbindReturns            struct {
 		result1 error
 	}
 	unbindReturnsOnCall map[int]struct {
@@ -165,6 +177,11 @@ type FakeStoreSetDeliveredArgs struct {
 	Arg1 string
 	Arg2 forge.ThreadRef
 	Arg3 differ.Delivered
+}
+
+// FakeStoreSetReadMemoryArgs holds the arguments of one call to SetReadMemory.
+type FakeStoreSetReadMemoryArgs struct {
+	Arg1 []registry.ThreadMemory
 }
 
 // FakeStoreUnbindArgs holds the arguments of one call to Unbind.
@@ -719,6 +736,58 @@ func (fake *FakeStore) PendingSessionsReturnsOnCall(i int, result1 []string) {
 	}{result1}
 }
 
+func (fake *FakeStore) ReadMemory() []registry.ThreadMemory {
+	fake.readMemoryMutex.Lock()
+	ret, specificReturn := fake.readMemoryReturnsOnCall[len(fake.readMemoryArgsForCall)]
+	fake.readMemoryArgsForCall = append(fake.readMemoryArgsForCall, struct{}{})
+	stub := fake.ReadMemoryStub
+	fakeReturns := fake.readMemoryReturns
+	fake.recordInvocation("ReadMemory", []interface{}{})
+	fake.readMemoryMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) ReadMemoryCallCount() int {
+	fake.readMemoryMutex.RLock()
+	defer fake.readMemoryMutex.RUnlock()
+	return len(fake.readMemoryArgsForCall)
+}
+
+func (fake *FakeStore) ReadMemoryCalls(stub func() []registry.ThreadMemory) {
+	fake.readMemoryMutex.Lock()
+	defer fake.readMemoryMutex.Unlock()
+	fake.ReadMemoryStub = stub
+}
+
+func (fake *FakeStore) ReadMemoryReturns(result1 []registry.ThreadMemory) {
+	fake.readMemoryMutex.Lock()
+	defer fake.readMemoryMutex.Unlock()
+	fake.ReadMemoryStub = nil
+	fake.readMemoryReturns = struct {
+		result1 []registry.ThreadMemory
+	}{result1}
+}
+
+func (fake *FakeStore) ReadMemoryReturnsOnCall(i int, result1 []registry.ThreadMemory) {
+	fake.readMemoryMutex.Lock()
+	defer fake.readMemoryMutex.Unlock()
+	fake.ReadMemoryStub = nil
+	if fake.readMemoryReturnsOnCall == nil {
+		fake.readMemoryReturnsOnCall = make(map[int]struct {
+			result1 []registry.ThreadMemory
+		})
+	}
+	fake.readMemoryReturnsOnCall[i] = struct {
+		result1 []registry.ThreadMemory
+	}{result1}
+}
+
 func (fake *FakeStore) Rebind(arg1 forge.ThreadRef, arg2 string, arg3 string) error {
 	fake.rebindMutex.Lock()
 	ret, specificReturn := fake.rebindReturnsOnCall[len(fake.rebindArgsForCall)]
@@ -851,6 +920,49 @@ func (fake *FakeStore) SetDeliveredReturnsOnCall(i int, result1 error) {
 	fake.setDeliveredReturnsOnCall[i] = struct {
 		result1 error
 	}{result1}
+}
+
+func (fake *FakeStore) SetReadMemory(arg1 []registry.ThreadMemory) {
+	var arg1Copy []registry.ThreadMemory
+	if arg1 != nil {
+		arg1Copy = make([]registry.ThreadMemory, len(arg1))
+		copy(arg1Copy, arg1)
+	}
+	fake.setReadMemoryMutex.Lock()
+	fake.setReadMemoryArgsForCall = append(fake.setReadMemoryArgsForCall, FakeStoreSetReadMemoryArgs{arg1Copy})
+	stub := fake.SetReadMemoryStub
+	fake.recordInvocation("SetReadMemory", []interface{}{arg1Copy})
+	fake.setReadMemoryMutex.Unlock()
+	if stub != nil {
+		stub(arg1)
+	}
+}
+
+func (fake *FakeStore) SetReadMemoryCallCount() int {
+	fake.setReadMemoryMutex.RLock()
+	defer fake.setReadMemoryMutex.RUnlock()
+	return len(fake.setReadMemoryArgsForCall)
+}
+
+func (fake *FakeStore) SetReadMemoryCalls(stub func([]registry.ThreadMemory)) {
+	fake.setReadMemoryMutex.Lock()
+	defer fake.setReadMemoryMutex.Unlock()
+	fake.SetReadMemoryStub = stub
+}
+
+func (fake *FakeStore) SetReadMemoryArgsForCall(i int) []registry.ThreadMemory {
+	fake.setReadMemoryMutex.RLock()
+	defer fake.setReadMemoryMutex.RUnlock()
+	argsForCall := fake.setReadMemoryArgsForCall[i]
+	return argsForCall.Arg1
+}
+
+func (fake *FakeStore) SetReadMemoryArgs() []FakeStoreSetReadMemoryArgs {
+	fake.setReadMemoryMutex.RLock()
+	defer fake.setReadMemoryMutex.RUnlock()
+	args := make([]FakeStoreSetReadMemoryArgs, len(fake.setReadMemoryArgsForCall))
+	copy(args, fake.setReadMemoryArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) Unbind(arg1 string, arg2 forge.ThreadRef) error {
