@@ -441,7 +441,8 @@ version below 3, or a binding that breaks a rule every binding keeps (an
 empty session, a role other than `owner` or `watcher`, a thread with no host,
 repo or number above zero, an empty `node_id` or `repo_id`, `backport_of`,
 `backport_basis` or `committed` where they cannot be, a session bound to a
-thread twice, or a second owner of a thread). The error names the file, the
+thread twice, or a second owner of a thread; a binding under a session id
+that is not one is dropped instead, as below). The error names the file, the
 line the parser or the check reports, what is wrong, and what to do; it
 never quotes the file:
 
@@ -462,6 +463,18 @@ daemon logs and `status` shows. A missing `state.yaml` opens as empty; when
 `bindings.yaml` or its backup is there, the daemon also logs that the
 observed state and pending facts were lost, `status` shows it, and every
 binding is read afresh. On a first start, with neither, nothing is logged.
+
+A binding under a session id that is not one, as
+[Binding threads](#binding-threads) says, does not stop the start:
+releases up to v0.16.0 took any id as given, and no session can hold such
+a binding. It is dropped, from `bindings.yaml` as from the `bindings.json`
+of a directory being converted, and at each start that drops any the
+daemon warns `bindings under a session id no Claude Code session has were
+dropped; an earlier release took the id as given`, with their count as
+`bindings` and none of the ids. The next write of `bindings.yaml`, at the
+next change to a binding, no longer holds them; `bindings.yaml.bak` then
+keeps the file as it was read, and a converted `bindings.json` is kept as
+`bindings.json.migrated`.
 
 The releases that write YAML format version 3 (v0.13.0 to v0.14.0) refuse
 to start on a `state.yaml` at version 4, with `format version 4, this build
@@ -937,7 +950,14 @@ control socket and the state files.
 A binding for a session id the daemon has not seen since it started is
 made, with a note: it takes effect when that session next runs a hook or
 its kept registration is confirmed (see [The daemon](#the-daemon)), or
-never, if the id is wrong.
+never, if the id is wrong. An id that is not 1 to 128 letters, digits, `.`,
+`_` and `-`, which a Claude Code session's id always is, is refused as not
+valid whether a hook, one of these commands or `assign` sends it, and the
+daemon logs the refusal without the id. An earlier release kept any id: a
+binding under such an id is dropped at start (see
+[The state files](#the-state-files)), a registration in `sessions.json`
+under one is dropped too, and pending facts under one are reported in the
+log at start under the word `invalid`.
 
 ### Owner inference
 

@@ -474,7 +474,7 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 			sub := filepath.Join(dir, strconv.Itoa(i))
 			b := registry.Binding{
 				Thread: forge.ThreadRef{Host: g.nonEmpty(), Repo: g.nonEmpty(), Space: g.next(), Number: 1 + g.r.IntN(math.MaxInt32)},
-				NodeID: g.nonEmpty(), RepoID: g.nonEmpty(), Kind: forge.Change, Session: g.nonEmpty(), Role: registry.Owner,
+				NodeID: g.nonEmpty(), RepoID: g.nonEmpty(), Kind: forge.Change, Session: "s-" + strconv.Itoa(i), Role: registry.Owner,
 			}
 			mem := generated[registry.ThreadMemory](g)
 			mem.Host, mem.NodeID = strings.ToLower(b.Thread.Host), b.NodeID

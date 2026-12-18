@@ -102,7 +102,7 @@ func (s *Store) PendingSessions() []string {
 // flight (SetInFlight) are dropped. It refuses facts state.yaml could not
 // hold, leaving the store as it was.
 func (s *Store) SetPending(session string, facts []differ.Fact) error {
-	if session == "" {
+	if !validSessionID(session) {
 		return fmt.Errorf("recording pending facts: %w", ErrInvalid)
 	}
 	facts = cloneFacts(facts)

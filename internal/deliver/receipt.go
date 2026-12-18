@@ -174,9 +174,20 @@ func (d *Deliverer) OnHook(ctx context.Context, e HookEvent) HookReply {
 			}
 		}
 	default:
-		d.log.WarnContext(ctx, "unknown hook event", slog.String("session", e.Session), slog.String("event", e.Event))
+		d.log.WarnContext(ctx, "unknown hook event", slog.String("session", e.Session))
 	}
 	return HookReply{}
+}
+
+// startSource is a session start's source as a log line gives it: one of
+// the words Claude Code sends, none, or unknown for anything else the hook
+// sent.
+func startSource(source string) string {
+	switch source {
+	case "", session.SourceStartup, session.SourceResume, session.SourceClear, session.SourceCompact:
+		return source
+	}
+	return "unknown"
 }
 
 // onStart gives back every open digest without a fault, then replies with
@@ -189,7 +200,7 @@ func (d *Deliverer) onStart(ctx context.Context, e HookEvent, s *sessionState, n
 	}
 	s.idleFrom, s.turnOpen = time.Time{}, false
 	d.settle(ctx, e.Session, s, before)
-	d.log.InfoContext(ctx, "session started", slog.String("session", e.Session), slog.String("source", e.Source))
+	d.log.InfoContext(ctx, "session started", slog.String("session", e.Session), slog.String("source", startSource(e.Source)))
 
 	var levels []differ.Fact
 	for _, b := range d.deps.Store.Bindings() {

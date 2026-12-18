@@ -12,7 +12,8 @@ import (
 
 // load reads the directory's files into s. A directory an earlier release
 // left in JSON is converted to YAML first; JSON files beside YAML ones are
-// moved aside unread once the YAML files have loaded.
+// moved aside unread once the YAML files have loaded. Either way a binding
+// under an id that is not a session id is left out and counted.
 func (s *Store) load() (Recovery, error) {
 	var (
 		rec                  Recovery
@@ -51,6 +52,7 @@ func (s *Store) load() (Recovery, error) {
 	if err != nil {
 		return Recovery{}, err
 	}
+	rec.DroppedBindings = s.bindings.dropped
 	switch {
 	case writeState:
 		// Once bindings are saved, a missing state file means it was lost.

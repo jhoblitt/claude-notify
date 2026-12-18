@@ -174,7 +174,8 @@ func readRegistrations(path string) (regs []Registration, reason string) {
 
 // decodeRegistrations parses raw strictly: this build's version, no field
 // it does not know, nothing after the object, and every entry with an id
-// of its own, a socket and a positive pid.
+// of its own, a socket and a positive pid; an entry whose id ValidID
+// refuses is skipped.
 func decodeRegistrations(raw []byte) (regs []Registration, reason string) {
 	var version struct {
 		Version int `json:"version"`
@@ -198,6 +199,11 @@ func decodeRegistrations(raw []byte) (regs []Registration, reason string) {
 			return nil, reasonParse
 		}
 		seen[e.ID] = true
+		// An earlier release kept any id; the session's next hook
+		// registers it again, if its id is one.
+		if !ValidID(e.ID) {
+			continue
+		}
 		regs = append(regs, e.registration())
 	}
 	return regs, ""

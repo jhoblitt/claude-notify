@@ -44,9 +44,20 @@ const maxOtherIDs = 20
 // room under the control socket's size limit for the response around it.
 const statusLimit = control.MaxMessageSize - 1024
 
+// refuseSessionID refuses a request whose session id is not valid, logging
+// that it did, never the id.
+func (d *Daemon) refuseSessionID(ctx context.Context) control.Response {
+	d.log.WarnContext(ctx, "request refused: its session id is not one a Claude Code session has")
+	return refuse(OutcomeInvalid)
+}
+
 // Handle answers one control request. Its outcome is always a word from the
-// closed lists in wire.go and control; no error text reaches a response.
+// closed lists in wire.go and control; no error text reaches a response. A
+// request naming a session whose id is not valid is refused as invalid.
 func (d *Daemon) Handle(ctx context.Context, r control.Request) control.Response {
+	if r.Session != "" && !session.ValidID(r.Session) {
+		return d.refuseSessionID(ctx)
+	}
 	switch r.Op {
 	case control.OpHook:
 		return d.flushedAfter(ctx, func() control.Response { return d.hook(ctx, r) })
@@ -145,8 +156,8 @@ func (d *Daemon) registration(ctx context.Context, id string, body HookBody) ses
 	if body.Socket != "" {
 		pid, err := session.PIDFromSocket(body.Socket)
 		if err != nil {
-			d.log.WarnContext(ctx, "hook socket has no pid; registered socket kept",
-				slog.String("session", id), slog.String("socket", body.Socket))
+			// Not the socket: the hook sent it, and it named no pid.
+			d.log.WarnContext(ctx, "hook socket has no pid; registered socket kept", slog.String("session", id))
 		} else {
 			reg.Socket, reg.PID = body.Socket, pid
 		}
@@ -507,6 +518,9 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 	body, ok := threadBody(r)
 	if !ok || body.Target == "" {
 		return refuse(OutcomeBadBody)
+	}
+	if !session.ValidID(body.Target) {
+		return d.refuseSessionID(ctx)
 	}
 	node, outcome := d.nodeOf(ctx, body)
 	if outcome != "" {

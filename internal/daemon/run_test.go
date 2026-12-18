@@ -58,6 +58,25 @@ var _ = Describe("Run", func() {
 			Expect(path).NotTo(BeAnExistingFile())
 		})
 
+	It("reports facts an earlier release kept for a session whose id is not one without the id", func(ctx SpecContext) {
+		path := control.SocketPath(filepath.Join(GinkgoT().TempDir(), "rt"))
+		l, err := control.Listen(ctx, path)
+		Expect(err).NotTo(HaveOccurred())
+		h := newHarness()
+		h.pending[hostileWord] = []differ.Fact{{Kind: differ.BindingChanged, Thread: ref(9)}}
+		d, err := daemon.New(h.deps(), h.cfg)
+		Expect(err).NotTo(HaveOccurred())
+		runCtx, stop := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- d.Run(runCtx, l) }()
+
+		Eventually(h.logs.String).WithTimeout(timeout).WithPolling(polling).Should(ContainSubstring(
+			`"level":"ERROR","msg":"session holds pending facts and no binding","session":"invalid","facts":1`))
+		stop()
+		Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
+		expectNoHostileWord(h.logs.String())
+	})
+
 	It("returns the server's error, and stops its loops", func(ctx SpecContext) {
 		h := newHarness()
 		l := &daemonfakes.FakeListener{}

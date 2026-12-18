@@ -55,9 +55,11 @@ the hostile-name `status` specs in `internal/cli`, the log specs in
 `internal/daemon`, and the reason specs (`failure_test.go` in
 `internal/forge`, `internal/forge/github` and `internal/forge/gitlab`,
 `logreasons_test.go` in `internal/daemon` and `internal/cli`,
-`errnames_test.go` in `internal/registry` and `internal/deliver`, and
-`internal/cli/reference_log_test.go`) pin parts of this; extend them with
-each new output.
+`errnames_test.go` in `internal/registry` and `internal/deliver`,
+`internal/cli/reference_log_test.go`, `internal/daemon/hooknames_test.go`,
+`internal/session/validid_test.go`, `internal/registry/foreign_test.go` and
+`internal/cli/oldids_test.go`)
+pin parts of this; extend them with each new output.
 
 ## Packages
 
@@ -82,7 +84,8 @@ each new output.
 - `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, `state.yaml` also keeping what the daemon learned while it ran (read memory, wake budgets, push memory, holds, digests in flight at a clean stop), and their conversion from the JSON files of earlier releases; and `events.yaml`, the hosts' memories of their merge requests' events, a cache whose rules are in "The state files" in `docs/reference.md`.
 - `internal/session`: registered sessions and the runtime directory's
   `sessions.json` that keeps them, socket tokens included, across a
-  restart; the live listing from `claude agents --json`; the socket writer.
+  restart; the live listing from `claude agents --json`; the socket writer;
+  `ValidID`, the form of a session's id every way in checks.
 - `internal/version`: the version the toolchain stamped into the binary.
 - `plugins/thread-notify`: the Claude Code plugin that
   `.claude-plugin/marketplace.json` lists: the four hooks and the

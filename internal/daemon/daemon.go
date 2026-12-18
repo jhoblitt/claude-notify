@@ -594,9 +594,18 @@ func (d *Daemon) reportStart(ctx context.Context) {
 	if rec.StateReset {
 		d.log.ErrorContext(ctx, "observed state and pending facts were lost; every binding will be baselined")
 	}
+	if n := d.deps.Recovery.DroppedBindings; n > 0 {
+		d.log.WarnContext(ctx, "bindings under a session id no Claude Code session has were dropped; "+
+			"an earlier release took the id as given", slog.Int("bindings", n))
+	}
 	for _, o := range rec.Orphaned {
+		// An earlier release kept facts under any id a request named.
+		id := o.Session
+		if !session.ValidID(id) {
+			id = "invalid"
+		}
 		d.log.ErrorContext(ctx, "session holds pending facts and no binding",
-			slog.String("session", o.Session), slog.Int("facts", o.Facts))
+			slog.String("session", id), slog.Int("facts", o.Facts))
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
