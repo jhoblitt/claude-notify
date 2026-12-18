@@ -5,6 +5,14 @@ import (
 	"sync"
 )
 
+// The bounds of what events.yaml holds.
+const (
+	MaxRememberedText   = maxRememberedText
+	MaxRememberedEvents = maxRememberedEvents
+	MaxRememberedLabels = maxRememberedLabels
+	MaxEventsBytes      = maxEventsBytes
+)
+
 // FailDirSync makes every directory sync fail with err until the returned
 // function restores it.
 func FailDirSync(err error) (restore func()) {

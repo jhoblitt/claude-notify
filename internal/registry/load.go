@@ -40,6 +40,7 @@ func (s *Store) load() (Recovery, error) {
 		if writeState, inFlight, err = s.loadState(root, existed, &rec); err != nil {
 			return err
 		}
+		s.loadEvents(root, &rec)
 		if inJSON {
 			moved, err := setAside(root)
 			rec.SetAside = moved

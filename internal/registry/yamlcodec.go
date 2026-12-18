@@ -18,7 +18,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// The first line of each YAML file.
+// The first line of bindings.yaml and of state.yaml.
 const (
 	bindingsHeader = "claude-notify: the threads bound to sessions, and the threads opted out. " +
 		"Edit only while the daemon is stopped."
