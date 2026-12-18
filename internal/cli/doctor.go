@@ -20,6 +20,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/boundary"
+	"github.com/jhoblitt/claude-notify/internal/session"
 )
 
 // Check results doctor reports.
@@ -92,8 +93,18 @@ func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 		cfgCheck = check{"config", checkFail, errors.Join(err, noHost(v)).Error()}
 	}
 	checks := []check{cfgCheck}
+	// hinted is set once a check's detail has said where a failure's cause
+	// is, so it is said once.
+	hinted := false
+	hint := func(c *check, failed bool) {
+		if failed && !hinted {
+			c.detail += debugHint
+			hinted = true
+		}
+	}
 	for i, h := range hosts {
-		token, scopes := checkToken(ctx, e, reg, h, cfg, i == 0)
+		token, scopes, failed := checkToken(ctx, e, reg, h, cfg, i == 0)
+		hint(&token, failed)
 		checks = append(checks, token, scopes)
 	}
 	socketCheck, budgetCheck, st, reached := checkDaemon(ctx, v, cfg.Daemon.BudgetFloor)
@@ -119,6 +130,7 @@ func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 		}
 	}
 	listingCheck, own, listed := checkListing(ctx, e)
+	hint(&listingCheck, !listed)
 	daemonListing := check{"daemon's live listing", checkWarn, "not available: the daemon was not reached"}
 	if reached {
 		daemonListing = checkDaemonListing(st.Live, own, listed)
@@ -137,43 +149,54 @@ func (t staticToken) Token(context.Context) (string, error) { return string(t), 
 // checks are named token and token scopes, any other's after its host. For
 // a host other than the legacy host, the token line also names where the
 // token came from, never the token, and when the host reports no scopes the
-// scopes line guesses at no cause.
+// scopes line guesses at no cause. A failed lookup or read is given by its
+// reason, its error logged at debug level, and reported as failed.
 func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host, cfg config, first bool) (
-	token, scopes check,
+	token, scopes check, failed bool,
 ) {
 	token.name, scopes.name = "token", "token scopes"
 	if !first {
 		suffix := " (" + reduced(h.Name) + ")"
 		token.name, scopes.name = token.name+suffix, scopes.name+suffix
 	}
-	fail := func(tokenDetail, scopesDetail string) (check, check) {
+	fail := func(tokenDetail, scopesDetail string) (check, check, bool) {
 		token.result, token.detail = checkFail, tokenDetail
 		scopes.result, scopes.detail = checkFail, scopesDetail
-		return token, scopes
+		return token, scopes, true
 	}
 	p, err := hostProvider(reg, h)
 	if err != nil {
-		return fail(err.Error(), "no token to check")
+		token.result, token.detail = checkFail, err.Error()
+		scopes.result, scopes.detail = checkFail, "no token to check"
+		return token, scopes, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, checkTimeout, time.Now)
+	host := slog.String("host", h.Name)
 	tok, err := boundary.Token(ctx, p, conn.config, slog.Default())
 	if err != nil {
-		return fail(err.Error(), "no token to check")
+		slog.DebugContext(ctx, "looking up a host's token", host, slog.Any("error", err))
+		// Not conn.source: a token pasted as token-env's name would be
+		// printed as the variable's name.
+		return fail("not found ("+forge.Classify(err).String()+")", "no token to check")
+	}
+	accountFailed := func(err error) (check, check, bool) {
+		slog.DebugContext(ctx, "reading a host's account", host, slog.Any("error", err))
+		return fail("found, but the account could not be read ("+forge.Classify(err).String()+")", "no account read")
 	}
 	hc, err := conn.hostConfig()
 	if err != nil {
-		return fail("found, but "+err.Error(), "no account read")
+		return accountFailed(err)
 	}
 	hc.Token = staticToken(tok)
 	client, err := boundary.Open(ctx, p, hc, slog.Default())
 	if err != nil {
-		return fail("found, but "+err.Error(), "no account read")
+		return accountFailed(err)
 	}
 	account, err := client.Account(ctx)
 	if err != nil {
-		return fail("found, but "+err.Error(), "no account read")
+		return accountFailed(err)
 	}
 	legacy := isLegacy(h.Name)
 	token.result, token.detail = checkOK, "reads as "+reduced(account.Login)
@@ -196,7 +219,7 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 	default:
 		scopes.result, scopes.detail = checkOK, "read-only"
 	}
-	return token, scopes
+	return token, scopes, false
 }
 
 // checkPace reports the pace of h, a paced host the daemon reads, or the
@@ -395,7 +418,8 @@ func checkListing(ctx context.Context, e edges) (c check, sessions int, read boo
 	defer cancel()
 	live, err := deliver.LiveLister{Run: e.run}.Live(ctx)
 	if err != nil {
-		return check{"live listing", checkFail, err.Error()}, 0, false
+		slog.DebugContext(ctx, "reading the live listing", slog.Any("error", err))
+		return check{"live listing", checkFail, "not read (" + session.ListingFailure(err) + ")"}, 0, false
 	}
 	return check{"live listing", checkOK, fmt.Sprintf("parsed, %d live sessions", len(live))}, len(live), true
 }

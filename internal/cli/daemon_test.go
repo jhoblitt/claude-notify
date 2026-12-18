@@ -164,7 +164,7 @@ var _ = Describe("daemon", func() {
 		var err error
 		Eventually(start(ctx)).WithTimeout(timeout).WithPolling(polling).Should(Receive(&err))
 
-		Expect(err).To(MatchError("reading the GitHub account: requesting /user: status 401 Unauthorized"))
+		Expect(err).To(MatchError("the account of github.com could not be read (status 401); --log-level debug shows the cause"))
 		Expect(state).NotTo(BeADirectory())
 		l, err := control.Listen(ctx, socket)
 		Expect(err).NotTo(HaveOccurred(), "the failed daemon released the socket")
@@ -234,8 +234,9 @@ var _ = Describe("daemon", func() {
 				Expect(out.String()).To(ContainSubstring("\nhost github.com: reads as octo-cat;"))
 				Expect(logs.String()).To(SatisfyAll(
 					ContainSubstring(`"level":"ERROR","msg":"host unavailable; its threads are not read until its account can be read",`+
-						`"host":"toy.test","error":"toy refused the token"`),
+						`"host":"toy.test","reason":"other"`),
 					ContainSubstring(`"msg":"daemon started"`), ContainSubstring(`"account":"octo-cat"`)))
+				Expect(logs.String()).NotTo(ContainSubstring("toy refused the token"), "the cause is at debug")
 				Expect(strings.Count(logs.String(), "host unavailable")).To(Equal(1))
 			})
 
@@ -250,7 +251,7 @@ var _ = Describe("daemon", func() {
 			Expect(toyReader.Calls()).To(Equal([]string{"Account"}))
 		})
 
-		It("exits with the first host's message, before opening the registry, when both refuse", func(ctx SpecContext) {
+		It("exits naming the first host and its reason, before opening the registry, when both refuse", func(ctx SpecContext) {
 			gh.fail(http.StatusUnauthorized)
 			toyReader.SetAccount("", errors.New("toy refused the token"))
 			stderr := &syncBuffer{}
@@ -260,7 +261,7 @@ var _ = Describe("daemon", func() {
 			var err error
 			Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(&err))
 
-			Expect(err).To(MatchError("reading the GitHub account: requesting /user: status 401 Unauthorized"))
+			Expect(err).To(MatchError("the account of github.com could not be read (status 401); --log-level debug shows the cause"))
 			Expect(state).NotTo(BeADirectory())
 			Expect(stderr.String()).NotTo(ContainSubstring("host unavailable"))
 		})
@@ -350,7 +351,7 @@ var _ = Describe("daemon", func() {
 
 			Expect(logs.String()).To(SatisfyAll(
 				ContainSubstring(`"level":"ERROR","msg":"host unavailable; its threads are not read until its account can be read",`+
-					`"host":"toy.test","error":"toy cannot open"`),
+					`"host":"toy.test","reason":"other"`),
 				MatchRegexp(`"msg":"daemon started".*"account":"octo-cat"`)))
 			Expect(gh.received()).To(Equal([]string{"GET /user"}))
 			Expect(out.String()).To(MatchRegexp(`\nhost toy\.test: unavailable since \S+; its threads are not read\n`))
@@ -358,23 +359,25 @@ var _ = Describe("daemon", func() {
 
 		It("exits with the client's error, before opening the registry, when that host is the only one",
 			func(ctx SpecContext) {
-				p.FailClient(errors.New("toy cannot open"))
+				failure := errors.New("toy cannot open")
+				p.FailClient(failure)
 				writeFile(configPath(), "hosts:\n  github.com: {provider: github, enabled: false}\n  toy.test: {provider: toy}\n")
 
 				var err error
 				Eventually(start(ctx)).WithTimeout(timeout).WithPolling(polling).Should(Receive(&err))
 
-				Expect(err).To(MatchError("toy cannot open"))
+				Expect(err).To(MatchError(failure))
+				Expect(err).To(MatchError("the account of toy.test could not be read (other); --log-level debug shows the cause"))
 				Expect(state).NotTo(BeADirectory())
 			})
 
-		It("makes a host whose ca-file is missing unavailable, naming the file", func(ctx SpecContext) {
+		It("makes a host whose ca-file is missing unavailable", func(ctx SpecContext) {
 			ca := filepath.Join(home, "missing-ca.pem")
 
 			logs := serve(ctx, "hosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy, ca-file: "+ca+"}\n")
 
 			Expect(logs.String()).To(ContainSubstring(`"msg":"host unavailable; its threads are not read until its account ` +
-				`can be read","host":"toy.test","error":"reading ca-file ` + ca + ": open " + ca + `: no such file or directory"`))
+				`can be read","host":"toy.test","reason":"ca_file"`))
 			Expect(p.Opened()).To(BeEmpty())
 		})
 
@@ -392,9 +395,7 @@ var _ = Describe("daemon", func() {
 					nil, &syncBuffer{}, &syncBuffer{})).To(Succeed())
 
 				Eventually(logs.String).WithTimeout(timeout).WithPolling(polling).Should(ContainSubstring(
-					`"level":"ERROR","msg":"sweep failed","error":"detecting bound threads: preparing the reads of toy.test: ` +
-						`token from the file ` +
-						tokenFile + ` is not a token"`))
+					`"level":"ERROR","msg":"sweep failed","reason":"no_token"`))
 				Expect(logs.String()).NotTo(ContainSubstring("s3cret"))
 				Expect(toyReader.Calls()).NotTo(ContainElement(HavePrefix("Detect")), "no read once the token failed")
 			})
@@ -412,8 +413,7 @@ var _ = Describe("daemon", func() {
 					nil, &syncBuffer{}, &syncBuffer{})).To(Succeed())
 
 				Eventually(logs.String).WithTimeout(timeout).WithPolling(polling).Should(ContainSubstring(
-					`"level":"ERROR","msg":"sweep failed","error":"detecting bound threads: preparing the reads of toy.test: ` +
-						`the variable token-env names is not set"`))
+					`"level":"ERROR","msg":"sweep failed","reason":"no_token"`))
 				Expect(logs.String()).NotTo(ContainSubstring(pastedToken))
 			})
 	})

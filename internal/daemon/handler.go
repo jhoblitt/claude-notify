@@ -347,7 +347,7 @@ func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
 // resolve reads the thread body names through its host's reader, under the
 // host's own name, within ResolveTimeout; a host route refuses is not read,
 // a failure, a timeout included, is an outcome, and the provider's text
-// goes only to the log. A thread the reader answers on another host than
+// goes only to the debug log. A thread the reader answers on another host than
 // the one read is wrong_host, whether or not body named the host, and one
 // in another number space than asked is unresolved. A host that is
 // unavailable is read all the same.
@@ -361,7 +361,9 @@ func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detect
 	asked := forge.ThreadRef{Host: h.Name, Repo: body.Repo, Space: body.Space, Number: body.Number}
 	det, err := h.Reader.Resolve(ctx, asked)
 	if err != nil {
-		d.log.WarnContext(ctx, "resolving thread failed", slog.String("thread", d.threadName(asked)), slog.Any("error", err))
+		thread := slog.String("thread", d.threadName(asked))
+		d.log.DebugContext(ctx, "resolving a thread", thread, slog.Any("error", err))
+		d.log.WarnContext(ctx, "resolving thread failed", thread, forge.Classify(err).Attr())
 		if errors.Is(err, forge.ErrNotFound) {
 			return forge.Detection{}, OutcomeNotFound
 		}

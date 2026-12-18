@@ -519,19 +519,20 @@ func (d *Daemon) detected(ctx context.Context, s *hostSweep, t *thread, det forg
 			return
 		}
 	}
+	thread := slog.String("thread", d.threadName(t.bindings[0].Thread))
+	if det.Err != nil {
+		d.log.DebugContext(ctx, "detecting a thread", thread, slog.Any("error", det.Err))
+	}
 	switch {
 	case errors.Is(det.Err, forge.ErrBatchFailed):
-		d.log.WarnContext(ctx, "detection batch failed; thread skipped this sweep",
-			slog.String("thread", d.threadName(t.bindings[0].Thread)), slog.Any("error", det.Err))
+		d.log.WarnContext(ctx, "detection batch failed; thread skipped this sweep", thread, forge.Classify(det.Err).Attr())
 		t.batchFailed = true
 		return
 	case det.Err != nil:
-		d.log.WarnContext(ctx, "thread unreadable",
-			slog.String("thread", d.threadName(t.bindings[0].Thread)), slog.Any("error", det.Err))
+		d.log.WarnContext(ctx, "thread unreadable", thread, forge.Classify(det.Err).Attr())
 		return
 	case !matchesBindings(det, t.bindings):
-		d.log.WarnContext(ctx, "thread no longer matches its binding",
-			slog.String("thread", d.threadName(t.bindings[0].Thread)))
+		d.log.WarnContext(ctx, "thread no longer matches its binding", thread)
 		t.det.Err = errMoved
 		return
 	}
@@ -589,8 +590,9 @@ func (d *Daemon) readContent(ctx context.Context, h *hostState, s *hostSweep, no
 				s.postpone(t, p)
 				continue
 			}
-			d.log.WarnContext(ctx, "content read failed; thread skipped this sweep",
-				slog.String("thread", d.threadName(t.bindings[0].Thread)), slog.Any("error", err))
+			thread := slog.String("thread", d.threadName(t.bindings[0].Thread))
+			d.log.DebugContext(ctx, "reading a thread's content", thread, slog.Any("error", err))
+			d.log.WarnContext(ctx, "content read failed; thread skipped this sweep", thread, forge.Classify(err).Attr())
 			continue
 		}
 		t.content = &c
@@ -639,7 +641,8 @@ func (d *Daemon) readChecks(ctx context.Context, h *hostState, s *hostSweep, now
 			}
 			return
 		}
-		d.log.WarnContext(ctx, "ci read failed", slog.Int("threads", len(ds)), slog.Any("error", err))
+		d.log.DebugContext(ctx, "reading the threads' ci", slog.Int("threads", len(ds)), slog.Any("error", err))
+		d.log.WarnContext(ctx, "ci read failed", slog.Int("threads", len(ds)), forge.Classify(err).Attr())
 		return
 	}
 	for _, t := range due {
@@ -660,8 +663,9 @@ func (d *Daemon) readChecks(ctx context.Context, h *hostState, s *hostSweep, now
 			d.log.WarnContext(ctx, "ci read returned nothing for thread",
 				slog.String("thread", d.threadName(t.bindings[0].Thread)))
 		case hc.Err != nil:
-			d.log.WarnContext(ctx, "ci read failed for thread",
-				slog.String("thread", d.threadName(t.bindings[0].Thread)), slog.Any("error", hc.Err))
+			thread := slog.String("thread", d.threadName(t.bindings[0].Thread))
+			d.log.DebugContext(ctx, "reading a thread's ci", thread, slog.Any("error", hc.Err))
+			d.log.WarnContext(ctx, "ci read failed for thread", thread, forge.Classify(hc.Err).Attr())
 		case hc.HeadOID != t.det.HeadOID:
 			d.log.InfoContext(ctx, "head moved between reads; ci read discarded",
 				slog.String("thread", d.threadName(t.bindings[0].Thread)))

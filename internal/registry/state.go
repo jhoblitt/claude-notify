@@ -73,7 +73,7 @@ func (s *Store) SetDelivered(session string, t forge.ThreadRef, d differ.Deliver
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.bindings.find(session, t) < 0 {
-		return fmt.Errorf("recording delivered state of %s for %q: %w", t, session, ErrNotBound)
+		return fmt.Errorf("recording delivered state: %w", ErrNotBound)
 	}
 	if encErr != nil {
 		return encErr

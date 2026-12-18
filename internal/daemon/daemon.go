@@ -575,7 +575,8 @@ func (d *Daemon) every(ctx context.Context, interval time.Duration, fn func(cont
 func (d *Daemon) sweepOnce(ctx context.Context) {
 	d.confirmRestored(ctx)
 	if err := d.Cycle(ctx); err != nil && ctx.Err() == nil {
-		d.log.ErrorContext(ctx, "sweep failed", slog.Any("error", err))
+		d.log.DebugContext(ctx, "sweeping", slog.Any("error", err))
+		d.log.ErrorContext(ctx, "sweep failed", forge.Classify(err).Attr())
 	}
 }
 

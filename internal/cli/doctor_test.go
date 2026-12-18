@@ -356,15 +356,14 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 				[]string{"doctor"}, nil, &stdout, &bytes.Buffer{})
 
 			Expect(err).To(HaveOccurred())
-			Expect(stdout.String()).To(ContainSubstring("fail token: found, but reading the GitHub account: " + want + "\n"))
+			Expect(stdout.String()).To(ContainSubstring("fail token: found, but the account could not be read (" + want + ")" +
+				"; --log-level debug shows the cause\n"))
 			Expect(stdout.String()).To(ContainSubstring("fail token scopes: no account read\n"))
 			Expect(stdout.String()).NotTo(ContainSubstring("IGNORE"))
 		},
-		Entry("a refused token", func(gh *fakeGitHub) { gh.fail(http.StatusUnauthorized) },
-			"requesting /user: status 401 Unauthorized"),
-		Entry("a response with no login", func(gh *fakeGitHub) { gh.setLogin("") }, "malformed response: not a GitHub login"),
-		Entry("a login that is not a GitHub login", func(gh *fakeGitHub) { gh.setLogin("octo\x1bcat") },
-			"malformed response: not a GitHub login"),
+		Entry("a refused token", func(gh *fakeGitHub) { gh.fail(http.StatusUnauthorized) }, "status 401"),
+		Entry("a response with no login", func(gh *fakeGitHub) { gh.setLogin("") }, "malformed"),
+		Entry("a login that is not a GitHub login", func(gh *fakeGitHub) { gh.setLogin("octo\x1bcat") }, "malformed"),
 	)
 
 	DescribeTable("compares the daemon's live listing with its own",
@@ -470,7 +469,7 @@ ok   token: reads as octo-cat
 ok   token scopes: read-only
 ok   token (toy.test): reads as toy-me; token from Toy's default source
 warn token scopes (toy.test): can write (steer-IGNORE); claude-notify only reads, a read-only token is enough
-fail token (bare.test): no bare token
+fail token (bare.test): not found (other); --log-level debug shows the cause
 fail token scopes (bare.test): no token to check
 ok   control socket: the daemon answered
 `))
@@ -501,9 +500,10 @@ ok   control socket: the daemon answered
 			Expect(stdout.String()).To(ContainSubstring(lines))
 			Expect(stdout.String() + stderr.String()).NotTo(ContainSubstring("IGNORE"))
 		},
-		Entry("in its token source", "Token", "fail token (bare.test): a provider's call panicked: Token\n"+
+		Entry("in its token source", "Token", "fail token (bare.test): not found (panicked); --log-level debug shows the cause\n"+
 			"fail token scopes (bare.test): no token to check\n"),
-		Entry("in opening its client", "Client", "fail token (bare.test): found, but a provider's call panicked: Client\n"+
+		Entry("in opening its client", "Client", "fail token (bare.test): found, but the account could not be read (panicked)"+
+			"; --log-level debug shows the cause\n"+
 			"fail token scopes (bare.test): no account read\n"),
 	)
 
@@ -567,7 +567,7 @@ var _ = Describe("doctor over a daemon reading GitHub and the toy", func() {
 		Expect(stdout.String()).To(Equal(`ok   config: loaded
 ok   token: reads as octo-cat
 ok   token scopes: read-only
-fail token (toy.test): found, but toy refused the token
+fail token (toy.test): found, but the account could not be read (other); --log-level debug shows the cause
 fail token scopes (toy.test): no account read
 ok   control socket: the daemon answered
 warn budget: not read yet: no sweep has read a bound thread
@@ -652,17 +652,20 @@ var _ = Describe("doctor over a hosts block", func() {
 		}, "the file $HOME/toy-credential"),
 	)
 
-	DescribeTable("fails a token it cannot use, naming its source and never the token",
-		func(ctx SpecContext, entry func() string, line string) {
+	DescribeTable("fails a token it cannot use by its reason, never naming the token",
+		func(ctx SpecContext, entry func() string, cause string) {
 			writeFile(configPath(), "hosts:\n  github.com: {provider: github}\n  toy.example.test: {provider: toy"+entry()+"}\n")
 			serve(octocat, crew)
+			stderr := &bytes.Buffer{}
 
-			Expect(cli.RunWith(ctx, edges, []string{"doctor"}, nil, stdout, &bytes.Buffer{})).
+			Expect(cli.RunWith(ctx, edges, []string{"doctor", "--log-level", "debug"}, nil, stdout, stderr)).
 				To(MatchError(ContainSubstring("some checks failed")))
 
-			Expect(stdout.String()).To(ContainSubstring("\nfail token (toy.example.test): " +
-				strings.ReplaceAll(line, "$HOME", home) + "\nfail token scopes (toy.example.test): no token to check\n"))
-			Expect(stdout.String()).NotTo(Or(ContainSubstring(secret), ContainSubstring(pastedToken)))
+			Expect(stdout.String()).To(ContainSubstring("\nfail token (toy.example.test): not found (no_token); " +
+				"--log-level debug shows the cause\nfail token scopes (toy.example.test): no token to check\n"))
+			Expect(stderr.String()).To(ContainSubstring(`"level":"DEBUG","msg":"looking up a host's token",` +
+				`"host":"toy.example.test","error":"` + strings.ReplaceAll(cause, "$HOME", home) + `"`))
+			Expect(stdout.String() + stderr.String()).NotTo(Or(ContainSubstring(secret), ContainSubstring(pastedToken)))
 		},
 		Entry("a variable", func() string {
 			GinkgoT().Setenv("TOY_TOKEN", secret+" "+secret)
@@ -691,7 +694,7 @@ var _ = Describe("doctor over a hosts block", func() {
 			To(MatchError(ContainSubstring("some checks failed")))
 
 		Expect(stdout.String()).To(ContainSubstring(
-			"\nfail token: found, but reading the GitHub account: requesting /user: status 401 Unauthorized\n"))
+			"\nfail token: found, but the account could not be read (status 401); --log-level debug shows the cause\n"))
 		Expect(stdout.String()).NotTo(ContainSubstring(secret))
 	})
 

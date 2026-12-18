@@ -201,12 +201,12 @@ func (s *Store) SetInFlight(session string, facts []differ.Fact, open []OpenDige
 	carried := map[int]bool{}
 	for _, od := range open {
 		if od.Token == "" || tokens[od.Token] || len(od.Facts) == 0 {
-			return fmt.Errorf("recording digests in flight of %q: %w", session, ErrInvalid)
+			return fmt.Errorf("recording digests in flight: %w", ErrInvalid)
 		}
 		tokens[od.Token] = true
 		for _, i := range od.Facts {
 			if i < 0 || i >= len(facts) || carried[i] {
-				return fmt.Errorf("recording digests in flight of %q: %w", session, ErrInvalid)
+				return fmt.Errorf("recording digests in flight: %w", ErrInvalid)
 			}
 			carried[i] = true
 		}

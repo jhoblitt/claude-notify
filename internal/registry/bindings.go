@@ -189,7 +189,7 @@ func (s *Store) Bindings() []Binding {
 // clears the opt-out. A new binding has no delivered record.
 func (s *Store) Bind(b Binding) error {
 	if !b.valid() {
-		return fmt.Errorf("binding %s to %q: %w", b.Thread, b.Session, ErrInvalid)
+		return fmt.Errorf("binding a thread: %w", ErrInvalid)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -197,12 +197,12 @@ func (s *Store) Bind(b Binding) error {
 	i := doc.find(b.Session, b.Thread)
 	if b.Role == Owner {
 		if o := doc.owner(b.Thread); o >= 0 && o != i {
-			return fmt.Errorf("binding %s to %q: %w", b.Thread, b.Session, ErrOwned)
+			return fmt.Errorf("binding a thread: %w", ErrOwned)
 		}
 	}
 	if o := slices.Index(doc.OptOuts, b.Thread); o >= 0 {
 		if !b.Explicit {
-			return fmt.Errorf("binding %s to %q: %w", b.Thread, b.Session, ErrOptedOut)
+			return fmt.Errorf("binding a thread: %w", ErrOptedOut)
 		}
 		if b.Role == Owner {
 			doc.OptOuts = slices.Delete(doc.OptOuts, o, o+1)
@@ -230,7 +230,7 @@ func (s *Store) Unbind(session string, t forge.ThreadRef) error {
 	doc := s.bindings.clone()
 	i := doc.find(session, t)
 	if i < 0 {
-		return fmt.Errorf("unbinding %s from %q: %w", t, session, ErrNotBound)
+		return fmt.Errorf("unbinding a thread: %w", ErrNotBound)
 	}
 	if doc.Bindings[i].Role == Owner && !slices.Contains(doc.OptOuts, t) {
 		doc.OptOuts = append(doc.OptOuts, t)
@@ -259,7 +259,7 @@ func (s *Store) OptedOut(t forge.ThreadRef) bool {
 // the state is not, the error says so and the move stands.
 func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	if to == "" || to == from {
-		return fmt.Errorf("moving %s from %q to %q: %w", t, from, to, ErrInvalid)
+		return fmt.Errorf("moving a thread: %w", ErrInvalid)
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -268,7 +268,7 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	doc := s.bindings.clone()
 	i := doc.owner(t)
 	if i < 0 || doc.Bindings[i].Session != from {
-		return fmt.Errorf("moving %s from %q: %w", t, from, ErrNotOwner)
+		return fmt.Errorf("moving a thread: %w", ErrNotOwner)
 	}
 	watcher := doc.find(to, t)
 	doc.Bindings[i].Session = to
@@ -298,7 +298,7 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 // bindings left under from, it moves what state remains there.
 func (s *Store) MoveSession(from, to string) error {
 	if from == "" || to == "" || from == to {
-		return fmt.Errorf("moving session %q to %q: %w", from, to, ErrInvalid)
+		return fmt.Errorf("moving session records: %w", ErrInvalid)
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -306,7 +306,7 @@ func (s *Store) MoveSession(from, to string) error {
 	defer s.mu.Unlock()
 	fromBound, toBound := s.hasBindings(from), s.hasBindings(to)
 	if fromBound && toBound {
-		return fmt.Errorf("moving session %q to %q: %w", from, to, ErrSessionInUse)
+		return fmt.Errorf("moving session records: %w", ErrSessionInUse)
 	}
 	s.dropInFlight(from, to)
 

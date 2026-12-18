@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -281,7 +282,9 @@ var _ = Describe("GitLab in the real registry", func() {
 			runCtx, stop := context.WithCancel(ctx)
 			logs := &syncBuffer{}
 			done := make(chan error, 1)
-			go func() { done <- cli.RunWith(runCtx, edges, []string{"daemon"}, nil, &syncBuffer{}, logs) }()
+			go func() {
+				done <- cli.RunWith(runCtx, edges, []string{"daemon", "--log-level", "debug"}, nil, &syncBuffer{}, logs)
+			}()
 			DeferCleanup(func() {
 				stop()
 				Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(BeNil()))
@@ -295,8 +298,10 @@ var _ = Describe("GitLab in the real registry", func() {
 			Expect(cli.RunWith(ctx, edges, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
 
 			Expect(logs.String()).To(ContainSubstring(`"msg":"host unavailable; its threads are not read until its account ` +
-				`can be read","host":"gitlab.example.test","error":"reading ca-file ` + ca + ": open " + ca +
-				`: no such file or directory"`))
+				`can be read","host":"gitlab.example.test","reason":"ca_file"`))
+			Expect(logs.String()).To(ContainSubstring(`"level":"DEBUG","msg":"reading a host's account",`+
+				`"host":"gitlab.example.test","error":"reading ca-file `+ca+": open "+ca+
+				`: no such file or directory"`), "the debug log names the file")
 			Expect(out.String()).To(MatchRegexp(`\nhost gitlab\.example\.test: unavailable since \S+; its threads are not read\n`))
 			Expect(toyReader.Calls()).To(Equal([]string{"Account"}))
 			Expect(gh.received()).To(BeEmpty())
@@ -314,7 +319,9 @@ var _ = Describe("GitLab in the real registry", func() {
 			var err error
 			Eventually(done).WithTimeout(timeout).WithPolling(polling).Should(Receive(&err))
 
-			Expect(err).To(MatchError("reading ca-file " + ca + ": open " + ca + ": no such file or directory"))
+			Expect(err).To(MatchError(fs.ErrNotExist))
+			Expect(err).To(MatchError("the account of gitlab.example.test could not be read (ca_file); " +
+				"--log-level debug shows the cause"))
 			Expect(gh.received()).To(BeEmpty())
 		})
 	})
