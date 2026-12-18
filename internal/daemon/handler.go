@@ -361,7 +361,7 @@ func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detect
 	asked := forge.ThreadRef{Host: h.Name, Repo: body.Repo, Space: body.Space, Number: body.Number}
 	det, err := h.Reader.Resolve(ctx, asked)
 	if err != nil {
-		d.log.WarnContext(ctx, "resolving thread failed", slog.String("thread", body.String()), slog.Any("error", err))
+		d.log.WarnContext(ctx, "resolving thread failed", slog.String("thread", d.threadName(asked)), slog.Any("error", err))
 		if errors.Is(err, forge.ErrNotFound) {
 			return forge.Detection{}, OutcomeNotFound
 		}
@@ -372,7 +372,7 @@ func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detect
 	}
 	if det.Ref.Space != asked.Space {
 		d.log.WarnContext(ctx, "resolved thread is in another number space",
-			slog.String("host", h.Name), slog.String("thread", asked.String()))
+			slog.String("host", h.Name), slog.String("thread", d.threadName(asked)))
 		return forge.Detection{}, OutcomeUnresolved
 	}
 	return det, ""
@@ -467,7 +467,7 @@ func (d *Daemon) unbind(ctx context.Context, r control.Request) control.Response
 func (d *Daemon) dropQueued(ctx context.Context, b registry.Binding) {
 	if err := d.deps.Deliverer.Drop(ctx, b.Session, b.Thread); err != nil {
 		d.log.ErrorContext(ctx, "dropping the facts of a thread left failed",
-			slog.String("session", b.Session), slog.String("thread", b.Thread.String()), slog.Any("error", err))
+			slog.String("session", b.Session), slog.String("thread", d.threadName(b.Thread)), slog.Any("error", err))
 	}
 }
 
@@ -489,7 +489,7 @@ func (d *Daemon) mute(ctx context.Context, r control.Request, muted bool) contro
 	if resp.OK && muted {
 		if err := d.deps.Deliverer.Hold(ctx, b.Session, b.Thread); err != nil {
 			d.log.ErrorContext(ctx, "holding the facts of a muted thread failed",
-				slog.String("session", b.Session), slog.String("thread", b.Thread.String()), slog.Any("error", err))
+				slog.String("session", b.Session), slog.String("thread", d.threadName(b.Thread)), slog.Any("error", err))
 		}
 	}
 	return resp
@@ -537,7 +537,7 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 	d.dropQueued(ctx, former)
 	if err := d.tellBindingChanged(ctx, former); err != nil {
 		d.log.ErrorContext(ctx, "queueing binding change failed",
-			slog.String("session", former.Session), slog.String("thread", former.Thread.String()), slog.Any("error", err))
+			slog.String("session", former.Session), slog.String("thread", d.threadName(former.Thread)), slog.Any("error", err))
 		d.flushState(ctx, false)
 		return d.boundFor(body.Target, reply(OutcomeNoticeFailed, nil))
 	}
