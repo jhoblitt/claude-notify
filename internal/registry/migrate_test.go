@@ -47,12 +47,13 @@ var _ = Describe("the conversion from JSON", func() {
 		Expect(deliveredOf(s, "s1", ref(1))).To(Equal(fullDelivered()))
 		Expect(s.Pending("s1")).To(Equal(facts()))
 	}
-	// expectGoldenYAML checks that the YAML files are the pinned ones.
-	expectGoldenYAML := func() {
+	// expectGoldenYAML checks that the YAML files are the pinned ones, the
+	// state as state says: pinnedYAML for one this build wrote, the golden
+	// file for one it kept.
+	expectGoldenYAML := func(state string) {
 		GinkgoHelper()
-		for _, name := range []string{"bindings.yaml", "state.yaml"} {
-			Expect(string(readFile(filepath.Join(dir, name)))).To(Equal(string(golden(name))), "file %s", name)
-		}
+		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).To(Equal(string(golden("bindings.yaml"))))
+		Expect(string(readFile(filepath.Join(dir, "state.yaml")))).To(Equal(state))
 	}
 
 	It("restores bindings.json from its backup when it is corrupt, as the release that wrote it did", func() {
@@ -64,7 +65,7 @@ var _ = Describe("the conversion from JSON", func() {
 
 		Expect(rec).To(Equal(registry.Recovery{Migrated: true, BindingsRestored: true}))
 		expectGoldenState(s)
-		expectGoldenYAML()
+		expectGoldenYAML(pinnedYAML("state.yaml"))
 		Expect(string(readFile(filepath.Join(dir, "bindings.json.migrated")))).To(Equal("{not json"))
 		Expect(readFile(filepath.Join(dir, "bindings.json.bak.migrated"))).To(Equal(golden("bindings.json")))
 		Expect(names(dir)).To(ConsistOf("bindings.yaml", "state.yaml", "lock",
@@ -148,7 +149,7 @@ var _ = Describe("the conversion from JSON", func() {
 
 			Expect(rec).To(Equal(registry.Recovery{Migrated: true}))
 			expectGoldenState(s)
-			expectGoldenYAML()
+			expectGoldenYAML(pinnedYAML("state.yaml"))
 		})
 
 		It("keeps the YAML files and moves the JSON ones aside when both YAML files were written "+
@@ -161,7 +162,7 @@ var _ = Describe("the conversion from JSON", func() {
 
 			Expect(rec).To(Equal(registry.Recovery{SetAside: true}))
 			expectGoldenState(s)
-			expectGoldenYAML()
+			expectGoldenYAML(string(golden("state.yaml")))
 			Expect(names(dir)).To(ConsistOf("bindings.yaml", "state.yaml", "lock",
 				"bindings.json.migrated", "state.json.migrated"))
 		})

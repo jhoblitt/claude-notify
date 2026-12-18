@@ -11,11 +11,14 @@ import (
 
 // jsonVersion is the highest version of a JSON file this code reads:
 // releases from v0.3.0 on wrote 1, and those that know number spaces wrote 2
-// for a file holding a thread in one. Every YAML file is yamlVersion, which
-// no release that wrote JSON reads.
+// for a file holding a thread in one. Every YAML file is at least
+// yamlVersion, which no release that wrote JSON reads: bindings.yaml is
+// yamlVersion, and state.yaml stateVersion, which added what the daemon
+// learned; a state.yaml at yamlVersion is read as one with nothing learned.
 const (
-	jsonVersion = 2
-	yamlVersion = 3
+	jsonVersion  = 2
+	yamlVersion  = 3
+	stateVersion = 4
 )
 
 // errCorrupt marks a file that was read but cannot be used: it does not
@@ -62,6 +65,12 @@ type storedState struct {
 	Version   int                     `json:"version"`
 	Delivered []storedDeliveredRecord `json:"delivered"`
 	Pending   map[string][]storedFact `json:"pending"`
+	// From version 4 on: what the daemon learned (learnedformat.go).
+	Threads []storedThreadMemory      `json:"threads,omitzero"`
+	Wakes   storedWakes               `json:"wakes,omitzero"`
+	Pushes  []storedPush              `json:"pushes,omitzero"`
+	Holds   []storedHold              `json:"holds,omitzero"`
+	Digests map[string][]storedDigest `json:"digests,omitzero"`
 }
 
 type storedDeliveredRecord struct {
@@ -113,6 +122,9 @@ type storedFact struct {
 	ReviewDecision string       `json:"review_decision"`
 	CI             string       `json:"ci"`
 	Wake           bool         `json:"wake"`
+	// In is the token of the digest in flight carrying the fact, from
+	// version 4 on; empty while it waits.
+	In string `json:"in,omitzero"`
 }
 
 // checkVersion refuses a JSON file written by newer code, and treats one

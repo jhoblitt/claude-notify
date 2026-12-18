@@ -112,7 +112,7 @@ func (d *Daemon) answer(ctx context.Context, h *hostState, s *hostSweep, t *thre
 				return nil, deferredRead
 			}
 			d.log.DebugContext(ctx, "member lookup failed; counted as no membership this sweep",
-				slog.String("thread", t.bindings[0].Thread.String()), slog.Any("error", err))
+				slog.String("thread", d.threadName(t.bindings[0].Thread)), slog.Any("error", err))
 			if s.failed == nil {
 				s.failed = map[memberKey]bool{}
 			}

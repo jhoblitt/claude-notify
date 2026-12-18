@@ -83,6 +83,21 @@ func (l *Limiter) HeldUntil() time.Time {
 	return l.held
 }
 
+// HoldUntil holds the host until until, as a 429 would, unless until has
+// passed or the host is already held for longer; never for more than the
+// longest hold a 429 sets, an hour from now.
+func (l *Limiter) HoldUntil(until time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	if until.After(now.Add(maxHold)) {
+		until = now.Add(maxHold)
+	}
+	if until.After(now) && until.After(l.held) {
+		l.held = until
+	}
+}
+
 // Transport returns a RoundTripper that sends each request through next once
 // the Limiter gives it a slot, and cuts it, its response body included, when
 // it runs longer than perRequest from its start. Waiting for a slot does not

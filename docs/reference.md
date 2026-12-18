@@ -142,7 +142,12 @@ session that registered since holds that process id or socket: until then
 the session is not registered, and the daemon reads the listing again at
 each sweep and at each `status`. A registration the listing does not confirm
 is dropped; a listing that cannot be read confirms and drops nothing. A
-session's next hook registers it as before, whatever the file held. A file
+session's next hook registers it as before, whatever the file held. A
+`/clear` in a session while the daemon is down, or before its kept
+registration is confirmed, leaves the old session's bindings under its old
+id: `status` shows that id as `not registered
+(bindings can be moved with assign)`, and `claude-notify assign` moves each
+thread to the new id. A file
 that is not a regular file of yours with mode 0600, in a directory of yours
 that no one else may enter, or that does not read as this version's, is
 removed with the warning `session registrations file did not load; removed`,
@@ -192,13 +197,17 @@ the `PostToolUse` hook (see [Owner inference](#owner-inference)).
 
 The state directory holds `bindings.yaml`, the bindings and opt-outs;
 `bindings.yaml.bak`, its previous version; `state.yaml`, what each session
-was last told about each thread and the facts waiting to be told; and
-`lock`. Only you can read them. Each file is written whole beside itself and
+was last told about each thread, the facts waiting to be told, and what the
+daemon learned while it ran (below); and `lock`. Only you can read them.
+Each file is written whole beside itself and
 renamed into place, the bindings before the state (the conversion from JSON,
 below, is the one exception: it writes the state first, so that writing the
 bindings completes it). Each begins with a
 comment line saying what it holds and `Edit only while the daemon is
-stopped.`, then `version: 3`. The same state is always written as the same
+stopped.`, then its format version: `version: 3` for `bindings.yaml` and
+`version: 4` for `state.yaml`. A `state.yaml` at version 3, as releases
+before this one wrote it, is read as it was and written as version 4 at
+its next write. The same state is always written as the same
 bytes, so two files can be compared with `diff`: keys in a fixed order, the
 keys of a map sorted, times in RFC 3339. A text is written without quotes
 when it is a word YAML takes for nothing but text, as base64 after
@@ -207,21 +216,90 @@ escape for each newline, tab and character that is not printable, so every
 text a forge gave comes back as it was.
 
 `bindings.yaml` is written whenever a binding changes. `state.yaml` is
-written at the end of each sweep when anything in it is unsaved, however
-many threads changed; after a hook or a command that changed it, before
+written at the end of each sweep when anything in it is unsaved (some
+changes to what the daemon learned wait for the next write: see below),
+however many threads changed; after a hook or a command that changed it, before
 its answer; after a turn of the delivery clock (`tick-interval`) that
 changed it; and when the daemon stops. An `unbind`, an `assign` and the
 move of a cleared session's bindings write it at once with the bindings.
 
 A crash, a kill or a power cut costs only what changed since the last
-write: at the next start the daemon reads each bound thread again against
-what `state.yaml` says the session was last told, so a fact made since is
-made again, and one delivered since may be delivered a second time. No fact
+write: the next start goes on from what `state.yaml` held then, the records
+and what the daemon had learned with them, so a thread that changed since
+is read again and one that did not is not, a fact made since is made again,
+and one delivered since may be delivered a second time. No fact
 is lost but one: the change of owner an `assign` tells the former owner is
 made by nothing that is read again, so it is written before `assign`
 answers, and a crash between the `assign`'s rebinding and that write loses
 it. When it cannot be written, `assign` fails with `binding changed; the
 former owner could not be told`.
+
+What the daemon learned while it ran is kept in `state.yaml` with the
+records, so that a stop and a start lose none of it:
+
+- `threads`: for each bound thread, what its last content read and its last
+  check read saw (the thread's `updated_at` and `fingerprint`, its head and
+  rollup) and when each was made, since when a check has been running on
+  that head, and the head and rollup its last
+  detection showed and when either last changed. After a start, a thread
+  whose detection still shows what its last content read saw is not read
+  again, and its checks are read when they would have been had the daemon
+  not stopped, a push just before the stop keeping its `fast-ci-window`.
+  Each entry carries a `check`, a digest of the entry and of the records
+  of the thread's bindings as they were written. At start the daemon drops
+  an entry whose `check` no longer matches, because a person edited the
+  entry or a record of the thread, one whose thread is no longer bound, and
+  one whose host is not configured, and reads those threads afresh; it
+  drops a time later than the start.
+- `wakes`: the wakes each session and each thread were allowed, and each
+  thread's last exempt wake, so a restart neither refills the
+  [budgets](#budgets) nor reopens an `exempt-window`. At start the daemon
+  drops what no window covers any longer, any time later than the start,
+  and the wakes and exemptions of a thread no longer bound.
+- `pushes`: each author a host reported able to push to a repository, with
+  when it last did (see [Who can wake a session](#who-can-wake-a-session)).
+  At start the daemon drops an entry older than its host remembers (90 days
+  on GitHub), later than the start, or of a host that is not configured or
+  reports no push access.
+- `holds`: when the hold a GitLab host's 429 set ends (see [Pace](#pace)).
+  A hold still to come at start holds the host again, at most an hour from
+  the start, and `status` shows it.
+- `digests`: the digests in flight when the daemon stopped, by session,
+  each with its token, path and state; each pending fact one carries names
+  its token on an `in:` line. A start opens them again only for a session
+  that still has bindings (see [Delivery and receipts](#delivery-and-receipts)).
+
+Losing these sections, by deleting them or going back to an older release,
+costs what the daemon then learns again: every bound thread is read
+afresh; the budgets start empty and an `exempt-window` reopens; the push
+memory is forgotten, so an author whose push access the forge reports only
+with a review wakes nothing until their next review; a hold is forgotten,
+so the next read of that host may be refused again; and the facts that were
+in flight are sent again.
+
+A change that only forgets a thread's entry, a wake, an exemption or a
+hold, or only moves the time of a read, is written with the next write and
+when the daemon stops, so a sweep that changes nothing still writes
+nothing. Push access forgotten (revoked or aged out) is written at the end
+of that sweep, so a crash cannot bring back an access a host revoked. Push
+access seen again is written at the end of the first sweep that sees it
+more than a day after the time `state.yaml` holds for it, so for an author
+still being seen the file is never more than a day behind, and a crash ages
+the entry out at most a day early. After a crash, what the daemon learned
+is as of the last write, like the records it was written with: a thread is
+at worst read once more than it would have been, never skipped, since a
+thread's entry is never written ahead of its records.
+
+A clock set back across a restart puts times kept from before it in the
+future, and the daemon drops each of them. Every wake so dropped no longer
+counts, so the budgets can let through up to a budget's worth of wakes a
+running daemon would have held, and an `exempt-window` reopens. A
+`fast-ci-window` or a running check's window closes early, and a read whose
+time was dropped may come sooner. A `pushes` entry dated after the start is
+dropped, so an author known only from it cannot wake a session until a host
+reports their push access again: a wake that was due is held instead. A
+hold ends at most an hour after the start. A digest in flight dated after
+the start is not opened again, so its facts are sent again.
 
 When a write of `state.yaml` fails, the daemon logs `storing record failed`
 at error level as writes start to fail and once a sweep while they go on
@@ -245,7 +323,11 @@ what the files hold but not your comments or layout; `bindings.yaml.bak`
 keeps the bindings file as it was read until the write after.
 
 A file that is present and does not load stops the daemon from starting;
-nothing is restored or reset behind your back. A file does not load when it
+nothing is restored or reset behind your back. Under the systemd unit, stop
+the unit before you edit the file (`systemctl --user stop claude-notify`):
+the unit starts the daemon again every 30 seconds, so the first save that
+loads would start it in the middle of your edit, and a start that reads
+`digests` rewrites the file at once. A file does not load when it
 is not YAML, holds a second document or an alias, has a key the file does
 not have or the same key twice, a value of the wrong type, no version or a
 version below 3, or a binding that breaks a rule every binding keeps (an
@@ -262,13 +344,31 @@ opening the registry in DIR: DIR/state.yaml does not load: line 40: wrong type: 
 ```
 
 Without a backup the first ends at `fix that line`; when the parser names
-no line, the line is left out and it says `fix the file`. A file whose
-version is above 3 is refused as `file written by a newer version`. A
+no line, the line is left out and it says `fix the file`. When the line
+named is in one of the sections of what the daemon learned (`threads`,
+`wakes`, `pushes`, `holds` or `digests`), deleting that section is
+enough, and costs only what losing it costs (above). A `bindings.yaml`
+whose version is above 3, or a `state.yaml` whose version is above 4, is
+refused as `file written by a newer version`. A
 missing `bindings.yaml` is restored from `bindings.yaml.bak`, which the
 daemon logs and `status` shows. A missing `state.yaml` opens as empty; when
 `bindings.yaml` or its backup is there, the daemon also logs that the
 observed state and pending facts were lost, `status` shows it, and every
 binding is read afresh. On a first start, with neither, nothing is logged.
+
+The releases that write YAML format version 3 (v0.13.0 to v0.14.0) refuse
+to start on a `state.yaml` at version 4, with `format version 4, this build
+reads 3: file written by a newer version`; under the systemd unit such a
+release keeps restarting and failing. To go back to one, stop the daemon
+(under the systemd unit, `systemctl --user stop claude-notify`, since it is
+in a restart loop), then in `state.yaml` change `version: 4` to `version:
+3`, remove the `threads`, `wakes`, `pushes`, `holds` and `digests`
+sections, and remove every `in:` line of a pending fact (a clean stop with
+digests in flight writes them; those releases refuse each as an unknown
+key). That costs what losing those sections costs (above). Moving
+`state.yaml` aside instead costs more: every bound thread is baselined
+afresh and nothing already pending is delivered. `bindings.yaml` needs
+nothing. Then start the older release.
 
 Releases up to v0.12.0, and any later one that does not write
 `bindings.yaml`, keep the state in JSON: `bindings.json`, `bindings.json.bak`
@@ -340,6 +440,33 @@ and STATE is one of:
 The session's stop at the end of a turn completes every delivered or
 acknowledged digest, whose facts leave the queue, and closes every offer
 not acknowledged, whose facts wait again.
+
+A daemon that stops cleanly keeps its digests in flight, and the next start
+opens them again, so a session in the middle of a turn is not told twice
+what it was told before the stop: a frame not yet shown is delivered by the
+prompt that shows it and that prompt's reply does not repeat it, and the
+session's next stop completes what the turn was given. An offer not
+acknowledged is not kept, nor a digest whose time is later than the start
+(a clock set back: see [The state files](#the-state-files)); their facts
+wait again. A digest the start opened again
+is given back as any other: a frame no prompt shows by the idle deadline,
+the digests of a turn the session is seen to end without a stop (a session
+gone from the live listing counts as idle), a session-start digest no turn
+reads within the start grace, and every digest at the session's next
+start, which tells the session all of it again. Such a give-back counts no
+undelivered frame and no turn ended without a stop, since the hooks the
+session ran while the daemon was down were lost; a turn that also held a
+digest of the new start's counts as before. Nothing is written to a
+session's socket, for these facts or any other, until the session is
+registered again (see [The daemon](#the-daemon)): its facts stay in flight
+or wait meanwhile. When its kept registration is confirmed with no hook in
+between and the session is idle, a frame no prompt showed is given back
+after the idle deadline, and a frame a prompt showed once `end-confirm`
+has passed, and their facts go out in a new frame: the session may be told
+them twice. Only the stop's own write keeps them, and the start that reads
+them writes them out of `state.yaml` at once: after a crash every fact in
+flight waits again, and may be delivered a second time, as before; when
+that write fails, they wait again too.
 
 ## Configuration
 
@@ -1547,18 +1674,18 @@ collapsed to one and `-` trimmed from both ends. At most 5 check names and
   wake.
 - Restarting itself: the daemon exits when it can read no host's account at
   start, so a service manager or a person must start it again.
-- Picking up where it left off after a restart: a restarted daemon forgets which
-  digests were in flight, so their facts are sent again. Wake budgets start again
-  and remembered push access is forgotten, so an author whose push access
-  GitHub reports only with a review wakes nothing until their next review.
-  A session gets nothing on its socket until its kept registration is
-  confirmed (see [The daemon](#the-daemon)) or, when it is not, until one of
-  its hooks runs again (its next prompt or the end of its turn); what waited
-  is delivered then. A `/clear` in a session before its registration is
-  confirmed, or while the daemon is down, leaves the old session's bindings
-  under its old id: the daemon logs a warning, `status` shows that id as
-  `not registered (bindings can be moved with assign)`, and
-  `claude-notify assign` moves each thread to the new id.
+- Picking up where it left off after a restart: after a restart a session
+  may get nothing on its socket until its next prompt or the end of its
+  turn (see [The daemon](#the-daemon) for when its kept registration spares
+  it that). Among what a restarted daemon still forgets: on a host whose
+  reads are ordered, which thread it read least recently, and how many
+  sweeps in a row each thread's reads failed or were put off, so those
+  counts start again; each session's delivery retry counts, so a session
+  whose frames went undelivered may be sent one more; the GitLab provider's
+  memory of each merge request's events, so a restart costs a few extra
+  reads; the events a [monitor](#monitor) replays; and the reads and caps
+  [Owner inference](#owner-inference) keeps until the daemon restarts. What
+  it keeps is in [The state files](#the-state-files).
 - On GitLab:
   - merged-results and merge-train pipelines: CI from them is not reported;
   - force-pushes: a force-push reads as any other head change;

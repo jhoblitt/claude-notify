@@ -1074,7 +1074,7 @@ var _ = Describe("Handle", func() {
 					ContainSubstring(`"level":"WARN"`),
 					ContainSubstring(`"msg":"resolved thread is in another number space"`),
 					ContainSubstring(`"host":"toy.test"`),
-					ContainSubstring(`"thread":"toy.test/octo/repo#1 (change)"`),
+					ContainSubstring(`"thread":"toy.test/octo/repo!1"`),
 				)))
 			})
 

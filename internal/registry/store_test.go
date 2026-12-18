@@ -318,8 +318,7 @@ var _ = Describe("Store", func() {
 		Expect(s.Flush()).To(Succeed())
 
 		for _, name := range []string{"bindings.yaml", "state.yaml"} {
-			want := readFile(filepath.Join("testdata", name+".golden"))
-			Expect(string(readFile(filepath.Join(dir, name)))).To(Equal(string(want)), "file %s", name)
+			Expect(string(readFile(filepath.Join(dir, name)))).To(Equal(pinnedYAML(name)), "file %s", name)
 		}
 	})
 
@@ -344,12 +343,13 @@ var _ = Describe("Store", func() {
 	})
 
 	DescribeTable("refuses a file written by a newer version, leaving it as it was",
-		func(name, want string) {
+		func(name, from, to, want string) {
 			s := open(dir)
 			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
 			path := filepath.Join(dir, name)
-			raw := bytes.Replace(readFile(path), []byte("version: 3"), []byte("version: 4"), 1)
+			raw := bytes.Replace(readFile(path), []byte(from), []byte(to), 1)
+			Expect(raw).NotTo(Equal(readFile(path)))
 			Expect(os.WriteFile(path, raw, 0o600)).To(Succeed())
 
 			release()
@@ -360,10 +360,10 @@ var _ = Describe("Store", func() {
 			Expect(err).To(MatchError(registry.ErrNewerFormat), "a failed open releases the directory")
 			Expect(readFile(path)).To(Equal(raw))
 		},
-		Entry("bindings.yaml", "bindings.yaml",
+		Entry("bindings.yaml", "bindings.yaml", "version: 3", "version: 4",
 			"reading bindings: reading bindings.yaml: format version 4, this build reads 3: file written by a newer version"),
-		Entry("state.yaml", "state.yaml",
-			"reading state: reading state.yaml: format version 4, this build reads 3: file written by a newer version"),
+		Entry("state.yaml", "state.yaml", "version: 4", "version: 5",
+			"reading state: reading state.yaml: format version 5, this build reads 4: file written by a newer version"),
 	)
 
 	It("refuses a file written by a newer version as such even when it holds keys this build does not know", func() {

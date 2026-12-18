@@ -53,6 +53,15 @@ type FakePolicy struct {
 	listedBotReturnsOnCall map[int]struct {
 		result1 bool
 	}
+	MemoryStub        func() registry.PolicyMemory
+	memoryMutex       sync.RWMutex
+	memoryArgsForCall []struct{}
+	memoryReturns     struct {
+		result1 registry.PolicyMemory
+	}
+	memoryReturnsOnCall map[int]struct {
+		result1 registry.PolicyMemory
+	}
 	NamedStub        func(forge.Actor, string, string) bool
 	namedMutex       sync.RWMutex
 	namedArgsForCall []FakePolicyNamedArgs
@@ -74,6 +83,9 @@ type FakePolicy struct {
 	RememberPushStub        func(string, string, string, bool, time.Time)
 	rememberPushMutex       sync.RWMutex
 	rememberPushArgsForCall []FakePolicyRememberPushArgs
+	RestoreStub             func(registry.PolicyMemory, time.Time, func(forge.ThreadRef) bool)
+	restoreMutex            sync.RWMutex
+	restoreArgsForCall      []FakePolicyRestoreArgs
 	SetViewerStub           func(string, string)
 	setViewerMutex          sync.RWMutex
 	setViewerArgsForCall    []FakePolicySetViewerArgs
@@ -167,6 +179,13 @@ type FakePolicyRememberPushArgs struct {
 	Arg3 string
 	Arg4 bool
 	Arg5 time.Time
+}
+
+// FakePolicyRestoreArgs holds the arguments of one call to Restore.
+type FakePolicyRestoreArgs struct {
+	Arg1 registry.PolicyMemory
+	Arg2 time.Time
+	Arg3 func(forge.ThreadRef) bool
 }
 
 // FakePolicySetViewerArgs holds the arguments of one call to SetViewer.
@@ -508,6 +527,58 @@ func (fake *FakePolicy) ListedBotReturnsOnCall(i int, result1 bool) {
 	}{result1}
 }
 
+func (fake *FakePolicy) Memory() registry.PolicyMemory {
+	fake.memoryMutex.Lock()
+	ret, specificReturn := fake.memoryReturnsOnCall[len(fake.memoryArgsForCall)]
+	fake.memoryArgsForCall = append(fake.memoryArgsForCall, struct{}{})
+	stub := fake.MemoryStub
+	fakeReturns := fake.memoryReturns
+	fake.recordInvocation("Memory", []interface{}{})
+	fake.memoryMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakePolicy) MemoryCallCount() int {
+	fake.memoryMutex.RLock()
+	defer fake.memoryMutex.RUnlock()
+	return len(fake.memoryArgsForCall)
+}
+
+func (fake *FakePolicy) MemoryCalls(stub func() registry.PolicyMemory) {
+	fake.memoryMutex.Lock()
+	defer fake.memoryMutex.Unlock()
+	fake.MemoryStub = stub
+}
+
+func (fake *FakePolicy) MemoryReturns(result1 registry.PolicyMemory) {
+	fake.memoryMutex.Lock()
+	defer fake.memoryMutex.Unlock()
+	fake.MemoryStub = nil
+	fake.memoryReturns = struct {
+		result1 registry.PolicyMemory
+	}{result1}
+}
+
+func (fake *FakePolicy) MemoryReturnsOnCall(i int, result1 registry.PolicyMemory) {
+	fake.memoryMutex.Lock()
+	defer fake.memoryMutex.Unlock()
+	fake.MemoryStub = nil
+	if fake.memoryReturnsOnCall == nil {
+		fake.memoryReturnsOnCall = make(map[int]struct {
+			result1 registry.PolicyMemory
+		})
+	}
+	fake.memoryReturnsOnCall[i] = struct {
+		result1 registry.PolicyMemory
+	}{result1}
+}
+
 func (fake *FakePolicy) Named(arg1 forge.Actor, arg2 string, arg3 string) bool {
 	fake.namedMutex.Lock()
 	ret, specificReturn := fake.namedReturnsOnCall[len(fake.namedArgsForCall)]
@@ -662,6 +733,44 @@ func (fake *FakePolicy) RememberPushArgs() []FakePolicyRememberPushArgs {
 	defer fake.rememberPushMutex.RUnlock()
 	args := make([]FakePolicyRememberPushArgs, len(fake.rememberPushArgsForCall))
 	copy(args, fake.rememberPushArgsForCall)
+	return args
+}
+
+func (fake *FakePolicy) Restore(arg1 registry.PolicyMemory, arg2 time.Time, arg3 func(forge.ThreadRef) bool) {
+	fake.restoreMutex.Lock()
+	fake.restoreArgsForCall = append(fake.restoreArgsForCall, FakePolicyRestoreArgs{arg1, arg2, arg3})
+	stub := fake.RestoreStub
+	fake.recordInvocation("Restore", []interface{}{arg1, arg2, arg3})
+	fake.restoreMutex.Unlock()
+	if stub != nil {
+		stub(arg1, arg2, arg3)
+	}
+}
+
+func (fake *FakePolicy) RestoreCallCount() int {
+	fake.restoreMutex.RLock()
+	defer fake.restoreMutex.RUnlock()
+	return len(fake.restoreArgsForCall)
+}
+
+func (fake *FakePolicy) RestoreCalls(stub func(registry.PolicyMemory, time.Time, func(forge.ThreadRef) bool)) {
+	fake.restoreMutex.Lock()
+	defer fake.restoreMutex.Unlock()
+	fake.RestoreStub = stub
+}
+
+func (fake *FakePolicy) RestoreArgsForCall(i int) (registry.PolicyMemory, time.Time, func(forge.ThreadRef) bool) {
+	fake.restoreMutex.RLock()
+	defer fake.restoreMutex.RUnlock()
+	argsForCall := fake.restoreArgsForCall[i]
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakePolicy) RestoreArgs() []FakePolicyRestoreArgs {
+	fake.restoreMutex.RLock()
+	defer fake.restoreMutex.RUnlock()
+	args := make([]FakePolicyRestoreArgs, len(fake.restoreArgsForCall))
+	copy(args, fake.restoreArgsForCall)
 	return args
 }
 

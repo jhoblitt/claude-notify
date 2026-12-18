@@ -18,6 +18,9 @@ type FakePacer struct {
 	heldUntilReturnsOnCall map[int]struct {
 		result1 time.Time
 	}
+	HoldUntilStub        func(time.Time)
+	holdUntilMutex       sync.RWMutex
+	holdUntilArgsForCall []FakePacerHoldUntilArgs
 	PerMinuteStub        func() int
 	perMinuteMutex       sync.RWMutex
 	perMinuteArgsForCall []struct{}
@@ -30,6 +33,11 @@ type FakePacer struct {
 	invocations      map[string][][]interface{}
 	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakePacerHoldUntilArgs holds the arguments of one call to HoldUntil.
+type FakePacerHoldUntilArgs struct {
+	Arg1 time.Time
 }
 
 func (fake *FakePacer) HeldUntil() time.Time {
@@ -82,6 +90,44 @@ func (fake *FakePacer) HeldUntilReturnsOnCall(i int, result1 time.Time) {
 	fake.heldUntilReturnsOnCall[i] = struct {
 		result1 time.Time
 	}{result1}
+}
+
+func (fake *FakePacer) HoldUntil(arg1 time.Time) {
+	fake.holdUntilMutex.Lock()
+	fake.holdUntilArgsForCall = append(fake.holdUntilArgsForCall, FakePacerHoldUntilArgs{arg1})
+	stub := fake.HoldUntilStub
+	fake.recordInvocation("HoldUntil", []interface{}{arg1})
+	fake.holdUntilMutex.Unlock()
+	if stub != nil {
+		stub(arg1)
+	}
+}
+
+func (fake *FakePacer) HoldUntilCallCount() int {
+	fake.holdUntilMutex.RLock()
+	defer fake.holdUntilMutex.RUnlock()
+	return len(fake.holdUntilArgsForCall)
+}
+
+func (fake *FakePacer) HoldUntilCalls(stub func(time.Time)) {
+	fake.holdUntilMutex.Lock()
+	defer fake.holdUntilMutex.Unlock()
+	fake.HoldUntilStub = stub
+}
+
+func (fake *FakePacer) HoldUntilArgsForCall(i int) time.Time {
+	fake.holdUntilMutex.RLock()
+	defer fake.holdUntilMutex.RUnlock()
+	argsForCall := fake.holdUntilArgsForCall[i]
+	return argsForCall.Arg1
+}
+
+func (fake *FakePacer) HoldUntilArgs() []FakePacerHoldUntilArgs {
+	fake.holdUntilMutex.RLock()
+	defer fake.holdUntilMutex.RUnlock()
+	args := make([]FakePacerHoldUntilArgs, len(fake.holdUntilArgsForCall))
+	copy(args, fake.holdUntilArgsForCall)
+	return args
 }
 
 func (fake *FakePacer) PerMinute() int {

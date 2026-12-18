@@ -66,7 +66,9 @@ type Trust interface {
 }
 
 // Store is the part of *registry.Store the deliverer uses. Delivered is
-// the observed record, read only for level statements.
+// the observed record, read only for level statements. SetInFlight and
+// TakeInFlight carry the digests in flight across a clean restart
+// (inflight.go).
 //
 //counterfeiter:generate . Store
 type Store interface {
@@ -74,6 +76,8 @@ type Store interface {
 	Delivered(session string, t forge.ThreadRef) (differ.Delivered, bool)
 	Pending(session string) []differ.Fact
 	SetPending(session string, facts []differ.Fact) error
+	SetInFlight(session string, facts []differ.Fact, open []registry.OpenDigest) error
+	TakeInFlight(session string) []registry.OpenDigest
 }
 
 // Clock tells the time.
@@ -268,8 +272,9 @@ func New(deps Deps, o Options) *Deliverer {
 }
 
 // session returns id's state, loading its queue from the store the first
-// time, all waiting and settled: the store can hold a fact that was in
-// flight and a later one with the same key. d.mu must be held.
+// time, waiting and settled but for the facts of the digests in flight the
+// last clean stop kept (takeInFlight): the store can hold a fact that was
+// in flight and a later one with the same key. d.mu must be held.
 func (d *Deliverer) session(ctx context.Context, id string) *sessionState {
 	s, ok := d.sessions[id]
 	if !ok {
@@ -280,6 +285,7 @@ func (d *Deliverer) session(ctx context.Context, id string) *sessionState {
 		}
 		s = &sessionState{queue: loaded}
 		d.sessions[id] = s
+		d.takeInFlight(id, s)
 		d.settle(ctx, id, s, facts)
 	}
 	return s

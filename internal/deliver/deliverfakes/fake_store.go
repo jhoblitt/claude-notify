@@ -40,6 +40,15 @@ type FakeStore struct {
 	pendingReturnsOnCall map[int]struct {
 		result1 []differ.Fact
 	}
+	SetInFlightStub        func(string, []differ.Fact, []registry.OpenDigest) error
+	setInFlightMutex       sync.RWMutex
+	setInFlightArgsForCall []FakeStoreSetInFlightArgs
+	setInFlightReturns     struct {
+		result1 error
+	}
+	setInFlightReturnsOnCall map[int]struct {
+		result1 error
+	}
 	SetPendingStub        func(string, []differ.Fact) error
 	setPendingMutex       sync.RWMutex
 	setPendingArgsForCall []FakeStoreSetPendingArgs
@@ -48,6 +57,15 @@ type FakeStore struct {
 	}
 	setPendingReturnsOnCall map[int]struct {
 		result1 error
+	}
+	TakeInFlightStub        func(string) []registry.OpenDigest
+	takeInFlightMutex       sync.RWMutex
+	takeInFlightArgsForCall []FakeStoreTakeInFlightArgs
+	takeInFlightReturns     struct {
+		result1 []registry.OpenDigest
+	}
+	takeInFlightReturnsOnCall map[int]struct {
+		result1 []registry.OpenDigest
 	}
 	invocations      map[string][][]interface{}
 	callOrder        []string
@@ -65,10 +83,22 @@ type FakeStorePendingArgs struct {
 	Arg1 string
 }
 
+// FakeStoreSetInFlightArgs holds the arguments of one call to SetInFlight.
+type FakeStoreSetInFlightArgs struct {
+	Arg1 string
+	Arg2 []differ.Fact
+	Arg3 []registry.OpenDigest
+}
+
 // FakeStoreSetPendingArgs holds the arguments of one call to SetPending.
 type FakeStoreSetPendingArgs struct {
 	Arg1 string
 	Arg2 []differ.Fact
+}
+
+// FakeStoreTakeInFlightArgs holds the arguments of one call to TakeInFlight.
+type FakeStoreTakeInFlightArgs struct {
+	Arg1 string
 }
 
 func (fake *FakeStore) Bindings() []registry.Binding {
@@ -260,6 +290,83 @@ func (fake *FakeStore) PendingReturnsOnCall(i int, result1 []differ.Fact) {
 	}{result1}
 }
 
+func (fake *FakeStore) SetInFlight(arg1 string, arg2 []differ.Fact, arg3 []registry.OpenDigest) error {
+	var arg2Copy []differ.Fact
+	if arg2 != nil {
+		arg2Copy = make([]differ.Fact, len(arg2))
+		copy(arg2Copy, arg2)
+	}
+	var arg3Copy []registry.OpenDigest
+	if arg3 != nil {
+		arg3Copy = make([]registry.OpenDigest, len(arg3))
+		copy(arg3Copy, arg3)
+	}
+	fake.setInFlightMutex.Lock()
+	ret, specificReturn := fake.setInFlightReturnsOnCall[len(fake.setInFlightArgsForCall)]
+	fake.setInFlightArgsForCall = append(fake.setInFlightArgsForCall, FakeStoreSetInFlightArgs{arg1, arg2Copy, arg3Copy})
+	stub := fake.SetInFlightStub
+	fakeReturns := fake.setInFlightReturns
+	fake.recordInvocation("SetInFlight", []interface{}{arg1, arg2Copy, arg3Copy})
+	fake.setInFlightMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) SetInFlightCallCount() int {
+	fake.setInFlightMutex.RLock()
+	defer fake.setInFlightMutex.RUnlock()
+	return len(fake.setInFlightArgsForCall)
+}
+
+func (fake *FakeStore) SetInFlightCalls(stub func(string, []differ.Fact, []registry.OpenDigest) error) {
+	fake.setInFlightMutex.Lock()
+	defer fake.setInFlightMutex.Unlock()
+	fake.SetInFlightStub = stub
+}
+
+func (fake *FakeStore) SetInFlightArgsForCall(i int) (string, []differ.Fact, []registry.OpenDigest) {
+	fake.setInFlightMutex.RLock()
+	defer fake.setInFlightMutex.RUnlock()
+	argsForCall := fake.setInFlightArgsForCall[i]
+	return argsForCall.Arg1, argsForCall.Arg2, argsForCall.Arg3
+}
+
+func (fake *FakeStore) SetInFlightArgs() []FakeStoreSetInFlightArgs {
+	fake.setInFlightMutex.RLock()
+	defer fake.setInFlightMutex.RUnlock()
+	args := make([]FakeStoreSetInFlightArgs, len(fake.setInFlightArgsForCall))
+	copy(args, fake.setInFlightArgsForCall)
+	return args
+}
+
+func (fake *FakeStore) SetInFlightReturns(result1 error) {
+	fake.setInFlightMutex.Lock()
+	defer fake.setInFlightMutex.Unlock()
+	fake.SetInFlightStub = nil
+	fake.setInFlightReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *FakeStore) SetInFlightReturnsOnCall(i int, result1 error) {
+	fake.setInFlightMutex.Lock()
+	defer fake.setInFlightMutex.Unlock()
+	fake.SetInFlightStub = nil
+	if fake.setInFlightReturnsOnCall == nil {
+		fake.setInFlightReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.setInFlightReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
+}
+
 func (fake *FakeStore) SetPending(arg1 string, arg2 []differ.Fact) error {
 	var arg2Copy []differ.Fact
 	if arg2 != nil {
@@ -329,6 +436,73 @@ func (fake *FakeStore) SetPendingReturnsOnCall(i int, result1 error) {
 	}
 	fake.setPendingReturnsOnCall[i] = struct {
 		result1 error
+	}{result1}
+}
+
+func (fake *FakeStore) TakeInFlight(arg1 string) []registry.OpenDigest {
+	fake.takeInFlightMutex.Lock()
+	ret, specificReturn := fake.takeInFlightReturnsOnCall[len(fake.takeInFlightArgsForCall)]
+	fake.takeInFlightArgsForCall = append(fake.takeInFlightArgsForCall, FakeStoreTakeInFlightArgs{arg1})
+	stub := fake.TakeInFlightStub
+	fakeReturns := fake.takeInFlightReturns
+	fake.recordInvocation("TakeInFlight", []interface{}{arg1})
+	fake.takeInFlightMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) TakeInFlightCallCount() int {
+	fake.takeInFlightMutex.RLock()
+	defer fake.takeInFlightMutex.RUnlock()
+	return len(fake.takeInFlightArgsForCall)
+}
+
+func (fake *FakeStore) TakeInFlightCalls(stub func(string) []registry.OpenDigest) {
+	fake.takeInFlightMutex.Lock()
+	defer fake.takeInFlightMutex.Unlock()
+	fake.TakeInFlightStub = stub
+}
+
+func (fake *FakeStore) TakeInFlightArgsForCall(i int) string {
+	fake.takeInFlightMutex.RLock()
+	defer fake.takeInFlightMutex.RUnlock()
+	argsForCall := fake.takeInFlightArgsForCall[i]
+	return argsForCall.Arg1
+}
+
+func (fake *FakeStore) TakeInFlightArgs() []FakeStoreTakeInFlightArgs {
+	fake.takeInFlightMutex.RLock()
+	defer fake.takeInFlightMutex.RUnlock()
+	args := make([]FakeStoreTakeInFlightArgs, len(fake.takeInFlightArgsForCall))
+	copy(args, fake.takeInFlightArgsForCall)
+	return args
+}
+
+func (fake *FakeStore) TakeInFlightReturns(result1 []registry.OpenDigest) {
+	fake.takeInFlightMutex.Lock()
+	defer fake.takeInFlightMutex.Unlock()
+	fake.TakeInFlightStub = nil
+	fake.takeInFlightReturns = struct {
+		result1 []registry.OpenDigest
+	}{result1}
+}
+
+func (fake *FakeStore) TakeInFlightReturnsOnCall(i int, result1 []registry.OpenDigest) {
+	fake.takeInFlightMutex.Lock()
+	defer fake.takeInFlightMutex.Unlock()
+	fake.TakeInFlightStub = nil
+	if fake.takeInFlightReturnsOnCall == nil {
+		fake.takeInFlightReturnsOnCall = make(map[int]struct {
+			result1 []registry.OpenDigest
+		})
+	}
+	fake.takeInFlightReturnsOnCall[i] = struct {
+		result1 []registry.OpenDigest
 	}{result1}
 }
 

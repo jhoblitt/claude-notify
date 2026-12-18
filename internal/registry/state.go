@@ -1,12 +1,10 @@
 package registry
 
 import (
-	"cmp"
 	"fmt"
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
@@ -19,7 +17,20 @@ type deliveredKey struct {
 	Thread  forge.ThreadRef
 }
 
-func encodeState(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) storedState {
+// encodeState is delivered, pending and what the daemon learned as
+// state.yaml holds them, from one snapshot. s.mu must be held once Open has
+// returned.
+func (s *Store) encodeState(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact) storedState {
+	doc, u := s.snapshotState(delivered, pending)
+	u.sign(&doc)
+	return doc
+}
+
+// snapshotState is encodeState but for the read memory's checks, which the
+// caller signs once it has released s.mu, so that the lock is held only
+// while the state is copied. s.mu must be held once Open has returned.
+func (s *Store) snapshotState(delivered map[deliveredKey]differ.Delivered, pending map[string][]differ.Fact,
+) (storedState, unsigned) {
 	doc := storedState{
 		Delivered: make([]storedDeliveredRecord, 0, len(delivered)),
 		Pending:   make(map[string][]storedFact, len(pending)),
@@ -32,19 +43,12 @@ func encodeState(delivered map[deliveredKey]differ.Delivered, pending map[string
 			Delivered: storeDelivered(&d),
 		})
 	}
-	slices.SortFunc(doc.Delivered, func(a, b storedDeliveredRecord) int {
-		return cmp.Or(
-			strings.Compare(a.Session, b.Session),
-			strings.Compare(a.Thread.Host, b.Thread.Host),
-			strings.Compare(a.Thread.Repo, b.Thread.Repo),
-			strings.Compare(a.Thread.Space, b.Thread.Space),
-			cmp.Compare(a.Thread.Number, b.Thread.Number),
-		)
-	})
+	slices.SortFunc(doc.Delivered, compareRecords)
 	for session, facts := range pending {
 		doc.Pending[session] = storeFacts(facts)
 	}
-	return doc
+	u := s.encodeLearned(&doc)
+	return doc, u
 }
 
 // Delivered returns what session was last told about t, and false when
@@ -94,8 +98,9 @@ func (s *Store) PendingSessions() []string {
 }
 
 // SetPending replaces the facts waiting to be told to session, unsaved
-// until the next flush; none clears them. It refuses facts state.yaml could
-// not hold, leaving the store as it was.
+// until the next flush; none clears them, and the session's digests in
+// flight (SetInFlight) are dropped. It refuses facts state.yaml could not
+// hold, leaving the store as it was.
 func (s *Store) SetPending(session string, facts []differ.Fact) error {
 	if session == "" {
 		return fmt.Errorf("recording pending facts: %w", ErrInvalid)
@@ -106,6 +111,7 @@ func (s *Store) SetPending(session string, facts []differ.Fact) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.dropInFlight(session)
 	if len(facts) == 0 {
 		delete(s.pending, session)
 	} else {

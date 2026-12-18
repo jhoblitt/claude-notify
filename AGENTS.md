@@ -55,7 +55,7 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/control`: the control socket; one JSON-line request and reply,
   or, for a monitor, a reply and then a line per event.
 - `internal/daemon`: the sweep loop, owner inference, the judging of threads a tool's output nominated, and the control handler.
-- `internal/deliver`: per-session fact queues, digests over the socket or hooks, receipts, previews.
+- `internal/deliver`: per-session fact queues, digests over the socket or hooks, receipts, previews, and the digests in flight a clean stop keeps for the next start.
 - `internal/differ`: last-told state against current state, as facts; no I/O, no clock.
 - `internal/digest`: facts into the text a session reads, and into a monitor's fact lines; `Reduce`.
 - `internal/forge`: the neutral types every provider returns, and the provider seam: the declaration and its validation, the provider and client interfaces, the registry.
@@ -68,7 +68,7 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/monitor`: the daemon's bounded log of recent events, in memory
   only, and the monitors attached to it.
 - `internal/policy`: wake, hold or drop for each fact; wake budgets; who is named.
-- `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, and their conversion from the JSON files of earlier releases.
+- `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, `state.yaml` also keeping what the daemon learned while it ran (read memory, wake budgets, push memory, holds, digests in flight at a clean stop), and their conversion from the JSON files of earlier releases.
 - `internal/session`: registered sessions and the runtime directory's
   `sessions.json` that keeps them, socket tokens included, across a
   restart; the live listing from `claude agents --json`; the socket writer.

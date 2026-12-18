@@ -214,6 +214,10 @@ func (h *harness) delegateStore() {
 	}
 	h.store.PendingStub = func(s string) []differ.Fact { return h.reg.Pending(s) }
 	h.store.SetPendingStub = func(s string, facts []differ.Fact) error { return h.reg.SetPending(s, facts) }
+	h.store.SetInFlightStub = func(s string, facts []differ.Fact, open []registry.OpenDigest) error {
+		return h.reg.SetInFlight(s, facts, open)
+	}
+	h.store.TakeInFlightStub = func(s string) []registry.OpenDigest { return h.reg.TakeInFlight(s) }
 }
 
 // start makes the deliverer from h.opts.

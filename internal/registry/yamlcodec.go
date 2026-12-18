@@ -22,11 +22,12 @@ import (
 const (
 	bindingsHeader = "claude-notify: the threads bound to sessions, and the threads opted out. " +
 		"Edit only while the daemon is stopped."
-	stateHeader = "claude-notify: what each session was last told, and the facts waiting to be told. " +
-		"Edit only while the daemon is stopped."
+	stateHeader = "claude-notify: what each session was last told, the facts waiting to be told, " +
+		"and what the daemon learned while it ran. Edit only while the daemon is stopped."
 )
 
-// yamlFormat is the files as YAML, each at yamlVersion, read strictly: a
+// yamlFormat is the files as YAML, bindings at yamlVersion and the state
+// at stateVersion, read strictly: a
 // file that does not load is an error wrapping a *loadError.
 var yamlFormat = format{
 	bindings: "bindings.yaml",
@@ -40,7 +41,7 @@ var yamlFormat = format{
 	},
 	decodeBindings: decodeBindingsYAML,
 	encodeState: func(st storedState) ([]byte, error) {
-		st.Version = yamlVersion
+		st.Version = stateVersion
 		return encodeYAML(stateHeader, st)
 	},
 	decodeState: decodeStateYAML,
@@ -62,7 +63,7 @@ func (e *loadError) Error() string {
 }
 
 func decodeBindingsYAML(name string, raw []byte) (bindingsDoc, error) {
-	top, err := parseYAML(name, raw)
+	top, err := parseYAML(name, raw, yamlVersion)
 	if err != nil {
 		return bindingsDoc{}, err
 	}
@@ -81,7 +82,7 @@ func decodeBindingsYAML(name string, raw []byte) (bindingsDoc, error) {
 }
 
 func decodeStateYAML(name string, raw []byte) (storedState, error) {
-	top, err := parseYAML(name, raw)
+	top, err := parseYAML(name, raw, stateVersion)
 	if err != nil {
 		return storedState{}, err
 	}
@@ -104,12 +105,13 @@ func checkYAMLVersion(v int, top *yaml.Node) error {
 	return nil
 }
 
-// checkNewer refuses a file written by newer code as checkVersion does. It
-// looks at the version alone, before anything else is checked, since such
-// a file may hold keys this build does not know.
-func checkNewer(name string, top *yaml.Node) error {
-	if v, ok := wholeNumber(lookup(top, "version")); ok && v > yamlVersion {
-		return fmt.Errorf("reading %s: format version %d, this build reads %d: %w", name, v, yamlVersion, ErrNewerFormat)
+// checkNewer refuses a file written by newer code, one whose version is
+// above newest, as checkVersion does. It looks at the version alone, before
+// anything else is checked, since such a file may hold keys this build does
+// not know.
+func checkNewer(name string, top *yaml.Node, newest int) error {
+	if v, ok := wholeNumber(lookup(top, "version")); ok && v > newest {
+		return fmt.Errorf("reading %s: format version %d, this build reads %d: %w", name, v, newest, ErrNewerFormat)
 	}
 	return nil
 }
@@ -128,8 +130,8 @@ func wholeNumber(n *yaml.Node) (int, bool) {
 var syntaxLine = regexp.MustCompile(`^yaml: line (\d+):`)
 
 // parseYAML parses raw, the file name, as exactly one YAML document of a
-// version this build reads, and returns its root.
-func parseYAML(name string, raw []byte) (*yaml.Node, error) {
+// version no newer than newest, and returns its root.
+func parseYAML(name string, raw []byte, newest int) (*yaml.Node, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil {
@@ -149,7 +151,7 @@ func parseYAML(name string, raw []byte) (*yaml.Node, error) {
 	if len(doc.Content) == 0 {
 		return nil, &loadError{reason: "no YAML document"}
 	}
-	if err := checkNewer(name, doc.Content[0]); err != nil {
+	if err := checkNewer(name, doc.Content[0], newest); err != nil {
 		return nil, err
 	}
 	return doc.Content[0], nil

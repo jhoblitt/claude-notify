@@ -272,6 +272,7 @@ func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 	d.recordSweep(now, outcome, sweeps)
 	d.noteSwept(outcome, threads)
 	d.deps.Deliverer.Flush(ctx)
+	d.keep()
 	if !d.flushState(ctx, true) {
 		d.unsaved(sweeps, threads)
 	}
@@ -520,16 +521,16 @@ func (d *Daemon) detected(ctx context.Context, s *hostSweep, t *thread, det forg
 	switch {
 	case errors.Is(det.Err, forge.ErrBatchFailed):
 		d.log.WarnContext(ctx, "detection batch failed; thread skipped this sweep",
-			slog.String("thread", t.bindings[0].Thread.String()), slog.Any("error", det.Err))
+			slog.String("thread", d.threadName(t.bindings[0].Thread)), slog.Any("error", det.Err))
 		t.batchFailed = true
 		return
 	case det.Err != nil:
 		d.log.WarnContext(ctx, "thread unreadable",
-			slog.String("thread", t.bindings[0].Thread.String()), slog.Any("error", det.Err))
+			slog.String("thread", d.threadName(t.bindings[0].Thread)), slog.Any("error", det.Err))
 		return
 	case !matchesBindings(det, t.bindings):
 		d.log.WarnContext(ctx, "thread no longer matches its binding",
-			slog.String("thread", t.bindings[0].Thread.String()))
+			slog.String("thread", d.threadName(t.bindings[0].Thread)))
 		t.det.Err = errMoved
 		return
 	}
@@ -588,7 +589,7 @@ func (d *Daemon) readContent(ctx context.Context, h *hostState, s *hostSweep, no
 				continue
 			}
 			d.log.WarnContext(ctx, "content read failed; thread skipped this sweep",
-				slog.String("thread", t.bindings[0].Thread.String()), slog.Any("error", err))
+				slog.String("thread", d.threadName(t.bindings[0].Thread)), slog.Any("error", err))
 			continue
 		}
 		t.content = &c
@@ -656,13 +657,13 @@ func (d *Daemon) readChecks(ctx context.Context, h *hostState, s *hostSweep, now
 		switch {
 		case !ok:
 			d.log.WarnContext(ctx, "ci read returned nothing for thread",
-				slog.String("thread", t.bindings[0].Thread.String()))
+				slog.String("thread", d.threadName(t.bindings[0].Thread)))
 		case hc.Err != nil:
 			d.log.WarnContext(ctx, "ci read failed for thread",
-				slog.String("thread", t.bindings[0].Thread.String()), slog.Any("error", hc.Err))
+				slog.String("thread", d.threadName(t.bindings[0].Thread)), slog.Any("error", hc.Err))
 		case hc.HeadOID != t.det.HeadOID:
 			d.log.InfoContext(ctx, "head moved between reads; ci read discarded",
-				slog.String("thread", t.bindings[0].Thread.String()))
+				slog.String("thread", d.threadName(t.bindings[0].Thread)))
 		default:
 			if hc.Checks == nil {
 				// The differ takes nil for no CI read; a head with no
@@ -815,7 +816,7 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 		decided := d.deps.Policy.DecideAll(ctx, facts, b, dir)
 		if err := d.deps.Deliverer.Offer(ctx, b.Session, decided); err != nil {
 			d.log.ErrorContext(ctx, "offering facts failed; record not advanced",
-				slog.String("session", b.Session), slog.String("thread", b.Thread.String()), slog.Any("error", err))
+				slog.String("session", b.Session), slog.String("thread", d.threadName(b.Thread)), slog.Any("error", err))
 			t.incomplete = true
 			return
 		}
@@ -826,7 +827,7 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 	}
 	if err := d.deps.Store.SetDelivered(b.Session, b.Thread, next); err != nil {
 		d.log.ErrorContext(ctx, "storing record failed",
-			slog.String("session", b.Session), slog.String("thread", b.Thread.String()), slog.Any("error", err))
+			slog.String("session", b.Session), slog.String("thread", d.threadName(b.Thread)), slog.Any("error", err))
 		t.incomplete = true
 		return
 	}

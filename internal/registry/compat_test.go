@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -74,6 +75,29 @@ func v060Bindings() []registry.Binding {
 	}
 }
 
+// convertedState is testdata/state.yaml.golden, a version 3 file, as this
+// build writes the same state: at version 4, with nothing learned, under the
+// header that says it may hold what the daemon learned.
+func convertedState() string {
+	GinkgoHelper()
+	golden := string(readFile(filepath.Join("testdata", "state.yaml.golden")))
+	golden = strings.Replace(golden, "\nversion: 3\n", "\nversion: 4\n", 1)
+	const (
+		was = "and the facts waiting to be told. "
+		is  = "the facts waiting to be told, and what the daemon learned while it ran. "
+	)
+	return strings.Replace(golden, was, is, 1)
+}
+
+// pinnedYAML is the pinned content of name as this build writes it.
+func pinnedYAML(name string) string {
+	GinkgoHelper()
+	if name == "state.yaml" {
+		return convertedState()
+	}
+	return string(readFile(filepath.Join("testdata", name+".golden")))
+}
+
 // names lists dir.
 func names(dir string) []string {
 	GinkgoHelper()
@@ -110,8 +134,7 @@ var _ = Describe("converting a state directory an earlier release wrote in JSON"
 		Expect(got).To(Equal(fullDelivered()))
 		Expect(s.Pending("s1")).To(Equal(facts()))
 		for _, name := range []string{"bindings.yaml", "state.yaml"} {
-			Expect(string(readFile(filepath.Join(dir, name)))).
-				To(Equal(string(readFile(filepath.Join("testdata", name+".golden")))), "file %s", name)
+			Expect(string(readFile(filepath.Join(dir, name)))).To(Equal(pinnedYAML(name)), "file %s", name)
 		}
 		for _, name := range []string{"bindings.json", "state.json"} {
 			Expect(readFile(filepath.Join(dir, name+".migrated"))).
@@ -130,8 +153,7 @@ var _ = Describe("converting a state directory an earlier release wrote in JSON"
 		open(dir)
 
 		for _, name := range []string{"bindings.yaml", "state.yaml"} {
-			Expect(string(readFile(filepath.Join(dir, name)))).
-				To(Equal(string(readFile(filepath.Join("testdata", name+".golden")))), "file %s", name)
+			Expect(string(readFile(filepath.Join(dir, name)))).To(Equal(pinnedYAML(name)), "file %s", name)
 		}
 	})
 
@@ -171,12 +193,13 @@ var _ = Describe("converting a state directory an earlier release wrote in JSON"
 })
 
 var _ = Describe("the format version of the YAML files", func() {
-	It("is 3, with or without a thread in a number space", func() {
+	It("is 3 for bindings.yaml and 4 for state.yaml, with or without a thread in a number space", func() {
 		dir := filepath.Join(GinkgoT().TempDir(), "state")
+		version := map[string]string{"bindings.yaml": "\nversion: 3\n", "state.yaml": "\nversion: 4\n"}
 		s := open(dir)
 		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
 		for _, name := range []string{"bindings.yaml", "state.yaml"} {
-			Expect(string(readFile(filepath.Join(dir, name)))).To(ContainSubstring("\nversion: 3\n"), "file %s", name)
+			Expect(string(readFile(filepath.Join(dir, name)))).To(ContainSubstring(version[name]), "file %s", name)
 		}
 
 		Expect(s.Bind(toyBinding("s1", "issue", registry.Watcher))).To(Succeed())
@@ -186,7 +209,7 @@ var _ = Describe("the format version of the YAML files", func() {
 
 		for _, name := range []string{"bindings.yaml", "state.yaml"} {
 			raw := string(readFile(filepath.Join(dir, name)))
-			Expect(raw).To(ContainSubstring("\nversion: 3\n"), "file %s", name)
+			Expect(raw).To(ContainSubstring(version[name]), "file %s", name)
 			Expect(raw).To(ContainSubstring("space: issue\n"), "file %s", name)
 		}
 	})
