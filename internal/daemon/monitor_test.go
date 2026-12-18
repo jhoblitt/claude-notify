@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -65,6 +66,10 @@ type watched struct {
 	dir     string
 	as      sharedStore
 	pol     *policy.Policy
+	budgets policy.Budgets
+	// logs holds what the daemon and the deliverer log, at debug level and
+	// above.
+	logs    *syncBuffer
 	budget  *deliverfakes.FakeBudget
 	sender  *deliverfakes.FakeSender
 	lookup  *daemonfakes.FakeLookup
@@ -91,6 +96,7 @@ func newWatched() *watched {
 		lookup: &daemonfakes.FakeLookup{}, clock: &stepClock{now: t0},
 		regs:  map[string]session.Registration{sidA: {ID: sidA, PID: 101, Socket: "/run/cc-socks/101.sock"}},
 		names: map[string]string{sidA: nameA},
+		logs:  &syncBuffer{},
 	}
 	w.tr = w.p.Reader(toyHost)
 	w.tr.SetAccount(toyLogin, nil)
@@ -99,15 +105,21 @@ func newWatched() *watched {
 	Expect(err).NotTo(HaveOccurred())
 	DeferCleanup(store.Close)
 	w.store = store
-	decl := w.p.Declaration()
-	w.pol = policy.New([]policy.Host{{
-		Name: toyHost, Web: "https://" + toyHost, Decl: decl, TrustedPaths: []string{"fleet"}, WakeList: decl.DefaultWake,
-	}}, policy.Budgets{}, nil)
-	w.pol.SetViewer(toyHost, toyLogin)
+	w.renewPolicy()
 	w.budget.CheckWakeReturns(true)
 	w.cfg = daemon.Defaults()
 	w.host = daemon.Host{Name: toyHost, Provider: w.p, Reader: w.tr, Account: toyLogin, Legacy: true}
 	return w
+}
+
+// renewPolicy makes w's policy afresh, as a start does, from the toy's
+// declaration and w.budgets.
+func (w *watched) renewPolicy() {
+	decl := w.p.Declaration()
+	w.pol = policy.New([]policy.Host{{
+		Name: toyHost, Web: "https://" + toyHost, Decl: decl, TrustedPaths: []string{"fleet"}, WakeList: decl.DefaultWake,
+	}}, w.budgets, nil)
+	w.pol.SetViewer(toyHost, toyLogin)
 }
 
 func (w *watched) registration(id string) (session.Registration, bool) {
@@ -151,9 +163,10 @@ func (w *watched) start() {
 		w.mu.Unlock()
 		return w.live(ctx)
 	})
+	logger := slog.New(slog.NewJSONHandler(w.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	w.dl = deliver.New(deliver.Deps{
 		Sender: w.sender, Lister: dlLister, Sessions: sessions, Budget: w.budget, Trust: w.pol, Store: store,
-		Clock: w.clock, Authors: w.pol, Events: w.events,
+		Clock: w.clock, Authors: w.pol, Events: w.events, Logger: logger,
 	}, deliver.Options{})
 	directory := &daemonfakes.FakeDirectory{}
 	directory.GetCalls(w.registration)
@@ -166,7 +179,7 @@ func (w *watched) start() {
 	})
 	deps := daemon.Deps{
 		Hosts: []daemon.Host{w.host}, Store: store, Policy: w.pol, Deliverer: w.dl, Sessions: directory,
-		Lister: lister, Clock: w.clock, Events: w.events,
+		Lister: lister, Clock: w.clock, Events: w.events, Logger: logger,
 	}
 	if w.infer {
 		deps.Lookup = w.lookup

@@ -3,6 +3,7 @@ package daemonfakes
 
 import (
 	"sync"
+	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/daemon"
 	"github.com/jhoblitt/claude-notify/internal/differ"
@@ -58,6 +59,15 @@ type FakeStore struct {
 	flushReturnsOnCall map[int]struct {
 		result1 error
 	}
+	HoldsStub        func() map[string]time.Time
+	holdsMutex       sync.RWMutex
+	holdsArgsForCall []struct{}
+	holdsReturns     struct {
+		result1 map[string]time.Time
+	}
+	holdsReturnsOnCall map[int]struct {
+		result1 map[string]time.Time
+	}
 	MoveSessionStub        func(string, string) error
 	moveSessionMutex       sync.RWMutex
 	moveSessionArgsForCall []FakeStoreMoveSessionArgs
@@ -94,6 +104,15 @@ type FakeStore struct {
 	pendingSessionsReturnsOnCall map[int]struct {
 		result1 []string
 	}
+	PolicyMemoryStub        func() registry.PolicyMemory
+	policyMemoryMutex       sync.RWMutex
+	policyMemoryArgsForCall []struct{}
+	policyMemoryReturns     struct {
+		result1 registry.PolicyMemory
+	}
+	policyMemoryReturnsOnCall map[int]struct {
+		result1 registry.PolicyMemory
+	}
 	ReadMemoryStub        func() []registry.ThreadMemory
 	readMemoryMutex       sync.RWMutex
 	readMemoryArgsForCall []struct{}
@@ -121,13 +140,19 @@ type FakeStore struct {
 	setDeliveredReturnsOnCall map[int]struct {
 		result1 error
 	}
-	SetReadMemoryStub        func([]registry.ThreadMemory)
-	setReadMemoryMutex       sync.RWMutex
-	setReadMemoryArgsForCall []FakeStoreSetReadMemoryArgs
-	UnbindStub               func(string, forge.ThreadRef) error
-	unbindMutex              sync.RWMutex
-	unbindArgsForCall        []FakeStoreUnbindArgs
-	unbindReturns            struct {
+	SetHoldsStub               func(map[string]time.Time)
+	setHoldsMutex              sync.RWMutex
+	setHoldsArgsForCall        []FakeStoreSetHoldsArgs
+	SetPolicyMemoryStub        func(registry.PolicyMemory)
+	setPolicyMemoryMutex       sync.RWMutex
+	setPolicyMemoryArgsForCall []FakeStoreSetPolicyMemoryArgs
+	SetReadMemoryStub          func([]registry.ThreadMemory)
+	setReadMemoryMutex         sync.RWMutex
+	setReadMemoryArgsForCall   []FakeStoreSetReadMemoryArgs
+	UnbindStub                 func(string, forge.ThreadRef) error
+	unbindMutex                sync.RWMutex
+	unbindArgsForCall          []FakeStoreUnbindArgs
+	unbindReturns              struct {
 		result1 error
 	}
 	unbindReturnsOnCall map[int]struct {
@@ -177,6 +202,16 @@ type FakeStoreSetDeliveredArgs struct {
 	Arg1 string
 	Arg2 forge.ThreadRef
 	Arg3 differ.Delivered
+}
+
+// FakeStoreSetHoldsArgs holds the arguments of one call to SetHolds.
+type FakeStoreSetHoldsArgs struct {
+	Arg1 map[string]time.Time
+}
+
+// FakeStoreSetPolicyMemoryArgs holds the arguments of one call to SetPolicyMemory.
+type FakeStoreSetPolicyMemoryArgs struct {
+	Arg1 registry.PolicyMemory
 }
 
 // FakeStoreSetReadMemoryArgs holds the arguments of one call to SetReadMemory.
@@ -483,6 +518,58 @@ func (fake *FakeStore) FlushReturnsOnCall(i int, result1 error) {
 	}{result1}
 }
 
+func (fake *FakeStore) Holds() map[string]time.Time {
+	fake.holdsMutex.Lock()
+	ret, specificReturn := fake.holdsReturnsOnCall[len(fake.holdsArgsForCall)]
+	fake.holdsArgsForCall = append(fake.holdsArgsForCall, struct{}{})
+	stub := fake.HoldsStub
+	fakeReturns := fake.holdsReturns
+	fake.recordInvocation("Holds", []interface{}{})
+	fake.holdsMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) HoldsCallCount() int {
+	fake.holdsMutex.RLock()
+	defer fake.holdsMutex.RUnlock()
+	return len(fake.holdsArgsForCall)
+}
+
+func (fake *FakeStore) HoldsCalls(stub func() map[string]time.Time) {
+	fake.holdsMutex.Lock()
+	defer fake.holdsMutex.Unlock()
+	fake.HoldsStub = stub
+}
+
+func (fake *FakeStore) HoldsReturns(result1 map[string]time.Time) {
+	fake.holdsMutex.Lock()
+	defer fake.holdsMutex.Unlock()
+	fake.HoldsStub = nil
+	fake.holdsReturns = struct {
+		result1 map[string]time.Time
+	}{result1}
+}
+
+func (fake *FakeStore) HoldsReturnsOnCall(i int, result1 map[string]time.Time) {
+	fake.holdsMutex.Lock()
+	defer fake.holdsMutex.Unlock()
+	fake.HoldsStub = nil
+	if fake.holdsReturnsOnCall == nil {
+		fake.holdsReturnsOnCall = make(map[int]struct {
+			result1 map[string]time.Time
+		})
+	}
+	fake.holdsReturnsOnCall[i] = struct {
+		result1 map[string]time.Time
+	}{result1}
+}
+
 func (fake *FakeStore) MoveSession(arg1 string, arg2 string) error {
 	fake.moveSessionMutex.Lock()
 	ret, specificReturn := fake.moveSessionReturnsOnCall[len(fake.moveSessionArgsForCall)]
@@ -736,6 +823,58 @@ func (fake *FakeStore) PendingSessionsReturnsOnCall(i int, result1 []string) {
 	}{result1}
 }
 
+func (fake *FakeStore) PolicyMemory() registry.PolicyMemory {
+	fake.policyMemoryMutex.Lock()
+	ret, specificReturn := fake.policyMemoryReturnsOnCall[len(fake.policyMemoryArgsForCall)]
+	fake.policyMemoryArgsForCall = append(fake.policyMemoryArgsForCall, struct{}{})
+	stub := fake.PolicyMemoryStub
+	fakeReturns := fake.policyMemoryReturns
+	fake.recordInvocation("PolicyMemory", []interface{}{})
+	fake.policyMemoryMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) PolicyMemoryCallCount() int {
+	fake.policyMemoryMutex.RLock()
+	defer fake.policyMemoryMutex.RUnlock()
+	return len(fake.policyMemoryArgsForCall)
+}
+
+func (fake *FakeStore) PolicyMemoryCalls(stub func() registry.PolicyMemory) {
+	fake.policyMemoryMutex.Lock()
+	defer fake.policyMemoryMutex.Unlock()
+	fake.PolicyMemoryStub = stub
+}
+
+func (fake *FakeStore) PolicyMemoryReturns(result1 registry.PolicyMemory) {
+	fake.policyMemoryMutex.Lock()
+	defer fake.policyMemoryMutex.Unlock()
+	fake.PolicyMemoryStub = nil
+	fake.policyMemoryReturns = struct {
+		result1 registry.PolicyMemory
+	}{result1}
+}
+
+func (fake *FakeStore) PolicyMemoryReturnsOnCall(i int, result1 registry.PolicyMemory) {
+	fake.policyMemoryMutex.Lock()
+	defer fake.policyMemoryMutex.Unlock()
+	fake.PolicyMemoryStub = nil
+	if fake.policyMemoryReturnsOnCall == nil {
+		fake.policyMemoryReturnsOnCall = make(map[int]struct {
+			result1 registry.PolicyMemory
+		})
+	}
+	fake.policyMemoryReturnsOnCall[i] = struct {
+		result1 registry.PolicyMemory
+	}{result1}
+}
+
 func (fake *FakeStore) ReadMemory() []registry.ThreadMemory {
 	fake.readMemoryMutex.Lock()
 	ret, specificReturn := fake.readMemoryReturnsOnCall[len(fake.readMemoryArgsForCall)]
@@ -920,6 +1059,82 @@ func (fake *FakeStore) SetDeliveredReturnsOnCall(i int, result1 error) {
 	fake.setDeliveredReturnsOnCall[i] = struct {
 		result1 error
 	}{result1}
+}
+
+func (fake *FakeStore) SetHolds(arg1 map[string]time.Time) {
+	fake.setHoldsMutex.Lock()
+	fake.setHoldsArgsForCall = append(fake.setHoldsArgsForCall, FakeStoreSetHoldsArgs{arg1})
+	stub := fake.SetHoldsStub
+	fake.recordInvocation("SetHolds", []interface{}{arg1})
+	fake.setHoldsMutex.Unlock()
+	if stub != nil {
+		stub(arg1)
+	}
+}
+
+func (fake *FakeStore) SetHoldsCallCount() int {
+	fake.setHoldsMutex.RLock()
+	defer fake.setHoldsMutex.RUnlock()
+	return len(fake.setHoldsArgsForCall)
+}
+
+func (fake *FakeStore) SetHoldsCalls(stub func(map[string]time.Time)) {
+	fake.setHoldsMutex.Lock()
+	defer fake.setHoldsMutex.Unlock()
+	fake.SetHoldsStub = stub
+}
+
+func (fake *FakeStore) SetHoldsArgsForCall(i int) map[string]time.Time {
+	fake.setHoldsMutex.RLock()
+	defer fake.setHoldsMutex.RUnlock()
+	argsForCall := fake.setHoldsArgsForCall[i]
+	return argsForCall.Arg1
+}
+
+func (fake *FakeStore) SetHoldsArgs() []FakeStoreSetHoldsArgs {
+	fake.setHoldsMutex.RLock()
+	defer fake.setHoldsMutex.RUnlock()
+	args := make([]FakeStoreSetHoldsArgs, len(fake.setHoldsArgsForCall))
+	copy(args, fake.setHoldsArgsForCall)
+	return args
+}
+
+func (fake *FakeStore) SetPolicyMemory(arg1 registry.PolicyMemory) {
+	fake.setPolicyMemoryMutex.Lock()
+	fake.setPolicyMemoryArgsForCall = append(fake.setPolicyMemoryArgsForCall, FakeStoreSetPolicyMemoryArgs{arg1})
+	stub := fake.SetPolicyMemoryStub
+	fake.recordInvocation("SetPolicyMemory", []interface{}{arg1})
+	fake.setPolicyMemoryMutex.Unlock()
+	if stub != nil {
+		stub(arg1)
+	}
+}
+
+func (fake *FakeStore) SetPolicyMemoryCallCount() int {
+	fake.setPolicyMemoryMutex.RLock()
+	defer fake.setPolicyMemoryMutex.RUnlock()
+	return len(fake.setPolicyMemoryArgsForCall)
+}
+
+func (fake *FakeStore) SetPolicyMemoryCalls(stub func(registry.PolicyMemory)) {
+	fake.setPolicyMemoryMutex.Lock()
+	defer fake.setPolicyMemoryMutex.Unlock()
+	fake.SetPolicyMemoryStub = stub
+}
+
+func (fake *FakeStore) SetPolicyMemoryArgsForCall(i int) registry.PolicyMemory {
+	fake.setPolicyMemoryMutex.RLock()
+	defer fake.setPolicyMemoryMutex.RUnlock()
+	argsForCall := fake.setPolicyMemoryArgsForCall[i]
+	return argsForCall.Arg1
+}
+
+func (fake *FakeStore) SetPolicyMemoryArgs() []FakeStoreSetPolicyMemoryArgs {
+	fake.setPolicyMemoryMutex.RLock()
+	defer fake.setPolicyMemoryMutex.RUnlock()
+	args := make([]FakeStoreSetPolicyMemoryArgs, len(fake.setPolicyMemoryArgsForCall))
+	copy(args, fake.setPolicyMemoryArgsForCall)
+	return args
 }
 
 func (fake *FakeStore) SetReadMemory(arg1 []registry.ThreadMemory) {

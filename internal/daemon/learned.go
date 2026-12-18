@@ -1,14 +1,17 @@
 package daemon
 
 import (
+	"strings"
 	"time"
 
+	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
 // keep hands the store what the daemon learned that a restart keeps: the
-// read memory of each node still bound. It runs after a sweep's remember,
-// so the memory the store holds is never newer than the records it holds.
+// read memory of each node still bound, the policy's wake budgets and push
+// memory, and each paced host's hold. It runs after a sweep's remember, so
+// the memory the store holds is never newer than the records it holds.
 // d.cycleMu must be held.
 func (d *Daemon) keep() {
 	bound := d.boundNodes()
@@ -20,11 +23,24 @@ func (d *Daemon) keep() {
 		}
 	}
 	d.deps.Store.SetReadMemory(entries)
+	d.deps.Store.SetPolicyMemory(d.deps.Policy.Memory())
+	holds := map[string]time.Time{}
+	for _, h := range d.hosts {
+		if h.pace == nil {
+			continue
+		}
+		if until := h.pace.HeldUntil(); !until.IsZero() {
+			holds[h.Name] = until
+		}
+	}
+	d.deps.Store.SetHolds(holds)
 }
 
 // restoreLearned takes back what the store kept of what the daemon learned: the
 // read memory of each node still bound on a host in the table, each time
-// after now dropped.
+// after now dropped; the policy's memory, which the policy prunes as of
+// now, of the threads still bound; and the hold of each paced host, while
+// it lasts.
 func (d *Daemon) restoreLearned(now time.Time) {
 	bound := d.boundNodes()
 	kept := d.deps.Store.ReadMemory()
@@ -32,6 +48,18 @@ func (d *Daemon) restoreLearned(now time.Time) {
 		m := &kept[i]
 		if k := keyNode(m.Host, m.NodeID); bound[k] && d.host(m.Host) != nil {
 			d.memory[k] = memoryOf(m, now)
+		}
+	}
+	threads := map[forge.ThreadRef]bool{}
+	for _, b := range d.deps.Store.Bindings() {
+		threads[b.Thread] = true
+	}
+	d.deps.Policy.Restore(d.deps.Store.PolicyMemory(), now, func(t forge.ThreadRef) bool { return threads[t] })
+	for name, until := range d.deps.Store.Holds() {
+		for _, h := range d.hosts {
+			if h.pace != nil && strings.EqualFold(h.Name, name) {
+				h.pace.HoldUntil(until)
+			}
 		}
 	}
 }

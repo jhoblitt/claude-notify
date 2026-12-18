@@ -62,10 +62,14 @@ type Store interface {
 	Rebind(t forge.ThreadRef, from, to string) error
 	OptedOut(t forge.ThreadRef) bool
 	MoveSession(from, to string) error
-	// ReadMemory and SetReadMemory hold the read memory a restart keeps
-	// (learned.go).
+	// The rest hold what a restart keeps (learned.go): the read memory,
+	// the policy's memory and the paced hosts' holds.
 	ReadMemory() []registry.ThreadMemory
 	SetReadMemory(entries []registry.ThreadMemory)
+	PolicyMemory() registry.PolicyMemory
+	SetPolicyMemory(m registry.PolicyMemory)
+	Holds() map[string]time.Time
+	SetHolds(holds map[string]time.Time)
 }
 
 // Policy decides facts and remembers push access: *policy.Policy.
@@ -87,6 +91,10 @@ type Policy interface {
 	// what a monitor's fact lines are worded with, as a digest's are.
 	Trusted(host, path string) bool
 	digest.Authors
+	// Memory and Restore are what a restart keeps of the wake budgets and
+	// the push memory.
+	Memory() registry.PolicyMemory
+	Restore(m registry.PolicyMemory, now time.Time, bound func(forge.ThreadRef) bool)
 }
 
 // Deliverer queues decided facts and gets them to sessions:
@@ -171,6 +179,9 @@ type Pacer interface {
 	PerMinute() int
 	// HeldUntil is when the hold a 429 set ends; zero when not held.
 	HeldUntil() time.Time
+	// HoldUntil holds the host until until, as a 429 would, unless it has
+	// passed.
+	HoldUntil(until time.Time)
 }
 
 // Host is one host the daemon reads, through Reader.

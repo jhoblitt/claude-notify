@@ -246,13 +246,42 @@ records, so that a stop and a start lose none of it:
   entry or a record of the thread, one whose thread is no longer bound, and
   one whose host is not configured, and reads those threads afresh; it
   drops a time later than the start.
+- `wakes`: the wakes each session and each thread were allowed, and each
+  thread's last exempt wake, so a restart neither refills the
+  [budgets](#budgets) nor reopens an `exempt-window`. At start the daemon
+  drops what no window covers any longer, any time later than the start,
+  and the wakes and exemptions of a thread no longer bound.
+- `pushes`: each author a host reported able to push to a repository, with
+  when it last did (see [Who can wake a session](#who-can-wake-a-session)).
+  At start the daemon drops an entry older than its host remembers (90 days
+  on GitHub), later than the start, or of a host that is not configured or
+  reports no push access.
+- `holds`: when the hold a GitLab host's 429 set ends (see [Pace](#pace)).
+  A hold still to come at start holds the host again, at most an hour from
+  the start, and `status` shows it.
 
-A change that only forgets something, or only moves the time of a read, is
-written with the next write and when the daemon stops, so a sweep that
-changes nothing still writes nothing. After a crash, what the daemon learned
+A change that only forgets a thread's entry, a wake, an exemption or a
+hold, or only moves the time of a read, is written with the next write and
+when the daemon stops, so a sweep that changes nothing still writes
+nothing. Push access forgotten (revoked or aged out) is written at the end
+of that sweep, so a crash cannot bring back an access a host revoked. Push
+access seen again is written at the end of the first sweep that sees it
+more than a day after the time `state.yaml` holds for it, so for an author
+still being seen the file is never more than a day behind, and a crash ages
+the entry out at most a day early. After a crash, what the daemon learned
 is as of the last write, like the records it was written with: a thread is
 at worst read once more than it would have been, never skipped, since a
 thread's entry is never written ahead of its records.
+
+A clock set back across a restart puts times kept from before it in the
+future, and the daemon drops each of them. Every wake so dropped no longer
+counts, so the budgets can let through up to a budget's worth of wakes a
+running daemon would have held, and an `exempt-window` reopens. A
+`fast-ci-window` or a running check's window closes early, and a read whose
+time was dropped may come sooner. A `pushes` entry dated after the start is
+dropped, so an author known only from it cannot wake a session until a host
+reports their push access again: a wake that was due is held instead. A
+hold ends at most an hour after the start.
 
 When a write of `state.yaml` fails, the daemon logs `storing record failed`
 at error level as writes start to fail and once a sweep while they go on
@@ -1604,9 +1633,10 @@ collapsed to one and `-` trimmed from both ends. At most 5 check names and
 - Restarting itself: the daemon exits when it can read no host's account at
   start, so a service manager or a person must start it again.
 - Picking up where it left off after a restart: a restarted daemon forgets which
-  digests were in flight, so their facts are sent again. Wake budgets start again
-  and remembered push access is forgotten, so an author whose push access
-  GitHub reports only with a review wakes nothing until their next review.
+  digests were in flight, so their facts are sent again. After a crash, the
+  wake budgets, the push memory and a host's hold are as of the last write
+  of `state.yaml`, so wakes made since are not counted and push access seen
+  since is not known.
   A session gets nothing on its socket until its kept registration is
   confirmed (see [The daemon](#the-daemon)) or, when it is not, until one of
   its hooks runs again (its next prompt or the end of its turn); what waited
