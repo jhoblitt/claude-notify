@@ -69,6 +69,10 @@ type openDigest struct {
 	// idleSince is when a written frame's session was first seen idle in
 	// its current idle spell; zero while it is not.
 	idleSince time.Time
+	// restored: the digest was in flight at the last clean stop. The hooks
+	// a session ran while the daemon was down were lost, so a restored
+	// digest given back for a missing delivery or stop raises no fault.
+	restored bool
 }
 
 // inThisTurn: the digest is open in the turn a prompt began: a frame the
@@ -374,7 +378,9 @@ func (d *Deliverer) observe(ctx context.Context, c statusCheck, s *sessionState,
 		case now.Sub(od.idleSince) >= d.o.IdleDeadline:
 			d.log.WarnContext(ctx, "frame undelivered", slog.String("session", c.id))
 			s.giveBack(od)
-			s.undelivered.fault(now, d.o.RetryGap)
+			if !od.restored {
+				s.undelivered.fault(now, d.o.RetryGap)
+			}
 		}
 	}
 
@@ -384,13 +390,17 @@ func (d *Deliverer) observe(ctx context.Context, c statusCheck, s *sessionState,
 	case s.idleFrom.IsZero():
 		s.idleFrom = now
 	case now.Sub(s.idleFrom) >= d.o.EndConfirm:
+		gave, restoredOnly := false, true
 		for _, od := range slices.Clone(s.digests) {
 			if od.inThisTurn() {
 				s.giveBack(od)
+				gave, restoredOnly = true, restoredOnly && od.restored
 			}
 		}
 		s.idleFrom, s.turnOpen = time.Time{}, false
-		s.turns.fault(now, d.o.RetryGap)
+		if !gave || !restoredOnly {
+			s.turns.fault(now, d.o.RetryGap)
+		}
 		d.log.InfoContext(ctx, "turn ended without a stop", slog.String("session", c.id))
 	}
 	d.settle(ctx, c.id, s, before)

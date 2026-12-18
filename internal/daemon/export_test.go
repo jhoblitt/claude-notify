@@ -35,4 +35,4 @@ func (d *Daemon) Tick(ctx context.Context) { d.tick(ctx) }
 
 // Stopped is what Run does once its loops have ended, before the store is
 // closed.
-func (d *Daemon) Stopped() { d.stopped() }
+func (d *Daemon) Stopped() { d.stopped(context.Background()) }

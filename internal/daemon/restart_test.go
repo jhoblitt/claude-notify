@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,7 +40,9 @@ func (w *watched) stop() {
 }
 
 // reopen starts a new policy, deliverer and daemon over a store opened
-// again on w's directory, as a start after a stop does.
+// again on w's directory, as a start after a stop does. The sessions in
+// w.regs stay registered, as ones whose kept registrations a listing has
+// confirmed; internal/deliver and internal/cli pin what comes before that.
 func (w *watched) reopen() {
 	GinkgoHelper()
 	store, _, err := registry.Open(w.dir)
@@ -614,5 +617,34 @@ var _ = Describe("Run, once its loops end", func() {
 		Eventually(done).WithTimeout(5 * time.Second).WithPolling(10 * time.Millisecond).Should(Receive(BeNil()))
 		Expect(h.store.SetReadMemoryCallCount()).To(Equal(h.deliverer.FlushCallCount()+1),
 			"once a sweep and once at the end")
+		Expect(h.deliverer.KeepInFlightCallCount()).To(Equal(1), "the digests in flight, once at the end")
 	})
+})
+
+var _ = Describe("a restart, for the digests in flight", func() {
+	It("does not tell a session again, in the reply to the prompt that shows it, a frame written before a clean stop",
+		func(ctx SpecContext) {
+			w := newWatched()
+			w.bindToy(sidA, 1)
+			w.start()
+			w.cycle(ctx)
+			w.finish(1)
+			w.clock.advance(time.Minute)
+			w.cycle(ctx)
+			Expect(w.sender.SendCallCount()).To(Equal(1))
+			_, _, _, text := w.sender.SendArgsForCall(0)
+			Expect(text).To(ContainSubstring("Finished."))
+			w.restart()
+
+			var reply daemon.HookResult
+			resp := w.d.Handle(ctx, request(control.OpHook, sidA, daemon.HookBody{Event: deliver.EventPrompt, Prompt: text}))
+			Expect(json.Unmarshal(resp.Body, &reply)).To(Succeed())
+			Expect(w.d.Handle(ctx, request(control.OpHook, sidA, daemon.HookBody{Event: deliver.EventStop})).OK).To(BeTrue())
+			w.clock.advance(time.Minute)
+			w.cycle(ctx)
+
+			Expect(reply.Context).NotTo(ContainSubstring("Finished."))
+			Expect(w.store.Pending(sidA)).To(BeEmpty())
+			Expect(w.sender.SendCallCount()).To(Equal(1))
+		})
 })

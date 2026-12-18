@@ -34,10 +34,13 @@ type FakeDeliverer struct {
 	holdReturnsOnCall map[int]struct {
 		result1 error
 	}
-	ListedNameStub        func(string) string
-	listedNameMutex       sync.RWMutex
-	listedNameArgsForCall []FakeDelivererListedNameArgs
-	listedNameReturns     struct {
+	KeepInFlightStub        func(context.Context)
+	keepInFlightMutex       sync.RWMutex
+	keepInFlightArgsForCall []FakeDelivererKeepInFlightArgs
+	ListedNameStub          func(string) string
+	listedNameMutex         sync.RWMutex
+	listedNameArgsForCall   []FakeDelivererListedNameArgs
+	listedNameReturns       struct {
 		result1 string
 	}
 	listedNameReturnsOnCall map[int]struct {
@@ -110,6 +113,11 @@ type FakeDelivererHoldArgs struct {
 	Arg1 context.Context
 	Arg2 string
 	Arg3 forge.ThreadRef
+}
+
+// FakeDelivererKeepInFlightArgs holds the arguments of one call to KeepInFlight.
+type FakeDelivererKeepInFlightArgs struct {
+	Arg1 context.Context
 }
 
 // FakeDelivererListedNameArgs holds the arguments of one call to ListedName.
@@ -322,6 +330,44 @@ func (fake *FakeDeliverer) HoldReturnsOnCall(i int, result1 error) {
 	fake.holdReturnsOnCall[i] = struct {
 		result1 error
 	}{result1}
+}
+
+func (fake *FakeDeliverer) KeepInFlight(arg1 context.Context) {
+	fake.keepInFlightMutex.Lock()
+	fake.keepInFlightArgsForCall = append(fake.keepInFlightArgsForCall, FakeDelivererKeepInFlightArgs{arg1})
+	stub := fake.KeepInFlightStub
+	fake.recordInvocation("KeepInFlight", []interface{}{arg1})
+	fake.keepInFlightMutex.Unlock()
+	if stub != nil {
+		stub(arg1)
+	}
+}
+
+func (fake *FakeDeliverer) KeepInFlightCallCount() int {
+	fake.keepInFlightMutex.RLock()
+	defer fake.keepInFlightMutex.RUnlock()
+	return len(fake.keepInFlightArgsForCall)
+}
+
+func (fake *FakeDeliverer) KeepInFlightCalls(stub func(context.Context)) {
+	fake.keepInFlightMutex.Lock()
+	defer fake.keepInFlightMutex.Unlock()
+	fake.KeepInFlightStub = stub
+}
+
+func (fake *FakeDeliverer) KeepInFlightArgsForCall(i int) context.Context {
+	fake.keepInFlightMutex.RLock()
+	defer fake.keepInFlightMutex.RUnlock()
+	argsForCall := fake.keepInFlightArgsForCall[i]
+	return argsForCall.Arg1
+}
+
+func (fake *FakeDeliverer) KeepInFlightArgs() []FakeDelivererKeepInFlightArgs {
+	fake.keepInFlightMutex.RLock()
+	defer fake.keepInFlightMutex.RUnlock()
+	args := make([]FakeDelivererKeepInFlightArgs, len(fake.keepInFlightArgsForCall))
+	copy(args, fake.keepInFlightArgsForCall)
+	return args
 }
 
 func (fake *FakeDeliverer) ListedName(arg1 string) string {

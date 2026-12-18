@@ -351,6 +351,82 @@ var _ = Describe("a session registered before the daemon restarts", func() {
 			Expect(strings.Contains(string(raw), sessionID)).To(BeFalse(), "the cleared session's entry is gone")
 		})
 
+	// inFlightAtStop runs a daemon in which the thread finishes and a frame
+	// is written to the session, which, when shown is set, a prompt then
+	// shows; the daemon stops cleanly while the frame is in flight, its
+	// deadlines a minute off, far beyond any stall between the frame's
+	// arrival and the stop. It returns the frame.
+	inFlightAtStop := func(ctx context.Context, shown bool) string {
+		GinkgoHelper()
+		GinkgoT().Setenv("CLAUDE_NOTIFY_DELIVERY_IDLE_DEADLINE", "1m")
+		GinkgoT().Setenv("CLAUDE_NOTIFY_DELIVERY_END_CONFIRM", "1m")
+		register(ctx, "default")
+		put("done", strings.Repeat("1", 40))
+		stop := start(ctx)
+		var frame string
+		Eventually(frames).WithTimeout(timeout).WithPolling(polling).Should(Receive(&frame))
+		if shown {
+			body := hook(deliver.EventPrompt, "", "default")
+			body.Prompt = frame
+			call(ctx, control.OpHook, sessionID, body)
+		}
+		stop()
+		return frame
+	}
+
+	// unconfirmed starts the daemon again with no listing to read, and
+	// checks that it writes nothing and keeps the frame's facts in flight in
+	// a digest in state, while the session is not registered.
+	unconfirmed := func(ctx context.Context, state string) {
+		GinkgoHelper()
+		runner.set("")
+		start(ctx)
+		sweeps(3)
+		Expect(frames).NotTo(Receive(), "nothing is written before a listing confirms the session")
+		st := sessionIn(status(ctx), sessionID)
+		Expect(st.Registered).To(BeFalse())
+		Expect(st.Delivery.InFlight).To(BeNumerically(">", 0), "nothing is lost")
+		Expect(st.Delivery.Digests).To(ConsistOf(HaveField("State", state)))
+	}
+
+	It("keeps a frame in flight at a clean stop, writes nothing before a listing confirms the session, and once "+
+		"one does, with no hook, gives the frame back after the idle deadline and writes its facts again",
+		func(ctx SpecContext) {
+			GinkgoT().Setenv("CLAUDE_NOTIFY_TICK_INTERVAL", "100ms")
+			GinkgoT().Setenv("CLAUDE_NOTIFY_DELIVERY_STATUS_INTERVAL", "100ms")
+			inFlightAtStop(ctx, false)
+			GinkgoT().Setenv("CLAUDE_NOTIFY_DELIVERY_IDLE_DEADLINE", "300ms")
+
+			unconfirmed(ctx, string(deliver.DigestWritten))
+
+			runner.set(listed(sessionID))
+			var again string
+			Eventually(frames).WithTimeout(timeout).WithPolling(polling).Should(Receive(&again))
+			// A fault for the frame given back would have held this one back
+			// for retry-gap, an hour; this one is in turn given back, with a
+			// fault of its own, once the idle session leaves it unshown.
+			Expect(again).To(ContainSubstring("fleet/east"))
+			tokenNowhere()
+		})
+
+	It("keeps a frame a prompt showed in a turn running at a clean stop, writes nothing before a listing "+
+		"confirms the session, and once one does, with no hook, gives it back when the session is seen idle "+
+		"through end-confirm and writes its facts again", func(ctx SpecContext) {
+		GinkgoT().Setenv("CLAUDE_NOTIFY_TICK_INTERVAL", "100ms")
+		GinkgoT().Setenv("CLAUDE_NOTIFY_DELIVERY_STATUS_INTERVAL", "100ms")
+		inFlightAtStop(ctx, true)
+		GinkgoT().Setenv("CLAUDE_NOTIFY_DELIVERY_END_CONFIRM", "2500ms")
+
+		unconfirmed(ctx, string(deliver.DigestDelivered))
+
+		runner.set(listed(sessionID))
+		var again string
+		Eventually(frames).WithTimeout(2 * timeout).WithPolling(polling).Should(Receive(&again))
+		Expect(again).To(ContainSubstring("fleet/east"))
+		Expect(sessionIn(status(ctx), sessionID).Delivery.IncompleteTurns).To(BeZero())
+		tokenNowhere()
+	})
+
 	It("keeps a recorded bypass-permissions mode, which gets no socket digest", func(ctx SpecContext) {
 		register(ctx, deliver.ModeBypass)
 		put("done", strings.Repeat("1", 40))

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -65,11 +66,13 @@ func (d *Daemon) restoreLearned(now time.Time) {
 }
 
 // stopped is what Run does once its loops have ended, before the store is
-// closed: it hands the store what a restart keeps.
-func (d *Daemon) stopped() {
+// closed: it hands the store what a restart keeps, the digests in flight
+// with it.
+func (d *Daemon) stopped(ctx context.Context) {
 	d.cycleMu.Lock()
 	defer d.cycleMu.Unlock()
 	d.keep()
+	d.deps.Deliverer.KeepInFlight(ctx)
 }
 
 func (d *Daemon) boundNodes() map[nodeKey]bool {

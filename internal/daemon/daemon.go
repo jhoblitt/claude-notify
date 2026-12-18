@@ -115,6 +115,9 @@ type Deliverer interface {
 	// ListedName is the name the deliverer's last live listing gave a
 	// session; a monitor shows it, and reads no listing of its own.
 	ListedName(id string) string
+	// KeepInFlight gives the store the digests in flight, once the daemon
+	// has stopped, for the next start to take back.
+	KeepInFlight(ctx context.Context)
 }
 
 // Directory holds the sessions registered through their hooks:
@@ -535,7 +538,7 @@ func (d *Daemon) Run(ctx context.Context, l Listener) error {
 	err := <-served
 	cancel()
 	wg.Wait()
-	d.stopped()
+	d.stopped(context.WithoutCancel(ctx))
 	if err != nil {
 		return fmt.Errorf("serving control socket: %w", err)
 	}
