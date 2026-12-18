@@ -313,8 +313,8 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 	return d.boundFor(r.Session, d.stored(ctx, d.deps.Store.Bind(nb)))
 }
 
-// boundFor adds to resp, when it is a success, whether id is a session the
-// daemon has not seen register since it started.
+// boundFor adds to resp, when it is a success, whether id is a session that
+// is not registered.
 func (d *Daemon) boundFor(id string, resp control.Response) control.Response {
 	if !resp.OK {
 		return resp
@@ -738,9 +738,10 @@ func fits(out StatusResult) bool {
 	return err == nil && len(raw) <= statusLimit
 }
 
-// readLive reads the daemon's own live listing within liveTimeout, and
-// returns what status shows of it and, by the id of each session it lists,
-// that session's name; nil when it could not be read.
+// readLive reads the daemon's own live listing within liveTimeout, settles
+// the restored registrations that wait against it, and returns what status
+// shows of it and, by the id of each session it lists, that session's name;
+// nil when it could not be read.
 func (d *Daemon) readLive(ctx context.Context) (status LiveStatus, listed map[string]string) {
 	if d.deps.Lister == nil {
 		return LiveStatus{}, nil
@@ -749,9 +750,11 @@ func (d *Daemon) readLive(ctx context.Context) (status LiveStatus, listed map[st
 	defer cancel()
 	live, err := d.deps.Lister.Live(ctx)
 	if err != nil {
-		d.log.WarnContext(ctx, "reading the live listing for status failed", slog.Any("error", err))
+		d.log.WarnContext(ctx, "reading the live listing for status failed",
+			slog.String("reason", session.ListingFailure(err)))
 		return LiveStatus{}, nil
 	}
+	d.confirm(ctx, live)
 	names := make(map[string]string, len(live))
 	for _, l := range live {
 		if names[l.SessionID] == "" {

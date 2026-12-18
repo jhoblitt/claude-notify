@@ -316,7 +316,7 @@ func (d *Deliverer) Tick(ctx context.Context) {
 
 	live, err := d.list(ctx)
 	if err != nil {
-		d.log.WarnContext(ctx, "reading the live listing failed", slog.Any("error", err))
+		d.log.WarnContext(ctx, "reading the live listing failed", slog.String("reason", session.ListingFailure(err)))
 		return
 	}
 	now = d.deps.Clock.Now()

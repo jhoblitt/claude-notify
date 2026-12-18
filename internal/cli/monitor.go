@@ -88,8 +88,9 @@ func newMonitorCmd(v *viper.Viper, e edges) *cobra.Command {
 // that is said, and the replay follows as on the first attach. A refusal,
 // or a daemon that predates the request, ends it with an error, but for a
 // --session a daemon attached to before does not know: one restarted knows
-// a session only once it is bound or runs a hook, so that is said once and
-// tried again every retry.
+// a session only once it is bound, runs a hook or has its registration from
+// before the restart confirmed, so that is said once and tried again every
+// retry.
 func follow(ctx context.Context, path string, body daemon.MonitorBody, p linePrinter, retry time.Duration) error {
 	away, attached, unknown := false, false, false
 	for {

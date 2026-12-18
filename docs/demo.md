@@ -58,6 +58,10 @@ env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
 
 Expect a `daemon started` log line naming the socket, the state directory
 and your account. The control socket is mode 0600 in a 0700 directory.
+While a session is registered, `demo/run/claude-notify/sessions.json` holds
+that session's messaging token: step 4 deletes the file, the session's next
+hook writes it again, and deleting the `demo` directory at the end removes
+it for good. `.gitignore` keeps `/demo/` out of the repository.
 
 ## 2. Start a disposable session
 
@@ -97,11 +101,15 @@ statement, held. The session is not woken.
 ## 4. Restart the daemon
 
 Stop the daemon with SIGTERM: it logs `daemon stopped`, removes its socket
-and exits 0. Start it again with the same command. Status still shows the
+and exits 0. It leaves `demo/run/claude-notify/sessions.json`, which holds
+the session's registration; delete that file, so the daemon forgets the
+session, and start it again with the same command. Status still shows the
 binding and the waiting fact, but the session as `not registered (bindings
-can be moved with assign)`: the daemon keeps registrations in memory only,
-so it writes nothing to the session's socket until one of the session's
-hooks runs.
+can be moved with assign)`, so the daemon writes nothing to the session's
+socket until one of the session's hooks runs. Had the file been kept, the
+daemon would have used the registration again once confirmed (see
+[The daemon](reference.md#the-daemon)), and the failure below would have
+woken the session at once, as in step 7.
 
 ## 5. Act on the pull request as a bot
 

@@ -9,6 +9,17 @@ import (
 )
 
 type FakeDirectory struct {
+	ConfirmStub        func([]session.Live) ([]string, int)
+	confirmMutex       sync.RWMutex
+	confirmArgsForCall []FakeDirectoryConfirmArgs
+	confirmReturns     struct {
+		result1 []string
+		result2 int
+	}
+	confirmReturnsOnCall map[int]struct {
+		result1 []string
+		result2 int
+	}
 	GetStub        func(string) (session.Registration, bool)
 	getMutex       sync.RWMutex
 	getArgsForCall []FakeDirectoryGetArgs
@@ -29,9 +40,23 @@ type FakeDirectory struct {
 	registerReturnsOnCall map[int]struct {
 		result1 string
 	}
+	UnconfirmedStub        func() int
+	unconfirmedMutex       sync.RWMutex
+	unconfirmedArgsForCall []struct{}
+	unconfirmedReturns     struct {
+		result1 int
+	}
+	unconfirmedReturnsOnCall map[int]struct {
+		result1 int
+	}
 	invocations      map[string][][]interface{}
 	callOrder        []string
 	invocationsMutex sync.RWMutex
+}
+
+// FakeDirectoryConfirmArgs holds the arguments of one call to Confirm.
+type FakeDirectoryConfirmArgs struct {
+	Arg1 []session.Live
 }
 
 // FakeDirectoryGetArgs holds the arguments of one call to Get.
@@ -43,6 +68,81 @@ type FakeDirectoryGetArgs struct {
 type FakeDirectoryRegisterArgs struct {
 	Arg1 session.Registration
 	Arg2 string
+}
+
+func (fake *FakeDirectory) Confirm(arg1 []session.Live) ([]string, int) {
+	var arg1Copy []session.Live
+	if arg1 != nil {
+		arg1Copy = make([]session.Live, len(arg1))
+		copy(arg1Copy, arg1)
+	}
+	fake.confirmMutex.Lock()
+	ret, specificReturn := fake.confirmReturnsOnCall[len(fake.confirmArgsForCall)]
+	fake.confirmArgsForCall = append(fake.confirmArgsForCall, FakeDirectoryConfirmArgs{arg1Copy})
+	stub := fake.ConfirmStub
+	fakeReturns := fake.confirmReturns
+	fake.recordInvocation("Confirm", []interface{}{arg1Copy})
+	fake.confirmMutex.Unlock()
+	if stub != nil {
+		return stub(arg1)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *FakeDirectory) ConfirmCallCount() int {
+	fake.confirmMutex.RLock()
+	defer fake.confirmMutex.RUnlock()
+	return len(fake.confirmArgsForCall)
+}
+
+func (fake *FakeDirectory) ConfirmCalls(stub func([]session.Live) ([]string, int)) {
+	fake.confirmMutex.Lock()
+	defer fake.confirmMutex.Unlock()
+	fake.ConfirmStub = stub
+}
+
+func (fake *FakeDirectory) ConfirmArgsForCall(i int) []session.Live {
+	fake.confirmMutex.RLock()
+	defer fake.confirmMutex.RUnlock()
+	argsForCall := fake.confirmArgsForCall[i]
+	return argsForCall.Arg1
+}
+
+func (fake *FakeDirectory) ConfirmArgs() []FakeDirectoryConfirmArgs {
+	fake.confirmMutex.RLock()
+	defer fake.confirmMutex.RUnlock()
+	args := make([]FakeDirectoryConfirmArgs, len(fake.confirmArgsForCall))
+	copy(args, fake.confirmArgsForCall)
+	return args
+}
+
+func (fake *FakeDirectory) ConfirmReturns(result1 []string, result2 int) {
+	fake.confirmMutex.Lock()
+	defer fake.confirmMutex.Unlock()
+	fake.ConfirmStub = nil
+	fake.confirmReturns = struct {
+		result1 []string
+		result2 int
+	}{result1, result2}
+}
+
+func (fake *FakeDirectory) ConfirmReturnsOnCall(i int, result1 []string, result2 int) {
+	fake.confirmMutex.Lock()
+	defer fake.confirmMutex.Unlock()
+	fake.ConfirmStub = nil
+	if fake.confirmReturnsOnCall == nil {
+		fake.confirmReturnsOnCall = make(map[int]struct {
+			result1 []string
+			result2 int
+		})
+	}
+	fake.confirmReturnsOnCall[i] = struct {
+		result1 []string
+		result2 int
+	}{result1, result2}
 }
 
 func (fake *FakeDirectory) Get(arg1 string) (session.Registration, bool) {
@@ -179,6 +279,58 @@ func (fake *FakeDirectory) RegisterReturnsOnCall(i int, result1 string) {
 	}
 	fake.registerReturnsOnCall[i] = struct {
 		result1 string
+	}{result1}
+}
+
+func (fake *FakeDirectory) Unconfirmed() int {
+	fake.unconfirmedMutex.Lock()
+	ret, specificReturn := fake.unconfirmedReturnsOnCall[len(fake.unconfirmedArgsForCall)]
+	fake.unconfirmedArgsForCall = append(fake.unconfirmedArgsForCall, struct{}{})
+	stub := fake.UnconfirmedStub
+	fakeReturns := fake.unconfirmedReturns
+	fake.recordInvocation("Unconfirmed", []interface{}{})
+	fake.unconfirmedMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeDirectory) UnconfirmedCallCount() int {
+	fake.unconfirmedMutex.RLock()
+	defer fake.unconfirmedMutex.RUnlock()
+	return len(fake.unconfirmedArgsForCall)
+}
+
+func (fake *FakeDirectory) UnconfirmedCalls(stub func() int) {
+	fake.unconfirmedMutex.Lock()
+	defer fake.unconfirmedMutex.Unlock()
+	fake.UnconfirmedStub = stub
+}
+
+func (fake *FakeDirectory) UnconfirmedReturns(result1 int) {
+	fake.unconfirmedMutex.Lock()
+	defer fake.unconfirmedMutex.Unlock()
+	fake.UnconfirmedStub = nil
+	fake.unconfirmedReturns = struct {
+		result1 int
+	}{result1}
+}
+
+func (fake *FakeDirectory) UnconfirmedReturnsOnCall(i int, result1 int) {
+	fake.unconfirmedMutex.Lock()
+	defer fake.unconfirmedMutex.Unlock()
+	fake.UnconfirmedStub = nil
+	if fake.unconfirmedReturnsOnCall == nil {
+		fake.unconfirmedReturnsOnCall = make(map[int]struct {
+			result1 int
+		})
+	}
+	fake.unconfirmedReturnsOnCall[i] = struct {
+		result1 int
 	}{result1}
 }
 

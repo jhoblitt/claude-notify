@@ -1,7 +1,8 @@
 // Package session is what the daemon knows about live Claude Code sessions:
-// the directory of sessions registered through their hooks, the live
-// listing from `claude agents --json`, and the writer that puts one message
-// on a session's inbox socket.
+// the directory of sessions registered through their hooks, with the file
+// that keeps it across a restart of the daemon; the live listing from
+// `claude agents --json`; and the writer that puts one message on a
+// session's inbox socket.
 package session
 
 import (
@@ -26,8 +27,11 @@ const (
 // ErrSocketName reports a socket path whose file name is not <pid>.sock.
 var ErrSocketName = errors.New("socket file name is not <pid>.sock")
 
-// Registration is one session as its hooks registered it. Token is held in
-// memory only: it is left out of JSON and of every String and log form.
+// Registration is one session as its hooks registered it. Token
+// authenticates frames written to the session's socket. It is held in
+// memory and, by a Directory from OpenDirectory, in that directory's file
+// and the temporary file each write of it is renamed from, and nowhere
+// else: it is left out of JSON and of every String and log form.
 type Registration struct {
 	ID           string
 	Socket       string
@@ -70,15 +74,21 @@ func (r Registration) tokenState() string {
 }
 
 // Directory holds the registered sessions by id. It is safe for concurrent
-// use and never writes anything to disk.
+// use. One from NewDirectory never writes anything to disk; one from
+// OpenDirectory keeps its registrations in its file.
 type Directory struct {
 	mu   sync.Mutex
 	byID map[string]Registration
+	// restored are the registrations read from the file that no listing has
+	// confirmed; Get and a clear's search never see them.
+	restored map[string]Registration
+	// file is nil for a directory kept in memory only.
+	file *registrationsFile
 }
 
-// NewDirectory returns an empty Directory.
+// NewDirectory returns an empty Directory kept in memory only.
 func NewDirectory() *Directory {
-	return &Directory{byID: map[string]Registration{}}
+	return &Directory{byID: map[string]Registration{}, restored: map[string]Registration{}}
 }
 
 // Register records r under its id, replacing any earlier registration of
@@ -87,10 +97,13 @@ func NewDirectory() *Directory {
 // registration (the most recent one, should a reused pid have left several)
 // is dropped and its id returned, so the caller can move its bindings to
 // r.ID; otherwise movedFrom is empty. A registration with no pid (0) never
-// moves anything: an unknown pid matches no process.
+// moves anything: an unknown pid matches no process. A registration of r's
+// id restored from the file and not yet confirmed is replaced too.
 func (d *Directory) Register(r Registration, source string) (movedFrom string) {
+	defer d.save()
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	delete(d.restored, r.ID)
 	if source == SourceClear && r.PID != 0 {
 		var latest time.Time
 		for id, old := range d.byID {

@@ -106,12 +106,17 @@ type Deliverer interface {
 }
 
 // Directory holds the sessions registered through their hooks:
-// *session.Directory.
+// *session.Directory. Unconfirmed counts the registrations it restored at
+// start that wait for a live listing; Confirm settles them against one
+// that was read, and returns the ids it made registrations and how many it
+// dropped.
 //
 //counterfeiter:generate . Directory
 type Directory interface {
 	Register(r session.Registration, source string) (movedFrom string)
 	Get(id string) (session.Registration, bool)
+	Unconfirmed() int
+	Confirm(live []session.Live) (confirmed []string, dropped int)
 }
 
 // Lister reads the live-session listing: deliver.LiveLister.
@@ -425,6 +430,9 @@ type Daemon struct {
 
 	// flushFailing is set while writes of the state fail.
 	flushFailing atomic.Bool
+	// confirmFailing is set while the listing read to confirm restored
+	// registrations fails.
+	confirmFailing atomic.Bool
 
 	mu         sync.Mutex
 	registered map[string]bool
@@ -531,7 +539,11 @@ func (d *Daemon) every(ctx context.Context, interval time.Duration, fn func(cont
 	}
 }
 
+// sweepOnce is one sweep of Run's: the restored registrations that wait,
+// settled first, so the sweep's inference and flush see those confirmed,
+// then Cycle.
 func (d *Daemon) sweepOnce(ctx context.Context) {
+	d.confirmRestored(ctx)
 	if err := d.Cycle(ctx); err != nil && ctx.Err() == nil {
 		d.log.ErrorContext(ctx, "sweep failed", slog.Any("error", err))
 	}
