@@ -236,6 +236,7 @@ var _ = Describe("Bindings", func() {
 			Expect(s.Bind(binding("other", 2, registry.Owner))).To(Succeed())
 			Expect(s.SetDelivered("old", ref(1), fullDelivered())).To(Succeed())
 			Expect(s.SetPending("old", facts())).To(Succeed())
+			Expect(s.Flush()).To(Succeed())
 		})
 
 		It("re-keys bindings, delivered records and pending facts to the new id", func() {

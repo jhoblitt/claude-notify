@@ -57,9 +57,13 @@ func (c *stepClock) advance(d time.Duration) {
 // host, with a real registry, policy and deliverer and a shared event log.
 // Sessions in regs are registered, and listed idle under the names in names.
 type watched struct {
-	p       *toy.Provider
-	tr      *toy.Reader
-	store   *registry.Store
+	p     *toy.Provider
+	tr    *toy.Reader
+	store *registry.Store
+	// dir is the store's directory; as, when set, is the store the daemon
+	// and the deliverer are given in its place.
+	dir     string
+	as      sharedStore
 	pol     *policy.Policy
 	budget  *deliverfakes.FakeBudget
 	sender  *deliverfakes.FakeSender
@@ -90,7 +94,8 @@ func newWatched() *watched {
 	}
 	w.tr = w.p.Reader(toyHost)
 	w.tr.SetAccount(toyLogin, nil)
-	store, _, err := registry.Open(filepath.Join(GinkgoT().TempDir(), "state"))
+	w.dir = filepath.Join(GinkgoT().TempDir(), "state")
+	store, _, err := registry.Open(w.dir)
 	Expect(err).NotTo(HaveOccurred())
 	DeferCleanup(store.Close)
 	w.store = store
@@ -133,6 +138,10 @@ func (w *watched) live(context.Context) ([]session.Live, error) {
 func (w *watched) start() {
 	GinkgoHelper()
 	w.events = monitor.New(w.clock.Now, w.opts)
+	var store sharedStore = w.store
+	if w.as != nil {
+		store = w.as
+	}
 	sessions := &deliverfakes.FakeSessions{}
 	sessions.GetCalls(w.registration)
 	dlLister := &deliverfakes.FakeLister{}
@@ -143,7 +152,7 @@ func (w *watched) start() {
 		return w.live(ctx)
 	})
 	w.dl = deliver.New(deliver.Deps{
-		Sender: w.sender, Lister: dlLister, Sessions: sessions, Budget: w.budget, Trust: w.pol, Store: w.store,
+		Sender: w.sender, Lister: dlLister, Sessions: sessions, Budget: w.budget, Trust: w.pol, Store: store,
 		Clock: w.clock, Authors: w.pol, Events: w.events,
 	}, deliver.Options{})
 	directory := &daemonfakes.FakeDirectory{}
@@ -156,7 +165,7 @@ func (w *watched) start() {
 		return w.live(ctx)
 	})
 	deps := daemon.Deps{
-		Hosts: []daemon.Host{w.host}, Store: w.store, Policy: w.pol, Deliverer: w.dl, Sessions: directory,
+		Hosts: []daemon.Host{w.host}, Store: store, Policy: w.pol, Deliverer: w.dl, Sessions: directory,
 		Lister: lister, Clock: w.clock, Events: w.events,
 	}
 	if w.infer {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -59,18 +60,23 @@ func (s *Store) Delivered(session string, t forge.ThreadRef) (differ.Delivered, 
 	return d.Clone(), true
 }
 
-// SetDelivered records what session was last told about t. It refuses a
-// session that is not bound to t.
+// SetDelivered records what session was last told about t, unsaved until
+// the next flush. It refuses a session that is not bound to t, and a record
+// state.yaml could not hold, leaving the store as it was.
 func (s *Store) SetDelivered(session string, t forge.ThreadRef, d differ.Delivered) error {
+	d = d.Clone()
+	encErr := encodable(storeDelivered(&d))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.bindings.find(session, t) < 0 {
 		return fmt.Errorf("recording delivered state of %s for %q: %w", t, session, ErrNotBound)
 	}
-	delivered := maps.Clone(s.delivered)
-	delivered[deliveredKey{session, t}] = d.Clone()
-	_, err := s.saveState(delivered, s.pending)
-	return err
+	if encErr != nil {
+		return encErr
+	}
+	s.delivered[deliveredKey{session, t}] = d
+	s.gen++
+	return nil
 }
 
 // Pending returns the facts waiting to be told to session.
@@ -87,22 +93,35 @@ func (s *Store) PendingSessions() []string {
 	return slices.Sorted(maps.Keys(s.pending))
 }
 
-// SetPending replaces the facts waiting to be told to session; none clears
-// them.
+// SetPending replaces the facts waiting to be told to session, unsaved
+// until the next flush; none clears them. It refuses facts state.yaml could
+// not hold, leaving the store as it was.
 func (s *Store) SetPending(session string, facts []differ.Fact) error {
 	if session == "" {
 		return fmt.Errorf("recording pending facts: %w", ErrInvalid)
 	}
+	facts = cloneFacts(facts)
+	if err := encodable(storeFacts(facts)); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pending := maps.Clone(s.pending)
 	if len(facts) == 0 {
-		delete(pending, session)
+		delete(s.pending, session)
 	} else {
-		pending[session] = cloneFacts(facts)
+		s.pending[session] = facts
 	}
-	_, err := s.saveState(s.delivered, pending)
-	return err
+	s.gen++
+	return nil
+}
+
+// encodable refuses v, a part of the stored state, when state.yaml could
+// not hold it, as the write of the whole state would.
+func encodable(v any) error {
+	if _, err := toNode(reflect.ValueOf(v)); err != nil {
+		return fmt.Errorf("encoding state: %w", err)
+	}
+	return nil
 }
 
 func cloneFacts(facts []differ.Fact) []differ.Fact {

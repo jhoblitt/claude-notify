@@ -32,6 +32,16 @@ type FakeStore struct {
 	bindingsReturnsOnCall map[int]struct {
 		result1 []registry.Binding
 	}
+	ChangesStub        func() uint64
+	changesMutex       sync.RWMutex
+	changesArgsForCall []struct {
+	}
+	changesReturns struct {
+		result1 uint64
+	}
+	changesReturnsOnCall map[int]struct {
+		result1 uint64
+	}
 	DeliveredStub        func(string, forge.ThreadRef) (differ.Delivered, bool)
 	deliveredMutex       sync.RWMutex
 	deliveredArgsForCall []struct {
@@ -45,6 +55,16 @@ type FakeStore struct {
 	deliveredReturnsOnCall map[int]struct {
 		result1 differ.Delivered
 		result2 bool
+	}
+	FlushStub        func() error
+	flushMutex       sync.RWMutex
+	flushArgsForCall []struct {
+	}
+	flushReturns struct {
+		result1 error
+	}
+	flushReturnsOnCall map[int]struct {
+		result1 error
 	}
 	MoveSessionStub        func(string, string) error
 	moveSessionMutex       sync.RWMutex
@@ -246,6 +266,59 @@ func (fake *FakeStore) BindingsReturnsOnCall(i int, result1 []registry.Binding) 
 	}{result1}
 }
 
+func (fake *FakeStore) Changes() uint64 {
+	fake.changesMutex.Lock()
+	ret, specificReturn := fake.changesReturnsOnCall[len(fake.changesArgsForCall)]
+	fake.changesArgsForCall = append(fake.changesArgsForCall, struct {
+	}{})
+	stub := fake.ChangesStub
+	fakeReturns := fake.changesReturns
+	fake.recordInvocation("Changes", []interface{}{})
+	fake.changesMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) ChangesCallCount() int {
+	fake.changesMutex.RLock()
+	defer fake.changesMutex.RUnlock()
+	return len(fake.changesArgsForCall)
+}
+
+func (fake *FakeStore) ChangesCalls(stub func() uint64) {
+	fake.changesMutex.Lock()
+	defer fake.changesMutex.Unlock()
+	fake.ChangesStub = stub
+}
+
+func (fake *FakeStore) ChangesReturns(result1 uint64) {
+	fake.changesMutex.Lock()
+	defer fake.changesMutex.Unlock()
+	fake.ChangesStub = nil
+	fake.changesReturns = struct {
+		result1 uint64
+	}{result1}
+}
+
+func (fake *FakeStore) ChangesReturnsOnCall(i int, result1 uint64) {
+	fake.changesMutex.Lock()
+	defer fake.changesMutex.Unlock()
+	fake.ChangesStub = nil
+	if fake.changesReturnsOnCall == nil {
+		fake.changesReturnsOnCall = make(map[int]struct {
+			result1 uint64
+		})
+	}
+	fake.changesReturnsOnCall[i] = struct {
+		result1 uint64
+	}{result1}
+}
+
 func (fake *FakeStore) Delivered(arg1 string, arg2 forge.ThreadRef) (differ.Delivered, bool) {
 	fake.deliveredMutex.Lock()
 	ret, specificReturn := fake.deliveredReturnsOnCall[len(fake.deliveredArgsForCall)]
@@ -309,6 +382,59 @@ func (fake *FakeStore) DeliveredReturnsOnCall(i int, result1 differ.Delivered, r
 		result1 differ.Delivered
 		result2 bool
 	}{result1, result2}
+}
+
+func (fake *FakeStore) Flush() error {
+	fake.flushMutex.Lock()
+	ret, specificReturn := fake.flushReturnsOnCall[len(fake.flushArgsForCall)]
+	fake.flushArgsForCall = append(fake.flushArgsForCall, struct {
+	}{})
+	stub := fake.FlushStub
+	fakeReturns := fake.flushReturns
+	fake.recordInvocation("Flush", []interface{}{})
+	fake.flushMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeStore) FlushCallCount() int {
+	fake.flushMutex.RLock()
+	defer fake.flushMutex.RUnlock()
+	return len(fake.flushArgsForCall)
+}
+
+func (fake *FakeStore) FlushCalls(stub func() error) {
+	fake.flushMutex.Lock()
+	defer fake.flushMutex.Unlock()
+	fake.FlushStub = stub
+}
+
+func (fake *FakeStore) FlushReturns(result1 error) {
+	fake.flushMutex.Lock()
+	defer fake.flushMutex.Unlock()
+	fake.FlushStub = nil
+	fake.flushReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *FakeStore) FlushReturnsOnCall(i int, result1 error) {
+	fake.flushMutex.Lock()
+	defer fake.flushMutex.Unlock()
+	fake.FlushStub = nil
+	if fake.flushReturnsOnCall == nil {
+		fake.flushReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.flushReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
 }
 
 func (fake *FakeStore) MoveSession(arg1 string, arg2 string) error {

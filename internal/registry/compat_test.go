@@ -182,6 +182,7 @@ var _ = Describe("the format version of the YAML files", func() {
 		Expect(s.Bind(toyBinding("s1", "issue", registry.Watcher))).To(Succeed())
 		Expect(s.SetPending("s1", []differ.Fact{{Kind: differ.StateChanged, Thread: toyRef("issue"), Value: "done"}})).
 			To(Succeed())
+		Expect(s.Flush()).To(Succeed())
 
 		for _, name := range []string{"bindings.yaml", "state.yaml"} {
 			raw := string(readFile(filepath.Join(dir, name)))

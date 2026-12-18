@@ -26,3 +26,6 @@ func (d *Daemon) SetAfter(after func(time.Duration) <-chan time.Time) { d.after 
 // RetryUnavailable runs the retry loops Run runs, until ctx ends or every
 // host they retry is available.
 func (d *Daemon) RetryUnavailable(ctx context.Context) { d.retryUnavailable(ctx) }
+
+// Tick is one turn of the loop Run runs every Config.TickInterval.
+func (d *Daemon) Tick(ctx context.Context) { d.tick(ctx) }

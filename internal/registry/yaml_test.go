@@ -240,6 +240,7 @@ var _ = Describe("the YAML files", func() {
 			Expect(s.SetDelivered("s1", ref(1), d)).To(Succeed())
 			Expect(s.SetPending("s2", facts())).To(Succeed())
 			Expect(s.SetPending("s1", facts())).To(Succeed())
+			Expect(s.Flush()).To(Succeed())
 		}
 		for _, name := range []string{"bindings.yaml", "state.yaml"} {
 			Expect(string(readFile(filepath.Join(dir, name)))).To(Equal(string(readFile(filepath.Join(other, name)))))
