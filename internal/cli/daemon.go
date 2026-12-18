@@ -79,7 +79,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	}
 	for _, u := range unread {
 		slog.ErrorContext(ctx, "host unavailable; its threads are not read until its account can be read",
-			slog.String("host", u.host), slog.Any("error", u.err))
+			slog.String("host", u.host), forge.Classify(u.err).Attr())
 	}
 	// The legacy host's login, empty when it was not read; Reduce would
 	// name an empty login.
@@ -186,9 +186,9 @@ type unread struct {
 // read bounded by cfg.Daemon.AccountTimeout, the token included. Each host's
 // client is opened through the boundary on first use (boundary.Lazy), so a
 // client that cannot be opened fails that read. A host whose account cannot
-// be read is passed unavailable, and listed in unread. With none read, it
-// fails with the first host's error unchanged, so a daemon of one host exits
-// as it always has; a provider that is not registered fails it at once.
+// be read is passed unavailable, and listed in unread, its error logged at
+// debug level. With none read, it fails with an accountError of the first
+// host; a provider that is not registered fails it at once.
 func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forge.Host, cfg config) (
 	[]daemon.Host, []unread, error,
 ) {
@@ -214,16 +214,36 @@ func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forg
 		case ctx.Err() != nil:
 			return nil, nil, err
 		default:
+			slog.DebugContext(ctx, "reading a host's account", slog.String("host", h.Name), slog.Any("error", err))
 			dh.Unavailable = true
 			failed = append(failed, unread{h.Name, err})
 		}
 		out = append(out, dh)
 	}
 	if len(failed) > 0 && len(failed) == len(out) {
-		return nil, nil, failed[0].err
+		return nil, nil, &accountError{host: failed[0].host, err: failed[0].err}
 	}
 	return out, failed, nil
 }
+
+// debugHint ends a sentence that gives a failure's reason in place of its
+// error, which the debug log has.
+const debugHint = "; --log-level debug shows the cause"
+
+// accountError is the daemon's start failure when no host's account could
+// be read. Its text names the first host and the reason of its failure,
+// never the error's text, which the host or a token source could have
+// shaped; it matches what the error matches.
+type accountError struct {
+	host string
+	err  error
+}
+
+func (e *accountError) Error() string {
+	return "the account of " + reduced(e.host) + " could not be read (" + forge.Classify(e.err).String() + ")" + debugHint
+}
+
+func (e *accountError) Unwrap() error { return e.err }
 
 // policyHosts returns the policy's rules for each host in table, in order:
 // each host's from its entry in the hosts block, else its declaration's

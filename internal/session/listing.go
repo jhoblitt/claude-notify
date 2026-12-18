@@ -61,6 +61,11 @@ const (
 	ListingNotParseable = "not_parseable"
 )
 
+// ListingReasons returns every word ListingFailure gives.
+func ListingReasons() []string {
+	return []string{ListingNotParseable, ListingExitStatus, ListingNotRun}
+}
+
 // ListingFailure words in a closed word why reading the live listing failed
 // with err: ListingNotParseable for output ParseListing refused,
 // ListingExitStatus for a command that ran and failed, else ListingNotRun.

@@ -11,7 +11,8 @@ import (
 )
 
 // ErrNoToken reports that no GitLab token could be found.
-var ErrNoToken = errors.New("no gitlab token: set token-env or token-file in the host's settings, or log in with glab")
+var ErrNoToken = forge.Mark(errors.New("no gitlab token: set token-env or token-file in the host's settings, or log in with glab"),
+	forge.ErrNoToken)
 
 // glabOptional are the variables glab is given when they are set: where it
 // finds its configuration and a keyring.

@@ -15,7 +15,7 @@ import (
 const TokenEnv = "CLAUDE_NOTIFY_GITHUB_TOKEN"
 
 // ErrNoToken reports that no GitHub token could be found.
-var ErrNoToken = errors.New("no github token: log in with `gh auth login` or set " + TokenEnv)
+var ErrNoToken = forge.Mark(errors.New("no github token: log in with `gh auth login` or set "+TokenEnv), forge.ErrNoToken)
 
 // GHToken is a forge.TokenSource that reads TokenEnv and, when it is unset or
 // empty, the output of `gh auth token`. It looks again on every call, so a

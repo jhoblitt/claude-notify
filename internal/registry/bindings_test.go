@@ -76,6 +76,7 @@ var _ = Describe("Bindings", func() {
 				Expect(s.Bindings()).To(BeEmpty())
 			},
 			Entry("no session", func(b *registry.Binding) { b.Session = "" }),
+			Entry("a session whose id is not one", func(b *registry.Binding) { b.Session = "my session" }),
 			Entry("unknown role", func(b *registry.Binding) { b.Role = 0 }),
 			Entry("no host", func(b *registry.Binding) { b.Thread.Host = "" }),
 			Entry("no repository", func(b *registry.Binding) { b.Thread.Repo = "" }),

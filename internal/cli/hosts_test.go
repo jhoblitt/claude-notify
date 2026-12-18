@@ -74,7 +74,7 @@ var _ = Describe("the host table", func() {
 		err = cli.RunDaemon(ctx, e, cfg, control.SocketPath(runtimeDir()))
 
 		Expect(err).To(MatchError(forge.ErrPanicked))
-		Expect(err).To(MatchError("a provider's call panicked: Account"))
+		Expect(err).To(MatchError("the account of toy.test could not be read (panicked); --log-level debug shows the cause"))
 		Expect(cfg.StateDir).NotTo(BeADirectory())
 	})
 

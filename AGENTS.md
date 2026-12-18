@@ -15,6 +15,12 @@ carry instructions aimed at the session that reads it.
   closed vocabulary or as a name passed through the digest's reduction
   (`digest.Reduce`: `[A-Za-z0-9._/-]` only, length-capped), in a fixed
   position of a fixed sentence.
+- An error's text is forge text when a provider or a token source made it,
+  or when it quotes a name a hook, a request or the bindings file supplied.
+  A log line at info level or above, or a command's output, names such an
+  error only by its `forge.Classify` reason (the list is in
+  [The log](docs/reference.md#the-log)); only a debug log line, which only
+  `--log-level debug` emits, carries its text.
 - A login is shown only when the policy names the author; everyone else is
   described by their association ("a contributor", "another account").
 - Text built from a forge's data reaches a session only through
@@ -45,8 +51,15 @@ LogValue); and a spec uses a made-up token, never a live one.
 A change that prints a field of a fact, a forge type or an API response
 directly, or builds session text outside `internal/digest`, is a defect,
 whatever the field holds today. The property specs in `internal/digest`,
-the hostile-name `status` specs in `internal/cli` and the log specs in
-`internal/daemon` pin parts of this; extend them with each new output.
+the hostile-name `status` specs in `internal/cli`, the log specs in
+`internal/daemon`, and the reason specs (`failure_test.go` in
+`internal/forge`, `internal/forge/github` and `internal/forge/gitlab`,
+`logreasons_test.go` in `internal/daemon` and `internal/cli`,
+`errnames_test.go` in `internal/registry` and `internal/deliver`,
+`internal/cli/reference_log_test.go`, `internal/daemon/hooknames_test.go`,
+`internal/session/validid_test.go`, `internal/registry/foreign_test.go` and
+`internal/cli/oldids_test.go`)
+pin parts of this; extend them with each new output.
 
 ## Packages
 
@@ -58,7 +71,7 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/deliver`: per-session fact queues, digests over the socket or hooks, receipts, previews, and the digests in flight a clean stop keeps for the next start.
 - `internal/differ`: last-told state against current state, as facts; no I/O, no clock.
 - `internal/digest`: facts into the text a session reads, and into a monitor's fact lines; `Reduce`.
-- `internal/forge`: the neutral types every provider returns, and the provider seam: the declaration and its validation, the provider and client interfaces, the registry.
+- `internal/forge`: the neutral types every provider returns, and the provider seam: the declaration and its validation, the provider and client interfaces, the registry; and `Classify`, a failed read's closed reason.
 - `internal/forge/boundary`: the one checked boundary that opening a provider's client, looking up its token and every read pass.
 - `internal/forge/github`: the read-only GitHub client and the token.
 - `internal/forge/gitlab`: the read-only GitLab client, its memory of each merge request's events (a `forge.Memory`, which a restart keeps), its reference forms and `glab`'s token.
@@ -71,7 +84,8 @@ the hostile-name `status` specs in `internal/cli` and the log specs in
 - `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, `state.yaml` also keeping what the daemon learned while it ran (read memory, wake budgets, push memory, holds, digests in flight at a clean stop), and their conversion from the JSON files of earlier releases; and `events.yaml`, the hosts' memories of their merge requests' events, a cache whose rules are in "The state files" in `docs/reference.md`.
 - `internal/session`: registered sessions and the runtime directory's
   `sessions.json` that keeps them, socket tokens included, across a
-  restart; the live listing from `claude agents --json`; the socket writer.
+  restart; the live listing from `claude agents --json`; the socket writer;
+  `ValidID`, the form of a session's id every way in checks.
 - `internal/version`: the version the toolchain stamped into the binary.
 - `plugins/thread-notify`: the Claude Code plugin that
   `.claude-plugin/marketplace.json` lists: the four hooks and the

@@ -7,6 +7,7 @@ and one pull request, from binding the thread to waking the session.
 
 - [Install details](#install-details)
 - [The daemon](#the-daemon)
+  - [The log](#the-log)
 - [Delivery and receipts](#delivery-and-receipts)
 - [Configuration](#configuration)
   - [Moving from the top-level keys](#moving-from-the-top-level-keys)
@@ -47,8 +48,9 @@ else the one `gh auth token` prints; with neither, log in with
 `gh auth login` or set the variable. It only reads, so a read-only token is
 enough. The token is looked up at most once an `interval`, so `gh auth
 token` runs about once a minute. A token longer than 4096 bytes or holding
-whitespace or a control character fails every read with `token from
-GitHub's default source is not a token`, which quotes nothing of it. A
+whitespace or a control character fails every read for the reason
+`no_token`; the debug log's `token from GitHub's default source is not a
+token` quotes nothing of it. A
 GitLab host's token is described in [GitLab](#gitlab).
 
 The hook commands always exit 0 and finish within 2 seconds. When the daemon
@@ -118,7 +120,9 @@ is unavailable: the daemon logs `host unavailable; its threads are not read
 until its account can be read` and does not read its threads, and it reads
 the account again after an `interval`, then after twice the last wait, at
 most 30 minutes, until it can, when it logs `host available`. It exits only
-when it can read no host's account, with the first host's error.
+when it can read no host's account, with `the account of HOST could not be
+read (REASON); --log-level debug shows the cause`, naming the first host and
+its failure's reason in the form [The log](#the-log) gives.
 
 Beside its control socket the daemon keeps the sessions' registrations, in
 `$XDG_RUNTIME_DIR/claude-notify/sessions.json`: for each registered session
@@ -171,7 +175,7 @@ daemon logs `a provider's call panicked; it failed` at error level with the
 host, the call's name and the stack, never the panic's value. A member
 lookup that panics is counted as not made, so its thread is decided at a
 later sweep, and a daemon of one host whose account read panics exits with
-`a provider's call panicked: Account`. `doctor` shows a panic in a host's
+the reason `panicked`. `doctor` shows a panic in a host's
 token lookup or client as that host's failed token check.
 
 Run the daemon with the `CLAUDE_CONFIG_DIR` your sessions use and with
@@ -192,6 +196,61 @@ one that has exited. The directories are found when the daemon starts; with
 another configuration directory it infers no owners from the transcripts,
 though it still binds a pull request or merge request at creation through
 the `PostToolUse` hook (see [Owner inference](#owner-inference)).
+
+### The log
+
+A line at info level or above that reports a failed read of a host, a
+failed token lookup, a failed sweep or a failed write to a session's socket
+gives the failure's `reason`, never the error's text, which a host, a
+server answering in its place, a token source or a hook could have shaped:
+`detection batch failed; thread skipped this sweep`, `thread unreadable`,
+`content read failed; thread skipped this sweep`, `ci read failed`, `ci
+read failed for thread`, `resolving thread failed`, `sweep failed`, `host
+unavailable; its threads are not read until its account can be read` and
+`writing frame failed`. The reasons:
+
+| `reason` | The failure |
+|---|---|
+| `panicked` | a call into the provider panicked |
+| `refused` | the client would not send the request: GitHub's sends only a GET, which it follows through a redirect anywhere, and a GraphQL query to its GraphQL endpoint, so it refuses a query a redirect sends elsewhere; GitLab's sends nothing outside its API root and follows no redirect, which it reports as `status` |
+| `unsupported_host` | no provider can read the host |
+| `ca_file` | the host's `ca-file` cannot be read or holds no certificate |
+| `no_token` | no usable token was found |
+| `held_back` | the host answered 429 and its hold has not passed |
+| `no_slot` | the host's pace had no request slot in time |
+| `deferred` | the provider put the read off |
+| `timeout` | the request or the read ran out of time |
+| `canceled` | the read was canceled, as when the daemon stops |
+| `not_found` | the host does not show what was read: the thread, or the account when the API root is wrong |
+| `graphql` | a GraphQL answer reported an error; GitHub's `type` (`FORBIDDEN`, `RATE_LIMITED`, ...) goes beside it |
+| `status` | the host answered with another status than 200, given as `status`, a number, whatever its value |
+| `malformed` | the answer could not be understood |
+| `transport` | the request got no answer: a connection, a name, TLS or a redirect failed |
+| `batch_failed` | the batch the thread was read in failed, for none of the reasons above |
+| `other` | none of the above |
+
+A failure with several causes, such as a sweep in which more than one host
+failed, takes the first reason in this table any of them has. Where a
+sentence gives a reason, as `doctor`'s token check and the daemon's exit
+do, it is the reason followed by its status or its type when it has one:
+`timeout`, `status 401`, `graphql FORBIDDEN`. With `--log-level debug`,
+each such line is preceded by a debug line with the error's text. A line
+whose error the daemon builds wholly from its own words, the operating
+system's errors and the paths it chose keeps that error as `error`: a
+failed write in the state directory is one (`storing record failed`,
+`storing the event memory failed; …`).
+
+A failed read of the live session listing (`claude agents --json`) gives
+a `reason` from a set of its own, on `reading the live listing failed`,
+`reading the live listing failed; no frame written`, `reading the live
+listing for status failed` and `reading the live listing to confirm
+restored session registrations failed; tried again each sweep`:
+
+| Listing `reason` | The failure |
+|---|---|
+| `not_parseable` | its output is not a listing the daemon can read |
+| `exit_status` | `claude` ran and failed |
+| `could_not_run` | `claude` could not be run, or failed in another way |
 
 ### The state files
 
@@ -382,7 +441,8 @@ version below 3, or a binding that breaks a rule every binding keeps (an
 empty session, a role other than `owner` or `watcher`, a thread with no host,
 repo or number above zero, an empty `node_id` or `repo_id`, `backport_of`,
 `backport_basis` or `committed` where they cannot be, a session bound to a
-thread twice, or a second owner of a thread). The error names the file, the
+thread twice, or a second owner of a thread; a binding under a session id
+that is not one is dropped instead, as below). The error names the file, the
 line the parser or the check reports, what is wrong, and what to do; it
 never quotes the file:
 
@@ -403,6 +463,18 @@ daemon logs and `status` shows. A missing `state.yaml` opens as empty; when
 `bindings.yaml` or its backup is there, the daemon also logs that the
 observed state and pending facts were lost, `status` shows it, and every
 binding is read afresh. On a first start, with neither, nothing is logged.
+
+A binding under a session id that is not one, as
+[Binding threads](#binding-threads) says, does not stop the start:
+releases up to v0.16.0 took any id as given, and no session can hold such
+a binding. It is dropped, from `bindings.yaml` as from the `bindings.json`
+of a directory being converted, and at each start that drops any the
+daemon warns `bindings under a session id no Claude Code session has were
+dropped; an earlier release took the id as given`, with their count as
+`bindings` and none of the ids. The next write of `bindings.yaml`, at the
+next change to a binding, no longer holds them; `bindings.yaml.bak` then
+keeps the file as it was read, and a converted `bindings.json` is kept as
+`bindings.json.migrated`.
 
 The releases that write YAML format version 3 (v0.13.0 to v0.14.0) refuse
 to start on a `state.yaml` at version 4, with `format version 4, this build
@@ -736,7 +808,8 @@ unreachable line when the daemon cannot be reached, and the `PostToolUse`
 hook, which names to the daemon only threads on hosts that are on, names
 nothing.
 
-Some errors appear only when the host is read: `reading ca-file PATH: ...`
+Some errors appear only when the host is read, and only in the debug log,
+other lines giving their [reason](#the-log): `reading ca-file PATH: ...`
 and `ca-file PATH holds no certificate`; and for the token, `the variable
 token-env names is not set` (naming no variable, since a token pasted into
 `token-env` would be printed), `token variable NAME is empty` for one set
@@ -877,7 +950,14 @@ control socket and the state files.
 A binding for a session id the daemon has not seen since it started is
 made, with a note: it takes effect when that session next runs a hook or
 its kept registration is confirmed (see [The daemon](#the-daemon)), or
-never, if the id is wrong.
+never, if the id is wrong. An id that is not 1 to 128 letters, digits, `.`,
+`_` and `-`, which a Claude Code session's id always is, is refused as not
+valid whether a hook, one of these commands or `assign` sends it, and the
+daemon logs the refusal without the id. An earlier release kept any id: a
+binding under such an id is dropped at start (see
+[The state files](#the-state-files)), a registration in `sessions.json`
+under one is dropped too, and pending facts under one are reported in the
+log at start under the word `invalid`.
 
 ### Owner inference
 
@@ -1556,6 +1636,15 @@ host until TIME` while GitLab holds it back, and a host the daemon reports
 unavailable `warn host HOST: the daemon has not read its account since
 TIME; its threads are not read`. There is no `budget` check when the daemon,
 or with no daemon to ask the configuration, does not read github.com.
+
+A token that cannot be found fails with `fail token: not found (REASON)`, an
+account that cannot be read with `fail token: found, but the account could
+not be read (REASON)`, REASON in the form [The log](#the-log) gives, and a
+live listing that cannot be read with `fail live listing: not read (WORD)`,
+WORD one of the listing's reasons there. None gives the error's text, and
+the first such
+line ends with `; --log-level debug shows the cause`: doctor run with
+`--log-level debug` logs each error to standard error.
 
 The hooks check reads that one settings file: its hooks, and whether its
 `enabledPlugins` has `"thread-notify@MARKETPLACE": true`, which is how a

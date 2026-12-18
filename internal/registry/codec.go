@@ -42,7 +42,7 @@ func decodeBindingsJSON(name string, raw []byte) (bindingsDoc, error) {
 	if i, reason := doc.validate(); i >= 0 {
 		return bindingsDoc{}, fmt.Errorf("checking %s: %w: binding %d: %s", name, errCorrupt, i+1, reason)
 	}
-	return doc, nil
+	return doc.withoutForeign(), nil
 }
 
 func decodeStateJSON(_ string, raw []byte) (storedState, error) {

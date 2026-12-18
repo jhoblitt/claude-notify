@@ -78,7 +78,7 @@ func decodeBindingsYAML(name string, raw []byte) (bindingsDoc, error) {
 	if i, reason := doc.validate(); i >= 0 {
 		return bindingsDoc{}, &loadError{line: itemLine(top, "bindings", i), reason: reason}
 	}
-	return doc, nil
+	return doc.withoutForeign(), nil
 }
 
 func decodeStateYAML(name string, raw []byte) (storedState, error) {

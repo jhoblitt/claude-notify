@@ -26,12 +26,19 @@ const maxResponseBytes = 16 << 20
 
 // ErrRefused reports a request the client will not send: one that could
 // write, or one for anywhere but its API root.
-var ErrRefused = errors.New("refused: the gitlab client only reads its API root")
+var ErrRefused = forge.Mark(errors.New("refused: the gitlab client only reads its API root"), forge.ErrRefused)
 
 // errGraphQL is the error of a GraphQL answer that reported any error. Its
 // text is fixed: nothing in an error GitLab sends, not even its code, is
 // read.
-var errGraphQL = errors.New("graphql error")
+var errGraphQL error = graphQLError{}
+
+type graphQLError struct{}
+
+func (graphQLError) Error() string { return "graphql error" }
+
+// GraphQLType names no type, for forge.Classify: the client reads none.
+func (graphQLError) GraphQLType() string { return "" }
 
 // Client reads one GitLab host.
 //
@@ -91,6 +98,9 @@ type statusError struct {
 func (e *statusError) Error() string {
 	return e.what + ": status " + strconv.Itoa(e.code) + " " + http.StatusText(e.code)
 }
+
+// HTTPStatus returns the status's code, for forge.Classify.
+func (e *statusError) HTTPStatus() int { return e.code }
 
 func (e *statusError) Unwrap() error {
 	if e.code == http.StatusNotFound {

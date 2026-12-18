@@ -190,6 +190,7 @@ var _ = Describe("a listing's error", func() {
 			Expect(err).To(MatchError(session.ErrListing))
 			Expect(err.Error()).NotTo(ContainSubstring("zqxcanary"))
 			Expect(session.ListingFailure(err)).To(Equal(session.ListingNotParseable))
+			Expect(session.ListingReasons()).To(ContainElement(session.ListingFailure(err)))
 		},
 		Entry("a status outside the three words",
 			`[{"kind":"interactive","pid":1,"sessionId":"a","status":"`+hostileText+`"}]`),
@@ -209,6 +210,7 @@ var _ = Describe("a listing's error", func() {
 		_, err := session.ListLive(ctx, runner)
 
 		Expect(session.ListingFailure(err)).To(Equal(session.ListingExitStatus))
+		Expect(session.ListingReasons()).To(ContainElement(session.ListingFailure(err)))
 	})
 
 	It("is worded, in a closed word, as a command that could not run", func(ctx SpecContext) {
@@ -218,5 +220,6 @@ var _ = Describe("a listing's error", func() {
 		_, err := session.ListLive(ctx, runner)
 
 		Expect(session.ListingFailure(err)).To(Equal(session.ListingNotRun))
+		Expect(session.ListingReasons()).To(ContainElement(session.ListingFailure(err)))
 	})
 })

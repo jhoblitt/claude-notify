@@ -348,7 +348,7 @@ func (d *Deliverer) Offer(ctx context.Context, sessionID string, decided []polic
 		return nil
 	}
 	if err := d.save(sessionID, next); err != nil {
-		return fmt.Errorf("queueing facts for session %s: %w", sessionID, err)
+		return fmt.Errorf("queueing facts: %w", err)
 	}
 	s.queue = next
 	return nil
@@ -389,7 +389,7 @@ func (d *Deliverer) rewrite(ctx context.Context, sessionID string, change func([
 		return nil
 	}
 	if err := d.save(sessionID, next); err != nil {
-		return fmt.Errorf("saving the queue of session %s: %w", sessionID, err)
+		return fmt.Errorf("saving the queue: %w", err)
 	}
 	s.queue = next
 	return nil
@@ -548,7 +548,9 @@ func (d *Deliverer) flushSession(ctx context.Context, id string, reg session.Reg
 		d.emit(monitor.Event{Kind: monitor.Sent, Session: id, Count: n, Via: viaSocket.String()})
 		return
 	}
-	d.log.WarnContext(ctx, "writing frame failed", slog.String("session", id), slog.Any("error", err))
+	// The error names the socket's path, which the session's hook gave.
+	d.log.DebugContext(ctx, "writing a frame", slog.String("session", id), slog.Any("error", err))
+	d.log.WarnContext(ctx, "writing frame failed", slog.String("session", id), forge.Classify(err).Attr())
 	note = monitor.NoteWriteFailed
 	d.mu.Lock()
 	defer d.mu.Unlock()

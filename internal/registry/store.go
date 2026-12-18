@@ -116,6 +116,10 @@ type Recovery struct {
 	// Events says what Open did with an events.yaml it did not use; zero
 	// when it was used or there was none.
 	Events EventsFile
+	// DroppedBindings counts the bindings left out because their session's
+	// id is not a session id (session.ValidID), which an earlier release
+	// took as given; no session can ever hold such a binding.
+	DroppedBindings int
 }
 
 // Open opens the registry in dir, creating the directory if it does not

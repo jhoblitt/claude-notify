@@ -194,19 +194,19 @@ func (s *Store) Holds() map[string]time.Time {
 // them. It refuses digests that do not fit facts: a token empty or given
 // twice, no facts, or a position outside facts or in two digests.
 func (s *Store) SetInFlight(session string, facts []differ.Fact, open []OpenDigest) error {
-	if session == "" {
+	if !validSessionID(session) {
 		return fmt.Errorf("recording digests in flight: %w", ErrInvalid)
 	}
 	tokens := map[string]bool{}
 	carried := map[int]bool{}
 	for _, od := range open {
 		if od.Token == "" || tokens[od.Token] || len(od.Facts) == 0 {
-			return fmt.Errorf("recording digests in flight of %q: %w", session, ErrInvalid)
+			return fmt.Errorf("recording digests in flight: %w", ErrInvalid)
 		}
 		tokens[od.Token] = true
 		for _, i := range od.Facts {
 			if i < 0 || i >= len(facts) || carried[i] {
-				return fmt.Errorf("recording digests in flight of %q: %w", session, ErrInvalid)
+				return fmt.Errorf("recording digests in flight: %w", ErrInvalid)
 			}
 			carried[i] = true
 		}

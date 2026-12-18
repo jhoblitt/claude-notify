@@ -527,6 +527,7 @@ hosts:
 
 					Expect(err).To(MatchError(want()))
 					Expect(err.Error()).NotTo(Or(ContainSubstring("s3cret"), ContainSubstring(pastedToken)))
+					Expect(forge.Classify(err)).To(Equal(forge.Failure{Reason: forge.ReasonNoToken}))
 				},
 				Entry("an unset variable", func() string { return "token-env: TOY_TOKEN" },
 					func() string { return "the variable token-env names is not set" }),
@@ -565,9 +566,11 @@ hosts:
 
 				_, err := c.HostConfig()
 				Expect(err).To(MatchError("reading ca-file " + ca + ": open " + ca + ": no such file or directory"))
+				Expect(forge.Classify(err)).To(Equal(forge.Failure{Reason: forge.ReasonCAFile}))
 				writeFile(ca, "not a certificate\n")
 				_, err = c.HostConfig()
 				Expect(err).To(MatchError("ca-file " + ca + " holds no certificate"))
+				Expect(forge.Classify(err)).To(Equal(forge.Failure{Reason: forge.ReasonCAFile}))
 				writeFile(ca, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})))
 				hc, err := c.HostConfig()
 				Expect(err).NotTo(HaveOccurred())

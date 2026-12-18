@@ -73,7 +73,7 @@ func (s *Store) SetDelivered(session string, t forge.ThreadRef, d differ.Deliver
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.bindings.find(session, t) < 0 {
-		return fmt.Errorf("recording delivered state of %s for %q: %w", t, session, ErrNotBound)
+		return fmt.Errorf("recording delivered state: %w", ErrNotBound)
 	}
 	if encErr != nil {
 		return encErr
@@ -102,7 +102,7 @@ func (s *Store) PendingSessions() []string {
 // flight (SetInFlight) are dropped. It refuses facts state.yaml could not
 // hold, leaving the store as it was.
 func (s *Store) SetPending(session string, facts []differ.Fact) error {
-	if session == "" {
+	if !validSessionID(session) {
 		return fmt.Errorf("recording pending facts: %w", ErrInvalid)
 	}
 	facts = cloneFacts(facts)
