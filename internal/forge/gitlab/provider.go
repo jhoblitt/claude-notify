@@ -25,8 +25,9 @@ var numberPattern = regexp.MustCompile(`^[1-9]\d{0,9}$`)
 type Provider struct{}
 
 var (
-	_ forge.Provider = (*Provider)(nil)
-	_ forge.Client   = (*Client)(nil)
+	_ forge.Provider    = (*Provider)(nil)
+	_ forge.Client      = (*Client)(nil)
+	_ forge.Remembering = (*Provider)(nil)
 )
 
 // New returns the GitLab provider.
@@ -138,7 +139,8 @@ func (noToken) Token(context.Context) (string, error) {
 }
 
 // Client returns a client for h at h.API, or <web base>/api when h has no
-// API root. A web base or API root that is not an https base is
+// API root, keeping its memory of events in h.Memory when NewMemory made it.
+// A web base or API root that is not an https base is
 // forge.ErrUnsupportedHost.
 func (p *Provider) Client(h forge.HostConfig) (forge.Client, error) {
 	web, ok := webBase(h)
@@ -152,8 +154,16 @@ func (p *Provider) Client(h forge.HostConfig) (forge.Client, error) {
 	if !httpsBase(api) {
 		return nil, forge.ErrUnsupportedHost
 	}
-	return NewClient(h.HTTP, h.Name, api, p.TokenSource(h)), nil
+	c := NewClient(h.HTTP, h.Name, api, p.TokenSource(h))
+	if m, ok := h.Memory.(*memory); ok {
+		c.memory = m
+	}
+	return c, nil
 }
+
+// NewMemory returns a memory of merge requests' events for a client of one
+// host, given to it in forge.HostConfig.Memory.
+func (*Provider) NewMemory() forge.Memory { return newMemory() }
 
 // webBase returns h's web base, and whether it is an https base.
 func webBase(h forge.HostConfig) (string, bool) {

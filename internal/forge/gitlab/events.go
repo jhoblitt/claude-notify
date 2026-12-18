@@ -30,12 +30,16 @@ const maxEvents = 100
 
 // remembered is what the client remembers of one merge request: the state
 // and labels a content read saw in its detection, and the state and label
-// events it read for them, oldest first.
+// events it read for them, oldest first; and the detection's updated-at time
+// at the last read the entry answered or was made by.
 type remembered struct {
-	state  string
-	labels []string // sorted
-	events []forge.Event
-	used   uint64 // when last used, on memory's clock of uses
+	updatedAt time.Time
+	state     string
+	labels    []string // sorted
+	events    []forge.Event
+	// restored marks an entry a previous run kept, until it answers a read.
+	restored bool
+	used     uint64 // when last used, on memory's clock of uses
 }
 
 // memory is the client's memory of events, by node id, the least recently
@@ -47,6 +51,8 @@ type memory struct {
 	byNode    map[string]*remembered
 	uses      uint64
 	backfills []time.Time
+	// changes counts the changes to what Export returns.
+	changes uint64
 }
 
 func newMemory() *memory {
@@ -74,17 +80,34 @@ const (
 )
 
 // recall returns the events remembered for node under state and labels
-// (sorted), or why there are none; a merge request not remembered takes a
-// backfill slot at now when one is free.
-func (m *memory) recall(node, state string, labels []string, now time.Time) ([]forge.Event, recall) {
+// (sorted), at updated, or why there are none; a merge request not
+// remembered takes a backfill slot at now when one is free. An entry a
+// previous run kept answers only a merge request that has not moved since:
+// its updated-at time, which it must have, is unchanged too. Otherwise it is
+// dropped, since across the restart the state and labels may have changed
+// and changed back, and its events would name the wrong actors. Once it has
+// answered it is an entry like any other.
+func (m *memory) recall(node string, updated time.Time, state string, labels []string, now time.Time) (
+	[]forge.Event, recall,
+) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if r, ok := m.byNode[node]; ok {
-		m.use(r)
-		if r.state == state && slices.Equal(r.labels, labels) {
+		same := r.state == state && slices.Equal(r.labels, labels)
+		if !r.restored || same && !r.updatedAt.IsZero() && r.updatedAt.Equal(updated) {
+			m.use(r)
+			if !same {
+				return nil, changed
+			}
+			r.restored = false
+			if !r.updatedAt.Equal(updated) {
+				r.updatedAt = updated
+				m.changes++
+			}
 			return slices.Clone(r.events), recalled
 		}
-		return nil, changed
+		delete(m.byNode, node)
+		m.changes++
 	}
 	m.backfills = slices.DeleteFunc(m.backfills, func(t time.Time) bool { return now.Sub(t) >= backfillWindow })
 	if len(m.backfills) >= maxBackfills {
@@ -94,12 +117,18 @@ func (m *memory) recall(node, state string, labels []string, now time.Time) ([]f
 	return nil, backfill
 }
 
-// remember keeps events for node under state and labels (sorted),
-// forgetting the least recently used merge request beyond the cap.
-func (m *memory) remember(node, state string, labels []string, events []forge.Event) {
+// remember keeps events for node under state and labels (sorted), read at
+// updated, forgetting the least recently used merge request beyond the cap.
+func (m *memory) remember(node string, updated time.Time, state string, labels []string, events []forge.Event) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	r := &remembered{state: state, labels: slices.Clone(labels), events: slices.Clone(events)}
+	m.put(node, &remembered{updatedAt: updated, state: state, labels: slices.Clone(labels), events: slices.Clone(events)})
+	m.changes++
+}
+
+// put makes r node's entry, forgetting the least recently used merge
+// request beyond the cap. m.mu must be held.
+func (m *memory) put(node string, r *remembered) {
 	m.use(r)
 	m.byNode[node] = r
 	for len(m.byNode) > m.cap {
