@@ -1,0 +1,42 @@
+# claude-notify: the state, labels and events the daemon last read of each bound thread, kept so that a restart need not read the events again. A cache: do not edit it; deleting it is safe and costs only reads.
+
+version: 1
+threads:
+  - host: gitlab.example.test
+    node_id: MR_1
+    updated_at: 2026-12-09T10:01:00Z
+    state: opened
+    labels:
+      - bug
+      - docs
+    events:
+      - kind: closed
+        login: bob
+      - kind: reopened
+        login: bob
+      - kind: merged
+      - kind: labeled
+        login: carol
+        name: bug
+      - kind: unlabeled
+        login: carol
+        name: docs
+  - host: gitlab.example.test
+    node_id: MR_2
+    updated_at: 2026-12-09T10:02:00Z
+    state: opened
+    labels:
+      - bug
+      - docs
+    events:
+      - kind: closed
+        login: bob
+      - kind: reopened
+        login: bob
+      - kind: merged
+      - kind: labeled
+        login: carol
+        name: bug
+      - kind: unlabeled
+        login: carol
+        name: docs

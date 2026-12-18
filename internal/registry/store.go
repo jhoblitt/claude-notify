@@ -1,11 +1,12 @@
 // Package registry persists which sessions each thread is bound to, what
 // each session was last told about each thread, and the facts waiting to be
-// told. It keeps two YAML files in one directory, which a person can read
+// told. It keeps two state files in one directory, YAML a person can read
 // and, while no store holds the directory, edit: bindings.yaml holds the
 // bindings and opt-outs and is kept with a backup of its previous version;
 // state.yaml holds delivered state and pending facts, which can be rebuilt,
-// so a missing state.yaml opens as empty. A file that is present and does
-// not load is never replaced or emptied: Open fails, naming it. A
+// so a missing state.yaml opens as empty. A state file that is present and
+// does not load is never replaced or emptied: Open fails, naming it. Beside
+// them it keeps events.yaml, a cache with rules of its own (events.go). A
 // directory an earlier release left in JSON is converted at Open. One
 // process at a time holds the directory, through a lock on its lock file.
 package registry
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 const lockFile = "lock"
@@ -34,7 +36,8 @@ var (
 	ErrSessionInUse = errors.New("session already has records")
 	ErrOptedOut     = errors.New("thread has an opt-out")
 	ErrNewerFormat  = errors.New("file written by a newer version")
-	// ErrUnloadable marks a YAML file that is present and does not load.
+	// ErrUnloadable marks a bindings.yaml or state.yaml that is present and
+	// does not load.
 	ErrUnloadable = errors.New("does not load")
 	// ErrInUse reports a directory another open store holds.
 	ErrInUse = errors.New("in use by another claude-notify daemon")
@@ -87,6 +90,11 @@ type Store struct {
 	lazy, savedLazy uint64
 	// savedPushes are the policy's pushes as state.yaml holds them.
 	savedPushes map[Push]time.Time
+
+	// events are what Open read of events.yaml, until TakeEventMemory;
+	// eventsMu orders the writes of that file (events.go).
+	events   map[string][]forge.Remembered
+	eventsMu sync.Mutex
 }
 
 // Recovery is what Open had to repair or convert. A first run, with no
@@ -105,6 +113,9 @@ type Recovery struct {
 	// SetAside is set when JSON files beside the YAML ones were moved aside
 	// unread.
 	SetAside bool
+	// Events says what Open did with an events.yaml it did not use; zero
+	// when it was used or there was none.
+	Events EventsFile
 }
 
 // Open opens the registry in dir, creating the directory if it does not
@@ -112,10 +123,12 @@ type Recovery struct {
 // an exclusive lock on the directory's lock file, held until Close, and
 // fails with ErrInUse while another store, in this process or another,
 // holds it. A bindings.yaml that is missing is restored from its backup. A
-// file that is present and does not load fails Open with an error wrapping
-// ErrUnloadable, and one written by a newer version with ErrNewerFormat;
-// nothing is written then. Delivered records left without a binding are
-// dropped.
+// state file that is present and does not load fails Open with an error
+// wrapping ErrUnloadable, and one written by a newer version with
+// ErrNewerFormat; nothing is written then. Delivered records left without a
+// binding are dropped. An events.yaml that does not load fails nothing: it
+// is not used, it is removed or left as Recovery.Events says, and Open goes
+// on.
 //
 // A directory holding the JSON files of an earlier release and no YAML
 // bindings is converted: the JSON files are read as that release read them,
@@ -165,7 +178,8 @@ func (s *Store) Close() error {
 // store is closed. The store's lock is held only while the state is copied,
 // not while it is written, and a change made meanwhile is left for the next
 // flush. A write that fails leaves the changes unsaved, for the next flush
-// to write; one whose error wraps ErrNotDurable has taken effect.
+// to write; one whose error wraps ErrNotDurable has taken effect. It never
+// writes events.yaml, which has its own write, WriteEventMemory.
 func (s *Store) Flush() error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -249,6 +263,7 @@ func removeTemps(root *os.Root) error {
 	for _, name := range names {
 		for _, base := range []string{
 			yamlFormat.bindings, yamlFormat.backup, yamlFormat.state, jsonFormat.bindings, jsonFormat.backup, jsonFormat.state,
+			eventsFile,
 		} {
 			if strings.HasPrefix(name, base+tempInfix) {
 				if err := root.Remove(name); err != nil {

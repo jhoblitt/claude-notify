@@ -34,6 +34,9 @@ type HostConfig struct {
 	// Token is the token source; nil for the provider's default.
 	Token TokenSource
 	Run   CommandRunner
+	// Memory is the memory a Remembering provider's client keeps; nil for a
+	// memory of the client's own, which no restart keeps.
+	Memory Memory
 }
 
 // Client reads one host. It only reads, and returns data only: it never

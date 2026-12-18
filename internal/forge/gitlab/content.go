@@ -96,10 +96,12 @@ type contentAnswer struct {
 // otherwise. ReviewsComplete is set only when every page of approvers was
 // read: a later page that failed, or approvers beyond maxPages pages, leave
 // it unset. The events are the remembered ones while d's state and labels
-// are those they were read for; otherwise they are read, and remembered once
-// every read of the call succeeded. A merge request not remembered is read
-// only while a backfill slot is free; otherwise Content sends nothing and
-// fails with forge.ErrDeferred.
+// are those they were read for, and for an entry a previous run kept its
+// updated-at time too; otherwise they are read, and remembered once every
+// read of the call succeeded. Whether an event's actor is the account is
+// decided from the account each call reads. A merge request not remembered
+// is read only while a backfill slot is free; otherwise Content sends
+// nothing and fails with forge.ErrDeferred.
 func (c *Client) Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error) {
 	if window < 1 || window > forge.MaxWindow {
 		return forge.Content{}, fmt.Errorf("reading a merge request's content: window %d is not in 1..%d", window, forge.MaxWindow)
@@ -109,7 +111,7 @@ func (c *Client) Content(ctx context.Context, d forge.Detection, window int) (fo
 		return forge.Content{}, fmt.Errorf("reading a merge request's content: %w", errNotShown)
 	}
 	labels := slices.Sorted(slices.Values(d.Labels))
-	events, known := c.memory.recall(d.NodeID, d.State, labels, c.now())
+	events, known := c.memory.recall(d.NodeID, d.UpdatedAt, d.State, labels, c.now())
 	if known == deferred {
 		return forge.Content{}, fmt.Errorf("reading a merge request's content: backfill beyond %d a minute: %w",
 			maxBackfills, forge.ErrDeferred)
@@ -123,7 +125,12 @@ func (c *Client) Content(ctx context.Context, d forge.Detection, window int) (fo
 			return forge.Content{}, fmt.Errorf("reading a merge request's content: %w", err)
 		}
 		if complete {
-			c.memory.remember(d.NodeID, d.State, labels, events)
+			c.memory.remember(d.NodeID, d.UpdatedAt, d.State, labels, events)
+		}
+	}
+	for i := range events {
+		if events[i].Actor.Login != "" {
+			events[i].Actor.IsViewer = strings.EqualFold(events[i].Actor.Login, login)
 		}
 	}
 	out.Events = events

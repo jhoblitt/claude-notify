@@ -102,6 +102,14 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		slog.WarnContext(ctx, "state files in JSON beside the YAML ones were moved aside unread",
 			slog.String("state_dir", cfg.StateDir))
 	}
+	switch rec.Events {
+	case registry.EventsRemoved:
+		slog.WarnContext(ctx, "events.yaml in the state directory did not load and was removed; reads start without it",
+			slog.String("state_dir", cfg.StateDir))
+	case registry.EventsLeft:
+		slog.WarnContext(ctx, "events.yaml in the state directory is not a regular file of yours, or could not be "+
+			"read or removed; it is not used and was left as it is", slog.String("state_dir", cfg.StateDir))
+	}
 	lister := deliver.LiveLister{Run: e.run}
 	pol := policy.New(policyHosts(reg, table, cfg), cfg.Policy.Budgets, daemon.GitCommitFinder{})
 	for _, h := range hosts {
@@ -193,7 +201,9 @@ func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forg
 		}
 		conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, httpTimeout, time.Now)
 		client := boundary.Lazy(h.Name, p.Declaration(), conn.open, slog.Default())
-		dh := daemon.Host{Name: h.Name, Provider: p, Reader: client, Legacy: isLegacy(h.Name), Prepare: conn.prepare}
+		dh := daemon.Host{
+			Name: h.Name, Provider: p, Reader: client, Legacy: isLegacy(h.Name), Prepare: conn.prepare, Memory: conn.memory,
+		}
 		if conn.pace != nil {
 			dh.Pace = conn.pace
 		}

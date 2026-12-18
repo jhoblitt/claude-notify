@@ -31,9 +31,13 @@ type hostState struct {
 	// key is Name in lower case.
 	key  string
 	decl forge.Declaration
-	// pace and prepare are the Host's Pace and Prepare.
+	// pace, prepare and memory are the Host's Pace, Prepare and Memory.
 	pace    Pacer
 	prepare func(ctx context.Context) error
+	memory  forge.Memory
+	// memoryKept is memory's count of changes at the last write of
+	// events.yaml that succeeded; set under d.cycleMu.
+	memoryKept uint64
 	// log takes the error line of a check of the provider's own that panics.
 	log *slog.Logger
 
@@ -79,7 +83,7 @@ func newHosts(hs []Host, log *slog.Logger, now time.Time) ([]*hostState, error) 
 		}
 		s := &hostState{
 			Name: h.Name, Provider: h.Provider, Reader: boundary.Wrap(h.Name, decl, h.Reader, log), Legacy: h.Legacy,
-			key: key, decl: decl, pace: h.Pace, prepare: h.Prepare, account: h.Account, outcome: SweepNone,
+			key: key, decl: decl, pace: h.Pace, prepare: h.Prepare, memory: h.Memory, account: h.Account, outcome: SweepNone,
 			log: log,
 		}
 		if h.Unavailable {
