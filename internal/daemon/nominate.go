@@ -14,6 +14,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/pace"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -38,6 +39,9 @@ const (
 	// nominationRetryAfter is how long a nomination whose read failed, or
 	// found no thread, waits for its one more read.
 	nominationRetryAfter = 30 * time.Second
+	// maxHoldWait bounds how long after it was received a nomination whose
+	// read a 429's hold refused may wait for that hold to end.
+	maxHoldWait = time.Hour
 	// maxTranscriptPath and maxAgentID bound a nominate request's transcript
 	// path and its agent's id and type.
 	maxTranscriptPath = 4096
@@ -82,6 +86,8 @@ type nomination struct {
 	// failed is set once its read has failed; due is when it is read again.
 	failed bool
 	due    time.Time
+	// waited is set once it has waited for its host's hold to end.
+	waited bool
 }
 
 // nominations are the references waiting to be judged and those judged. Its
@@ -244,6 +250,18 @@ func (q *nominations) retry(n nomination, due time.Time) {
 	q.queue = append(q.queue, n)
 }
 
+// holdOver queues n again, due at due, when its host's hold ends, and
+// forgets the read the hold refused from session's reads.
+func (q *nominations) holdOver(n nomination, due time.Time) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if times := q.reads[n.session]; len(times) > 0 {
+		q.reads[n.session] = times[:len(times)-1]
+	}
+	n.waited, n.due = true, due
+	q.queue = append(q.queue, n)
+}
+
 // nominate queues each thread body names on a host the table holds and its
 // provider finds valid, for the session the request is from, and answers at
 // once: no forge is read here. A session the daemon does not know, under
@@ -364,8 +382,9 @@ func (d *Daemon) judgeDue(ctx context.Context) time.Duration {
 // daemon's, and binds it to n's session when the account created it within
 // CreatedWithin before n was received and n was the first to name it. What
 // needs no read is checked first, the cheapest first. A nomination that
-// cannot be read now is dropped unjudged; an answer, and a second failed
-// read, settles it.
+// cannot be read now is dropped unjudged; one whose read a 429's hold
+// refused may wait for the hold (waitForHold); an answer, and a second
+// failed read, settles it.
 func (d *Daemon) judge(ctx context.Context, n *nomination) {
 	thread := slog.String("thread", d.threadName(n.ref))
 	settled, reason := d.notRead(n)
@@ -384,6 +403,10 @@ func (d *Daemon) judge(ctx context.Context, n *nomination) {
 	cancel()
 	if err != nil {
 		d.log.DebugContext(ctx, "reading a nominated thread", thread, slog.Any("error", err))
+		if d.waitForHold(ctx, n, err) {
+			d.log.DebugContext(ctx, "nominated thread waits for its host's hold", thread)
+			return
+		}
 		d.readAgain(ctx, n, errors.Is(err, forge.ErrNotFound))
 		return
 	}
@@ -393,6 +416,26 @@ func (d *Daemon) judge(ctx context.Context, n *nomination) {
 		return
 	}
 	d.bindNominated(ctx, n, det)
+}
+
+// waitForHold queues n to be read when its host's hold ends, and reports
+// whether it did: when err is the refusal of a host held back after a 429,
+// the daemon is not stopping, n has not waited for a hold before, and the
+// hold ends at most maxHoldWait after n was received. The refused read is
+// not counted against the session's reads, and n is not marked failed.
+func (d *Daemon) waitForHold(ctx context.Context, n *nomination, err error) bool {
+	if n.waited || ctx.Err() != nil || n.host.pace == nil || !errors.Is(err, pace.ErrHeldBack) {
+		return false
+	}
+	due := d.deps.Clock.Now()
+	if until := n.host.pace.HeldUntil(); until.After(due) {
+		due = until
+	}
+	if due.Sub(n.received) > maxHoldWait {
+		return false
+	}
+	d.noms.holdOver(*n, due)
+	return true
 }
 
 // readAgain queues n for one more read after its first failed or empty one,
