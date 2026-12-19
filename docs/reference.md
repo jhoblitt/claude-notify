@@ -982,11 +982,18 @@ its kept registration is confirmed (see [The daemon](#the-daemon)), or
 never, if the id is wrong. An id that is not 1 to 128 letters, digits, `.`,
 `_` and `-`, which a Claude Code session's id always is, is refused as not
 valid whether a hook, one of these commands or `assign` sends it, and the
-daemon logs the refusal without the id. An earlier release kept any id: a
-binding under such an id is dropped at start (see
-[The state files](#the-state-files)), a registration in `sessions.json`
-under one is dropped too, and pending facts under one are reported in the
-log at start under the word `invalid`.
+daemon logs the refusal without the id. A binding change that the
+bindings' own rules refuse is refused as not valid too, and the daemon logs
+`binding change refused as not valid` with its error, which names no
+session and no thread. An earlier release kept any id: a binding under such
+an id is dropped at start (see [The state files](#the-state-files)), a
+registration in `sessions.json` under one is dropped too, a wake budget
+kept under one is forgotten, and the sessions holding pending facts under
+such ids are reported together, naming none of them: at start the daemon
+logs `sessions whose ids are not session ids hold pending facts and no
+binding` with their number as `sessions` and their facts as `facts`, and
+`status` prints `orphaned: N sessions whose ids are not session ids hold M
+facts and no binding`.
 
 ### Owner inference
 

@@ -113,7 +113,8 @@ func (s *Store) ReadMemory() []ThreadMemory {
 const pushRenewal = 24 * time.Hour
 
 // SetPolicyMemory replaces what the policy learned, leaving out what
-// state.yaml could not hold. A new wake, exemption or push, a push gone
+// state.yaml could not hold and the wakes of a session whose id is not a
+// session id (session.ValidID). A new wake, exemption or push, a push gone
 // (revoked, or aged out: the store cannot tell, and a crash must not bring
 // back a revoked access) and a push seen again more than pushRenewal after
 // the time state.yaml holds make the next flush write it; a wake or
@@ -121,6 +122,7 @@ const pushRenewal = 24 * time.Hour
 // write.
 func (s *Store) SetPolicyMemory(m PolicyMemory) {
 	next := clonePolicyMemory(m, func(t time.Time) bool { return encodable(t) == nil })
+	maps.DeleteFunc(next.Wakes.Sessions, func(id string, _ []Wake) bool { return !validSessionID(id) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	old := s.policy

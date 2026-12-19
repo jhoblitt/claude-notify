@@ -319,6 +319,15 @@ var _ = Describe("Handle", func() {
 			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{Outcome: daemon.OutcomeOwned}))
 		})
 
+		It("logs why it refused a binding change the store found not valid", func(ctx SpecContext) {
+			h.store.BindReturns(fmt.Errorf("binding a thread: %w", registry.ErrInvalid))
+
+			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{Outcome: daemon.OutcomeInvalid}))
+
+			Expect(h.logs.String()).To(ContainSubstring(`"level":"WARN","msg":"binding change refused as not valid",` +
+				`"error":"binding a thread: invalid argument"`))
+		})
+
 		Context("after the repository was renamed", func() {
 			BeforeEach(func() {
 				h.bind(s1, 1, registry.Owner)
