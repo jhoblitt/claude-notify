@@ -467,3 +467,38 @@ with `Sudo: notify`, since `notify`'s own token only reads) in
   request and read it back within half a second;
 - the same read answered the merge request `opened` and authored by the
   viewer.
+
+## 17. What git push prints
+
+Evidence: the live spec in `internal/cli/nominate_gitlab_live_test.go`,
+which prints both pushes' standard output and standard error and checks
+that standard output is empty. `git` 2.56.1, running `git push
+https://localhost:8943/grp/sub/app.git HEAD:refs/heads/B` over HTTPS as
+`alice`, with standard error not a terminal (as a tool's is). Each line
+GitLab sends comes after `remote: ` and, when it is not empty, is padded
+with eight spaces; all of it is on standard error.
+
+- A new branch, `B`, with no merge request from it:
+
+  ```
+  remote: 
+  remote: To create a merge request for B, visit:        
+  remote:   https://localhost:8943/grp/sub/app/-/merge_requests/new?merge_request%5Bsource_branch%5D=B        
+  remote: 
+  To https://localhost:8943/grp/sub/app.git
+   * [new branch]      HEAD -> B
+  ```
+
+- The same branch once merge request 4 was open from it:
+
+  ```
+  remote: 
+  remote: View merge request for B:        
+  remote:   https://localhost:8943/grp/sub/app/-/merge_requests/4        
+  remote: 
+  To https://localhost:8943/grp/sub/app.git
+     89e43ed..b566026  HEAD -> B
+  ```
+
+The first link's last segment is `new`, not a number, so it names no merge
+request; the second is the merge request's web URL, with the host's port.
