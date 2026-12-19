@@ -553,15 +553,9 @@ var _ = Describe("daemon", func() {
 		Expect(string(resp.Body)).NotTo(ContainSubstring("zqx"))
 		Expect(logs.String()).To(ContainSubstring(`"level":"INFO"`))
 		Expect(logs.String()).NotTo(ContainSubstring("zqx"))
-		Expect(filepath.WalkDir(state, func(path string, e fs.DirEntry, err error) error {
-			if err != nil || e.IsDir() {
-				return err
-			}
-			raw, err := os.ReadFile(path)
-			Expect(err).NotTo(HaveOccurred())
+		walkFiles(state, func(_ string, e fs.DirEntry) bool { return !e.IsDir() }, func(path string, raw []byte) {
 			Expect(string(raw)).NotTo(ContainSubstring("zqx"), "state file %s", path)
-			return nil
-		})).To(Succeed())
+		})
 	})
 
 	It("needs a runtime directory", func(ctx SpecContext) {
