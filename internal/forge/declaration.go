@@ -616,8 +616,18 @@ func (d *Declaration) validateDerived(v *validator) {
 // declaresChange reports whether d declares forge.Change marked Change, the
 // only kind the registry records a basis or commits on.
 func (d *Declaration) declaresChange() bool {
-	return slices.ContainsFunc(d.Kinds, func(k Kind) bool { return k.Kind == Change && k.Change })
+	return slices.ContainsFunc(d.Kinds, Kind.isChange)
 }
+
+// HoldsChange reports whether d declares, in the space named space, a kind
+// owner inference binds: forge.Change, marked Change. Only a reference in
+// such a space can name a thread the account created and a session may be
+// bound to at its creation.
+func (d *Declaration) HoldsChange(space string) bool {
+	return slices.ContainsFunc(d.Kinds, func(k Kind) bool { return k.Space == space && k.isChange() })
+}
+
+func (k Kind) isChange() bool { return k.Kind == Change && k.Change }
 
 // validator collects a declaration's errors, each prefixed with the
 // provider and the field.

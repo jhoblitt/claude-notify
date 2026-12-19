@@ -262,9 +262,11 @@ func (q *nominations) holdOver(n nomination, due time.Time) {
 	q.queue = append(q.queue, n)
 }
 
-// nominate queues each thread body names on a host the table holds and its
-// provider finds valid, for the session the request is from, and answers at
-// once: no forge is read here. A session the daemon does not know, under
+// nominate queues each thread body names on a host the table holds, in a
+// number space that holds a change and that its provider finds valid, for
+// the session the request is from, and answers at once: no forge is read
+// here, and a reference in any other space, which could never be bound at
+// its creation, is never read. A session the daemon does not know, under
 // the request's id or the one its transcript path names, has nothing
 // queued.
 func (d *Daemon) nominate(ctx context.Context, r control.Request) control.Response {
@@ -298,7 +300,7 @@ func (d *Daemon) nominate(ctx context.Context, r control.Request) control.Respon
 	for _, t := range body.Threads {
 		ref := forge.ThreadRef{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number}
 		h := d.host(t.Host)
-		if h == nil || !h.validRef(ctx, ref) {
+		if h == nil || !h.decl.HoldsChange(ref.Space) || !h.validRef(ctx, ref) {
 			invalid++
 			continue
 		}

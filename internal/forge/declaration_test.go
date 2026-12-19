@@ -9,6 +9,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
+	"github.com/jhoblitt/claude-notify/internal/forge/gitlab"
 	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 )
 
@@ -452,4 +453,29 @@ var _ = DescribeTable("LinkPathOf",
 	Entry("undeclared in the change space", toy.New().Declaration(), forge.ThreadKind(0), "change", "-/proposals"),
 	Entry("undeclared in the issue space", toy.New().Declaration(), forge.ThreadKind(0), "issue", "-/tickets"),
 	Entry("undeclared in an undeclared space", toy.New().Declaration(), forge.ThreadKind(0), "elsewhere", "-/things"),
+)
+
+var _ = DescribeTable("HoldsChange reports whether a space numbers a kind owner inference binds",
+	func(decl func() forge.Declaration, space string, want bool) {
+		d := decl()
+
+		Expect(d.HoldsChange(space)).To(Equal(want))
+	},
+	Entry("the toy's change space", toy.New().Declaration, "change", true),
+	Entry("the toy's issue space, whose one kind is no change", toy.New().Declaration, "issue", false),
+	Entry("a space the toy does not declare", toy.New().Declaration, "merge_request", false),
+	Entry("GitHub's one space, which holds its pull requests", github.Declaration, "", true),
+	Entry("a space GitHub does not declare", github.Declaration, "merge_request", false),
+	Entry("GitLab's merge request space", gitlab.Declaration, gitlab.Space, true),
+	Entry("the space issue on GitLab, which numbers no merge request", gitlab.Declaration, "issue", false),
+	Entry("an unconfigured host's", forge.Unconfigured, "", false),
+	Entry("a space whose change kind is not marked Change", func() forge.Declaration {
+		p := toy.New()
+		p.Amend(func(d *forge.Declaration) {
+			for i := range d.Kinds {
+				d.Kinds[i].Change = false
+			}
+		})
+		return p.Declaration()
+	}, "change", false),
 )

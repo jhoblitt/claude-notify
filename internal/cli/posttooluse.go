@@ -114,9 +114,24 @@ func runPostToolUse(ctx context.Context, v *viper.Viper, e edges, stdin io.Reade
 }
 
 // recognize reads s as a reference on one of hosts, as reg's providers
-// recognize one; a provider whose recognition panics recognizes nothing,
-// and the next is asked. The panic's value goes nowhere.
+// recognize one, keeping it only in a number space that holds a change: no
+// other can name a thread to bind at its creation, and the daemon would
+// spend a read refusing it. A provider whose recognition panics recognizes
+// nothing, and the next is asked. The panic's value goes nowhere.
 func recognize(ctx context.Context, reg *forge.Registry, hosts []forge.Host, s string) (forge.ThreadRef, bool) {
+	ref, ok := recognizeAny(ctx, reg, hosts, s)
+	if !ok {
+		return forge.ThreadRef{}, false
+	}
+	decl := declarationOf(reg, hosts, ref.Host)
+	if !decl.HoldsChange(ref.Space) {
+		return forge.ThreadRef{}, false
+	}
+	return ref, true
+}
+
+// recognizeAny is recognize in any number space.
+func recognizeAny(ctx context.Context, reg *forge.Registry, hosts []forge.Host, s string) (forge.ThreadRef, bool) {
 	return reg.RecognizeWith(hosts, func(name string, p forge.Provider, hosts []forge.Host) (ref forge.ThreadRef, ok bool) {
 		defer func() {
 			if recover() != nil {
