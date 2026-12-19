@@ -267,6 +267,27 @@ func (d *Declaration) KindOf(k ThreadKind) Kind {
 	return d.OtherKind
 }
 
+// LinkPathOf returns the link path of k when it is declared. Otherwise it
+// returns the link path of the only declared kind in space, and OtherKind's
+// when the space holds none or several.
+func (d *Declaration) LinkPathOf(k ThreadKind, space string) string {
+	var only *Kind
+	count := 0
+	for i := range d.Kinds {
+		if d.Kinds[i].Kind == k {
+			return d.Kinds[i].LinkPath
+		}
+		if d.Kinds[i].Space == space {
+			only = &d.Kinds[i]
+			count++
+		}
+	}
+	if count == 1 {
+		return only.LinkPath
+	}
+	return d.OtherKind.LinkPath
+}
+
 // SpaceOf returns the space named name.
 func (d *Declaration) SpaceOf(name string) (Space, bool) {
 	return find(d.Spaces, func(s Space) bool { return s.Name == name })

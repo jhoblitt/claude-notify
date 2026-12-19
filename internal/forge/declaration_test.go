@@ -433,3 +433,23 @@ var _ = Describe("NeutralRollup", func() {
 		Expect(github.Declaration().CI.NeutralRollup("FAILURE")).To(BeFalse(), "GitHub declares none")
 	})
 })
+
+var _ = DescribeTable("LinkPathOf",
+	func(d forge.Declaration, k forge.ThreadKind, space, want string) {
+		Expect(d.LinkPathOf(k, space)).To(Equal(want))
+	},
+	Entry("a declared kind keeps its own", github.Declaration(), forge.Change, "", "pull"),
+	Entry("an undeclared kind in a space two kinds share falls back", github.Declaration(), forge.ThreadKind(0), "", "issues"),
+	Entry("an undeclared kind in a space two kinds share takes neither's", forge.Declaration{
+		Kinds: []forge.Kind{
+			{Kind: forge.Change, Space: "shared", LinkPath: "-/proposals"},
+			{Kind: forge.Issue, Space: "shared", LinkPath: "-/tickets"},
+		},
+		OtherKind: forge.Kind{LinkPath: "-/things"},
+	}, forge.ThreadKind(0), "shared", "-/things"),
+	Entry("the toy's declared change", toy.New().Declaration(), forge.Change, "change", "-/proposals"),
+	Entry("a declared kind ignores the space it is given", toy.New().Declaration(), forge.Change, "issue", "-/proposals"),
+	Entry("undeclared in the change space", toy.New().Declaration(), forge.ThreadKind(0), "change", "-/proposals"),
+	Entry("undeclared in the issue space", toy.New().Declaration(), forge.ThreadKind(0), "issue", "-/tickets"),
+	Entry("undeclared in an undeclared space", toy.New().Declaration(), forge.ThreadKind(0), "elsewhere", "-/things"),
+)
