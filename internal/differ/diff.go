@@ -308,15 +308,17 @@ func (t *tally) report(d *differ, kind FactKind) {
 // example after a deletion or, for inline comments, which are read
 // newest-updated first, after an edit.
 //
-// Two kinds of unseen item count as new only up to the growth in their
-// kind's total that the later items do not explain, and share that growth,
-// ties first and each newest first. A tie, created in the same instant as
-// the newest item seen before, may be the second of two items made in one
-// second, since forge timestamps are whole seconds, or an item of that
-// second entering the window. An older item of a kind the declaration says
-// can be submitted late, drafted in an unsubmitted review and submitted
-// later, may be new. Where the read gives no total for a kind every tie
-// counts as new, as nothing tells the two apart, and no older item does.
+// Two kinds of unseen item may be new, and where the read gives a total for
+// their kind they share one budget: the growth in that total that the later
+// items do not explain. Ties take it first, then older items, each in
+// reverse read order, and each one taken counts as new. A tie, created in
+// the same instant as the newest item seen before, may be the second of two
+// items made in one second, since forge timestamps are whole seconds, or an
+// item of that second entering the window. An older item of a kind the
+// declaration says can be submitted late, drafted in an unsubmitted review
+// and submitted later, may be new. Where the read gives no total for a kind
+// nothing bounds them: every tie counts as new, as nothing tells the two
+// apart, and no older item does.
 //
 // An unsubmitted review is ignored until submitted, in the totals as well.
 func (d *differ) items() {
