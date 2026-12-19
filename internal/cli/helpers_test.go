@@ -3,7 +3,9 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -360,4 +362,39 @@ func blockOf(text, header string) string {
 	}
 	Fail(fmt.Sprintf("no block %q in\n%s", header, text))
 	return ""
+}
+
+// walkFiles calls check with the content of every file under root that want
+// accepts. A daemon writes its files by renaming a temporary one over the
+// target, so a file listed may be gone when the walk reads it, and the
+// target's new content may have been missed. A pass in which any file
+// vanished is therefore repeated from the start, until one completes with
+// none, at most walkPasses times.
+func walkFiles(root string, want func(path string, e fs.DirEntry) bool, check func(path string, raw []byte)) {
+	GinkgoHelper()
+	const walkPasses = 20
+	for range walkPasses {
+		var vanished bool
+		Expect(filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+			if errors.Is(err, fs.ErrNotExist) {
+				vanished = true
+				return nil
+			}
+			if err != nil || !want(path, e) {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			if errors.Is(err, fs.ErrNotExist) {
+				vanished = true
+				return nil
+			}
+			Expect(err).NotTo(HaveOccurred())
+			check(path, raw)
+			return nil
+		})).To(Succeed())
+		if !vanished {
+			return
+		}
+	}
+	Fail(fmt.Sprintf("a file under %s vanished in each of %d passes of the walk", root, walkPasses))
 }

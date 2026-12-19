@@ -271,15 +271,10 @@ var _ = Describe("a session registered before the daemon restarts", func() {
 		for _, out := range outputs {
 			Expect(strings.Contains(out, token)).To(BeFalse(), "the token is in it")
 		}
-		Expect(filepath.WalkDir(home, func(path string, e fs.DirEntry, err error) error {
-			if err != nil || !e.Type().IsRegular() || path == file() {
-				return err
-			}
-			raw, err := os.ReadFile(path)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(strings.Contains(string(raw), token)).To(BeFalse(), "file %s", path)
-			return nil
-		})).To(Succeed())
+		walkFiles(home, func(path string, e fs.DirEntry) bool { return e.Type().IsRegular() && path != file() },
+			func(path string, raw []byte) {
+				Expect(strings.Contains(string(raw), token)).To(BeFalse(), "file %s", path)
+			})
 	}
 
 	// monitorUntil reads a monitor's lines, the replay first, until each of
