@@ -119,6 +119,38 @@ var _ = Describe("registrations restored at start", func() {
 				"reading the live listing to confirm restored session registrations succeeded again"))
 		})
 
+	It("reads a listing at a sweep while the directory holds registrations a listing could forget, once with "+
+		"restored ones waiting, and none when it holds none", func(ctx SpecContext) {
+		gone := 0
+		h.sessions.GoneStub = func() int {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			return gone
+		}
+		setGone := func(n int) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			gone = n
+		}
+
+		h.d.SweepOnce(ctx)
+		Expect(lister.LiveCallCount()).To(BeZero(), "nothing to forget")
+
+		setGone(2)
+		h.d.SweepOnce(ctx)
+		Expect(lister.LiveCallCount()).To(Equal(1))
+		Expect(h.sessions.ConfirmCallCount()).To(BeZero(), "nothing waits")
+
+		restore(s1)
+		h.d.SweepOnce(ctx)
+		Expect(lister.LiveCallCount()).To(Equal(2), "one listing serves both")
+		Expect(h.sessions.ConfirmCallCount()).To(Equal(1))
+
+		setGone(0)
+		h.d.SweepOnce(ctx)
+		Expect(lister.LiveCallCount()).To(Equal(2), "nothing left to forget")
+	})
+
 	It("logs a status request's failed listing in a closed word, quoting none of its output", func(ctx SpecContext) {
 		lister.LiveReturns(nil, errors.Join(session.ErrListing, errors.New("status zqx-canary unknown")))
 

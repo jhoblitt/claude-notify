@@ -91,6 +91,18 @@ var _ = Describe("a binding an earlier release kept under an id that is not a se
 		Expect(readFile(filepath.Join(dir, "bindings.json.migrated"))).To(Equal(raw), "the JSON file is kept as it was")
 	})
 
+	It("is dropped even when it breaks another rule too, which a binding of a session would not be", func() {
+		broken := strings.Replace(yamlBinding(2, foreignIDs[0]), "node_id: PR_2", `node_id: ""`, 1)
+		Expect(broken).To(ContainSubstring(`node_id: ""`))
+		body := "version: 3\nbindings:\n" + yamlBinding(1, "s1") + broken + "opt_outs: []\n"
+		Expect(os.WriteFile(filepath.Join(dir, "bindings.yaml"), []byte(body), 0o600)).To(Succeed())
+
+		s, rec := openRec(dir)
+
+		Expect(rec.DroppedBindings).To(Equal(1))
+		Expect(sessions(s)).To(Equal([]string{"s1"}))
+	})
+
 	It("is not mistaken for an empty session, which still stops the start", func() {
 		body := "version: 3\nbindings:\n" + yamlBinding(1, foreignIDs[0]) + yamlBinding(2, "") + "opt_outs: []\n"
 		Expect(os.WriteFile(filepath.Join(dir, "bindings.yaml"), []byte(body), 0o600)).To(Succeed())

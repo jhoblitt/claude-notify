@@ -252,7 +252,7 @@ func refusal(resp control.Response, title string) error {
 // or its kept registration is confirmed, or never, if the id is wrong.
 func noteUnregistered(w io.Writer, res daemon.BindResult, session string) {
 	if res.NotRegistered {
-		fmt.Fprintf(w, "note: the daemon has not seen session %s since it started; "+
+		fmt.Fprintf(w, "note: session %s is not registered with the daemon; "+
 			"the binding takes effect when that session next runs a hook or its kept registration is confirmed "+
 			"(see \"The daemon\" in the reference; check the id with `claude-notify status`)\n",
 			digest.Reduce(session, maxName))

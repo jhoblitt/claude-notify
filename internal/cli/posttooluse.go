@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 
@@ -69,14 +70,14 @@ func newPostToolUseCmd(v *viper.Viper, e edges) *cobra.Command {
 
 // runPostToolUse reads the event from stdin and, when the tool's response
 // links threads on the configured hosts, nominates them to the daemon. It
-// prints nothing, logs only at debug level, and never fails, a provider's
-// panic included; with nothing linked it does not reach the daemon.
+// prints nothing, logs only at debug level, and never fails, a panic
+// included; with nothing linked it does not reach the daemon.
 func runPostToolUse(ctx context.Context, v *viper.Viper, e edges, stdin io.Reader) {
 	ctx, cancel := context.WithTimeout(ctx, e.hookDeadline)
 	defer cancel()
 	defer func() {
 		if recover() != nil {
-			slog.DebugContext(ctx, "post-tool-use hook: a provider's call panicked; nothing nominated")
+			slog.DebugContext(ctx, "post-tool-use hook: panicked; it stopped there", slog.String("stack", string(debug.Stack())))
 		}
 	}()
 	reg, hosts, _, err := e.configuredHosts(v)
@@ -113,16 +114,19 @@ func runPostToolUse(ctx context.Context, v *viper.Viper, e edges, stdin io.Reade
 }
 
 // recognize reads s as a reference on one of hosts, as reg's providers
-// recognize one; a recognition that panics recognizes nothing, and the
-// panic's value goes nowhere.
-func recognize(ctx context.Context, reg *forge.Registry, hosts []forge.Host, s string) (ref forge.ThreadRef, ok bool) {
-	defer func() {
-		if recover() != nil {
-			slog.DebugContext(ctx, "post-tool-use hook: recognizing a reference panicked; it was skipped")
-			ref, ok = forge.ThreadRef{}, false
-		}
-	}()
-	return reg.Recognize(s, hosts)
+// recognize one; a provider whose recognition panics recognizes nothing,
+// and the next is asked. The panic's value goes nowhere.
+func recognize(ctx context.Context, reg *forge.Registry, hosts []forge.Host, s string) (forge.ThreadRef, bool) {
+	return reg.RecognizeWith(hosts, func(name string, p forge.Provider, hosts []forge.Host) (ref forge.ThreadRef, ok bool) {
+		defer func() {
+			if recover() != nil {
+				slog.DebugContext(ctx, "post-tool-use hook: recognizing a reference panicked; that provider was skipped",
+					slog.String("provider", name), slog.String("stack", string(debug.Stack())))
+				ref, ok = forge.ThreadRef{}, false
+			}
+		}()
+		return p.Recognize(s, hosts)
+	})
 }
 
 // readHookBytes reads stdin, at most maxHookInput bytes of it, until ctx

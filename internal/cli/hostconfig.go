@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/boundary"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/forge/pace"
 	"github.com/jhoblitt/claude-notify/internal/policy"
@@ -451,7 +453,7 @@ func newHostConn(e edges, p forge.Provider, h forge.Host, s hostSettings, interv
 	case s.TokenFile != "":
 		src, c.source = fileToken(s.TokenFile), "the file "+reduced(s.TokenFile)
 	default:
-		src, c.source = p.TokenSource(c.config), decl.Title+"'s default source"
+		src, c.source = providerToken{provider: p, config: c.config}, decl.Title+"'s default source"
 	}
 	c.config.Token = forge.CachedToken(checkedToken{src: src, source: c.source}, interval, now)
 	if decl.Unmetered {
@@ -566,6 +568,19 @@ func (f fileToken) Token(context.Context) (string, error) {
 		return "", forge.Mark(fmt.Errorf("token file %s is empty", name), forge.ErrNoToken)
 	}
 	return tok, nil
+}
+
+// providerToken is the token the provider's own source for config yields,
+// that source made at each lookup through the boundary (boundary.Token), so a
+// provider that panics in making it or in asking it fails that lookup.
+type providerToken struct {
+	provider forge.Provider
+	// config has no Token, so the provider gives its default source.
+	config forge.HostConfig
+}
+
+func (t providerToken) Token(ctx context.Context) (string, error) {
+	return boundary.Token(ctx, t.provider, t.config, slog.Default())
 }
 
 // checkedToken refuses a token from src that forge.ValidToken does not

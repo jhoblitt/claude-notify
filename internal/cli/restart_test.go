@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"os"
@@ -439,6 +440,65 @@ var _ = Describe("a session registered before the daemon restarts", func() {
 		Expect(sessionIn(status(ctx), sessionID).Mode).To(Equal(deliver.ModeBypass))
 		Expect(frames).NotTo(Receive(), "a bypass-permissions session gets nothing on its socket")
 		tokenNowhere()
+	})
+
+	It("forgets a session whose socket is gone once a listing read after its last hook does not show it",
+		func(ctx SpecContext) {
+			runner.set(listed("another-session"))
+			start(ctx)
+			call(ctx, control.OpHook, sessionID, hook(deliver.EventSessionStart, session.SourceStartup, "default"))
+			// registered reads status, which reads the listing first.
+			registered := func() bool {
+				st := status(ctx)
+				return sessionIn(st, sessionID).Registered || slices.Contains(st.OtherRegisteredIDs, sessionID)
+			}
+			Expect(registered()).To(BeTrue(), "its socket is there")
+
+			Expect(os.Remove(sock)).To(Succeed())
+
+			Expect(registered()).To(BeFalse())
+		})
+
+	It("forgets, with no wake traffic and no status, the sessions that registered and ended, and then reads "+
+		"no more listings than a daemon of live sessions", func(ctx SpecContext) {
+		run, ok := edges.Run.(*clifakes.FakeCommandRunner)
+		Expect(ok).To(BeTrue())
+		// listings counts the live listings read so far.
+		listings := func() int {
+			n := 0
+			for i := range run.OutputCallCount() {
+				if _, name, _ := run.OutputArgsForCall(i); name == "claude" {
+					n++
+				}
+			}
+			return n
+		}
+		register(ctx, "default")
+		runner.set(listed(sessionID))
+		start(ctx)
+		call(ctx, control.OpHook, sessionID, hook(deliver.EventSessionStart, session.SourceResume, "default"))
+		sweeps(2)
+		for i := range 5 {
+			ended := filepath.Join(filepath.Dir(sock), strconv.Itoa(5000+i)+".sock")
+			var lc net.ListenConfig
+			ln, err := lc.Listen(ctx, "unix", ended)
+			Expect(err).NotTo(HaveOccurred())
+			body := hook(deliver.EventSessionStart, session.SourceStartup, "default")
+			body.Socket = ended
+			call(ctx, control.OpHook, fmt.Sprintf("ended-%d", i), body)
+			Expect(ln.Close()).To(Succeed(), "the session ends and its socket goes")
+		}
+		// A hook of the live session writes the file, which finds them gone.
+		call(ctx, control.OpHook, sessionID, hook(deliver.EventStop, "", "default"))
+		before := listings()
+
+		sweeps(2)
+
+		Expect(listings()).To(BeNumerically(">", before), "a sweep read a listing, with no wake and no status")
+		Expect(status(ctx).OtherRegistered).To(BeZero(), "none of them is registered")
+		after := listings()
+		sweeps(3)
+		Expect(listings()).To(Equal(after), "with only live sessions, a sweep reads none")
 	})
 
 	It("starts with no registrations when the file does not load, removing it with a warning that quotes nothing",

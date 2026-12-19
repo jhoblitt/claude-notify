@@ -9,16 +9,28 @@ import (
 
 // confirmRestored reads the live listing, within liveTimeout, when the
 // directory holds registrations restored at start that wait for one, and
-// settles them against it. A listing that cannot be read leaves them
-// waiting for the next sweep; that is logged when the reads start to fail
-// and when one succeeds again, not at every sweep between.
+// settles them against it; or when it holds registrations a listing read
+// through it could forget (Directory.Gone), which that read forgets, so
+// the registrations kept are bounded whether or not anything else reads a
+// listing. A listing that cannot be read leaves them for the next sweep;
+// for restored ones that is logged when the reads start to fail and when
+// one succeeds again, not at every sweep between.
 func (d *Daemon) confirmRestored(ctx context.Context) {
-	if d.deps.Lister == nil || d.deps.Sessions.Unconfirmed() == 0 {
+	if d.deps.Lister == nil {
+		return
+	}
+	waiting := d.deps.Sessions.Unconfirmed() > 0
+	if !waiting && d.deps.Sessions.Gone() == 0 {
 		return
 	}
 	listCtx, cancel := context.WithTimeout(ctx, liveTimeout)
 	defer cancel()
 	live, err := d.deps.Lister.Live(listCtx)
+	if err != nil && !waiting {
+		d.log.DebugContext(ctx, "reading the live listing to forget ended sessions' registrations failed",
+			slog.String("reason", session.ListingFailure(err)))
+		return
+	}
 	if err != nil {
 		if !d.confirmFailing.Swap(true) {
 			d.log.WarnContext(ctx, "reading the live listing to confirm restored session registrations failed; "+

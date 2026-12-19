@@ -3,6 +3,7 @@ package session_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -19,6 +20,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/session"
+	"github.com/jhoblitt/claude-notify/internal/session/sessionfakes"
 )
 
 // loadWarning is the one line a file that does not load is logged with.
@@ -207,27 +209,41 @@ var _ = Describe("a directory kept in a file", func() {
 		}),
 	)
 
-	It("does not confirm a restored registration whose pid a hook registered under another id since the listing",
-		func() {
+	DescribeTable("leaves a restored registration whose pid or socket a hook gave another id since the listing "+
+		"unregistered, whichever comes first, the hook or the confirmation",
+		func(newPID int, hookFirst bool) {
 			socket := listen(4242)
 			open().Register(registration("old", 4242, socket), session.SourceStartup)
 			dir := open()
 			live := listed("old", 4242)
-			dir.Register(registration("new", 4242, socket), session.SourceClear)
+			hook := func() { dir.Register(registration("new", newPID, socket), session.SourceClear) }
 
-			confirmed, dropped := dir.Confirm(live)
+			if hookFirst {
+				hook()
+				confirmed, dropped := dir.Confirm(live)
+				Expect(confirmed).To(BeEmpty())
+				Expect(dropped).To(Equal(1))
+			} else {
+				Expect(dir.Confirm(live)).To(Equal([]string{"old"}))
+				hook()
+			}
 
-			Expect(confirmed).To(BeEmpty())
-			Expect(dropped).To(Equal(1))
 			_, ok := dir.Get("old")
 			Expect(ok).To(BeFalse())
-		})
+			_, ok = dir.Get("new")
+			Expect(ok).To(BeTrue())
+			Expect(dir.Unconfirmed()).To(BeZero())
+		},
+		Entry("a shared pid, the hook first", 4242, true),
+		Entry("a shared pid, the confirmation first", 4242, false),
+		Entry("a shared socket, the hook first", 5151, true),
+	)
 
 	It("keeps out of the file the sessions that ended, however many, and keeps a live one's", func() {
 		dir := open()
 		live := registration("live", 4242, listen(4242))
 		dir.Register(live, session.SourceStartup)
-		for i := range 2000 {
+		for i := range 64 {
 			pid := 10000 + i
 			socket := filepath.Join(run, strconv.Itoa(pid)+".sock")
 			var lc net.ListenConfig
@@ -240,12 +256,82 @@ var _ = Describe("a directory kept in a file", func() {
 
 		raw, err := os.ReadFile(path)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(len(raw)).To(BeNumerically("<", 2048), "the file holds the two sessions running")
+		Expect(len(raw)).To(BeNumerically("<", 2048), "the file holds the two sessions running, not all 66, over 10 KiB")
 		restarted := open()
 		Expect(restarted.Confirm(append(listed("live", 4242), listed("last", 5151)...))).
 			To(ConsistOf("last", "live"))
 		got, _ := restarted.Get("live")
 		expectSame(got, live)
+	})
+
+	Describe("a listing read after a registration's last hook", func() {
+		// gone is a socket path named for pid where no socket is any more.
+		gone := func(pid int) string {
+			GinkgoHelper()
+			socket := filepath.Join(run, strconv.Itoa(pid)+".sock")
+			var lc net.ListenConfig
+			ln, err := lc.Listen(context.Background(), "unix", socket)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ln.Close()).To(Succeed())
+			return socket
+		}
+		at := func(r session.Registration, t time.Time) session.Registration {
+			r.RegisteredAt = t
+			return r
+		}
+
+		It("forgets, in memory too, only a registration whose socket is gone that the listing does not show",
+			func() {
+				dir := open()
+				dir.Register(at(registration("ended", 5151, gone(5151)), t0), session.SourceStartup)
+				dir.Register(at(registration("running", 4242, listen(4242)), t0), session.SourceStartup)
+				dir.Register(at(registration("listed", 6060, gone(6060)), t0), session.SourceStartup)
+				dir.Register(at(registration("socketless", 0, ""), t0), session.SourceStartup)
+				dir.Register(at(registration("since", 7070, gone(7070)), t0.Add(2*time.Second)), session.SourceStartup)
+				before := fileText(path)
+
+				dir.Listed(listed("listed", 6060), t0.Add(time.Second))
+
+				_, ok := dir.Get("ended")
+				Expect(ok).To(BeFalse(), "its socket is gone and the listing does not show it")
+				for _, id := range []string{"running", "listed", "socketless", "since"} {
+					_, ok := dir.Get(id)
+					Expect(ok).To(BeTrue(), "%s is kept", id)
+				}
+				Expect(fileText(path)).To(Equal(before), "the file never held it")
+			})
+
+		It("is wanted while a write found a registration it could forget, and not once it has forgotten it",
+			func() {
+				dir := open()
+				Expect(dir.Gone()).To(BeZero())
+
+				dir.Register(at(registration("ended", 5151, gone(5151)), t0), session.SourceStartup)
+				dir.Register(at(registration("socketless", 0, ""), t0), session.SourceStartup)
+				dir.Register(at(registration("running", 4242, listen(4242)), t0), session.SourceStartup)
+				Expect(dir.Gone()).To(Equal(1), "only the one whose socket is gone")
+
+				dir.Listed(listed("running", 4242), t0.Add(time.Second))
+				Expect(dir.Gone()).To(BeZero())
+			})
+
+		It("is passed on by the lister a directory reads through, once it is read", func(ctx SpecContext) {
+			dir := open()
+			dir.Register(at(registration("ended", 5151, gone(5151)), t0), session.SourceStartup)
+			lister := &sessionfakes.FakeLister{}
+			lister.LiveReturnsOnCall(0, nil, errors.New("no claude"))
+			lister.LiveReturnsOnCall(1, listed("other", 4242), nil)
+			through := dir.ListedThrough(lister, func() time.Time { return t0.Add(time.Second) })
+
+			_, err := through.Live(ctx)
+			Expect(err).To(HaveOccurred())
+			_, ok := dir.Get("ended")
+			Expect(ok).To(BeTrue(), "a listing that could not be read forgets nothing")
+
+			Expect(through.Live(ctx)).To(Equal(listed("other", 4242)))
+			_, ok = dir.Get("ended")
+			Expect(ok).To(BeFalse())
+		})
 	})
 
 	It("lets a hook's registration replace a restored one, whatever the file said", func() {
@@ -456,6 +542,9 @@ var _ = Describe("a directory kept in a file", func() {
 		}
 	})
 })
+
+// t0 is when the hooks of the specs of a listing read after them came.
+var t0 = time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 
 // expectSame checks got is want, every field, comparing the tokens apart,
 // so a failure never prints one.

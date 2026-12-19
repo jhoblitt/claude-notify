@@ -12,6 +12,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/session"
 )
 
 var _ = Describe("ExecRunner", func() {
@@ -35,6 +36,7 @@ var _ = Describe("ExecRunner", func() {
 	It("refuses output over the limit", func(ctx SpecContext) {
 		_, err := daemon.ExecRunner{}.Output(ctx, "head", "-c", "5000000", "/dev/zero")
 		Expect(err).To(MatchError(daemon.ErrOutputTooLarge))
+		Expect(session.ListingFailure(err)).To(Equal(session.ListingTooLarge), "a listing's read words it so")
 	})
 
 	It("stops a command at its own time bound when the context has none", func() {

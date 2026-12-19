@@ -357,9 +357,10 @@ func ownSocket(path string, pid int) bool {
 }
 
 // save writes the registrations to the directory's file when what the file
-// would hold, their times left out, differs from what it holds. A failed
-// write is logged and left for the next change: the file still holds what
-// it held.
+// would hold, their times left out, differs from what it holds, and counts
+// for Gone the confirmed ones it leaves out that have a socket path. A
+// failed write is logged and left for the next change: the file still holds
+// what it held.
 func (d *Directory) save() {
 	f := d.file
 	if f == nil {
@@ -368,10 +369,23 @@ func (d *Directory) save() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	d.mu.Lock()
-	regs := d.all()
+	all := d.all()
+	confirmed := maps.Clone(d.byID)
 	d.mu.Unlock()
 	// Checked outside d.mu, so a lookup never waits on the file system.
-	regs = slices.DeleteFunc(regs, func(r Registration) bool { return !ownSocket(r.Socket, r.PID) })
+	regs := make([]Registration, 0, len(all))
+	gone := 0
+	for _, r := range all {
+		switch _, ok := confirmed[r.ID]; {
+		case ownSocket(r.Socket, r.PID):
+			regs = append(regs, r)
+		case ok && r.Socket != "":
+			gone++
+		}
+	}
+	d.mu.Lock()
+	d.gone = gone
+	d.mu.Unlock()
 	if slices.EqualFunc(regs, f.last, sameButTime) {
 		return
 	}

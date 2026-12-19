@@ -27,8 +27,9 @@ const MaxOutput = 4 << 20
 const waitDelay = time.Second
 
 var (
-	// ErrOutputTooLarge reports a command whose output passed MaxOutput.
-	ErrOutputTooLarge = errors.New("command output over size limit")
+	// ErrOutputTooLarge reports a command whose output passed MaxOutput;
+	// it is session's, so a failed read of the live listing is worded as one.
+	ErrOutputTooLarge = session.ErrOutputTooLarge
 	// ErrBadLookup reports a commit lookup in a relative directory or for
 	// an id git could take for an option.
 	ErrBadLookup = errors.New("refused commit lookup")
