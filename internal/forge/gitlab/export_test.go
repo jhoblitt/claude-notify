@@ -43,7 +43,7 @@ var ErrUnwalkable = errUnwalkable
 // SetClock makes now the clock c counts backfills on.
 func SetClock(c *Client, now func() time.Time) { c.now = now }
 
-// SetMemoryCap makes c remember at most n merge requests.
+// SetMemoryCap makes c remember at most n threads.
 func SetMemoryCap(c *Client, n int) { c.memory.cap = n }
 
 // The batch sizes and the query documents, for the live specs to score.
@@ -68,6 +68,7 @@ func SnapshotQuery(n int) string { return snapshotQuery(&spaceMergeRequests, n) 
 const (
 	IssueSnapshotAliases = issueSnapshotAliases
 	IssueResolveQuery    = issueResolveQuery
+	IssueContentQuery    = issueContentQuery
 	IssueLabelsPageQuery = issueLabelsPageQuery
 )
 

@@ -156,10 +156,13 @@ var _ = Describe("an issue id", func() {
 		Expect(w.seen()).To(HaveLen(1))
 	})
 
-	It("is not shown by Content, and nothing is sent for it", func(ctx SpecContext) {
-		_, err := w.client().Content(ctx, detectionOf(issueID(3, 58), "opened"), 50)
+	It("is read by Content through the issues connection, and not shown when the answer lacks it", func(ctx SpecContext) {
+		_, err := w.client().Content(ctx, issueDetectionOf(issueID(3, 58), "opened"), 50)
 
 		Expect(err).To(MatchError(forge.ErrNotFound))
-		Expect(w.seen()).To(BeEmpty())
+		Expect(err).To(MatchError("reading an issue's content: the issue: not found"))
+		Expect(w.kinds()).To(Equal([]string{"content"}))
+		Expect(w.seen()[0].Document).To(ContainSubstring("issues(iids:"))
+		Expect(w.seen()[0].Document).NotTo(ContainSubstring("mergeRequests("))
 	})
 })

@@ -15,10 +15,10 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
-// The bounds of the client's memory of events: the most merge requests it
-// remembers, and the most it backfills, reading the events of one it has
-// no memory of, in any backfillWindow, so backfills take a bounded share of
-// the host's pace.
+// The bounds of the client's memory of events: the most subjects, merge
+// requests and issues alike, it remembers, and the most it backfills,
+// reading the events of one it has no memory of, in any backfillWindow, so
+// backfills take a bounded share of the host's pace.
 const (
 	memoryCap      = 10_000
 	maxBackfills   = 4
@@ -28,7 +28,7 @@ const (
 // maxEvents is the most events of each kind a read keeps: the newest.
 const maxEvents = 100
 
-// remembered is what the client remembers of one merge request: the state
+// remembered is what the client remembers of one subject: the state
 // and labels a content read saw in its detection, and the state and label
 // events it read for them, oldest first; and the detection's updated-at time
 // at the last read the entry answered or was made by.
@@ -43,7 +43,7 @@ type remembered struct {
 }
 
 // memory is the client's memory of events, by node id, the least recently
-// used merge request forgotten first once it holds cap, and the times of
+// used subject forgotten first once it holds cap, and the times of
 // its recent backfills.
 type memory struct {
 	mu        sync.Mutex
@@ -65,7 +65,7 @@ func (m *memory) use(r *remembered) {
 	r.used = m.uses
 }
 
-// recall is what memory knows of a merge request's events.
+// recall is what memory knows of a subject's events.
 type recall int
 
 const (
@@ -80,9 +80,9 @@ const (
 )
 
 // recall returns the events remembered for node under state and labels
-// (sorted), at updated, or why there are none; a merge request not
+// (sorted), at updated, or why there are none; a subject not
 // remembered takes a backfill slot at now when one is free. An entry a
-// previous run kept answers only a merge request that has not moved since:
+// previous run kept answers only a subject that has not moved since:
 // its updated-at time, which it must have, is unchanged too. Otherwise it is
 // dropped, since across the restart the state and labels may have changed
 // and changed back, and its events would name the wrong actors. Once it has
@@ -118,7 +118,7 @@ func (m *memory) recall(node string, updated time.Time, state string, labels []s
 }
 
 // remember keeps events for node under state and labels (sorted), read at
-// updated, forgetting the least recently used merge request beyond the cap.
+// updated, forgetting the least recently used subject beyond the cap.
 func (m *memory) remember(node string, updated time.Time, state string, labels []string, events []forge.Event) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -126,8 +126,8 @@ func (m *memory) remember(node string, updated time.Time, state string, labels [
 	m.changes++
 }
 
-// put makes r node's entry, forgetting the least recently used merge
-// request beyond the cap. m.mu must be held.
+// put makes r node's entry, forgetting the least recently used subject
+// beyond the cap. m.mu must be held.
 func (m *memory) put(node string, r *remembered) {
 	m.use(r)
 	m.byNode[node] = r

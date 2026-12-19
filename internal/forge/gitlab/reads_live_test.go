@@ -519,7 +519,7 @@ var _ = Describe("reading issues on the disposable GitLab", Ordered, Label("inte
 	const path = "grp/sub/app"
 	var (
 		c                               *gitlab.Client
-		alice                           actor
+		alice, bob, carol, dave         actor
 		project                         int64
 		bobs, notifys, incident, task   openedIssue
 		shared                          int
@@ -537,7 +537,7 @@ var _ = Describe("reading issues on the disposable GitLab", Ordered, Label("inte
 		Expect(err).NotTo(HaveOccurred())
 		c = as[*gitlab.Client](client)
 		alice = newActor(env, "ALICE")
-		bob := newActor(env, "BOB")
+		bob, carol, dave = newActor(env, "BOB"), newActor(env, "CAROL"), newActor(env, "DAVE")
 		// The account's own token only reads, so root's acts as it.
 		notify := newActor(env, "ROOT")
 		notify.sudo = env["CLAUDE_NOTIFY_GITLAB_ACCOUNT"]
@@ -685,6 +685,86 @@ var _ = Describe("reading issues on the disposable GitLab", Ordered, Label("inte
 		Expect(ds[1].HeadOID).To(BeEmpty())
 	})
 
+	// A note's createdAt has one-second resolution, so comments are made a
+	// second apart.
+	var commented time.Time
+	comment := func(ctx SpecContext, who actor, path string, body map[string]any) string {
+		GinkgoHelper()
+		Eventually(func() time.Time { return time.Now().Truncate(time.Second) }).WithContext(ctx).
+			WithTimeout(2 * time.Second).WithPolling(10 * time.Millisecond).
+			Should(BeTemporally(">", commented.Truncate(time.Second)))
+		var note struct {
+			ID int64 `json:"id"`
+		}
+		who.do(ctx, http.MethodPost, path+"/notes", body, &note)
+		commented = time.Now()
+		return fmt.Sprintf("gid://gitlab/Note/%d", note.ID)
+	}
+
+	// I6 found that a reporter may close an issue, so carol closes it.
+	It("reads comments with their standings, an internal note among them, and the label, close and reopen with their actors",
+		func(ctx SpecContext) {
+			is := openIssue(ctx, alice, map[string]any{"title": "comments and events"})
+			issuePath := fmt.Sprintf("/projects/%d/issues/%d", project, is.IID)
+			ids := []string{
+				comment(ctx, bob, issuePath, map[string]any{"body": "bob's comment " + injected}),
+				comment(ctx, carol, issuePath, map[string]any{"body": "carol's comment"}),
+				comment(ctx, dave, issuePath, map[string]any{"body": "dave's comment"}),
+				comment(ctx, bob, issuePath, map[string]any{"body": "bob's internal note", "internal": true}),
+			}
+			label := fmt.Sprintf("live-issue-events-%d", is.IID)
+			bob.do(ctx, http.MethodPut, issuePath, map[string]any{"add_labels": label}, nil)
+			carol.do(ctx, http.MethodPut, issuePath, map[string]any{"state_event": "close"}, nil)
+			bob.do(ctx, http.MethodPut, issuePath, map[string]any{"state_event": "reopen"}, nil)
+
+			d, err := c.Resolve(ctx, issueRefOf(is.IID))
+			Expect(err).NotTo(HaveOccurred())
+			ct, err := c.Content(ctx, d, 50)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect([]any{d.State, d.Labels}).To(Equal([]any{"opened", []string{label}}))
+			maintainer := forge.Actor{Login: "bob", Standing: "MAINTAINER"}
+			actors := []forge.Actor{maintainer, {Login: "carol", Standing: "REPORTER"}, {Login: "dave", Standing: "NONE"}, maintainer}
+			Expect(ct.Items).To(HaveLen(len(ids)))
+			for i, it := range ct.Items {
+				Expect([]any{it.ID, it.Kind, it.Actor, it.EditedAt}).To(Equal([]any{ids[i], forge.Comment, actors[i], time.Time{}}), "comment %d", i)
+			}
+			Expect(ct.Totals).To(Equal(map[forge.ItemKind]int{forge.Comment: 4}))
+			Expect(ct.Overflow).To(BeFalse())
+			Expect(ct.ReviewsComplete).To(BeFalse())
+			Expect(ct.Events).To(Equal([]forge.Event{
+				{Kind: forge.Labeled, Name: label, Actor: forge.Actor{Login: "bob", BotUnknown: true}},
+				{Kind: forge.Closed, Actor: forge.Actor{Login: "carol", BotUnknown: true}},
+				{Kind: forge.Reopened, Actor: forge.Actor{Login: "bob", BotUnknown: true}},
+			}))
+			Expect(fmt.Sprintf("%#v", ct)).NotTo(ContainSubstring(injected))
+		})
+
+	It("reads the content of an issue and a merge request of one number apart, each with its own comments and events",
+		func(ctx SpecContext) {
+			onIssue := comment(ctx, carol, fmt.Sprintf("/projects/%d/issues/%d", project, shared), map[string]any{"body": "on the issue"})
+			onMR := comment(ctx, bob, fmt.Sprintf("/projects/%d/merge_requests/%d", project, shared), map[string]any{"body": "on the merge request"})
+			issue, err := c.Resolve(ctx, issueRefOf(shared))
+			Expect(err).NotTo(HaveOccurred())
+			mr, err := c.Resolve(ctx, mergeRequestRefOf(shared))
+			Expect(err).NotTo(HaveOccurred())
+
+			// Read twice: a second read of each keeps them apart too.
+			for range 2 {
+				issueContent, err := c.Content(ctx, issue, 50)
+				Expect(err).NotTo(HaveOccurred())
+				mrContent, err := c.Content(ctx, mr, 50)
+				Expect(err).NotTo(HaveOccurred())
+
+				Expect(issueContent.Items).To(HaveExactElements(HaveField("ID", onIssue)))
+				Expect(issueContent.Events).To(Equal([]forge.Event{{
+					Kind: forge.Labeled, Name: fmt.Sprintf("live-issue-%d", shared), Actor: forge.Actor{Login: "alice", BotUnknown: true},
+				}}))
+				Expect(mrContent.Items).To(HaveExactElements(HaveField("ID", onMR)))
+				Expect(mrContent.Events).To(BeEmpty())
+			}
+		})
+
 	It("keeps every issue document at its full batch size within a complexity of 200", func(ctx SpecContext) {
 		for _, l := range []string{"live-a", "live-b"} {
 			alice.do(ctx, http.MethodPut, fmt.Sprintf("/projects/%d/issues/%d", project, bobs.IID), map[string]any{"add_labels": l}, nil)
@@ -726,6 +806,7 @@ var _ = Describe("reading issues on the disposable GitLab", Ordered, Label("inte
 			"snapshot": {gitlab.IssueSnapshotQuery(gitlab.IssueSnapshotAliases), aliased},
 			"resolve":  {gitlab.IssueResolveQuery, map[string]any{"path": path, "iid": strconv.Itoa(bobs.IID)}},
 			"labels":   {gitlab.IssueLabelsPageQuery, map[string]any{"p": one["p"], "i": one["i"], "after": after}},
+			"content":  {gitlab.IssueContentQuery, map[string]any{"p": one["p"], "i": one["i"], "n": forge.MaxWindow}},
 		} {
 			var out struct {
 				QueryComplexity struct {
@@ -745,9 +826,9 @@ var _ = Describe("reading issues on the disposable GitLab", Ordered, Label("inte
 			Expect(c.QueryVars(ctx, scored, q.vars, &out)).To(Succeed(), name)
 			fmt.Fprintf(GinkgoWriter, "complexity of the issue %s: %d\n", name, out.QueryComplexity.Score)
 			Expect(out.QueryComplexity.Score).To(And(BeNumerically(">", 0), BeNumerically("<=", 200)), name)
-			if name == "labels" {
-				Expect(out.Projects.Nodes).To(HaveLen(1))
-				Expect(out.Projects.Nodes[0].Issues.Nodes).To(HaveExactElements(HaveField("IID", strconv.Itoa(bobs.IID))))
+			if name == "labels" || name == "content" {
+				Expect(out.Projects.Nodes).To(HaveLen(1), name)
+				Expect(out.Projects.Nodes[0].Issues.Nodes).To(HaveExactElements(HaveField("IID", strconv.Itoa(bobs.IID))), name)
 			}
 		}
 	})

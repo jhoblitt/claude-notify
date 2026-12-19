@@ -358,7 +358,7 @@ func status(code int) *answer {
 	return &answer{Status: code, Body: []byte(`{"message":"` + injected + `"}`)}
 }
 
-var eventsPath = regexp.MustCompile(`^/v4/projects/(\d+)/merge_requests/(\d+)/resource_(state|label)_events$`)
+var eventsPath = regexp.MustCompile(`^/v4/projects/(\d+)/(merge_requests|issues)/(\d+)/resource_(state|label)_events$`)
 
 // as returns v as a T, failing the spec when it is not one.
 func as[T any](v any) T {
@@ -415,7 +415,9 @@ func (w *world) answer(c call) *answer {
 				"pageInfo": map[string]any{"hasPreviousPage": mr.Earlier || len(mr.Comments) > n},
 				"nodes":    comments,
 			},
-			"approvedBy": page(mr.Approvers, "", false),
+		}
+		if !readsIssues(c.Document) {
+			node["approvedBy"] = page(mr.Approvers, "", false)
 		}
 		return data(map[string]any{"currentUser": w.currentUser(), "projects": nodesOf(c, mr, node)})
 	case "labels":
@@ -429,12 +431,15 @@ func (w *world) answer(c call) *answer {
 		return w.member(c)
 	}
 	if m := eventsPath.FindStringSubmatch(c.Kind); m != nil {
-		mr := w.mrs[nodeID(projectOf(m[1]), atoi(m[2]))]
+		mr := w.mrs[nodeID(projectOf(m[1]), atoi(m[3]))]
+		if m[2] == "issues" {
+			mr = w.issues[issueID(projectOf(m[1]), atoi(m[3]))]
+		}
 		if mr == nil {
 			return status(http.StatusNotFound)
 		}
 		events := mr.StateEvents
-		if m[3] == "label" {
+		if m[4] == "label" {
 			events = mr.LabelEvents
 		}
 		return pagedREST(events, c.Query)

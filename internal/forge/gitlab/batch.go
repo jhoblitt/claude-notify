@@ -45,6 +45,11 @@ type numberSpace struct {
 	snapshotAliases int
 	// labelsPage reads one further page of a thread's labels.
 	labelsPage string
+	// content reads a thread's newest comments.
+	content string
+	// reviews is whether the space's threads have inline comments and
+	// approvals, read beside their comments.
+	reviews bool
 	// noun is what the client's own error texts call one thread.
 	noun string
 	// notShown is the error of a thread a read's answer lacks.
@@ -66,13 +71,15 @@ var (
 	spaceMergeRequests = numberSpace{
 		name: Space, segment: "merge_requests", connection: "mergeRequests",
 		fragment: "snapshot", fragmentText: snapshotFragment, snapshotAliases: snapshotAliases,
-		labelsPage: labelsPageQuery, noun: "merge request", notShown: errNotShown,
+		labelsPage: labelsPageQuery, content: contentQuery, reviews: true,
+		noun: "merge request", notShown: errNotShown,
 		aliasProject: mergeRequestAlias, pageProject: mergeRequestsOfProject,
 	}
 	spaceIssues = numberSpace{
 		name: IssueSpace, segment: "issues", connection: "issues",
 		fragment: "issueSnapshot", fragmentText: issueSnapshotFragment, snapshotAliases: issueSnapshotAliases,
-		labelsPage: issueLabelsPageQuery, noun: "issue", notShown: fmt.Errorf("the issue: %w", forge.ErrNotFound),
+		labelsPage: issueLabelsPageQuery, content: issueContentQuery,
+		noun: "issue", notShown: fmt.Errorf("the issue: %w", forge.ErrNotFound),
 		aliasProject: issueAlias, pageProject: issuesOfProject,
 	}
 )

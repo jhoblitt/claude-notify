@@ -37,6 +37,19 @@ const issueLabelsPageQuery = `query($p: [ID!]!, $i: [String!]!, $after: String!)
   } } } }
 }`
 
+// issueContentQuery reads one issue's newest comments, its system notes
+// left out by the filter. No note's body is ever asked for.
+const issueContentQuery = `query($p: [ID!]!, $i: [String!]!, $n: Int!) {
+  currentUser { username }
+  projects(ids: $p) { nodes { issues(iids: $i) { nodes {
+    iid
+    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {
+      id createdAt lastEditedAt lastEditedBy { username } system
+      author { username bot } maxAccessLevelOfAuthor position { positionType }
+    } }
+  } } } }
+}`
+
 // issueStates are the issue states the declaration names; GitLab's locked
 // is not one of them.
 var issueStates = []string{"opened", "closed"}

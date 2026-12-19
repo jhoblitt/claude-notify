@@ -45,6 +45,17 @@ fragment issueSnapshot on Issue {
   labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }
 }
 
+=== content
+query($p: [ID!]!, $i: [String!]!, $n: Int!) {
+  currentUser { username }
+  projects(ids: $p) { nodes { issues(iids: $i) { nodes {
+    iid
+    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {
+      id createdAt lastEditedAt lastEditedBy { username } system
+      author { username bot } maxAccessLevelOfAuthor position { positionType }
+    } }
+  } } } }
+}
 === labels
 query($p: [ID!]!, $i: [String!]!, $after: String!) {
   projects(ids: $p) { nodes { issues(iids: $i) { nodes {

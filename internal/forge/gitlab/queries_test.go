@@ -39,6 +39,7 @@ func issueQueries() string {
 		{"snapshot 2", gitlab.IssueSnapshotQuery(2)},
 		{"snapshot 3", gitlab.IssueSnapshotQuery(3)},
 		{"resolve", gitlab.IssueResolveQuery},
+		{"content", gitlab.IssueContentQuery},
 		{"labels", gitlab.IssueLabelsPageQuery},
 	}
 	var b strings.Builder
@@ -73,6 +74,9 @@ var _ = Describe("the issue documents", func() {
 		Expect(gitlab.IssueResolveQuery).To(Equal(recordedQueryText("i7-moved-deleted-unseen.json", "moved", "reads", "resolve")))
 		Expect(gitlab.IssueResolveQuery).To(Equal(recordedQueryText("i5-query-complexity.json", "queries", "12", "response")))
 		Expect(gitlab.IssueLabelsPageQuery).To(Equal(recordedQueryText("i8-not-there.json", "reads", "absent_label_page")))
+		for _, read := range []string{"issue_1_last_3", "issue_1_last_100", "absent_9999_last_50"} {
+			Expect(gitlab.IssueContentQuery).To(Equal(recordedQueryText("i5b-query-complexity.json", "client_content", read)), read)
+		}
 	})
 })
 

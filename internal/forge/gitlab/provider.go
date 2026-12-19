@@ -161,7 +161,7 @@ func (p *Provider) Client(h forge.HostConfig) (forge.Client, error) {
 	return c, nil
 }
 
-// NewMemory returns a memory of merge requests' events for a client of one
+// NewMemory returns a memory of threads' events for a client of one
 // host, given to it in forge.HostConfig.Memory.
 func (*Provider) NewMemory() forge.Memory { return newMemory() }
 
