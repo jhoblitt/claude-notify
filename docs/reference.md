@@ -1499,8 +1499,8 @@ sets them.
 `claude-notify monitor` shows, as it happens, what the daemon generates,
 decides, queues and delivers, for every session: one line per event, until
 you interrupt it (Ctrl-C ends it with no error). It is for a person at a
-terminal: no hook and no skill gives its output to a session, and its lines
-carry only fixed words and reduced names, as a digest does.
+terminal: no hook and no skill gives its output to a session, and the
+daemon composes each of its lines, as the end of this section says.
 
 ```text
 16:42:07 fact     rook/rook#19027        CI on head a1b6251: PASSED.
@@ -1568,8 +1568,14 @@ written; and, for a thread, the wake budget is spent. Each is shown when it
 begins or changes, not at every sweep while it lasts: a `waiting` line once
 for a session while one reason holds it back, a budget `held` line once for
 a thread while the budget refuses it, and the listing line once until a
-listing is read. When the state ends, as when a frame goes, and later
-begins again, it is shown again.
+listing is read. When the state ends and later begins again, it is shown
+again. A session's reason ends when nothing holds its frames back any more,
+as when a frame goes, or when another reason takes its place. A thread's
+budget refusal lasts through the frames that go for the session's other
+threads: it ends when the budget allows the thread; when no wake fact waits
+for the session and no frame is in flight; or when the session is not
+registered, is in bypass-permissions mode, is not in the live listing, or
+is held back by a turn that ended without a stop.
 
 ```sh
 claude-notify monitor                       # the last 50 events, then each as it happens
@@ -1602,9 +1608,9 @@ names none, it fails. A daemon older than the command does not know the
 request, and `monitor` exits with ``the running daemon is older than this
 command and cannot be monitored; restart it with `claude-notify daemon` ``.
 
-The daemon composes every line: its own fixed words, a fact in a digest's
-words under a digest's naming and trust rules, and names reduced to
-`[A-Za-z0-9._/-]`. The kind is colored, and the time dimmed, only when
+The daemon composes every line: its own fixed words, counts and times, a
+fact in a digest's words under a digest's naming and trust rules, and names
+reduced to `[A-Za-z0-9._/-]`. The kind is colored, and the time dimmed, only when
 standard output is a terminal and `NO_COLOR` is not set.
 
 ## doctor
