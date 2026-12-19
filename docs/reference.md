@@ -907,10 +907,20 @@ a note). An old key
 the entry also sets is named on a line of its own: `wake-associations is
 dropped, as the github.com entry already sets wake, whose value the entry
 keeps`; and an entry's value that is not valid: `the github.com entry's wake
-holds a value that is not valid, so the entry leaves it out`. For a file
-that is not YAML, the line says `and only a YAML configuration file (.yaml
-or .yml) may hold hosts; move the configuration in FILE to a YAML file,
-without them, and add to it:` and the whole `hosts:` block follows.
+holds a value that is not valid, so the entry leaves it out`. An anchor on
+an old key or on the github.com entry being replaced that an alias
+elsewhere in the file uses is named too, since removing it would leave the
+alias undefined: `&people is on a part of the file these steps remove, and
+*people uses it elsewhere: first write its value in place of each *people`.
+For a file that is not YAML, the line says `and only a YAML configuration
+file (.yaml or .yml) may hold hosts; move the configuration in FILE to a
+YAML file, without them, and add to it:` and the whole `hosts:` block
+follows; when that file holds `hosts` already, it says `move the
+configuration in FILE to a YAML file, without them, writing hosts as a
+block, one host a line, and put this entry under its hosts: key:` and the
+entry follows, or, when they hold a github.com entry, `… and replace the
+github.com entry under its hosts: key with this one:` and the entry follows,
+built from that entry as from a YAML file's, its `enabled` kept.
 
 A value is printed only when it passes its key's own checks. An old key
 whose value does not is named on a line of its own: `trusted-repos holds a

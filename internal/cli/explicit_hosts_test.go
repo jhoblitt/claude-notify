@@ -3,10 +3,12 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -50,6 +52,15 @@ const (
 		"(write hosts as a block first if it is written another way):"
 	formOther = "these keys moved under hosts.github.com, and only a YAML configuration file (.yaml or .yml) may " +
 		"hold hosts; move the configuration in FILE to a YAML file, without them, and add to it:"
+	// formOtherHosts and formOtherEntry are the second line for a file of
+	// another format that holds hosts, with no github.com entry there and
+	// with one.
+	formOtherHosts = "these keys moved under hosts.github.com, and only a YAML configuration file (.yaml or .yml) " +
+		"may hold hosts; move the configuration in FILE to a YAML file, without them, writing hosts as a block, one " +
+		"host a line, and put this entry under its hosts: key:"
+	formOtherEntry = "these keys moved under hosts.github.com, and only a YAML configuration file (.yaml or .yml) " +
+		"may hold hosts; move the configuration in FILE to a YAML file, without them, writing hosts as a block, one " +
+		"host a line, and replace the github.com entry under its hosts: key with this one:"
 )
 
 // manyLogins are 201 logins, one more than the migration prints.
@@ -238,6 +249,19 @@ var _ = Describe("a top-level key that moved under hosts.github.com", func() {
 			"trusted-repos = [\"octo\"]\n",
 			"wake-associations is now hosts.github.com.wake, trusted-repos is now hosts.github.com.trusted", formOther,
 			"hosts:\n  github.com:\n    provider: github\n    wake: [OWNER, MEMBER]\n    trusted: [octo]", ""),
+		Entry("a JSON file that holds hosts", "config.json",
+			`{"interval": "2m", "hosts": {"gitlab.example.test": {"provider": "gitlab"}}, "wake-logins": ["alice"]}`,
+			"wake-logins is now hosts.github.com.wake-logins", formOtherHosts,
+			"  github.com:\n    provider: github\n    wake-logins: [alice]", ""),
+		Entry("a JSON file whose hosts switch github.com off", "config.json",
+			`{"hosts": {"github.com": {"enabled": false, "wake-logins": ["bob"]}, "gitlab.example.test": {"provider": "gitlab"}}, `+
+				`"wake-logins": ["alice"], "bot-logins": ["ci-bot"]}`,
+			"wake-logins is now hosts.github.com.wake-logins, bot-logins is now hosts.github.com.bot-logins", formOtherEntry,
+			"  github.com:\n    provider: github\n    enabled: false\n    wake-logins: [bob]\n    bot-logins: [ci-bot]",
+			"wake-logins is dropped, as the github.com entry already sets wake-logins, whose value the entry keeps"),
+		Entry("an anchor only moved keys use", "a.yaml", "wake-logins: &people [alice]\nbot-logins: *people\n",
+			"wake-logins is now hosts.github.com.wake-logins, bot-logins is now hosts.github.com.bot-logins", formA,
+			"  github.com:\n    provider: github\n    wake-logins: [alice]\n    bot-logins: [alice]", ""),
 		Entry("a hosts block with another host", "a.yaml",
 			"wake-associations: [owner, bot]\nhosts:\n    gitlab.example.test:\n        provider: gitlab\ntrusted-repos: [octo]\n",
 			"wake-associations is now hosts.github.com.wake, trusted-repos is now hosts.github.com.trusted", formA,
@@ -269,6 +293,10 @@ var _ = Describe("a top-level key that moved under hosts.github.com", func() {
 			"wake-associations is now hosts.github.com.wake, bot-logins is now hosts.github.com.bot-logins", formB,
 			"  github.com:\n    provider: github\n    wake: [OWNER]\n    trusted: [octo]\n    bot-logins: [ci-bot]",
 			"wake-associations is dropped, as the github.com entry already sets wake, whose value the entry keeps"),
+		Entry("an entry whose enabled is not true or false, which the entry leaves out", "a.yaml",
+			"hosts:\n  github.com:\n    enabled: maybe\nwake-logins: [alice]\n",
+			"wake-logins is now hosts.github.com.wake-logins", formB,
+			"  github.com:\n    provider: github\n    wake-logins: [alice]", ""),
 		Entry("an entry whose own value is not valid", "a.yaml",
 			"hosts:\n  github.com:\n    wake-logins: [a--b]\nwake-logins: [alice]\n",
 			"wake-logins is now hosts.github.com.wake-logins", formB,
@@ -288,6 +316,31 @@ var _ = Describe("a top-level key that moved under hosts.github.com", func() {
 		Entry("GitHub.com", "a.yaml", "hosts:\n  GitHub.com:\n    enabled: true\ntrusted-repos: [octo]\n",
 			"trusted-repos is now hosts.github.com.trusted", formB,
 			"  github.com:\n    provider: github\n    enabled: true\n    trusted: [octo]", ""),
+	)
+
+	DescribeTable("in a YAML file whose parts it removes hold an anchor used elsewhere, says to write the anchor's "+
+		"value in its aliases' places first, without which the file would not load",
+		func(ctx SpecContext, body, note string) {
+			file := writeFile(filepath.Join(home, "a.yaml"), body)
+
+			_, err := cli.LoadConfig(ctx, "--config", file)
+
+			Expect(err).To(MatchError(HaveSuffix("\n" + note)))
+			msg := err.Error()
+			_, err = cli.LoadConfig(ctx, "--config", applyLiterally(msg, file, false))
+			Expect(err).To(MatchError(ContainSubstring("unknown anchor")), "without the note's step")
+			_, err = cli.LoadConfig(ctx, "--config", applyLiterally(msg, file, true))
+			Expect(err).NotTo(HaveOccurred(), "with it")
+		},
+		Entry("an anchor on a moved key's value", "wake-logins: &people [alice]\nhosts:\n"+
+			"  gitlab.example.test:\n    provider: gitlab\n    wake-logins: *people\n",
+			"&people is on a part of the file these steps remove, and *people uses it elsewhere: "+
+				"first write its value in place of each *people"),
+		Entry("an anchor in the github.com entry it replaces", "hosts:\n  github.com:\n    provider: github\n"+
+			"    bot-logins: &bots [ci-bot]\n  gitlab.example.test:\n    provider: gitlab\n    bot-logins: *bots\n"+
+			"wake-logins: [alice]\n",
+			"&bots is on a part of the file these steps remove, and *bots uses it elsewhere: "+
+				"first write its value in place of each *bots"),
 	)
 
 	It("beside the file's other errors, is one error", func(ctx SpecContext) {
@@ -486,8 +539,9 @@ func readFile(name string) string {
 // removes the old keys and puts the entry printed under hosts, in place of
 // any github.com entry when the line says to replace it; hosts written as
 // anything but a map is written as one, keeping the hosts it held. A file of
-// another format is written as YAML, without the old keys, with the block
-// printed.
+// another format is written as YAML without the old keys, and then the block
+// printed is added after it as text, or, when the line says to put the entry
+// under its hosts, the entry is put there.
 func applyMigration(msg, old string) string {
 	GinkgoHelper()
 	lines := strings.Split(msg, "\n")
@@ -503,43 +557,161 @@ func applyMigration(msg, old string) string {
 	doc := map[string]any{}
 	switch instruction := lines[1]; instruction {
 	case strings.ReplaceAll(formOther, "FILE", old):
-		v := viper.New()
-		v.SetConfigFile(old)
-		Expect(v.ReadInConfig()).To(Succeed())
-		maps.Copy(doc, v.AllSettings())
-		for _, k := range oldKeys {
-			delete(doc, k)
-		}
-		var printed map[string]any
-		Expect(yaml.Unmarshal([]byte(strings.Join(block, "\n")), &printed)).To(Succeed())
-		doc["hosts"] = printed["hosts"]
+		raw, err := yaml.Marshal(otherFormat(old, oldKeys))
+		Expect(err).NotTo(HaveOccurred())
+		return writeFile(filepath.Join(home, "migrated.yaml"), string(raw)+strings.Join(block, "\n")+"\n")
+	case strings.ReplaceAll(formOtherHosts, "FILE", old), strings.ReplaceAll(formOtherEntry, "FILE", old):
+		doc = otherFormat(old, oldKeys)
+		replaced := putPrinted(doc, block)
+		Expect(replaced).To(Equal(map[bool]int{false: 0, true: 1}[strings.Contains(instruction, "replace")]),
+			"the line fits the file")
 	case formA, formB:
 		Expect(yaml.Unmarshal([]byte(readFile(old)), &doc)).To(Succeed())
 		for _, k := range oldKeys {
 			delete(doc, k)
 		}
-		var printed map[string]map[string]any
-		Expect(yaml.Unmarshal([]byte("hosts:\n"+strings.Join(block, "\n")), &printed)).To(Succeed())
-		hosts, ok := doc["hosts"].(map[string]any)
-		if !ok {
-			hosts = map[string]any{}
-		}
-		had := 0
-		for k := range hosts {
-			if strings.EqualFold(k, "github.com") {
-				had++
-				delete(hosts, k)
-			}
-		}
-		Expect(had).To(Equal(map[string]int{formA: 0, formB: 1}[instruction]), "the line fits the file")
-		maps.Copy(hosts, printed["hosts"])
-		doc["hosts"] = hosts
+		Expect(putPrinted(doc, block)).To(Equal(map[string]int{formA: 0, formB: 1}[instruction]), "the line fits the file")
 	default:
 		Fail("an instruction the spec cannot apply: " + instruction)
 	}
 	raw, err := yaml.Marshal(doc)
 	Expect(err).NotTo(HaveOccurred())
 	return writeFile(filepath.Join(home, "migrated.yaml"), string(raw))
+}
+
+// anchorNote is a line of the moved-keys error that asks for an anchor's
+// value to be written in place of its aliases; it captures the anchor.
+var anchorNote = regexp.MustCompile(`^&(\S+) is on a part of the file these steps remove`)
+
+// applyLiterally follows the moved-keys error msg on the YAML file old, on
+// the file's own nodes, as a person editing it would: when follow is set it
+// first writes each anchor's value in place of its aliases as a note asks;
+// then it removes the old keys and puts the entry printed under hosts, in
+// place of the github.com entry when the line says to replace it. It
+// returns the file written.
+func applyLiterally(msg, old string, follow bool) string {
+	GinkgoHelper()
+	lines := strings.Split(msg, "\n")
+	var doc yaml.Node
+	Expect(yaml.Unmarshal([]byte(readFile(old)), &doc)).To(Succeed())
+	if follow {
+		for _, l := range lines {
+			if m := anchorNote.FindStringSubmatch(l); m != nil {
+				inlineAnchor(&doc, m[1])
+			}
+		}
+	}
+	oldKeys := []string{"wake-associations", "trusted-repos", "wake-logins", "bot-logins"}
+	top := doc.Content[0]
+	var (
+		kept  []*yaml.Node
+		hosts *yaml.Node
+	)
+	for i := 0; i+1 < len(top.Content); i += 2 {
+		switch k := top.Content[i].Value; {
+		case slices.Contains(oldKeys, k):
+			continue
+		case k == "hosts":
+			hosts = top.Content[i+1]
+		}
+		kept = append(kept, top.Content[i], top.Content[i+1])
+	}
+	top.Content = kept
+	Expect(hosts).NotTo(BeNil())
+	if lines[1] == formB {
+		var entries []*yaml.Node
+		for i := 0; i+1 < len(hosts.Content); i += 2 {
+			if hosts.Content[i].Value != "github.com" {
+				entries = append(entries, hosts.Content[i], hosts.Content[i+1])
+			}
+		}
+		hosts.Content = entries
+	} else {
+		Expect(lines[1]).To(Equal(formA))
+	}
+	var block []string
+	for _, l := range lines[2:] {
+		if !strings.HasPrefix(l, " ") {
+			break
+		}
+		block = append(block, l)
+	}
+	var printed yaml.Node
+	Expect(yaml.Unmarshal([]byte("hosts:\n"+strings.Join(block, "\n")), &printed)).To(Succeed())
+	hosts.Content = append(hosts.Content, printed.Content[0].Content[1].Content...)
+	raw, err := yaml.Marshal(&doc)
+	Expect(err).NotTo(HaveOccurred())
+	return writeFile(filepath.Join(home, "literal.yaml"), string(raw))
+}
+
+// inlineAnchor writes the value the anchor named name marks in place of each
+// alias of it in n.
+func inlineAnchor(n *yaml.Node, name string) {
+	var (
+		marked  *yaml.Node
+		aliases []*yaml.Node
+	)
+	var walk func(*yaml.Node)
+	walk = func(n *yaml.Node) {
+		switch {
+		case n.Kind == yaml.AliasNode && n.Value == name:
+			aliases = append(aliases, n)
+		case n.Anchor == name:
+			marked = n
+		}
+		for _, c := range n.Content {
+			walk(c)
+		}
+	}
+	walk(n)
+	Expect(marked).NotTo(BeNil(), "the anchor %s", name)
+	for _, a := range aliases {
+		*a = *marked
+		a.Anchor = ""
+	}
+}
+
+// otherFormat is the config file old, of a format other than YAML, without
+// the keys in drop: a JSON file read by its own decoder, which keeps a host's
+// name whole, and any other read by viper.
+func otherFormat(old string, drop []string) map[string]any {
+	GinkgoHelper()
+	doc := map[string]any{}
+	if filepath.Ext(old) == ".json" {
+		Expect(json.Unmarshal([]byte(readFile(old)), &doc)).To(Succeed())
+	} else {
+		v := viper.New()
+		v.SetConfigFile(old)
+		Expect(v.ReadInConfig()).To(Succeed())
+		maps.Copy(doc, v.AllSettings())
+	}
+	for _, k := range drop {
+		delete(doc, k)
+	}
+	return doc
+}
+
+// putPrinted puts the github.com entry of block, printed under hosts, into
+// doc's hosts, written as a map, in place of any github.com entry there, and
+// returns how many it replaced.
+func putPrinted(doc map[string]any, block []string) int {
+	GinkgoHelper()
+	var printed map[string]map[string]any
+	Expect(yaml.Unmarshal([]byte("hosts:\n"+strings.Join(block, "\n")), &printed)).To(Succeed())
+	hosts, ok := doc["hosts"].(map[string]any)
+	if !ok {
+		hosts = map[string]any{}
+	}
+	had := 0
+	for k := range hosts {
+		if strings.EqualFold(k, "github.com") {
+			had++
+			delete(hosts, k)
+		}
+	}
+	maps.Copy(hosts, printed["hosts"])
+	doc["hosts"] = hosts
+	return had
 }
 
 // previousGitHub reads the file at name as the release before the hosts
