@@ -491,3 +491,264 @@ var _ = Describe("reading merge requests on the disposable GitLab", Ordered, Lab
 		}
 	})
 })
+
+// graphQL sends document with variables to the instance's GraphQL
+// endpoint as a, and decodes the answer's data into out; an answer that
+// reports an error fails the spec.
+func (a actor) graphQL(ctx context.Context, document string, variables map[string]any, out any) {
+	GinkgoHelper()
+	endpoint := a
+	endpoint.api = strings.TrimSuffix(a.api, "/v4")
+	var answer struct {
+		Data   json.RawMessage   `json:"data"`
+		Errors []json.RawMessage `json:"errors"`
+	}
+	endpoint.do(ctx, http.MethodPost, "/graphql", map[string]any{"query": document, "variables": variables}, &answer)
+	Expect(answer.Errors).To(BeEmpty())
+	Expect(json.Unmarshal(answer.Data, out)).To(Succeed())
+}
+
+// openedIssue is an issue a live spec opened: its number and its global
+// id's number.
+type openedIssue struct {
+	IID int   `json:"iid"`
+	ID  int64 `json:"id"`
+}
+
+var _ = Describe("reading issues on the disposable GitLab", Ordered, Label("integration", "gitlab"), func() {
+	const path = "grp/sub/app"
+	var (
+		c                               *gitlab.Client
+		alice                           actor
+		project                         int64
+		bobs, notifys, incident, task   openedIssue
+		shared                          int
+		openIssue                       func(ctx context.Context, who actor, body map[string]any) openedIssue
+		issueRefOf, mergeRequestRefOf   func(n int) forge.ThreadRef
+		issueNodeOf, mergeRequestNodeOf func(n int) string
+	)
+
+	BeforeAll(func(ctx SpecContext) {
+		env := liveEnv()
+		client, err := gitlab.New().Client(forge.HostConfig{
+			Name: "localhost", Web: env["CLAUDE_NOTIFY_GITLAB_WEB"], API: env["CLAUDE_NOTIFY_GITLAB_API"],
+			HTTP: liveHTTP(env["CLAUDE_NOTIFY_GITLAB_CA"]), Token: tokenFile(env["CLAUDE_NOTIFY_GITLAB_TOKEN_FILE_NOTIFY"]),
+		})
+		Expect(err).NotTo(HaveOccurred())
+		c = as[*gitlab.Client](client)
+		alice = newActor(env, "ALICE")
+		bob := newActor(env, "BOB")
+		// The account's own token only reads, so root's acts as it.
+		notify := newActor(env, "ROOT")
+		notify.sudo = env["CLAUDE_NOTIFY_GITLAB_ACCOUNT"]
+
+		var p struct {
+			ID int64 `json:"id"`
+		}
+		alice.do(ctx, http.MethodGet, "/projects/"+url.PathEscape(path), nil, &p)
+		project = p.ID
+		issueRefOf = func(n int) forge.ThreadRef {
+			return forge.ThreadRef{Host: "localhost", Repo: path, Space: gitlab.IssueSpace, Number: n}
+		}
+		mergeRequestRefOf = func(n int) forge.ThreadRef {
+			return forge.ThreadRef{Host: "localhost", Repo: path, Space: gitlab.Space, Number: n}
+		}
+		issueNodeOf = func(n int) string { return fmt.Sprintf("gid://gitlab/Project/%d/issues/%d", project, n) }
+		mergeRequestNodeOf = func(n int) string { return fmt.Sprintf("gid://gitlab/Project/%d/merge_requests/%d", project, n) }
+		openIssue = func(ctx context.Context, who actor, body map[string]any) openedIssue {
+			GinkgoHelper()
+			var is openedIssue
+			who.do(ctx, http.MethodPost, fmt.Sprintf("/projects/%d/issues", project), body, &is)
+			return is
+		}
+
+		bobs = openIssue(ctx, bob, map[string]any{"title": "bob's issue"})
+		notifys = openIssue(ctx, notify, map[string]any{"title": "notify's issue"})
+		incident = openIssue(ctx, alice, map[string]any{"title": "an incident", "issue_type": "incident"})
+
+		// A task is made only through the work item API, under an issue.
+		var types struct {
+			Project struct {
+				WorkItemTypes struct {
+					Nodes []struct{ ID, Name string } `json:"nodes"`
+				} `json:"workItemTypes"`
+			} `json:"project"`
+		}
+		alice.graphQL(ctx, `query($p: ID!) { project(fullPath: $p) { workItemTypes { nodes { id name } } } }`,
+			map[string]any{"p": path}, &types)
+		i := slices.IndexFunc(types.Project.WorkItemTypes.Nodes, func(t struct{ ID, Name string }) bool { return t.Name == "Task" })
+		Expect(i).To(BeNumerically(">=", 0), "the Task type")
+		var created struct {
+			WorkItemCreate struct {
+				Errors   []string `json:"errors"`
+				WorkItem struct {
+					IID string `json:"iid"`
+				} `json:"workItem"`
+			} `json:"workItemCreate"`
+		}
+		alice.graphQL(ctx, `mutation($in: WorkItemCreateInput!) { workItemCreate(input: $in) { errors workItem { iid } } }`,
+			map[string]any{"in": map[string]any{
+				"projectPath": path, "title": "a task", "workItemTypeId": types.Project.WorkItemTypes.Nodes[i].ID,
+				"hierarchyWidget": map[string]any{"parentId": fmt.Sprintf("gid://gitlab/WorkItem/%d", bobs.ID)},
+			}}, &created)
+		Expect(created.WorkItemCreate.Errors).To(BeEmpty())
+		task.IID, err = strconv.Atoi(created.WorkItemCreate.WorkItem.IID)
+		Expect(err).NotTo(HaveOccurred())
+
+		// An issue and a merge request of one number: the two counters are
+		// apart, so the one behind is opened until they meet.
+		openMergeRequest := func(ctx context.Context) int {
+			GinkgoHelper()
+			branch := fmt.Sprintf("live-issues-%d", time.Now().UnixNano())
+			alice.do(ctx, http.MethodPost, fmt.Sprintf("/projects/%d/repository/commits", project), map[string]any{
+				"branch": branch, "start_branch": "main", "commit_message": "a file for the issue specs",
+				"actions": []map[string]any{{"action": "create", "file_path": branch + ".txt", "content": "one\n"}},
+			}, nil)
+			var mr struct {
+				IID int `json:"iid"`
+			}
+			alice.do(ctx, http.MethodPost, fmt.Sprintf("/projects/%d/merge_requests", project), map[string]any{
+				"source_branch": branch, "target_branch": "main", "title": "the issue specs' merge request",
+			}, &mr)
+			return mr.IID
+		}
+		mr, is := openMergeRequest(ctx), openIssue(ctx, alice, map[string]any{"title": "an issue sharing a number"}).IID
+		for range 30 {
+			if mr == is {
+				break
+			}
+			if mr < is {
+				mr = openMergeRequest(ctx)
+			} else {
+				is = openIssue(ctx, alice, map[string]any{"title": "an issue sharing a number"}).IID
+			}
+		}
+		Expect(is).To(Equal(mr), "an issue and a merge request of one number")
+		shared = is
+	})
+
+	It("resolves bob's issue and notify's, only notify's as the account's own", func(ctx SpecContext) {
+		for _, tc := range []struct {
+			issue openedIssue
+			own   bool
+		}{{bobs, false}, {notifys, true}} {
+			d, err := c.Resolve(ctx, issueRefOf(tc.issue.IID))
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(d.Fingerprint).To(MatchRegexp(`^[0-9a-f]{64}$`))
+			Expect(d.UpdatedAt).NotTo(BeZero())
+			d.Fingerprint, d.UpdatedAt = "", time.Time{}
+			Expect(d).To(Equal(forge.Detection{
+				Ref: issueRefOf(tc.issue.IID), NodeID: issueNodeOf(tc.issue.IID), RepoID: fmt.Sprintf("gid://gitlab/Project/%d", project),
+				Kind: forge.Issue, State: "opened", ViewerIsAuthor: tc.own,
+			}), "issue %d", tc.issue.IID)
+		}
+	})
+
+	It("reads an issue, an incident and a task alike, Detect as Resolve does", func(ctx SpecContext) {
+		numbers := []int{bobs.IID, notifys.IID, incident.IID, task.IID}
+		ids := make([]string, len(numbers))
+		for i, n := range numbers {
+			ids[i] = issueNodeOf(n)
+		}
+		Eventually(func(g Gomega) {
+			ds, _, err := c.Detect(ctx, ids)
+			g.Expect(err).NotTo(HaveOccurred())
+			for i, n := range numbers {
+				r, err := c.Resolve(ctx, issueRefOf(n))
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(r.Kind).To(Equal(forge.Issue))
+				g.Expect(r.State).To(Equal("opened"))
+				g.Expect(ds[i]).To(Equal(r), "issue %d", n)
+			}
+		}).WithContext(ctx).WithTimeout(time.Minute).WithPolling(time.Second).Should(Succeed())
+	})
+
+	It("keeps an issue and a merge request of one number apart", func(ctx SpecContext) {
+		label := fmt.Sprintf("live-issue-%d", shared)
+		alice.do(ctx, http.MethodPut, fmt.Sprintf("/projects/%d/issues/%d", project, shared), map[string]any{"add_labels": label}, nil)
+
+		issue, err := c.Resolve(ctx, issueRefOf(shared))
+		Expect(err).NotTo(HaveOccurred())
+		mr, err := c.Resolve(ctx, mergeRequestRefOf(shared))
+		Expect(err).NotTo(HaveOccurred())
+		ds, _, err := c.Detect(ctx, []string{mergeRequestNodeOf(shared), issueNodeOf(shared)})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect([]any{issue.Kind, issue.Ref.Space, issue.NodeID}).To(Equal([]any{forge.Issue, gitlab.IssueSpace, issueNodeOf(shared)}))
+		Expect([]any{mr.Kind, mr.Ref.Space, mr.NodeID}).To(Equal([]any{forge.Change, gitlab.Space, mergeRequestNodeOf(shared)}))
+		Expect(issue.Labels).To(Equal([]string{label}))
+		Expect(mr.Labels).NotTo(ContainElement(label))
+		Expect([]any{ds[0].Err, ds[0].Kind, ds[0].NodeID}).To(Equal([]any{nil, forge.Change, mergeRequestNodeOf(shared)}))
+		Expect([]any{ds[1].Err, ds[1].Kind, ds[1].NodeID}).To(Equal([]any{nil, forge.Issue, issueNodeOf(shared)}))
+		Expect(ds[1].Labels).To(Equal([]string{label}))
+		Expect(ds[1].HeadOID).To(BeEmpty())
+	})
+
+	It("keeps every issue document at its full batch size within a complexity of 200", func(ctx SpecContext) {
+		for _, l := range []string{"live-a", "live-b"} {
+			alice.do(ctx, http.MethodPut, fmt.Sprintf("/projects/%d/issues/%d", project, bobs.IID), map[string]any{"add_labels": l}, nil)
+		}
+		one := map[string]any{"p": []string{fmt.Sprintf("gid://gitlab/Project/%d", project)}, "i": []string{strconv.Itoa(bobs.IID)}}
+		var cursor struct {
+			Projects struct {
+				Nodes []struct {
+					Issues struct {
+						Nodes []struct {
+							Labels struct {
+								PageInfo struct {
+									EndCursor string `json:"endCursor"`
+								} `json:"pageInfo"`
+							} `json:"labels"`
+						} `json:"nodes"`
+					} `json:"issues"`
+				} `json:"nodes"`
+			} `json:"projects"`
+		}
+		Expect(c.QueryVars(ctx, `query($p: [ID!]!, $i: [String!]!) {
+  projects(ids: $p) { nodes { issues(iids: $i) { nodes { labels(first: 1) { pageInfo { endCursor } } } } } }
+}`, one, &cursor)).To(Succeed())
+		after := cursor.Projects.Nodes[0].Issues.Nodes[0].Labels.PageInfo.EndCursor
+		Expect(after).NotTo(BeEmpty())
+		iids := make([]string, gitlab.PerAlias)
+		for i := range iids {
+			iids[i] = strconv.Itoa(i + 1)
+		}
+		aliased := map[string]any{}
+		for i := range gitlab.IssueSnapshotAliases {
+			aliased["p"+strconv.Itoa(i)] = one["p"]
+			aliased["i"+strconv.Itoa(i)] = iids
+		}
+		for name, q := range map[string]struct {
+			doc  string
+			vars map[string]any
+		}{
+			"snapshot": {gitlab.IssueSnapshotQuery(gitlab.IssueSnapshotAliases), aliased},
+			"resolve":  {gitlab.IssueResolveQuery, map[string]any{"path": path, "iid": strconv.Itoa(bobs.IID)}},
+			"labels":   {gitlab.IssueLabelsPageQuery, map[string]any{"p": one["p"], "i": one["i"], "after": after}},
+		} {
+			var out struct {
+				QueryComplexity struct {
+					Score int `json:"score"`
+				} `json:"queryComplexity"`
+				Projects struct {
+					Nodes []struct {
+						Issues struct {
+							Nodes []struct {
+								IID string `json:"iid"`
+							} `json:"nodes"`
+						} `json:"issues"`
+					} `json:"nodes"`
+				} `json:"projects"`
+			}
+			scored := strings.Replace(q.doc, "{\n", "{\n  queryComplexity { score }\n", 1)
+			Expect(c.QueryVars(ctx, scored, q.vars, &out)).To(Succeed(), name)
+			fmt.Fprintf(GinkgoWriter, "complexity of the issue %s: %d\n", name, out.QueryComplexity.Score)
+			Expect(out.QueryComplexity.Score).To(And(BeNumerically(">", 0), BeNumerically("<=", 200)), name)
+			if name == "labels" {
+				Expect(out.Projects.Nodes).To(HaveLen(1))
+				Expect(out.Projects.Nodes[0].Issues.Nodes).To(HaveExactElements(HaveField("IID", strconv.Itoa(bobs.IID))))
+			}
+		}
+	})
+})

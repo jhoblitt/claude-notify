@@ -19,14 +19,16 @@ import (
 // batch is kept to at most 200. One alias reads at most perAlias threads of
 // one project, the most measured; a project with more takes another alias.
 const (
-	perAlias             = 50
-	snapshotAliases      = 2 // scored 143
-	checksAliases        = 3 // scored 195
-	issueSnapshotAliases = 3 // scored 152; four scored 202
+	perAlias        = 50
+	snapshotAliases = 2 // scored 143
+	checksAliases   = 3 // scored 195
+	// Scored as the issue documents are sent (findings, item I5): three
+	// aliases 152, four 202.
+	issueSnapshotAliases = 3
 )
 
-// maxPages is the most pages of 100 a merge request's labels or approvers
-// are read in.
+// maxPages is the most pages of 100 a thread's labels, or a merge
+// request's approvers, are read in.
 const maxPages = 10
 
 // numberSpace is what every read of one number space shares.
@@ -41,6 +43,8 @@ type numberSpace struct {
 	fragment, fragmentText string
 	// snapshotAliases is the most aliases a snapshot batch holds.
 	snapshotAliases int
+	// labelsPage reads one further page of a thread's labels.
+	labelsPage string
 	// noun is what the client's own error texts call one thread.
 	noun string
 	// notShown is the error of a thread a read's answer lacks.
@@ -62,12 +66,13 @@ var (
 	spaceMergeRequests = numberSpace{
 		name: Space, segment: "merge_requests", connection: "mergeRequests",
 		fragment: "snapshot", fragmentText: snapshotFragment, snapshotAliases: snapshotAliases,
-		noun: "merge request", notShown: errNotShown,
+		labelsPage: labelsPageQuery, noun: "merge request", notShown: errNotShown,
 		aliasProject: mergeRequestAlias, pageProject: mergeRequestsOfProject,
 	}
 	spaceIssues = numberSpace{
-		name: IssueSpace, segment: "issues", connection: "issues", snapshotAliases: issueSnapshotAliases,
-		noun: "issue", notShown: fmt.Errorf("the issue: %w", forge.ErrNotFound),
+		name: IssueSpace, segment: "issues", connection: "issues",
+		fragment: "issueSnapshot", fragmentText: issueSnapshotFragment, snapshotAliases: issueSnapshotAliases,
+		labelsPage: issueLabelsPageQuery, noun: "issue", notShown: fmt.Errorf("the issue: %w", forge.ErrNotFound),
 		aliasProject: issueAlias, pageProject: issuesOfProject,
 	}
 )
@@ -291,7 +296,7 @@ func (r *read) settle(ctx context.Context, units []unit, err error, fail func([]
 	fail(units, err)
 }
 
-// batchFailed is the error of a merge request whose batch failed with err.
+// batchFailed is the error of a thread whose batch failed with err.
 func batchFailed(err error) error {
 	return fmt.Errorf("%w: %w", forge.ErrBatchFailed, err)
 }

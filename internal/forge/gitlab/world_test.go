@@ -74,6 +74,7 @@ type world struct {
 	viewer    any // the current user's username, or nil
 	projects  map[int64]string
 	mrs       map[string]*mergeRequest
+	issues    map[string]*issue           // by issue node id
 	members   map[string][]map[string]any // by project path
 	users     map[string]map[string]any   // user(username:) answers, by lower-case login
 	calls     []call
@@ -86,6 +87,7 @@ func newWorld() *world {
 		viewer:   "notify",
 		projects: map[int64]string{},
 		mrs:      map[string]*mergeRequest{},
+		issues:   map[string]*issue{},
 		members:  map[string][]map[string]any{},
 		users:    map[string]map[string]any{},
 		perKind:  map[string]int{},
@@ -149,6 +151,27 @@ func (w *world) add(path string, mr *mergeRequest) string {
 	}
 	id := nodeID(mr.Project, mr.IID)
 	w.mrs[id] = mr
+	return id
+}
+
+// issue is one issue a world holds. GitLab answers an issue with the
+// fields a merge request has, less its head, draft, approvers and pipeline,
+// which the world then leaves unread.
+type issue = mergeRequest
+
+// addIssue puts is in project at path.
+func (w *world) addIssue(path string, is *issue) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.projects[is.Project] = path
+	if is.State == "" {
+		is.State = "opened"
+	}
+	if is.UpdatedAt == "" {
+		is.UpdatedAt = "2026-12-15T16:00:00Z"
+	}
+	id := issueID(is.Project, is.IID)
+	w.issues[id] = is
 	return id
 }
 
@@ -297,9 +320,10 @@ func (w *world) serve(rw http.ResponseWriter, r *http.Request) {
 
 func kindOf(document string) string {
 	switch {
-	case strings.Contains(document, "fragment snapshot") && strings.Contains(document, "fullPath: $path"):
+	case strings.Contains(document, "fragment snapshot") && strings.Contains(document, "fullPath: $path"),
+		strings.Contains(document, "fragment issueSnapshot") && strings.Contains(document, "fullPath: $path"):
 		return "resolve"
-	case strings.Contains(document, "fragment snapshot"):
+	case strings.Contains(document, "fragment snapshot"), strings.Contains(document, "fragment issueSnapshot"):
 		return "snapshot"
 	case strings.Contains(document, "fragment checks"):
 		return "checks"
@@ -462,22 +486,34 @@ func (w *world) currentUser() any {
 	return map[string]any{"username": w.viewer}
 }
 
-// one returns the merge request a single-merge-request query names.
+// readsIssues reports whether document reads a project's issues rather
+// than its merge requests.
+func readsIssues(document string) bool { return strings.Contains(document, "issues(iids:") }
+
+// one returns the merge request, or the issue, a query of one thread names.
 func (w *world) one(c call) *mergeRequest {
-	return w.mrs[nodeID(projectOf(c.strs("p")[0]), atoi(c.strs("i")[0]))]
+	project, iid := projectOf(c.strs("p")[0]), atoi(c.strs("i")[0])
+	if readsIssues(c.Document) {
+		return w.issues[issueID(project, iid)]
+	}
+	return w.mrs[nodeID(project, iid)]
 }
 
-// asksIID is a document that selects a merge request's number.
-var asksIID = regexp.MustCompile(`mergeRequests\(iids: \$i\) \{ nodes \{\s+iid\s`)
+// asksIID is a document that selects a thread's number.
+var asksIID = regexp.MustCompile(`(mergeRequests|issues)\(iids: \$i\) \{ nodes \{\s+iid\s`)
 
-// nodesOf is the projects connection of c, a query of one merge request,
-// mr, answering fields, and its number when c asks for it, as GitLab
-// answers only what was asked.
+// nodesOf is the projects connection of c, a query of one thread, mr,
+// answering fields, and its number when c asks for it, as GitLab answers
+// only what was asked.
 func nodesOf(c call, mr *mergeRequest, fields map[string]any) map[string]any {
 	if asksIID.MatchString(c.Document) {
 		fields["iid"] = strconv.Itoa(mr.IID)
 	}
-	return map[string]any{"nodes": []any{map[string]any{"mergeRequests": map[string]any{"nodes": []any{fields}}}}}
+	connection := "mergeRequests"
+	if readsIssues(c.Document) {
+		connection = "issues"
+	}
+	return map[string]any{"nodes": []any{map[string]any{connection: map[string]any{"nodes": []any{fields}}}}}
 }
 
 // page is the page of xs after cursor after ("" for the first), 100 long,
@@ -521,6 +557,14 @@ func (w *world) snapshotNode(mr *mergeRequest) map[string]any {
 	}
 }
 
+// issueSnapshotNode is is as the issue fragment reads it.
+func (w *world) issueSnapshotNode(is *issue) map[string]any {
+	return map[string]any{
+		"iid": strconv.Itoa(is.IID), "state": is.State, "updatedAt": is.UpdatedAt, "userNotesCount": is.Notes,
+		"author": map[string]any{"username": cmp.Or(is.Author, "alice")}, "labels": page(labelNodes(is.Labels), "", is.LabelsNext),
+	}
+}
+
 func (w *world) checksNode(mr *mergeRequest) map[string]any {
 	var pipeline any
 	if mr.Pipeline != nil {
@@ -532,8 +576,9 @@ func (w *world) checksNode(mr *mergeRequest) map[string]any {
 }
 
 // aliased answers a snapshot or checks query, each alias's merge requests
-// newest first, as GitLab does.
+// or issues newest first, as GitLab does.
 func (w *world) aliased(c call) *answer {
+	issues := readsIssues(c.Document)
 	out := map[string]any{}
 	if c.Kind == "snapshot" {
 		out["currentUser"] = w.currentUser()
@@ -558,6 +603,12 @@ func (w *world) aliased(c call) *answer {
 		slices.Reverse(iids)
 		mrs := []any{}
 		for _, iid := range iids {
+			if issues {
+				if is := w.issues[issueID(project, iid)]; is != nil {
+					mrs = append(mrs, w.issueSnapshotNode(is))
+				}
+				continue
+			}
 			mr := w.mrs[nodeID(project, iid)]
 			switch {
 			case mr == nil:
@@ -567,8 +618,12 @@ func (w *world) aliased(c call) *answer {
 				mrs = append(mrs, w.checksNode(mr))
 			}
 		}
+		connection := "mergeRequests"
+		if issues {
+			connection = "issues"
+		}
 		out["a"+alias] = map[string]any{"nodes": []any{map[string]any{
-			"id": p, "fullPath": path, "mergeRequests": map[string]any{"nodes": mrs},
+			"id": p, "fullPath": path, connection: map[string]any{"nodes": mrs},
 		}}}
 	}
 	return data(out)
@@ -579,6 +634,15 @@ func (w *world) resolve(c call) *answer {
 	for project, p := range w.projects {
 		if p != path {
 			continue
+		}
+		if readsIssues(c.Document) {
+			nodes := []any{}
+			if is := w.issues[issueID(project, iid)]; is != nil {
+				nodes = append(nodes, w.issueSnapshotNode(is))
+			}
+			return data(map[string]any{"currentUser": w.currentUser(), "project": map[string]any{
+				"id": gid(project), "fullPath": p, "issues": map[string]any{"nodes": nodes},
+			}})
 		}
 		var mr any
 		if m := w.mrs[nodeID(project, iid)]; m != nil {

@@ -1,6 +1,7 @@
 package gitlab_test
 
 import (
+	"fmt"
 	"net/http"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -83,7 +84,37 @@ var _ = Describe("an answer missing a list or an object", func() {
 				project := as[map[string]any](as[[]any](as[map[string]any](d["a0"])["nodes"])[0])
 				as[map[string]any](project["mergeRequests"])["nodes"] = nil
 			}),
+			Entry("a merge request not asked for", func(d map[string]any) { firstMR(d, "a0")["iid"] = "8" }),
 		)
+
+		It("fails every merge request of a batch answering one not asked for, and no other batch", func(ctx SpecContext) {
+			var ids []string
+			for p := range int64(3) {
+				ids = append(ids, w.add(fmt.Sprintf("p/%d", p+2), &mergeRequest{Project: p + 2, IID: 1, Head: head}))
+			}
+			w.onRequest(func(c call, n int) *answer {
+				if c.Kind != "snapshot" || n != 0 {
+					return nil
+				}
+				w.mu.Lock()
+				a := w.answer(c)
+				w.mu.Unlock()
+				body := editedBody(a.Body, func(d map[string]any) { firstMR(d, "a0")["iid"] = "8" })
+				return &answer{Status: a.Status, Header: a.Header, Body: body}
+			})
+
+			ds, _, err := w.client().Detect(ctx, ids)
+
+			Expect(err).NotTo(HaveOccurred())
+			for _, d := range ds[:2] {
+				Expect(d.Err).To(MatchError(forge.ErrBatchFailed))
+				Expect(d.Err).To(MatchError(forge.ErrMalformed))
+				Expect(d.Err).To(MatchError("batch request failed: malformed response: a merge request not asked for"))
+				Expect(d.Err).NotTo(MatchError(forge.ErrNotFound))
+			}
+			Expect(ds[2].Err).NotTo(HaveOccurred())
+			Expect(w.kinds()).To(Equal([]string{"snapshot", "snapshot"}))
+		})
 
 		It("fails a merge request whose author is left out (null is the ghost's: not the viewer's)", func(ctx SpecContext) {
 			w.rewrite("snapshot", func(d map[string]any) { delete(firstMR(d, "a0"), "author") })

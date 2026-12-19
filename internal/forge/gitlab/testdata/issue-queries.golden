@@ -1,0 +1,54 @@
+=== snapshot 1
+query($p0: [ID!]!, $i0: [String!]!) {
+  currentUser { username }
+  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }
+}
+fragment issueSnapshot on Issue {
+  iid state updatedAt userNotesCount
+  author { username }
+  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }
+}
+
+=== snapshot 2
+query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!) {
+  currentUser { username }
+  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }
+  a1: projects(ids: $p1) { nodes { id fullPath issues(iids: $i1) { nodes { ...issueSnapshot } } } }
+}
+fragment issueSnapshot on Issue {
+  iid state updatedAt userNotesCount
+  author { username }
+  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }
+}
+
+=== snapshot 3
+query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!, $p2: [ID!]!, $i2: [String!]!) {
+  currentUser { username }
+  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }
+  a1: projects(ids: $p1) { nodes { id fullPath issues(iids: $i1) { nodes { ...issueSnapshot } } } }
+  a2: projects(ids: $p2) { nodes { id fullPath issues(iids: $i2) { nodes { ...issueSnapshot } } } }
+}
+fragment issueSnapshot on Issue {
+  iid state updatedAt userNotesCount
+  author { username }
+  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }
+}
+
+=== resolve
+query($path: ID!, $iid: String!) {
+  currentUser { username }
+  project(fullPath: $path) { id fullPath issues(iids: [$iid]) { nodes { ...issueSnapshot } } }
+}
+fragment issueSnapshot on Issue {
+  iid state updatedAt userNotesCount
+  author { username }
+  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }
+}
+
+=== labels
+query($p: [ID!]!, $i: [String!]!, $after: String!) {
+  projects(ids: $p) { nodes { issues(iids: $i) { nodes {
+    iid
+    labels(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { title } }
+  } } } }
+}

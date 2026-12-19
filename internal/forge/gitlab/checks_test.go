@@ -144,6 +144,35 @@ var _ = Describe("Checks", func() {
 		Expect(threeAliases).To(BeTrue())
 	})
 
+	It("fails every merge request of a batch answering one not asked for, and no other batch", func(ctx SpecContext) {
+		var ds []forge.Detection
+		for p := range int64(4) {
+			ds = append(ds, forge.Detection{NodeID: w.add(fmt.Sprintf("p/%d", p+1), &mergeRequest{Project: p + 1, IID: 1, Head: head})})
+		}
+		w.onRequest(func(c call, n int) *answer {
+			if n != 0 {
+				return nil
+			}
+			w.mu.Lock()
+			a := w.answer(c)
+			w.mu.Unlock()
+			body := editedBody(a.Body, func(d map[string]any) { firstMR(d, "a0")["iid"] = "8" })
+			return &answer{Status: a.Status, Header: a.Header, Body: body}
+		})
+
+		res, err := w.client().Checks(ctx, ds)
+
+		Expect(err).NotTo(HaveOccurred())
+		for _, d := range ds[:3] {
+			Expect(res[d.NodeID].Err).To(MatchError(forge.ErrBatchFailed))
+			Expect(res[d.NodeID].Err).To(MatchError(forge.ErrMalformed))
+			Expect(res[d.NodeID].Err).To(MatchError("batch request failed: malformed response: a merge request not asked for"))
+			Expect(res[d.NodeID].Err).NotTo(MatchError(forge.ErrNotFound))
+		}
+		Expect(res[ds[3].NodeID].Err).NotTo(HaveOccurred())
+		Expect(w.kinds()).To(Equal([]string{"checks", "checks"}))
+	})
+
 	It("carries a refusal to every batch after it, and a lacking or foreign one as not found", func(ctx SpecContext) {
 		var ds []forge.Detection
 		for p := range int64(7) {

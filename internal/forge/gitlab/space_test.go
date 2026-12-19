@@ -55,42 +55,61 @@ var _ = Describe("a batch", func() {
 
 	BeforeEach(func() { w = newWorld() })
 
-	It("holds one number space, and defines exactly the fragment its aliases use", func(ctx SpecContext) {
-		var ids []string
-		for p := range int64(2) {
-			ids = append(ids,
-				w.add(fmt.Sprintf("p/%d", p+1), &mergeRequest{Project: p + 1, IID: 1, Head: head}),
-				issueID(p+1, 1),
-				w.add(fmt.Sprintf("p/%d", p+1), &mergeRequest{Project: p + 1, IID: 2, Head: head}),
-				issueID(p+1, 2),
-			)
-		}
+	// Three projects' merge requests take two batches, of two aliases and
+	// of one; their issues, between them in the input, take one of three.
+	It("holds one number space, defines exactly the fragment its aliases use, and leaves the merge request batches as they were",
+		func(ctx SpecContext) {
+			var ids, mrs []string
+			for p := range int64(3) {
+				path := fmt.Sprintf("p/%d", p+1)
+				mr1 := w.add(path, &mergeRequest{Project: p + 1, IID: 1, Head: head})
+				mr2 := w.add(path, &mergeRequest{Project: p + 1, IID: 2, Head: head})
+				ids = append(ids,
+					w.addIssue(path, &issue{Project: p + 1, IID: 1}), mr1,
+					w.addIssue(path, &issue{Project: p + 1, IID: 2}), mr2,
+				)
+				mrs = append(mrs, mr1, mr2)
+			}
 
-		ds, _, err := w.client().Detect(ctx, ids)
+			ds, _, err := w.client().Detect(ctx, ids)
 
-		Expect(err).NotTo(HaveOccurred())
-		Expect(ds).To(HaveLen(len(ids)))
-		for i, d := range ds {
-			Expect(d.NodeID).To(Equal(ids[i]))
-			if strings.Contains(ids[i], "/merge_requests/") {
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ds).To(HaveLen(len(ids)))
+			for i, d := range ds {
+				Expect(d.NodeID).To(Equal(ids[i]))
 				Expect(d.Err).NotTo(HaveOccurred())
 			}
-		}
-		Expect(w.seen()).NotTo(BeEmpty())
-		for _, c := range w.seen() {
-			Expect(strings.Contains(c.Document, "mergeRequests(") && strings.Contains(c.Document, "issues(")).
-				To(BeFalse(), "a document holding both connections")
-			var defined, used []string
-			for _, m := range fragmentDefinition.FindAllStringSubmatch(c.Document, -1) {
-				defined = append(defined, m[1])
+			mixed := w.seen()
+			Expect(mixed).To(HaveLen(3))
+			var mrCalls []call
+			for _, c := range mixed {
+				Expect(strings.Contains(c.Document, "mergeRequests(") && strings.Contains(c.Document, "issues(")).
+					To(BeFalse(), "a document holding both connections")
+				var defined, used []string
+				for _, m := range fragmentDefinition.FindAllStringSubmatch(c.Document, -1) {
+					defined = append(defined, m[1])
+				}
+				for _, m := range fragmentSpread.FindAllStringSubmatch(c.Document, -1) {
+					used = append(used, m[1])
+				}
+				Expect(defined).To(HaveLen(1))
+				Expect(slices.Compact(used)).To(Equal(defined))
+				if strings.Contains(c.Document, "mergeRequests(") {
+					mrCalls = append(mrCalls, c)
+				}
 			}
-			for _, m := range fragmentSpread.FindAllStringSubmatch(c.Document, -1) {
-				used = append(used, m[1])
+
+			_, _, err = w.client().Detect(ctx, mrs)
+
+			Expect(err).NotTo(HaveOccurred())
+			alone := w.seen()[len(mixed):]
+			Expect(alone).To(HaveLen(2))
+			Expect(mrCalls).To(HaveLen(len(alone)))
+			for i := range alone {
+				Expect(mrCalls[i].Document).To(Equal(alone[i].Document))
+				Expect(mrCalls[i].Variables).To(Equal(alone[i].Variables))
 			}
-			Expect(defined).To(HaveLen(1))
-			Expect(slices.Compact(used)).To(Equal(defined))
-		}
-	})
+		})
 })
 
 var _ = Describe("an issue id", func() {
@@ -98,7 +117,7 @@ var _ = Describe("an issue id", func() {
 
 	BeforeEach(func() { w = newWorld() })
 
-	It("is not shown by Detect, and nothing is sent for it", func(ctx SpecContext) {
+	It("is read by Detect through the issues connection, and not shown when the answer lacks it", func(ctx SpecContext) {
 		ids := []string{issueID(1, 1), issueID(2, 3)}
 
 		ds, _, err := w.client().Detect(ctx, ids)
@@ -110,7 +129,9 @@ var _ = Describe("an issue id", func() {
 			Expect(d.Err).To(MatchError(forge.ErrNotFound))
 			Expect(d.Err).To(MatchError("the issue: not found"))
 		}
-		Expect(w.seen()).To(BeEmpty())
+		Expect(w.kinds()).To(Equal([]string{"snapshot"}))
+		Expect(w.seen()[0].Document).To(ContainSubstring("issues(iids:"))
+		Expect(w.seen()[0].Document).NotTo(ContainSubstring("mergeRequests("))
 	})
 
 	It("is not shown by Checks, which reads only the merge requests beside it", func(ctx SpecContext) {

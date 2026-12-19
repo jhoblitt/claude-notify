@@ -64,6 +64,16 @@ var ChecksQuery = checksQuery
 // SnapshotQuery is the merge request detection query of n aliases.
 func SnapshotQuery(n int) string { return snapshotQuery(&spaceMergeRequests, n) }
 
+// The issue reads' batch size and documents.
+const (
+	IssueSnapshotAliases = issueSnapshotAliases
+	IssueResolveQuery    = issueResolveQuery
+	IssueLabelsPageQuery = issueLabelsPageQuery
+)
+
+// IssueSnapshotQuery is the issue detection query of n aliases.
+func IssueSnapshotQuery(n int) string { return snapshotQuery(&spaceIssues, n) }
+
 // ParseNodeID is parseNodeID, naming the space.
 func ParseNodeID(id string) (project int64, space string, iid int, ok bool) {
 	project, sp, iid, ok := parseNodeID(id)
