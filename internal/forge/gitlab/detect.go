@@ -51,9 +51,9 @@ const (
 }`
 )
 
-// snapshotQuery returns the detection query of n aliases.
-func snapshotQuery(n int) string {
-	return aliasedDocument(n, "currentUser { username }", "snapshot", snapshotFragment)
+// snapshotQuery returns the detection query of n aliases of space sp.
+func snapshotQuery(sp *numberSpace, n int) string {
+	return aliasedDocument(sp, n, "currentUser { username }", sp.fragment, sp.fragmentText)
 }
 
 // states are the merge request states the declaration names; GitLab's
@@ -198,28 +198,60 @@ type aliasProject struct {
 	MergeRequests *mergeRequestNodes `json:"mergeRequests"`
 }
 
-// aliasNode is one alias of an aliased query.
-type aliasNode struct {
-	Nodes []*aliasProject `json:"nodes"`
+// issueNodes are a project's issues, each decoded by the read that asked
+// for them. It is not mergeRequestNodes because decode's errors name the
+// type, and a merge request's must keep naming its own.
+type issueNodes struct {
+	Nodes []json.RawMessage `json:"nodes"`
 }
 
-// mergeRequestKey is the number a merge request node answers.
+type issueAliasProject struct {
+	ID       string      `json:"id"`
+	FullPath string      `json:"fullPath"`
+	Issues   *issueNodes `json:"issues"`
+}
+
+// mergeRequestAlias and issueAlias decode a project node of an aliased
+// answer of their space.
+func mergeRequestAlias(raw json.RawMessage) (projectThreads, error) {
+	var p aliasProject
+	if err := decode(raw, &p); err != nil {
+		return projectThreads{}, err
+	}
+	return projectThreads{id: p.ID, path: p.FullPath, threads: p.MergeRequests.Nodes}, nil
+}
+
+func issueAlias(raw json.RawMessage) (projectThreads, error) {
+	var p issueAliasProject
+	if err := decode(raw, &p); err != nil {
+		return projectThreads{}, err
+	}
+	return projectThreads{id: p.ID, path: p.FullPath, threads: p.Issues.Nodes}, nil
+}
+
+// aliasNode is one alias of an aliased query; its projects are decoded by
+// the space's aliasProject.
+type aliasNode struct {
+	Nodes []json.RawMessage `json:"nodes"`
+}
+
+// mergeRequestKey is the number a merge request or issue node answers.
 type mergeRequestKey struct {
 	IID string `json:"iid"`
 }
 
 // aliasAnswer is what one alias answered: its project's path and each of
-// its merge requests by number, none when GitLab does not show the project.
+// its threads by number, none when GitLab does not show the project.
 type aliasAnswer struct {
 	path  string
 	byIID map[string]json.RawMessage
 }
 
-// decodeAliases decodes the answer of an aliased query for units, refusing
-// an alias that answered for another project or one merge request twice. A
-// project GitLab does not show is an empty list of projects. GitLab answers
-// the merge requests newest first, not in the order asked, so they are
-// matched by number.
+// decodeAliases decodes the answer of an aliased query for units, each
+// alias through its unit's space, refusing an alias that answered for
+// another project or one thread twice. A project GitLab does not show is an
+// empty list of projects. GitLab answers the threads newest first, not in
+// the order asked, so they are matched by number.
 func decodeAliases(raw map[string]json.RawMessage, units []unit) ([]aliasAnswer, error) {
 	out := make([]aliasAnswer, len(units))
 	for i, u := range units {
@@ -227,25 +259,33 @@ func decodeAliases(raw map[string]json.RawMessage, units []unit) ([]aliasAnswer,
 		if err := decode(raw["a"+strconv.Itoa(i)], &a); err != nil {
 			return nil, err
 		}
-		switch {
-		case a == nil:
+		if a == nil {
 			return nil, errLeftOut
-		case len(a.Nodes) == 0:
+		}
+		projects := make([]projectThreads, len(a.Nodes))
+		for j, node := range a.Nodes {
+			p, err := u.space.aliasProject(node)
+			if err != nil {
+				return nil, err
+			}
+			projects[j] = p
+		}
+		switch {
+		case len(projects) == 0:
 			continue
-		case len(a.Nodes) > 1 || a.Nodes[0].ID != projectGID(u.project):
+		case len(projects) > 1 || projects[0].id != projectGID(u.project):
 			return nil, fmt.Errorf("%w: a project other than the one asked", forge.ErrMalformed)
 		}
-		p := a.Nodes[0]
-		out[i] = aliasAnswer{path: p.FullPath, byIID: map[string]json.RawMessage{}}
-		for _, mr := range p.MergeRequests.Nodes {
+		out[i] = aliasAnswer{path: projects[0].path, byIID: map[string]json.RawMessage{}}
+		for _, thread := range projects[0].threads {
 			var key mergeRequestKey
-			if err := decode(mr, &key); err != nil {
+			if err := decode(thread, &key); err != nil {
 				return nil, err
 			}
 			if _, twice := out[i].byIID[key.IID]; twice {
-				return nil, fmt.Errorf("%w: a merge request answered twice", forge.ErrMalformed)
+				return nil, fmt.Errorf("%w: %s answered twice", forge.ErrMalformed, u.space.a())
 			}
-			out[i].byIID[key.IID] = mr
+			out[i].byIID[key.IID] = thread
 		}
 	}
 	return out, nil
@@ -265,21 +305,31 @@ func decodeViewer(raw json.RawMessage) (string, error) {
 // this client did not name.
 var errNotShown = fmt.Errorf("the merge request: %w", forge.ErrNotFound)
 
+// detected are the spaces Detect reads.
+var detected = []*numberSpace{&spaceMergeRequests}
+
 // Detect reads the detection of every node id, in input order, by one
 // query per batch of at most snapshotAliases projects of at most perAlias
 // merge requests each, and the further pages of labels and approvers each
-// merge request needs. An id this client did not make, or one the answer
-// lacks, carries forge.ErrNotFound; every merge request of a batch whose
-// request failed carries forge.ErrBatchFailed wrapping its cause. Once a
-// request was refused by the pace, a hold or the read's context, no further
-// request is sent and every merge request not yet read carries that
-// refusal. Detect fails, returning no detections, only when every batch
-// failed. The budget is always zero: GitLab is paced, not metered.
+// merge request needs. An id this client did not make, one of a space it
+// does not read, or one the answer lacks, carries forge.ErrNotFound; every
+// merge request of a batch whose request failed carries
+// forge.ErrBatchFailed wrapping its cause. Once a request was refused by
+// the pace, a hold or the read's context, no further request is sent and
+// every merge request not yet read carries that refusal. Detect fails,
+// returning no detections, only when every batch failed. The budget is
+// always zero: GitLab is paced, not metered.
 func (c *Client) Detect(ctx context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
 	units, foreign := group(ids)
 	got := make(map[string]forge.Detection, len(ids))
 	for _, id := range foreign {
 		got[id] = forge.Detection{NodeID: id, Err: errNotShown}
+	}
+	batched, unread := batches(units, detected, func(sp *numberSpace) int { return sp.snapshotAliases })
+	for _, u := range unread {
+		for _, id := range u.ids {
+			got[id] = forge.Detection{NodeID: id, Err: u.space.notShown}
+		}
 	}
 	var r read
 	fail := func(us []unit, err error) {
@@ -290,7 +340,7 @@ func (c *Client) Detect(ctx context.Context, ids []string) ([]forge.Detection, f
 		}
 	}
 	send := func(us []unit) error { return c.snapshotBatch(ctx, &r, us, got) }
-	for batch := range slices.Chunk(units, snapshotAliases) {
+	for _, batch := range batched {
 		r.batch(ctx, batch, send, fail)
 	}
 	if !r.anyOK && r.firstErr != nil {
@@ -303,12 +353,13 @@ func (c *Client) Detect(ctx context.Context, ids []string) ([]forge.Detection, f
 	return out, forge.Budget{}, nil
 }
 
-// snapshotBatch reads units' detections into got, or returns the error of
-// the batch's query.
+// snapshotBatch reads the detections of units, all of one space, into got,
+// or returns the error of the batch's query.
 func (c *Client) snapshotBatch(ctx context.Context, r *read, units []unit, got map[string]forge.Detection) error {
+	sp := units[0].space
 	var raw json.RawMessage
-	if err := c.query(ctx, snapshotQuery(len(units)), aliasedVariables(units), &raw); err != nil {
-		return fmt.Errorf("detecting %d merge requests: %w", countIDs(units), err)
+	if err := c.query(ctx, snapshotQuery(sp, len(units)), aliasedVariables(units), &raw); err != nil {
+		return fmt.Errorf("detecting %d %ss: %w", countIDs(units), sp.noun, err)
 	}
 	login, err := decodeViewer(raw)
 	if err != nil {
@@ -326,7 +377,7 @@ func (c *Client) snapshotBatch(ctx context.Context, r *read, units []unit, got m
 		for j, id := range u.ids {
 			mr, ok := answers[i].byIID[u.iids[j]]
 			if !ok {
-				got[id] = forge.Detection{NodeID: id, Err: errNotShown}
+				got[id] = forge.Detection{NodeID: id, Err: sp.notShown}
 				continue
 			}
 			d, err := c.detection(ctx, r, u.project, iidOf(id), answers[i].path, mr, login)
@@ -341,7 +392,7 @@ func (c *Client) snapshotBatch(ctx context.Context, r *read, units []unit, got m
 
 // iidOf returns the number a node id this client made names.
 func iidOf(id string) int {
-	_, iid, _ := parseNodeID(id)
+	_, _, iid, _ := parseNodeID(id)
 	return iid
 }
 
@@ -435,8 +486,8 @@ func (c *Client) detection(ctx context.Context, r *read, project int64, iid int,
 		ids[i] = a.ID
 	}
 	return forge.Detection{
-		Ref:             forge.ThreadRef{Host: c.host, Repo: path, Space: Space, Number: iid},
-		NodeID:          nodeID(project, iid),
+		Ref:             forge.ThreadRef{Host: c.host, Repo: path, Space: spaceMergeRequests.name, Number: iid},
+		NodeID:          nodeID(&spaceMergeRequests, project, iid),
 		RepoID:          projectGID(project),
 		Kind:            forge.Change,
 		State:           known(n.State, states),
@@ -524,7 +575,7 @@ func (c *Client) labels(ctx context.Context, r *read, project int64, iid string,
 		var next struct {
 			Labels *labelConnection `json:"labels"`
 		}
-		if err := c.page(ctx, r, labelsPageQuery, project, iid, cursor, &next); err != nil {
+		if err := c.page(ctx, r, &spaceMergeRequests, labelsPageQuery, project, iid, cursor, &next); err != nil {
 			return nil, false, fmt.Errorf("reading a page of labels: %w", err)
 		}
 		conn = next.Labels
@@ -557,28 +608,51 @@ func (c *Client) approvers(ctx context.Context, r *read, project int64, iid stri
 		var next struct {
 			ApprovedBy *userConnection `json:"approvedBy"`
 		}
-		if err := c.page(ctx, r, approversPageQuery, project, iid, cursor, &next); err != nil {
+		if err := c.page(ctx, r, &spaceMergeRequests, approversPageQuery, project, iid, cursor, &next); err != nil {
 			return users, false, fmt.Errorf("reading a page of approvers: %w", err)
 		}
 		conn = next.ApprovedBy
 	}
 }
 
-// pageAnswer is the answer of a query of one merge request of one project.
+// pageAnswer is the answer of a query of one thread of one project; its
+// projects are decoded by the space's pageProject.
 type pageAnswer struct {
 	Projects *pageProjects `json:"projects"`
 }
 
 type pageProjects struct {
-	Nodes []*struct {
-		MergeRequests *mergeRequestNodes `json:"mergeRequests"`
-	} `json:"nodes"`
+	Nodes []json.RawMessage `json:"nodes"`
 }
 
-// page reads one further page of merge request iid of project through
-// document into v, the merge request's node. Once the read was refused it
-// sends nothing.
-func (c *Client) page(ctx context.Context, r *read, document string, project int64, iid, after string, v any) error {
+// mergeRequestsOfProject and issuesOfProject decode a project node of the
+// answer of a query of one thread of their space.
+func mergeRequestsOfProject(raw json.RawMessage) ([]json.RawMessage, error) {
+	var p struct {
+		MergeRequests *mergeRequestNodes `json:"mergeRequests"`
+	}
+	if err := decode(raw, &p); err != nil {
+		return nil, err
+	}
+	return p.MergeRequests.Nodes, nil
+}
+
+func issuesOfProject(raw json.RawMessage) ([]json.RawMessage, error) {
+	var p struct {
+		Issues *issueNodes `json:"issues"`
+	}
+	if err := decode(raw, &p); err != nil {
+		return nil, err
+	}
+	return p.Issues.Nodes, nil
+}
+
+// page reads one further page of thread iid of space sp of project through
+// document into v, the thread's node. Once the read was refused it sends
+// nothing.
+func (c *Client) page(ctx context.Context, r *read, sp *numberSpace, document string, project int64, iid, after string,
+	v any,
+) error {
 	if err := r.stopped(ctx); err != nil {
 		return err
 	}
@@ -588,41 +662,49 @@ func (c *Client) page(ctx context.Context, r *read, document string, project int
 		r.note(ctx, err)
 		return err
 	}
-	mr, err := oneMergeRequest(raw, iid)
+	thread, err := oneThread(raw, sp, iid)
 	if err != nil {
 		return err
 	}
-	return decode(mr, v)
+	return decode(thread, v)
 }
 
-// oneMergeRequest returns the one merge request, number iid, that raw, the
-// answer of a query of one project by id and one merge request by number,
-// holds. A project or merge request GitLab does not show is errNotShown;
-// another merge request, or more than one, is malformed.
-func oneMergeRequest(raw json.RawMessage, iid string) (json.RawMessage, error) {
+// oneThread returns the one thread of space sp, number iid, that raw, the
+// answer of a query of one project by id and one thread by number, holds.
+// A project or thread GitLab does not show is the space's notShown;
+// another thread, or more than one, is malformed.
+func oneThread(raw json.RawMessage, sp *numberSpace, iid string) (json.RawMessage, error) {
 	var out pageAnswer
 	if err := decode(raw, &out); err != nil {
 		return nil, err
 	}
+	projects := make([][]json.RawMessage, len(out.Projects.Nodes))
+	for i, node := range out.Projects.Nodes {
+		threads, err := sp.pageProject(node)
+		if err != nil {
+			return nil, err
+		}
+		projects[i] = threads
+	}
 	switch {
-	case len(out.Projects.Nodes) == 0:
-		return nil, errNotShown
-	case len(out.Projects.Nodes) > 1:
+	case len(projects) == 0:
+		return nil, sp.notShown
+	case len(projects) > 1:
 		return nil, fmt.Errorf("%w: more than the one project asked", forge.ErrMalformed)
 	}
-	mrs := out.Projects.Nodes[0].MergeRequests.Nodes
+	threads := projects[0]
 	switch {
-	case len(mrs) == 0:
-		return nil, errNotShown
-	case len(mrs) > 1:
-		return nil, fmt.Errorf("%w: more than the one merge request asked", forge.ErrMalformed)
+	case len(threads) == 0:
+		return nil, sp.notShown
+	case len(threads) > 1:
+		return nil, fmt.Errorf("%w: more than the one %s asked", forge.ErrMalformed, sp.noun)
 	}
 	var key mergeRequestKey
-	if err := decode(mrs[0], &key); err != nil {
+	if err := decode(threads[0], &key); err != nil {
 		return nil, err
 	}
 	if key.IID != iid {
-		return nil, fmt.Errorf("%w: a merge request other than the one asked", forge.ErrMalformed)
+		return nil, fmt.Errorf("%w: %s other than the one asked", forge.ErrMalformed, sp.a())
 	}
-	return mrs[0], nil
+	return threads[0], nil
 }

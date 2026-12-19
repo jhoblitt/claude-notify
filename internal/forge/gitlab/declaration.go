@@ -10,6 +10,9 @@ import (
 // Space is the number space of merge requests, written with "!".
 const Space = "merge_request"
 
+// IssueSpace is the number space of issues, written with "#".
+const IssueSpace = "issue"
+
 // statuses are GitLab's pipeline and job statuses, the 13 values of
 // PipelineStatusEnum and CiJobStatus alike.
 var statuses = []string{

@@ -81,7 +81,7 @@ type contentNode struct {
 }
 
 // contentAnswer is a content query's answer; its projects are decoded by
-// oneMergeRequest.
+// oneThread.
 type contentAnswer struct {
 	CurrentUser *currentUser    `json:"currentUser"`
 	Projects    json.RawMessage `json:"projects"`
@@ -106,9 +106,12 @@ func (c *Client) Content(ctx context.Context, d forge.Detection, window int) (fo
 	if window < 1 || window > forge.MaxWindow {
 		return forge.Content{}, fmt.Errorf("reading a merge request's content: window %d is not in 1..%d", window, forge.MaxWindow)
 	}
-	project, iid, ok := parseNodeID(d.NodeID)
-	if !ok {
+	project, sp, iid, ok := parseNodeID(d.NodeID)
+	switch {
+	case !ok:
 		return forge.Content{}, fmt.Errorf("reading a merge request's content: %w", errNotShown)
+	case sp != &spaceMergeRequests:
+		return forge.Content{}, fmt.Errorf("reading %s's content: %w", sp.a(), sp.notShown)
 	}
 	labels := slices.Sorted(slices.Values(d.Labels))
 	events, known := c.memory.recall(d.NodeID, d.UpdatedAt, d.State, labels, c.now())
@@ -121,7 +124,7 @@ func (c *Client) Content(ctx context.Context, d forge.Detection, window int) (fo
 		return forge.Content{}, fmt.Errorf("reading a merge request's content: %w", err)
 	}
 	if known != recalled {
-		if events, err = c.events(ctx, project, iid, login); err != nil {
+		if events, err = c.events(ctx, sp, project, iid, login); err != nil {
 			return forge.Content{}, fmt.Errorf("reading a merge request's content: %w", err)
 		}
 		if complete {
@@ -158,7 +161,7 @@ func (c *Client) comments(ctx context.Context, project int64, iid, window int) (
 	if viewer, err = viewerLogin(out.CurrentUser); err != nil {
 		return forge.Content{}, "", false, err
 	}
-	raw, err := oneMergeRequest(answer, strconv.Itoa(iid))
+	raw, err := oneThread(answer, &spaceMergeRequests, strconv.Itoa(iid))
 	if err != nil {
 		return forge.Content{}, "", false, err
 	}

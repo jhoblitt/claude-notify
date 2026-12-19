@@ -1,0 +1,99 @@
+=== snapshot 1
+query($p0: [ID!]!, $i0: [String!]!) {
+  currentUser { username }
+  a0: projects(ids: $p0) { nodes { id fullPath mergeRequests(iids: $i0) { nodes { ...snapshot } } } }
+}
+fragment snapshot on MergeRequest {
+  iid state draft updatedAt diffHeadSha userNotesCount
+  author { username }
+  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }
+  approvedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }
+  headPipeline { sha status mergeRequestEventType }
+}
+
+=== snapshot 2
+query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!) {
+  currentUser { username }
+  a0: projects(ids: $p0) { nodes { id fullPath mergeRequests(iids: $i0) { nodes { ...snapshot } } } }
+  a1: projects(ids: $p1) { nodes { id fullPath mergeRequests(iids: $i1) { nodes { ...snapshot } } } }
+}
+fragment snapshot on MergeRequest {
+  iid state draft updatedAt diffHeadSha userNotesCount
+  author { username }
+  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }
+  approvedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }
+  headPipeline { sha status mergeRequestEventType }
+}
+
+=== checks 1
+query($p0: [ID!]!, $i0: [String!]!) {
+  a0: projects(ids: $p0) { nodes { id fullPath mergeRequests(iids: $i0) { nodes { ...checks } } } }
+}
+fragment checks on MergeRequest {
+  iid diffHeadSha
+  headPipeline { sha status mergeRequestEventType
+    jobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { name status allowFailure } } }
+}
+
+=== checks 2
+query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!) {
+  a0: projects(ids: $p0) { nodes { id fullPath mergeRequests(iids: $i0) { nodes { ...checks } } } }
+  a1: projects(ids: $p1) { nodes { id fullPath mergeRequests(iids: $i1) { nodes { ...checks } } } }
+}
+fragment checks on MergeRequest {
+  iid diffHeadSha
+  headPipeline { sha status mergeRequestEventType
+    jobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { name status allowFailure } } }
+}
+
+=== checks 3
+query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!, $p2: [ID!]!, $i2: [String!]!) {
+  a0: projects(ids: $p0) { nodes { id fullPath mergeRequests(iids: $i0) { nodes { ...checks } } } }
+  a1: projects(ids: $p1) { nodes { id fullPath mergeRequests(iids: $i1) { nodes { ...checks } } } }
+  a2: projects(ids: $p2) { nodes { id fullPath mergeRequests(iids: $i2) { nodes { ...checks } } } }
+}
+fragment checks on MergeRequest {
+  iid diffHeadSha
+  headPipeline { sha status mergeRequestEventType
+    jobs(retried: false, first: 100) { pageInfo { hasNextPage } nodes { name status allowFailure } } }
+}
+
+=== resolve
+query($path: ID!, $iid: String!) {
+  currentUser { username }
+  project(fullPath: $path) { id fullPath mergeRequest(iid: $iid) { ...snapshot createdAt } }
+}
+fragment snapshot on MergeRequest {
+  iid state draft updatedAt diffHeadSha userNotesCount
+  author { username }
+  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }
+  approvedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }
+  headPipeline { sha status mergeRequestEventType }
+}
+
+=== content
+query($p: [ID!]!, $i: [String!]!, $n: Int!) {
+  currentUser { username }
+  projects(ids: $p) { nodes { mergeRequests(iids: $i) { nodes {
+    iid
+    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {
+      id createdAt lastEditedAt lastEditedBy { username } system
+      author { username bot } maxAccessLevelOfAuthor position { positionType }
+    } }
+    approvedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id username bot } }
+  } } } }
+}
+=== labels
+query($p: [ID!]!, $i: [String!]!, $after: String!) {
+  projects(ids: $p) { nodes { mergeRequests(iids: $i) { nodes {
+    iid
+    labels(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { title } }
+  } } } }
+}
+=== approvers
+query($p: [ID!]!, $i: [String!]!, $after: String!) {
+  projects(ids: $p) { nodes { mergeRequests(iids: $i) { nodes {
+    iid
+    approvedBy(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id username bot } }
+  } } } }
+}

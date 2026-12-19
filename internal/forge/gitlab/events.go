@@ -174,10 +174,13 @@ var (
 )
 
 // events reads the newest maxEvents state events and the newest maxEvents
-// label events of merge request iid of project, and returns those it keeps,
-// oldest first. Their actors' bot-ness is unknown: REST does not report it.
-func (c *Client) events(ctx context.Context, project int64, iid int, viewer string) ([]forge.Event, error) {
-	base := "/v4/projects/" + strconv.FormatInt(project, 10) + "/merge_requests/" + strconv.Itoa(iid)
+// label events of thread iid of space sp of project, and returns those it
+// keeps, oldest first. Their actors' bot-ness is unknown: REST does not
+// report it.
+func (c *Client) events(ctx context.Context, sp *numberSpace, project int64, iid int, viewer string) (
+	[]forge.Event, error,
+) {
+	base := "/v4/projects/" + strconv.FormatInt(project, 10) + "/" + sp.segment + "/" + strconv.Itoa(iid)
 	states, err := newestEvents[restStateEvent](ctx, c, base+"/resource_state_events")
 	if err != nil {
 		return nil, fmt.Errorf("reading state events: %w", err)

@@ -251,6 +251,10 @@ func nodeID(project int64, iid int) string {
 	return fmt.Sprintf("gid://gitlab/Project/%d/merge_requests/%d", project, iid)
 }
 
+func issueID(project int64, iid int) string {
+	return fmt.Sprintf("gid://gitlab/Project/%d/issues/%d", project, iid)
+}
+
 func gid(project int64) string { return fmt.Sprintf("gid://gitlab/Project/%d", project) }
 
 func (w *world) serve(rw http.ResponseWriter, r *http.Request) {

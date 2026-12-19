@@ -59,10 +59,29 @@ const (
 	MemberPageQuery    = memberPageQuery
 )
 
-var (
-	SnapshotQuery = snapshotQuery
-	ChecksQuery   = checksQuery
-)
+var ChecksQuery = checksQuery
+
+// SnapshotQuery is the merge request detection query of n aliases.
+func SnapshotQuery(n int) string { return snapshotQuery(&spaceMergeRequests, n) }
+
+// ParseNodeID is parseNodeID, naming the space.
+func ParseNodeID(id string) (project int64, space string, iid int, ok bool) {
+	project, sp, iid, ok := parseNodeID(id)
+	if !ok {
+		return 0, "", 0, false
+	}
+	return project, sp.name, iid, true
+}
+
+// NodeID is nodeID of the space named space.
+func NodeID(space string, project int64, iid int) string {
+	for _, sp := range []*numberSpace{&spaceMergeRequests, &spaceIssues} {
+		if sp.name == space {
+			return nodeID(sp, project, iid)
+		}
+	}
+	return ""
+}
 
 // APIRoot returns the API root of c, a client this package made.
 func APIRoot(c forge.Client) string {
