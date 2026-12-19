@@ -191,7 +191,40 @@ var _ = Describe("which daemon a command reaches", func() {
 		Entry("named by CLAUDE_NOTIFY_CONFIG", byVariable),
 		Entry("named by --config, with CLAUDE_NOTIFY_CONFIG naming a third file", byBoth),
 	)
+
+	DescribeTable("a hook given a file it cannot read reaches no daemon, the default one included",
+		func(ctx SpecContext, hook string, named func() []string, want string) {
+			fallback := opsServer(runtimeDir())
+			c := reachingCommands[hook]
+			stdout := &syncBuffer{}
+
+			Expect(cli.RunWith(ctx, cli.TestEdges{Run: fakeRunner("")}, append(slices.Clone(c.args), named()...),
+				strings.NewReader(c.stdin), stdout, io.Discard)).To(Succeed())
+
+			Expect(opsOf(fallback)).To(BeEmpty(), "the socket under $XDG_RUNTIME_DIR")
+			Expect(stdout.String()).To(Equal(want))
+		},
+		hookEntries(func() []string {
+			GinkgoT().Setenv("CLAUDE_NOTIFY_CONFIG", "accounts/second.yaml")
+			return nil
+		}, ", a relative CLAUDE_NOTIFY_CONFIG the hook's directory does not hold"),
+		hookEntries(func() []string { return []string{"--config", filepath.Join(home, "no-such.yaml")} },
+			", a --config that does not exist"),
+	)
 })
+
+// hookEntries is an entry for each hook, its file named by named, and what
+// it prints when it cannot reach its daemon.
+func hookEntries(named func() []string, how string) []TableEntry {
+	return []TableEntry{
+		Entry("the session-start hook"+how, "the session-start hook", named,
+			harnessJSON("SessionStart", cli.UnreachableLine)),
+		Entry("the user-prompt-submit hook"+how, "the user-prompt-submit hook", named,
+			harnessJSON("UserPromptSubmit", cli.UnreachableLine)),
+		Entry("the stop hook"+how, "the stop hook", named, ""),
+		Entry("the post-tool-use hook"+how, "the post-tool-use hook", named, ""),
+	}
+}
 
 // serveDaemonAt runs `claude-notify daemon args...` over e until the spec
 // ends, and waits until it answers status on the socket under dir.

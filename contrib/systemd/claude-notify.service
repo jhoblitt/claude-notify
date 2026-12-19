@@ -10,7 +10,7 @@
 # and read its log with `journalctl --user -u claude-notify`.
 
 [Unit]
-Description=claude-notify: GitHub thread activity for Claude Code sessions
+Description=claude-notify: GitHub and GitLab thread activity for Claude Code sessions
 Documentation=https://github.com/jhoblitt/claude-notify
 
 [Service]
@@ -21,8 +21,9 @@ Type=simple
 #Environment=CLAUDE_CONFIG_DIR=%h/.claude-work
 # PATH must reach `claude`, which lists the sessions; `git`, which recognises
 # a session's own pushes (without it they are not recognised and can wake the
-# session); and `gh`, which supplies the GitHub token unless
-# CLAUDE_NOTIFY_GITHUB_TOKEN is set.
+# session); `gh`, which supplies the GitHub token unless
+# CLAUDE_NOTIFY_GITHUB_TOKEN is set; and `glab`, which supplies a GitLab
+# host's token unless its entry sets token-env or token-file.
 Environment=PATH=%h/.local/bin:%h/go/bin:/usr/local/bin:/usr/bin:/bin
 # Where `go install` puts the binary by default; change it if yours is elsewhere.
 ExecStart=%h/go/bin/claude-notify daemon

@@ -116,7 +116,7 @@ func configure(cmd *cobra.Command, v *viper.Viper, stderr io.Writer) error {
 	if cfg != "" {
 		v.SetConfigFile(cfg)
 		if err := v.ReadInConfig(); err != nil {
-			return fmt.Errorf("reading config %s: %w", cfg, err)
+			return &unreadConfig{fmt.Errorf("reading config %s: %w", cfg, err)}
 		}
 		if err := checkFileKeys(cfg); err != nil {
 			return err
@@ -127,6 +127,14 @@ func configure(cmd *cobra.Command, v *viper.Viper, stderr io.Writer) error {
 	}
 	return setupLogging(v, stderr)
 }
+
+// unreadConfig is configure's error for a configuration file it could not
+// read at all, so that none of the file's values, its runtime-dir among
+// them, are known.
+type unreadConfig struct{ err error }
+
+func (e *unreadConfig) Error() string { return e.err.Error() }
+func (e *unreadConfig) Unwrap() error { return e.err }
 
 func setupLogging(v *viper.Viper, w io.Writer) error {
 	var level slog.Level

@@ -57,7 +57,12 @@ The hook commands always exit 0 and finish within 2 seconds. When the daemon
 cannot be reached, or answers with a failure or with an answer the hook
 cannot read, `session-start` and `user-prompt-submit` give the session the
 line "claude-notify is unreachable; the state of bound threads is unknown.";
-`stop` and `post-tool-use` never print anything. Releases v0.1.0 to v0.6.0
+`stop` and `post-tool-use` never print anything. A hook given a
+configuration file, by `--config` or `CLAUDE_NOTIFY_CONFIG`, that it cannot
+read reaches no daemon, not even the default one, and so says the same; a
+path that is not absolute is resolved against the directory the hook runs
+in.
+Releases v0.1.0 to v0.6.0
 word that line "claude-notify is unreachable; GitHub thread state is
 unknown." instead.
 
@@ -109,10 +114,12 @@ and delivers a digest to each owning session: over the session's messaging
 socket when the session has registered through its hooks and is not in
 bypass-permissions mode, otherwise through its hooks at its next turn. It
 holds its control socket at `$XDG_RUNTIME_DIR/claude-notify/control.sock`
-(it refuses to start without `XDG_RUNTIME_DIR`; only one daemon runs at a
-time), keeps bindings and state in `$XDG_STATE_HOME/claude-notify` (default
-`~/.local/state/claude-notify`; a second daemon cannot open a state
-directory one already holds), and stops cleanly on SIGINT or SIGTERM. It
+(it refuses to start without `XDG_RUNTIME_DIR`; one daemon runs per runtime
+directory, and a second exits with `another claude-notify daemon holds the
+control socket`), keeps bindings and state in `$XDG_STATE_HOME/claude-notify`
+(default `~/.local/state/claude-notify`; one daemon runs per state
+directory, and a second cannot open one a daemon already holds), and stops
+cleanly on SIGINT or SIGTERM. It
 reads each host's account at start. A daemon of one host exits if it
 cannot. With several, a host whose account cannot be read, or whose client
 cannot be made (a `ca-file` that is missing or holds no certificate, say),
@@ -185,7 +192,29 @@ entry; with another configuration directory, or no `claude`, it sees none of
 your sessions and writes no socket digest, and everything waits for each
 session's next turn. `claude-notify status` shows what the daemon's listing
 holds, and `claude-notify doctor` fails when the daemon sees no session
-while doctor's own listing sees some.
+while doctor's own listing sees some, and, run inside a session, when the
+daemon does not see that session.
+
+A second Claude Code account, with a `CLAUDE_CONFIG_DIR` of its own, needs
+a daemon of its own, whose configuration file names a `runtime-dir` and a
+`state-dir` no other daemon uses: the README's
+[A second account](../README.md#a-second-account) gives the steps. Every
+command and hook reaches the socket in the runtime directory
+`--runtime-dir` names, else `CLAUDE_NOTIFY_RUNTIME_DIR`, else the
+`runtime-dir` its configuration file sets, else `$XDG_RUNTIME_DIR`; its
+configuration file is the one `--config` names, else the one
+`CLAUDE_NOTIFY_CONFIG` names, else the default file when it exists. So a
+session whose environment sets `CLAUDE_NOTIFY_CONFIG` reaches that file's
+daemon through the plugin's hooks as they are. Two units run the daemon
+under systemd:
+[`contrib/systemd/claude-notify.service`](../contrib/systemd/claude-notify.service)
+runs `claude-notify daemon` on the default file, and the template
+[`contrib/systemd/claude-notify@.service`](../contrib/systemd/claude-notify@.service)
+runs instance NAME as `claude-notify daemon --config
+%E/claude-notify/NAME.yaml` (`%E` is `$XDG_CONFIG_HOME`, by default
+`~/.config`), with the variables in `%E/claude-notify/NAME.env`, when that
+file exists, overriding its own `PATH`: that account's `CLAUDE_CONFIG_DIR`,
+and a `PATH` for its `claude`, `git`, `gh` and `glab`.
 
 When it reads github.com, the daemon also finds the pull requests your
 sessions created or link from that configuration directory (`~/.claude` with
@@ -598,7 +627,8 @@ that write fails, they wait again too.
 
 Values come from flags, then `CLAUDE_NOTIFY_*` environment variables, then
 `$XDG_CONFIG_HOME/claude-notify/config.yaml` (default
-`~/.config/claude-notify/config.yaml`, or the file `--config` names), then the
+`~/.config/claude-notify/config.yaml`, or the file `--config` or else
+`CLAUDE_NOTIFY_CONFIG` names, which must exist), then the
 defaults below. An environment variable is the key in upper case with `-` and
 `.` as `_`: `budgets.thread-per-hour` is
 `CLAUDE_NOTIFY_BUDGETS_THREAD_PER_HOUR`.
@@ -1628,9 +1658,46 @@ ok   token scopes: read-only
 ok   token (gitlab.example.com): reads as notify; token from the file /home/me/.config/claude-notify/gitlab-token
 ok   token scopes (gitlab.example.com): read-only
 ok   control socket: the daemon answered
+ok   directories: config file /home/me/.config/claude-notify/config.yaml, runtime directory /run/user/1000, state directory /home/me/.local/state/claude-notify
 ok   budget: 4990 remaining, resets 2026-12-09T11:00:00Z
 ok   pace (gitlab.example.com): 60 requests a minute
 ```
+
+The `directories` line names the configuration file doctor read, the one
+`--config` or `CLAUDE_NOTIFY_CONFIG` names or else the default file, or `no
+config file` when there is none (doctor does not run on a file it cannot
+read), and the runtime and state directories it uses, or `no runtime
+directory`, each path with every character outside `[A-Za-z0-9._/-]` as `-`.
+When the daemon that answered holds a state directory other than the one
+doctor resolves (compared as directories when both exist, so one reached by
+another spelling or through a link is the same), doctor adds `fail state
+directory: the daemon at runtime directory RUNTIME was started with the
+state directory OTHER, not STATE, the one this invocation resolves; either
+another configuration shares this runtime directory, so give each daemon's
+configuration file its own runtime-dir, or this configuration's daemon was
+started with another XDG_STATE_HOME, CLAUDE_NOTIFY_STATE_DIR, --state-dir or
+working directory than this invocation has, so set state-dir in its
+configuration file as an absolute path and leave CLAUDE_NOTIFY_STATE_DIR and
+the daemon's --state-dir unset`. When no daemon answered and no socket is in
+the runtime directory, but a daemon holds the state directory, it adds `fail
+shared directory: a daemon holds the state directory STATE, but not at this
+configuration's runtime directory RUNTIME; another configuration shares this
+state directory, or its daemon runs with another runtime directory: give
+each daemon's configuration file its own state-dir and runtime-dir`. To
+tell, it takes a shared lock on the state directory's lock file and lets it
+go at once; a daemon opening the directory keeps trying its lock for a tenth
+of a second before it counts the directory as held, so that instant cannot
+refuse it.
+
+Run inside a session (`CLAUDE_CODE_SESSION_ID` set), doctor asks the daemon
+whether its live listing shows that session. When it does not, while
+doctor's own listing does, the daemon's live listing
+check is `fail daemon's live listing: the daemon this command reached does
+not see this session; the usual cause is that it runs under another Claude
+configuration directory: this session's hooks and commands reach another
+account's daemon (set CLAUDE_NOTIFY_CONFIG to this account's configuration
+file), or the daemon runs without this account's CLAUDE_CONFIG_DIR`. It
+names no session the daemon does list.
 
 A host other than github.com names where its token came from, `the
 variable NAME`, `the file PATH` or `GitLab's default source`, never the
@@ -1845,8 +1912,6 @@ collapsed to one and `-` trimmed from both ends. At most 5 check names and
   - issues: only merge requests are read;
   - owner inference from the transcripts: a merge request a session
     creates is bound to it by itself only through the `PostToolUse` hook;
-  - a service unit for a second daemon reading with another account under
-    its own `--config`;
   - two instances on one DNS name: only one instance per name can be
     configured.
 - Mixed versions: a `claude-notify` command from a release before GitLab

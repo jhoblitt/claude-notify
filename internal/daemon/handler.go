@@ -619,7 +619,11 @@ func (d *Daemon) status(ctx context.Context, req StatusBody) (st StatusResult, o
 		}
 		ids, out.Session = map[string]bool{id: true}, id
 	}
-	out.Live = live
+	out.Live, out.StateDir = live, d.deps.StateDir
+	if session.ValidID(req.InListing) && listed != nil {
+		_, out.Live.Listed = listed[req.InListing]
+		out.Live.Asked = true
+	}
 	var shown []SessionStatus
 	var others []session.Registration
 	for _, id := range slices.Sorted(maps.Keys(ids)) {
