@@ -1081,7 +1081,12 @@ nomination, which can be named again later, while the session holds
 `max-inferred-per-session` inferred bindings, while its host is unavailable,
 while the session has had 60 nominated reads in the last hour, or while the
 host's budget, less the reads made for nominations since the last sweep
-observed it, is below `budget-floor`. At most 100 nominations wait to be
+observed it, is below `budget-floor`. A GitLab host reports no budget, so
+`budget-floor` never holds back its nominated reads; they go through its
+[pace](#pace) instead, and a read the pace refuses, while a 429 holds the
+host or when no request slot comes before the read's deadline, counts as a
+read that failed, and toward the session's 60 nominated reads an hour: it
+is made once more 30 seconds later, and then not again. At most 100 nominations wait to be
 asked about, at most 20 of them one session's; past either, a nomination is
 dropped and can be named again. Reading the transcripts, as the rest of this
 section describes, remains how a session without the hook, or a pull request
