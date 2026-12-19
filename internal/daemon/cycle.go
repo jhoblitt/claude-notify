@@ -201,6 +201,9 @@ func (s *hostSweep) outcome() string {
 func (d *Daemon) Cycle(ctx context.Context) error {
 	d.cycleMu.Lock()
 	defer d.cycleMu.Unlock()
+	for _, h := range d.hosts {
+		h.newSweep()
+	}
 	d.inferIfDue(ctx)
 	sweepCtx, cancel := context.WithTimeout(ctx, d.cfg.SweepTimeout)
 	defer cancel()

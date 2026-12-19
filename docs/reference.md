@@ -74,9 +74,9 @@ older than the subcommand prints its help to no one. The redirection
 discards the hook's own debug log too: to see it, run `claude-notify hook
 post-tool-use --log-level debug` by hand with an event on standard input. It
 has no timeout, since Claude Code applies none to a background hook; its
-own 2-second deadline bounds it. A provider's recognition of a reference
-that panics in it skips that reference, and the hook still prints nothing
-and exits 0. When `claude-notify` is not on that
+own 2-second deadline bounds it. A provider whose recognition of a
+reference panics in it recognizes nothing there, the next host's provider
+is asked, and the hook still prints nothing and exits 0. When `claude-notify` is not on that
 `PATH`, each of them exits 0 and prints nothing. Its skill,
 [`claude-notify`](../plugins/thread-notify/skills/claude-notify/SKILL.md),
 renders this reference's rules for a session that receives a digest: what
@@ -172,7 +172,10 @@ host's reads for the sweep, as any failed lookup does; a provider's check
 of a reference that panics counts the reference not valid that round, and
 its grouping of paths for the backport search counts as no groups. The
 daemon logs `a provider's call panicked; it failed` at error level with the
-host, the call's name and the stack, never the panic's value. A member
+host, the call's name and the stack, never the panic's value. The check of
+a reference and the grouping each log that line at most once for each host
+from the start of one sweep to the start of the next; their other panics in
+that time are logged at debug level, without the stack. A member
 lookup that panics is counted as not made, so its thread is decided at a
 later sweep, and a daemon of one host whose account read panics exits with
 the reason `panicked`. `doctor` shows a panic in a host's
