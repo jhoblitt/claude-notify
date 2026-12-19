@@ -1,0 +1,52 @@
+# An example systemd user unit template for a claude-notify daemon per
+# Claude Code account, each reading with a configuration of its own. An
+# instance's name, NAME, selects two files:
+#
+#   ~/.config/claude-notify/NAME.yaml, its configuration file, which names
+#   the hosts it reads and a runtime-dir and a state-dir of its own (two
+#   daemons that share either refuse to run side by side);
+#
+#   ~/.config/claude-notify/NAME.env, optional, for what differs between
+#   accounts, one VARIABLE=value a line, paths written out in full:
+#
+#     CLAUDE_CONFIG_DIR=/home/you/.claude-work
+#     PATH=/home/you/bin:/home/you/.local/bin:/home/you/go/bin:/usr/local/bin:/usr/bin:/bin
+#
+# NAME is letters, digits and _, since %i below is the escaped instance
+# name, which then is NAME as written. Pick one other than config, whose
+# file is the default daemon's: a second daemon on it is refused the control
+# socket, and restarted every RestartSec. See the README, "A second
+# account". Install the template once, then enable an instance per account:
+#
+#   install -D -m 0644 claude-notify@.service ~/.config/systemd/user/claude-notify@.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now claude-notify@NAME.service
+#
+# and read an instance's log with `journalctl --user -u claude-notify@NAME`.
+
+[Unit]
+Description=claude-notify (%i): GitHub and GitLab thread activity for Claude Code sessions
+Documentation=https://github.com/jhoblitt/claude-notify
+
+[Service]
+Type=simple
+# The daemon lists live sessions with `claude agents --json` and reads their
+# transcripts, so it must see the config directory that account's sessions
+# use: set CLAUDE_CONFIG_DIR in the environment file unless it is ~/.claude.
+# PATH must reach `claude`, `git`, `gh` unless CLAUDE_NOTIFY_GITHUB_TOKEN is
+# set, and `glab` for a GitLab host whose entry sets neither token-env nor
+# token-file; set PATH in the environment file to change it.
+Environment=PATH=%h/.local/bin:%h/go/bin:/usr/local/bin:/usr/bin:/bin
+# What the environment file sets overrides Environment=; the "-" makes a
+# missing file no error.
+EnvironmentFile=-%E/claude-notify/%i.env
+# Where `go install` puts the binary by default; change it if yours is elsewhere.
+ExecStart=%h/go/bin/claude-notify daemon --config %E/claude-notify/%i.yaml
+# As for claude-notify.service: the daemon exits non-zero whenever it cannot
+# start, and a cause a restart does not cure restarts it every RestartSec
+# until someone fixes it. A clean stop exits 0.
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

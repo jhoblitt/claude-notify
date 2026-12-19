@@ -107,8 +107,12 @@ func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 		hint(&token, failed)
 		checks = append(checks, token, scopes)
 	}
-	socketCheck, budgetCheck, st, reached := checkDaemon(ctx, v, cfg.Daemon.BudgetFloor)
-	checks = append(checks, socketCheck)
+	own := ownSession()
+	socketCheck, budgetCheck, st, reached := checkDaemon(ctx, v, cfg.Daemon.BudgetFloor, own)
+	checks = append(checks, socketCheck, checkDirectories(v))
+	if shared, ok := checkShared(ctx, v, st, reached); ok {
+		checks = append(checks, shared)
+	}
 	// The budget is the legacy host's: kept when the daemon reads it, or,
 	// with no daemon to ask, when the configuration has it read.
 	legacy := slices.ContainsFunc(hosts, func(h forge.Host) bool { return isLegacy(h.Name) })
@@ -129,11 +133,14 @@ func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 			checks = append(checks, checkPace(h))
 		}
 	}
-	listingCheck, own, listed := checkListing(ctx, e)
+	listingCheck, ownLive, listed := checkListing(ctx, e)
 	hint(&listingCheck, !listed)
 	daemonListing := check{"daemon's live listing", checkWarn, "not available: the daemon was not reached"}
-	if reached {
-		daemonListing = checkDaemonListing(st.Live, own, listed)
+	switch {
+	case reached && unseen(st.Live, own, ownLive):
+		daemonListing = check{"daemon's live listing", checkFail, notThisSession}
+	case reached:
+		daemonListing = checkDaemonListing(st.Live, len(ownLive), listed)
 	}
 	return append(checks, checkHooks(v), listingCheck, daemonListing)
 }
@@ -233,13 +240,14 @@ func checkPace(h *daemon.HostStatus) check {
 }
 
 // checkDaemon asks the daemon for its status, which also carries the
-// GraphQL budget GitHub last reported to it, and returns the status and
+// GraphQL budget GitHub last reported to it, and whether its live listing
+// shows the session own, when own is set; and returns the status and
 // whether the daemon answered.
-func checkDaemon(ctx context.Context, v *viper.Viper, floor int,
+func checkDaemon(ctx context.Context, v *viper.Viper, floor int, own string,
 ) (socket, budget check, st daemon.StatusResult, reached bool) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	st, err := fetchStatus(ctx, v, daemon.StatusBody{})
+	st, err := fetchStatus(ctx, v, daemon.StatusBody{InListing: own})
 	if err != nil {
 		return check{"control socket", checkFail, err.Error()},
 			check{"budget", checkWarn, "not available: the daemon was not reached"}, st, false
@@ -411,17 +419,17 @@ func runsHook(command, sub string) bool {
 }
 
 // checkListing reads the live listing as the deliverer does, in doctor's
-// own environment, and returns how many sessions it shows and whether it
-// could be read.
-func checkListing(ctx context.Context, e edges) (c check, sessions int, read bool) {
+// own environment, and returns the sessions it shows and whether it could
+// be read.
+func checkListing(ctx context.Context, e edges) (c check, live []session.Live, read bool) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	live, err := deliver.LiveLister{Run: e.run}.Live(ctx)
 	if err != nil {
 		slog.DebugContext(ctx, "reading the live listing", slog.Any("error", err))
-		return check{"live listing", checkFail, "not read (" + session.ListingFailure(err) + ")"}, 0, false
+		return check{"live listing", checkFail, "not read (" + session.ListingFailure(err) + ")"}, nil, false
 	}
-	return check{"live listing", checkOK, fmt.Sprintf("parsed, %d live sessions", len(live))}, len(live), true
+	return check{"live listing", checkOK, fmt.Sprintf("parsed, %d live sessions", len(live))}, live, true
 }
 
 // sameEnvironment is the remedy for a daemon whose live listing differs

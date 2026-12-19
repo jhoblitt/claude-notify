@@ -235,7 +235,7 @@ type Host struct {
 // inference reads; with none, no owner is inferred. With no Reflog, no
 // subject is bound as one the account committed to. Events is the log a
 // monitor reads, shared with the deliverer; with none, the daemon keeps one
-// of its own.
+// of its own. StateDir is the directory Store holds, which status reports.
 type Deps struct {
 	Hosts     []Host
 	Store     Store
@@ -249,6 +249,7 @@ type Deps struct {
 	Logger    *slog.Logger
 	Recovery  registry.Recovery
 	Events    *monitor.Log
+	StateDir  string
 }
 
 // Config is the daemon's cadence and limits.

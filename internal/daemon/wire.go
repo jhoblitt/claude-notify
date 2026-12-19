@@ -143,6 +143,10 @@ type StatusBody struct {
 	// Session limits the answer to the session with this id, or else the
 	// one session whose id begins with it.
 	Session string `json:"session,omitzero"`
+	// InListing asks whether the daemon's own live listing shows the
+	// session with this id; LiveStatus's Asked and Listed answer it. An id
+	// session.ValidID refuses is answered as if none were asked about.
+	InListing string `json:"in_listing,omitzero"`
 }
 
 // StatusResult is the body of a status response. Thread names in it are
@@ -184,6 +188,9 @@ type StatusResult struct {
 	// Hosts lists every host the daemon reads, in order; a daemon that
 	// predates hosts never sets it.
 	Hosts []HostStatus `json:"hosts,omitzero"`
+	// StateDir is the state directory the daemon holds, as its
+	// configuration named it; a daemon that predates it never sets it.
+	StateDir string `json:"state_dir,omitzero"`
 }
 
 // HostStatus is one host the daemon reads. Account is the host's account
@@ -238,6 +245,12 @@ type LiveStatus struct {
 	// Missing lists the registered sessions holding bindings that the
 	// listing does not show; no socket digest reaches them.
 	Missing []string `json:"missing,omitzero"`
+	// Asked is set when the request asked about a session's place in the
+	// listing (StatusBody.InListing) and the listing was read; Listed then
+	// says whether it shows that session. A daemon that predates the
+	// question sets neither.
+	Asked  bool `json:"asked,omitzero"`
+	Listed bool `json:"listed,omitzero"`
 }
 
 // SessionStatus is one session's bindings, registration and delivery state.
