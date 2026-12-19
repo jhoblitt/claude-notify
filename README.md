@@ -148,8 +148,9 @@ The daemon needs on its `PATH`:
   configured.
 
 If your sessions use a `CLAUDE_CONFIG_DIR`, the daemon must run with the
-same one, or it sees none of them. Only one daemon runs at a time, so pick
-one of these two ways.
+same one, or it sees none of them. One daemon runs per runtime directory
+and per state directory, so pick one of these two ways; a second account's
+daemon is in [A second account](#a-second-account).
 
 **By hand, to try it.** Stop it with Ctrl-C.
 
@@ -192,6 +193,69 @@ Each check prints `ok`, `warn` or `fail`. The hooks check looks in the
 settings file for the hooks and for the thread-notify plugin;
 [doctor](docs/reference.md#doctor) lists what it reports for each. See
 [The daemon](docs/reference.md#the-daemon) for the rest.
+
+### A second account
+
+A daemon sees only the sessions of the Claude Code configuration directory
+it runs with, so a second account, one with a `CLAUDE_CONFIG_DIR` of its
+own, needs a daemon of its own:
+
+1. Write its configuration file, `~/.config/claude-notify/NAME.yaml`
+   (under `$XDG_CONFIG_HOME` if set). NAME is letters, digits and `_`, so
+   that the file's name is the unit instance's, and not `config`, which is
+   the default daemon's file: a second daemon on it would be refused its
+   control socket and restarted again and again. Give it a `runtime-dir`
+   and a `state-dir` of its own, as absolute paths, and the hosts that
+   account reads; UID is your user id, which `id -u` prints, and the daemon
+   creates both directories:
+
+   ```yaml
+   runtime-dir: /run/user/UID/claude-notify-work   # a directory of its own under $XDG_RUNTIME_DIR
+   state-dir: /home/you/.local/state/claude-notify-work
+   hosts:
+     gitlab.example.com:
+       provider: gitlab
+   ```
+
+2. Write `~/.config/claude-notify/NAME.env`, one `VARIABLE=value` a line,
+   paths in full: that account's `CLAUDE_CONFIG_DIR`, and a `PATH` when
+   `claude`, `git`, `gh` or `glab` is not on the unit's.
+
+   ```sh
+   CLAUDE_CONFIG_DIR=/home/you/.claude-work
+   ```
+
+3. Install the template unit,
+   [contrib/systemd/claude-notify@.service](contrib/systemd/claude-notify@.service),
+   and start the daemon:
+
+   ```sh
+   install -D -m 0644 contrib/systemd/claude-notify@.service ~/.config/systemd/user/claude-notify@.service
+   systemctl --user daemon-reload
+   systemctl --user enable --now claude-notify@NAME
+   ```
+
+4. Set `CLAUDE_NOTIFY_CONFIG` to the file's absolute path in the
+   environment Claude Code gives that account's sessions, for instance
+   where you start `claude` for it:
+
+   ```sh
+   CLAUDE_CONFIG_DIR=$HOME/.claude-work CLAUDE_NOTIFY_CONFIG=$HOME/.config/claude-notify/NAME.yaml claude
+   ```
+
+   A hook process inherits the environment of the `claude` that runs it, so
+   the plugin's hooks, and the `claude-notify` commands its sessions run,
+   get the environment `claude` was started with and reach the second
+   daemon.
+
+5. Install the plugin in that account, as in [The hooks](#the-hooks), from
+   one of its sessions.
+
+6. Check it from a shell with that account's `CLAUDE_CONFIG_DIR`:
+
+   ```sh
+   claude-notify doctor --config ~/.config/claude-notify/NAME.yaml
+   ```
 
 ## Usage
 

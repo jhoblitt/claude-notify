@@ -315,9 +315,18 @@ func stateDir(v *viper.Viper) (string, error) {
 	return filepath.Join(home, ".local", "state", appDir), nil
 }
 
-// socketPath is the control socket under runtime-dir, else under
-// $XDG_RUNTIME_DIR; with neither it is an error.
+// socketPath is the control socket under runtimeDir.
 func socketPath(v *viper.Viper) (string, error) {
+	dir, err := runtimeDir(v)
+	if err != nil {
+		return "", err
+	}
+	return control.SocketPath(dir), nil
+}
+
+// runtimeDir is runtime-dir, else $XDG_RUNTIME_DIR; with neither it is an
+// error.
+func runtimeDir(v *viper.Viper) (string, error) {
 	dir := v.GetString("runtime-dir")
 	if dir == "" {
 		dir = os.Getenv("XDG_RUNTIME_DIR")
@@ -325,7 +334,7 @@ func socketPath(v *viper.Viper) (string, error) {
 	if dir == "" {
 		return "", errNoRuntimeDir
 	}
-	return control.SocketPath(dir), nil
+	return dir, nil
 }
 
 // settingsFile is the Claude Code settings file doctor checks: --settings,

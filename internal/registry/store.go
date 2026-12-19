@@ -236,7 +236,7 @@ func lockDir(dir string) (*os.File, error) {
 		}
 		return nil, fmt.Errorf("opening registry lock in %s: %w", dir, err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockPatiently(f); err != nil {
 		closeErr := f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, errors.Join(fmt.Errorf("registry directory %s: %w", dir, ErrInUse), closeErr)
@@ -244,6 +244,26 @@ func lockDir(dir string) (*os.File, error) {
 		return nil, errors.Join(fmt.Errorf("locking registry directory %s: %w", dir, err), closeErr)
 	}
 	return f, nil
+}
+
+// How long, and how often, lockPatiently tries a lock someone holds.
+const (
+	lockPatience = 100 * time.Millisecond
+	lockRetry    = 5 * time.Millisecond
+)
+
+// lockPatiently takes the exclusive lock on f without blocking, trying again
+// for lockPatience while it is held, so the instant InUse holds its shared
+// lock cannot refuse a store; a store holding it stays as long as it runs.
+func lockPatiently(f *os.File) error {
+	deadline := time.Now().Add(lockPatience)
+	for {
+		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(lockRetry)
+	}
 }
 
 // inRoot runs fn on the registry directory, so no file is reached outside it.

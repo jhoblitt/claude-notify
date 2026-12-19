@@ -174,7 +174,7 @@ var _ = Describe("doctor", func() {
 ok   token: reads as octo-cat
 ok   token scopes: read-only
 ok   control socket: the daemon answered
-ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
+` + defaultDirectories() + `ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
 ok   hooks: all four present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
 ok   daemon's live listing: the daemon sees 2 interactive sessions
@@ -442,7 +442,7 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 ok   token: reads as octo-cat
 ok   token scopes: read-only
 ok   control socket: the daemon answered
-ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
+` + defaultDirectories() + `ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
 warn host toy.test-2J: the daemon has not read its account since 2026-12-09T10:00:00Z; its threads are not read
 ok   hooks: all four present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
@@ -570,7 +570,7 @@ ok   token scopes: read-only
 fail token (toy.test): found, but the account could not be read (other); --log-level debug shows the cause
 fail token scopes (toy.test): no account read
 ok   control socket: the daemon answered
-warn budget: not read yet: no sweep has read a bound thread
+` + defaultDirectories() + `warn budget: not read yet: no sweep has read a bound thread
 warn host toy.test: the daemon has not read its account since ` + st.Hosts[i].Since.Format(time.RFC3339) +
 			`; its threads are not read
 ok   hooks: all four present in ` + settings + `
@@ -712,7 +712,7 @@ ok   token scopes: read-only
 ok   token (toy.example.test): reads as crew; token from Toy's default source
 warn token scopes (toy.example.test): not available: Toy reported no scopes
 ok   control socket: the daemon answered
-ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
+` + defaultDirectories() + `ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z
 ` + line + `ok   hooks: all four present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
 ok   daemon's live listing: the daemon sees 2 interactive sessions
@@ -738,7 +738,7 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 ok   token: reads as crew; token from Toy's default source
 warn token scopes: not available: Toy reported no scopes
 ok   control socket: the daemon answered
-ok   pace (toy.example.test): 60 requests a minute
+` + defaultDirectories() + `ok   pace (toy.example.test): 60 requests a minute
 ok   hooks: all four present in ` + settings + `
 ok   live listing: parsed, 2 live sessions
 ok   daemon's live listing: the daemon sees 2 interactive sessions

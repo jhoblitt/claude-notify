@@ -145,6 +145,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		Clock:     daemon.SystemClock{},
 		Recovery:  rec,
 		Events:    events,
+		StateDir:  absolute(cfg.StateDir),
 	}, cfg.Daemon)
 	if err != nil {
 		return err

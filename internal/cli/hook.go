@@ -75,6 +75,10 @@ type hookOutput struct {
 }
 
 func newHookCmd(v *viper.Viper, e edges, stderr io.Writer) *cobra.Command {
+	// lost is why the file --config or CLAUDE_NOTIFY_CONFIG names could not
+	// be read: the socket it names is unknown, and the default one may be
+	// another daemon's.
+	var lost error
 	cmd := &cobra.Command{
 		Use:   "hook",
 		Short: "Commands Claude Code's hooks run; they always exit 0",
@@ -87,6 +91,9 @@ func newHookCmd(v *viper.Viper, e edges, stderr io.Writer) *cobra.Command {
 			signal.Ignore(syscall.SIGPIPE)
 			if err := configure(cmd, v, stderr); err != nil {
 				slog.SetDefault(slog.New(slog.DiscardHandler))
+				if unread, ok := errors.AsType[*unreadConfig](err); ok && v.GetString("config") != "" {
+					lost = unread
+				}
 			}
 			return nil
 		},
@@ -97,7 +104,7 @@ func newHookCmd(v *viper.Viper, e edges, stderr io.Writer) *cobra.Command {
 			Short: ev.short,
 			Args:  cobra.NoArgs,
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				runHook(cmd.Context(), v, e, ev, cmd.InOrStdin(), cmd.OutOrStdout())
+				runHook(cmd.Context(), v, e, ev, lost, cmd.InOrStdin(), cmd.OutOrStdout())
 				return nil
 			},
 		})
@@ -108,8 +115,10 @@ func newHookCmd(v *viper.Viper, e edges, stderr io.Writer) *cobra.Command {
 
 // runHook reports the event to the daemon, prints the context it answers
 // with, and acknowledges once that is printed. It prints nothing but the
-// harness's one object, logs only at debug level, and never fails.
-func runHook(ctx context.Context, v *viper.Viper, e edges, ev hookEvent, stdin io.Reader, stdout io.Writer) {
+// harness's one object, logs only at debug level, and never fails. With
+// lost set it reaches no daemon, and prints what it prints for one it
+// cannot reach.
+func runHook(ctx context.Context, v *viper.Viper, e edges, ev hookEvent, lost error, stdin io.Reader, stdout io.Writer) {
 	ctx, cancel := context.WithTimeout(ctx, e.hookDeadline)
 	defer cancel()
 	// Claude Code closes stdin once it has written the event; a stdin
@@ -132,7 +141,10 @@ func runHook(ctx context.Context, v *viper.Viper, e edges, ev hookEvent, stdin i
 	// for the acknowledgement.
 	deadline, _ := ctx.Deadline()
 	callCtx, callCancel := context.WithDeadline(ctx, deadline.Add(-e.hookDeadline/5))
-	res, callErr := callHook(callCtx, v, session, body)
+	res, callErr := daemon.HookResult{}, lost
+	if lost == nil {
+		res, callErr = callHook(callCtx, v, session, body)
+	}
 	callCancel()
 	if callErr != nil {
 		slog.DebugContext(ctx, "hook call failed", slog.String("event", ev.use), slog.Any("error", callErr))
