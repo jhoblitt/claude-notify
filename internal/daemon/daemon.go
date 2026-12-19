@@ -129,13 +129,15 @@ type Deliverer interface {
 // *session.Directory. Unconfirmed counts the registrations it restored at
 // start that wait for a live listing; Confirm settles them against one
 // that was read, and returns the ids it made registrations and how many it
-// dropped.
+// dropped. Gone counts the registrations a live listing read through it
+// could forget (session.Directory.Listed).
 //
 //counterfeiter:generate . Directory
 type Directory interface {
 	Register(r session.Registration, source string) (movedFrom string)
 	Get(id string) (session.Registration, bool)
 	Unconfirmed() int
+	Gone() int
 	Confirm(live []session.Live) (confirmed []string, dropped int)
 }
 

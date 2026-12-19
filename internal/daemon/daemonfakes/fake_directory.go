@@ -31,6 +31,15 @@ type FakeDirectory struct {
 		result1 session.Registration
 		result2 bool
 	}
+	GoneStub        func() int
+	goneMutex       sync.RWMutex
+	goneArgsForCall []struct{}
+	goneReturns     struct {
+		result1 int
+	}
+	goneReturnsOnCall map[int]struct {
+		result1 int
+	}
 	RegisterStub        func(session.Registration, string) string
 	registerMutex       sync.RWMutex
 	registerArgsForCall []FakeDirectoryRegisterArgs
@@ -213,6 +222,58 @@ func (fake *FakeDirectory) GetReturnsOnCall(i int, result1 session.Registration,
 		result1 session.Registration
 		result2 bool
 	}{result1, result2}
+}
+
+func (fake *FakeDirectory) Gone() int {
+	fake.goneMutex.Lock()
+	ret, specificReturn := fake.goneReturnsOnCall[len(fake.goneArgsForCall)]
+	fake.goneArgsForCall = append(fake.goneArgsForCall, struct{}{})
+	stub := fake.GoneStub
+	fakeReturns := fake.goneReturns
+	fake.recordInvocation("Gone", []interface{}{})
+	fake.goneMutex.Unlock()
+	if stub != nil {
+		return stub()
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *FakeDirectory) GoneCallCount() int {
+	fake.goneMutex.RLock()
+	defer fake.goneMutex.RUnlock()
+	return len(fake.goneArgsForCall)
+}
+
+func (fake *FakeDirectory) GoneCalls(stub func() int) {
+	fake.goneMutex.Lock()
+	defer fake.goneMutex.Unlock()
+	fake.GoneStub = stub
+}
+
+func (fake *FakeDirectory) GoneReturns(result1 int) {
+	fake.goneMutex.Lock()
+	defer fake.goneMutex.Unlock()
+	fake.GoneStub = nil
+	fake.goneReturns = struct {
+		result1 int
+	}{result1}
+}
+
+func (fake *FakeDirectory) GoneReturnsOnCall(i int, result1 int) {
+	fake.goneMutex.Lock()
+	defer fake.goneMutex.Unlock()
+	fake.GoneStub = nil
+	if fake.goneReturnsOnCall == nil {
+		fake.goneReturnsOnCall = make(map[int]struct {
+			result1 int
+		})
+	}
+	fake.goneReturnsOnCall[i] = struct {
+		result1 int
+	}{result1}
 }
 
 func (fake *FakeDirectory) Register(arg1 session.Registration, arg2 string) string {

@@ -110,7 +110,6 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 		slog.WarnContext(ctx, "events.yaml in the state directory is not a regular file of yours, or could not be "+
 			"read or removed; it is not used and was left as it is", slog.String("state_dir", cfg.StateDir))
 	}
-	lister := deliver.LiveLister{Run: e.run}
 	pol := policy.New(policyHosts(reg, table, cfg), cfg.Policy.Budgets, daemon.GitCommitFinder{})
 	for _, h := range hosts {
 		if !h.Unavailable {
@@ -120,6 +119,7 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	// Beside the control socket, in the directory Listen made the user's
 	// own: the file holds the sessions' socket tokens.
 	dir := session.OpenDirectory(filepath.Join(filepath.Dir(socket), session.RegistrationsFile), slog.Default())
+	lister := dir.ListedThrough(deliver.LiveLister{Run: e.run}, time.Now)
 	infer := inferLookup(cfg)
 	// One log, so a monitor sees what the deliverer does beside the sweep.
 	events := monitor.New(time.Now, monitor.Options{})

@@ -136,7 +136,14 @@ which the system clears at logout or reboot; with `runtime-dir` set to a
 directory on disk, the file stays until the daemon rewrites or removes it.
 The daemon writes the file when a registration is added, changed, moved by
 a `/clear` or dropped, and leaves it when it stops; it holds only
-registrations whose socket is still there.
+registrations whose socket is still there. A registration whose socket is
+gone is forgotten in memory too once a live listing the daemon began to
+read after that session's last hook does not show the session: no frame
+could reach it, and if the session still runs, its next hook registers it
+again. One with no socket is never forgotten so. While the last write of the
+file found a registration whose socket is gone, each sweep reads the
+listing, so the forgetting waits on nothing else reading one; a sweep reads
+no listing for it otherwise.
 
 At start the daemon reads the file back. It drops at once a registration
 whose socket is not there under its process id, and uses one only once a
@@ -251,12 +258,16 @@ session that reads it.
 A failed read of the live session listing (`claude agents --json`) gives
 a `reason` from a set of its own, on `reading the live listing failed`,
 `reading the live listing failed; no frame written`, `reading the live
-listing for status failed` and `reading the live listing to confirm
-restored session registrations failed; tried again each sweep`:
+listing for status failed`, `reading the live listing to confirm
+restored session registrations failed; tried again each sweep` and, at
+debug level, `reading the live listing to forget ended sessions'
+registrations failed`:
 
 | Listing `reason` | The failure |
 |---|---|
 | `not_parseable` | its output is not a listing the daemon can read |
+| `too_large` | its output passed the 4 MiB the daemon keeps of it |
+| `timed_out` | the read's deadline passed before `claude` answered |
 | `exit_status` | `claude` ran and failed |
 | `could_not_run` | `claude` could not be run, or failed in another way |
 
@@ -965,7 +976,7 @@ person to run. That refusal is a guard against accidents, not a security
 control: any process running as you outside the sandbox can reach the
 control socket and the state files.
 
-A binding for a session id the daemon has not seen since it started is
+A binding for a session id that is not registered with the daemon is
 made, with a note: it takes effect when that session next runs a hook or
 its kept registration is confirmed (see [The daemon](#the-daemon)), or
 never, if the id is wrong. An id that is not 1 to 128 letters, digits, `.`,
