@@ -942,3 +942,31 @@ there; `9999` is no number at all in `grp/sub/app`.
   an empty `nodes`, never a `null` node, so no value the issue reads select
   is newly answered as `null`; `project: null` is the one null, for a path
   that is not there.
+
+## I9. A group or project path "-"
+
+No evidence file: made on the disposable instance (GitLab EE 16.11.10) on
+2026-12-19, after the items above, with `curl` as `root`, REST `POST
+/api/v4/groups` and `POST /api/v4/projects`; only the statuses and GitLab's
+messages below were kept. The instance was taken down afterwards.
+
+| Request | Status |
+|---|---|
+| control: group, `path=dashprobe` | `201` |
+| group, `path=-` | `400` |
+| subgroup of `dashprobe`, `path=-` | `400` |
+| project in root's namespace, `path=-` | `400` |
+| project in group `dashprobe`, `path=-` | `400` |
+| control: project in `dashprobe`, `path=a-b` | `201` (`dashprobe/a-b`) |
+| project in `dashprobe`, `path=--` | `400` |
+
+- GitLab's message for a group: `Failed to save group {:path=>["can only
+  include non-accented letters, digits, '_', '-' and '.'. It must not start
+  with '-', end in '.', '.git', or '.atom'.", …]}`; for a project:
+  `{"project_namespace.path": ["can only include non-accented letters,
+  digits, '_', '-' and '.'. It must not start with '-', end in '.', '.git',
+  or '.atom'.", …], "path": […]}`.
+- Settles D42's rule: no group, subgroup or project path can be `-`, nor
+  start with `-`, so a path segment exactly `-` names no group, subgroup or
+  project, and refusing it in every reference form refuses none of those
+  that exists. A user's namespace was not tried.

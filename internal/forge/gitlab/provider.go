@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,9 +16,8 @@ import (
 // maxRef caps a reference's length before it is parsed.
 const maxRef = 2048
 
-// mergeRequests is what a merge request's URL puts between its project's
-// path and its number.
-const mergeRequests = "/-/merge_requests/"
+// scopeMarker is the path segment that ends a project's path in a URL.
+const scopeMarker = "-"
 
 var numberPattern = regexp.MustCompile(`^[1-9]\d{0,9}$`)
 
@@ -36,12 +36,14 @@ func New() *Provider { return &Provider{} }
 // Declaration returns GitLab's declaration.
 func (*Provider) Declaration() forge.Declaration { return Declaration() }
 
-// Recognize reads a merge request's URL under one of hosts' web bases,
-// with or without a page, query or fragment after the number;
-// <host>/<path>!<N> for one of hosts' names, compared without regard to
-// case; and <path>!<N> when hosts holds exactly one host. A URL is judged
-// on its path as written, so an escaped character is refused rather than
-// decoded into a different reference.
+// Recognize reads a merge request's or an issue's URL under one of hosts'
+// web bases, with or without a page, query or fragment after the number;
+// <host>/<path>!<N> and <host>/<path>#<N> for one of hosts' names, compared
+// without regard to case; and <path>!<N> when hosts holds exactly one host.
+// A <path>#<N> with no host is GitHub's form, never read here. A URL is
+// judged on its path as written, so an escaped character is refused rather
+// than decoded into a different reference; and a path holding a segment
+// "-", GitLab's scope marker, is refused in every form.
 func (*Provider) Recognize(s string, hosts []forge.Host) (forge.ThreadRef, bool) {
 	if len(s) > maxRef {
 		return forge.ThreadRef{}, false
@@ -58,24 +60,32 @@ func (*Provider) Recognize(s string, hosts []forge.Host) (forge.ThreadRef, bool)
 		}
 		return forge.ThreadRef{}, false
 	}
-	name, number, ok := strings.Cut(s, "!")
+	space, sigil := Space, "!"
+	if !strings.Contains(s, sigil) {
+		space, sigil = IssueSpace, "#"
+	}
+	name, number, ok := strings.Cut(s, sigil)
 	if !ok {
 		return forge.ThreadRef{}, false
 	}
 	for _, h := range hosts {
 		if prefix, path, ok := strings.Cut(name, "/"); ok && strings.EqualFold(prefix, h.Name) {
-			return threadRef(h.Name, path, number)
+			return threadRef(h.Name, path, space, number)
 		}
 	}
-	if len(hosts) == 1 {
-		return threadRef(hosts[0].Name, name, number)
+	if space == Space && len(hosts) == 1 {
+		return threadRef(hosts[0].Name, name, space, number)
 	}
 	return forge.ThreadRef{}, false
 }
 
-// recognizeURL reads u as a merge request on h: its scheme and host are the
-// web base's, its path starts with the base's path prefix, and what follows
-// is <path>/-/merge_requests/<N>, optionally followed by "/" and more.
+// recognizeURL reads u as a merge request or an issue on h: its scheme and
+// host are the web base's, its path starts with the base's path prefix,
+// and what follows is <path>/-/ and then merge_requests/<N>, issues/<N>,
+// issues/incident/<N> or work_items/<N>, optionally followed by "/" and
+// more in which no segment is the scope marker. Each of the last three
+// names an issue by its number: GitLab writes an incident's and a task's
+// URLs in those forms.
 func recognizeURL(u *url.URL, h forge.Host) (forge.ThreadRef, bool) {
 	base, err := url.Parse(h.WebBase())
 	if err != nil || u.Scheme != base.Scheme || !strings.EqualFold(u.Host, base.Host) {
@@ -85,29 +95,46 @@ func recognizeURL(u *url.URL, h forge.Host) (forge.ThreadRef, bool) {
 	if !ok {
 		return forge.ThreadRef{}, false
 	}
-	path, after, ok := strings.Cut(rest, mergeRequests)
-	if !ok {
+	segments := strings.Split(rest, "/")
+	marker := slices.Index(segments, scopeMarker)
+	if marker < 0 || slices.Contains(segments[marker+1:], scopeMarker) {
 		return forge.ThreadRef{}, false
 	}
-	number, _, _ := strings.Cut(after, "/")
-	return threadRef(h.Name, path, number)
+	path, scoped := strings.Join(segments[:marker], "/"), segments[marker+1:]
+	space := IssueSpace
+	switch {
+	case len(scoped) >= 2 && scoped[0] == "merge_requests":
+		space = Space
+	case len(scoped) >= 3 && scoped[0] == "issues" && scoped[1] == "incident":
+		scoped = scoped[1:]
+	case len(scoped) >= 2 && (scoped[0] == "issues" || scoped[0] == "work_items"):
+	default:
+		return forge.ThreadRef{}, false
+	}
+	return threadRef(h.Name, path, space, scoped[1])
 }
 
-func threadRef(host, path, number string) (forge.ThreadRef, bool) {
-	if !forge.ValidPath(path) || !numberPattern.MatchString(number) {
+func threadRef(host, path, space, number string) (forge.ThreadRef, bool) {
+	if !validPath(path) || !numberPattern.MatchString(number) {
 		return forge.ThreadRef{}, false
 	}
 	n, err := strconv.Atoi(number)
 	if err != nil || n > math.MaxInt32 {
 		return forge.ThreadRef{}, false
 	}
-	return forge.ThreadRef{Host: host, Repo: path, Space: Space, Number: n}, true
+	return forge.ThreadRef{Host: host, Repo: path, Space: space, Number: n}, true
 }
 
-// ValidRef reports whether t names a merge request as GitLab could: the
-// merge request space, a project's path and a number in range.
+// validPath reports whether p is a project's path as GitLab could name one
+// in a reference: a valid path none of whose segments is the scope marker.
+func validPath(p string) bool {
+	return forge.ValidPath(p) && !slices.Contains(strings.Split(p, "/"), scopeMarker)
+}
+
+// ValidRef reports whether t names a merge request or an issue as GitLab
+// could: either space, a project's path and a number in range.
 func (*Provider) ValidRef(t forge.ThreadRef) bool {
-	return t.Space == Space && forge.ValidPath(t.Repo) && t.Number >= 1 && t.Number <= math.MaxInt32
+	return (t.Space == Space || t.Space == IssueSpace) && validPath(t.Repo) && t.Number >= 1 && t.Number <= math.MaxInt32
 }
 
 // DerivedGroups returns nil: GitLab reports no derived subjects.

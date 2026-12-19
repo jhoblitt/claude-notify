@@ -4,10 +4,10 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jhoblitt/claude-notify/badge)](https://scorecard.dev/viewer/?uri=github.com/jhoblitt/claude-notify)
 
 claude-notify tells your Claude Code sessions when something happens on the
-GitHub pull requests and issues, and GitLab merge requests, they work on, so
-they never have to poll. When CI fails, a reviewer asks for changes or a
-pull request is merged, the session gets a *digest*, a short report in fixed
-words:
+GitHub pull requests and issues, and GitLab merge requests and issues, they
+work on, so they never have to poll. When CI fails, a reviewer asks for
+changes or a pull request is merged, the session gets a *digest*, a short
+report in fixed words:
 
 ```text
 [claude-notify prr-3f9a-0042] Automated GitHub activity report, data as of 2026-12-09 18:41 UTC.
@@ -30,7 +30,8 @@ Full state: claude-notify status
 
 Two terms come up throughout:
 
-- A *thread* is a GitHub pull request or issue, or a GitLab merge request.
+- A *thread* is a GitHub pull request or issue, or a GitLab merge request or
+  issue.
   Binding it to a session makes that session its *owner*, the one woken, or
   a *watcher*, which is never woken.
 - A thread *your account opened* is one your account on its host created,

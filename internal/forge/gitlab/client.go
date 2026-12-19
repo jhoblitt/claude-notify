@@ -1,6 +1,6 @@
-// Package gitlab reads merge requests from GitLab. Its client sends only
-// REST GETs and GraphQL queries, only to the API root it was given, and
-// follows no redirect; it never writes.
+// Package gitlab reads merge requests and issues from GitLab. Its client
+// sends only REST GETs and GraphQL queries, only to the API root it was
+// given, and follows no redirect; it never writes.
 package gitlab
 
 import (

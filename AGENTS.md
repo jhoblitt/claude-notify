@@ -74,14 +74,14 @@ pin parts of this; extend them with each new output.
 - `internal/forge`: the neutral types every provider returns, and the provider seam: the declaration and its validation, the provider and client interfaces, the registry; and `Classify`, a failed read's closed reason.
 - `internal/forge/boundary`: the one checked boundary that opening a provider's client, looking up its token and every read pass.
 - `internal/forge/github`: the read-only GitHub client and the token.
-- `internal/forge/gitlab`: the read-only GitLab client, its memory of each merge request's events (a `forge.Memory`, which a restart keeps), its reference forms and `glab`'s token.
+- `internal/forge/gitlab`: the read-only GitLab client of merge requests and issues, its memory of each one's events (a `forge.Memory`, which a restart keeps), its reference forms and `glab`'s token.
 - `internal/forge/pace`: the request pace for a host that reports no rate budget, and the hold a 429 sets.
 - `internal/forge/toy`: a provider only specs use, with its own words and data a spec puts in.
 - `internal/lookup`: which pull requests each live session links, and which of them it created, from its transcripts.
 - `internal/monitor`: the daemon's bounded log of recent events, in memory
   only, and the monitors attached to it.
 - `internal/policy`: wake, hold or drop for each fact; wake budgets; who is named.
-- `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, `state.yaml` also keeping what the daemon learned while it ran (read memory, wake budgets, push memory, holds, digests in flight at a clean stop), and their conversion from the JSON files of earlier releases; and `events.yaml`, the hosts' memories of their merge requests' events, a cache whose rules are in "The state files" in `docs/reference.md`.
+- `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, `state.yaml` also keeping what the daemon learned while it ran (read memory, wake budgets, push memory, holds, digests in flight at a clean stop), and their conversion from the JSON files of earlier releases; and `events.yaml`, the hosts' memories of their merge requests' and issues' events, a cache whose rules are in "The state files" in `docs/reference.md`.
 - `internal/session`: registered sessions and the runtime directory's
   `sessions.json` that keeps them, socket tokens included, across a
   restart; the live listing from `claude agents --json`; the socket writer;
