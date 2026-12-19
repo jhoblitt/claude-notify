@@ -213,6 +213,29 @@ var _ = Describe("a listing's error", func() {
 		Expect(session.ListingReasons()).To(ContainElement(session.ListingFailure(err)))
 	})
 
+	It("is worded, in a closed word, as output too large to keep", func(ctx SpecContext) {
+		runner := &sessionfakes.FakeCommandRunner{}
+		runner.OutputReturns(nil, fmt.Errorf("running claude: %w", session.ErrOutputTooLarge))
+
+		_, err := session.ListLive(ctx, runner)
+
+		Expect(session.ListingFailure(err)).To(Equal(session.ListingTooLarge))
+		Expect(session.ListingReasons()).To(ContainElement(session.ListingFailure(err)))
+	})
+
+	It("is worded, in a closed word, as a read whose deadline passed, however the command ended", func(ctx SpecContext) {
+		passed, cancel := context.WithTimeout(ctx, 0)
+		defer cancel()
+		runErr := exec.CommandContext(ctx, "sh", "-c", "kill -KILL $$").Run()
+		runner := &sessionfakes.FakeCommandRunner{}
+		runner.OutputReturns(nil, fmt.Errorf("running claude: %w", runErr))
+
+		_, err := session.ListLive(passed, runner)
+
+		Expect(session.ListingFailure(err)).To(Equal(session.ListingTimedOut))
+		Expect(session.ListingReasons()).To(ContainElement(session.ListingFailure(err)))
+	})
+
 	It("is worded, in a closed word, as a command that could not run", func(ctx SpecContext) {
 		runner := &sessionfakes.FakeCommandRunner{}
 		runner.OutputReturns(nil, errors.New("exec: claude: not found"))

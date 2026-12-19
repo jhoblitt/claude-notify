@@ -18,8 +18,13 @@ const (
 	StatusWaiting = "waiting"
 )
 
-// ErrListing reports a live listing whose shape is not the verified one.
-var ErrListing = errors.New("unrecognized live-session listing")
+var (
+	// ErrListing reports a live listing whose shape is not the verified one.
+	ErrListing = errors.New("unrecognized live-session listing")
+	// ErrOutputTooLarge is what a CommandRunner's error wraps when the
+	// program's output passed what the runner keeps.
+	ErrOutputTooLarge = errors.New("command output over size limit")
+)
 
 // CommandRunner runs a program and returns its standard output.
 //
@@ -45,10 +50,15 @@ type Live struct {
 	Name       string
 }
 
-// ListLive runs `claude agents --json` through run and parses its output.
+// ListLive runs `claude agents --json` through run and parses its output. A
+// run that fails once ctx's deadline has passed fails with an error that
+// also wraps ctx's, however the command ended.
 func ListLive(ctx context.Context, run CommandRunner) ([]Live, error) {
 	out, err := run.Output(ctx, "claude", "agents", "--json")
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, fmt.Errorf("running claude agents: %w: %w", err, ctxErr)
+		}
 		return nil, fmt.Errorf("running claude agents: %w", err)
 	}
 	return ParseListing(out)
@@ -59,23 +69,30 @@ const (
 	ListingNotRun       = "could_not_run"
 	ListingExitStatus   = "exit_status"
 	ListingNotParseable = "not_parseable"
+	ListingTooLarge     = "too_large"
+	ListingTimedOut     = "timed_out"
 )
 
 // ListingReasons returns every word ListingFailure gives.
 func ListingReasons() []string {
-	return []string{ListingNotParseable, ListingExitStatus, ListingNotRun}
+	return []string{ListingNotParseable, ListingTooLarge, ListingTimedOut, ListingExitStatus, ListingNotRun}
 }
 
 // ListingFailure words in a closed word why reading the live listing failed
 // with err: ListingNotParseable for output ParseListing refused,
-// ListingExitStatus for a command that ran and failed, else ListingNotRun.
-// A log line gives the word, never err's text, which may carry what the
-// command or its runner reported.
+// ListingTooLarge for output the runner would not keep, ListingTimedOut for
+// a read whose deadline passed, ListingExitStatus for a command that ran
+// and failed, else ListingNotRun. A log line gives the word, never err's
+// text, which may carry what the command or its runner reported.
 func ListingFailure(err error) string {
 	var exit *exec.ExitError
 	switch {
 	case errors.Is(err, ErrListing):
 		return ListingNotParseable
+	case errors.Is(err, ErrOutputTooLarge):
+		return ListingTooLarge
+	case errors.Is(err, context.DeadlineExceeded):
+		return ListingTimedOut
 	case errors.As(err, &exit):
 		return ListingExitStatus
 	}

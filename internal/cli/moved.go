@@ -135,7 +135,12 @@ const (
 // Only a value that passes its key's own check is printed; a value left
 // out, or dropped for the entry's, is named on a line of its own, and a list
 // is cut to maxMovedEntries, and says so. A key left null has no value. A
-// file that is not YAML is told to move to one, with the whole block.
+// file that is not YAML is told to move to one, with the whole block, or,
+// when it holds hosts, with the entry to put there or, when they hold a
+// github.com entry, to replace it with, built from it as from a YAML file's.
+// An anchor on a part of
+// a YAML file the steps remove that an alias elsewhere uses is named on a
+// line of its own, since removing it would leave that alias undefined.
 func movedKeysError(file *viper.Viper, name string) error {
 	keys := file.AllKeys()
 	found := map[string]movedValue{}
@@ -154,12 +159,16 @@ func movedKeysError(file *viper.Viper, name string) error {
 	if len(moved) == 0 {
 		return nil
 	}
-	at, err := movedLayoutOf(name)
+	at, err := movedLayoutOf(file, name)
 	if err != nil {
 		return err
 	}
 	entry := gitHubEntry{Provider: github.Declaration().Name, Enabled: at.enabled}
-	var notes []string
+	notes := make([]string, 0, len(at.anchors))
+	for _, a := range at.anchors {
+		notes = append(notes, "&"+a+" is on a part of the file these steps remove, and *"+a+
+			" uses it elsewhere: first write its value in place of each *"+a)
+	}
 	for _, m := range movedKeys {
 		place := "hosts." + legacyHost + "." + m.key
 		old, fromOld := found[m.old]
@@ -198,6 +207,15 @@ func movedKeysError(file *viper.Viper, name string) error {
 	}
 	how, indent, printed := putEntry, 2, any(map[string]gitHubEntry{legacyHost: entry})
 	switch {
+	case !at.yaml && file.InConfig("hosts"):
+		how = ", and only a YAML configuration file (.yaml or .yml) may hold hosts; move the configuration in " +
+			name + " to a YAML file, without them, writing hosts as a block, one host a line, and put this entry " +
+			"under its hosts: key:"
+		if at.entry {
+			how = ", and only a YAML configuration file (.yaml or .yml) may hold hosts; move the configuration in " +
+				name + " to a YAML file, without them, writing hosts as a block, one host a line, and replace the " +
+				legacyHost + " entry under its hosts: key with this one:"
+		}
 	case !at.yaml:
 		how = ", and only a YAML configuration file (.yaml or .yml) may hold hosts; move the configuration in " +
 			name + " to a YAML file, without them, and add to it:"

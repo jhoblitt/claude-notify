@@ -174,8 +174,10 @@ type StatusResult struct {
 	Sweep   SweepStatus `json:"sweep"`
 	// Recovery is what the daemon found when it started.
 	Recovery RecoveryStatus `json:"recovery"`
-	// Orphaned is every session known now to hold facts with no binding.
-	Orphaned []OrphanedPending `json:"orphaned,omitzero"`
+	// Orphaned is every session known now to hold facts with no binding
+	// whose id is a session id; OrphanedUnnamed counts the others.
+	Orphaned        []OrphanedPending `json:"orphaned,omitzero"`
+	OrphanedUnnamed OrphanedUnnamed   `json:"orphaned_unnamed,omitzero"`
 	// WakeAssociations is the legacy host's wake list, never
 	// null, and empty while that host is unavailable.
 	WakeAssociations []string `json:"wake_associations"`
@@ -331,10 +333,19 @@ type RecoveryStatus struct {
 	BindingsRestored bool              `json:"bindings_restored"`
 	StateReset       bool              `json:"state_reset"`
 	Orphaned         []OrphanedPending `json:"orphaned,omitzero"`
+	OrphanedUnnamed  OrphanedUnnamed   `json:"orphaned_unnamed,omitzero"`
 }
 
 // OrphanedPending is a session holding facts with no binding left.
 type OrphanedPending struct {
 	Session string `json:"session"`
 	Facts   int    `json:"facts"`
+}
+
+// OrphanedUnnamed counts the sessions holding facts with no binding whose
+// ids are not session ids, which an earlier release kept facts under, and
+// their facts in all; none is named.
+type OrphanedUnnamed struct {
+	Sessions int `json:"sessions"`
+	Facts    int `json:"facts"`
 }

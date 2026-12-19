@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -228,11 +229,14 @@ var _ = Describe("a restart, for a host's memory of its reads", func() {
 			Expect(os.Remove(path)).To(Succeed())
 			Expect(os.Mkdir(path, 0o700)).To(Succeed())
 			// moved has thread 1 read again, a minute on, which its memory
-			// remembers.
+			// remembers, with a deckhand's comment, which wakes no one and so
+			// waits for the session's next prompt.
+			deckhand := forge.Actor{Login: "stubb", Standing: "deckhand"}
 			moved := func(k int) {
+				at := t0.Add(time.Duration(k) * time.Minute)
 				det := fleetDetection(1)
-				det.UpdatedAt = t0.Add(time.Duration(k) * time.Minute)
-				w.tr.Put(det, toyContent())
+				det.UpdatedAt = at
+				w.tr.Put(det, toyContent(toyComment(fmt.Sprintf("I_%d", k), deckhand, at)))
 				w.clock.advance(time.Minute)
 			}
 			failed := func() int { return strings.Count(w.logs.String(), `"msg":"storing the event memory failed`) }
@@ -243,6 +247,12 @@ var _ = Describe("a restart, for a host's memory of its reads", func() {
 				Expect(statusWith(ctx, w.d, daemon.StatusBody{}).Sweep.Outcome).To(Equal(daemon.SweepOK), "sweep %d", k)
 				resp := w.d.Handle(ctx, request(control.OpHook, sidA, daemon.HookBody{Event: deliver.EventPrompt, Prompt: "go on"}))
 				Expect(resp.OK).To(BeTrue(), "the hook in sweep %d", k)
+				var got daemon.HookResult
+				Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
+				Expect(got.Context).To(SatisfyAll(ContainSubstring("\nfleet/east!1 (proposal you opened)\n"),
+					ContainSubstring("\n- 1 new note from a crew member (deckhand).\n")),
+					"the hook in sweep %d gives the sweep's note", k)
+				Expect(got.Token).NotTo(BeEmpty(), "the hook in sweep %d", k)
 			}
 			writes := ec.writes
 			Expect(w.d.Handle(ctx, request(control.OpAssign, "", toyThreadBody(2, sidB)))).

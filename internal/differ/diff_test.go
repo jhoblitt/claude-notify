@@ -698,20 +698,23 @@ var _ = Describe("Diff of an item created in the same second as the newest one r
 		}))
 	})
 
-	It("lets ties and items submitted late share one kind's growth, newest first", func() {
+	It("lets ties and items submitted late share one kind's growth, ties first, the one read last first", func() {
 		carol := forge.Actor{Login: "carol", Standing: "MEMBER"}
+		dave := forge.Actor{Login: "dave", Standing: "MEMBER"}
 		in := input(func(in *differ.Input) {
 			tiedWindow(in)
 			older := inline("i5")
 			older.Actor = carol
-			in.Content.Items = append(in.Content.Items, older, tied("i8"), tied("i12"))
+			last := tied("i12")
+			last.Actor = dave
+			in.Content.Items = append(in.Content.Items, older, tied("i8"), last)
 			in.Content.Totals[forge.InlineComment] = 31
 		})
 
 		got, _ := diff(in)
 
 		Expect(got).To(Equal([]differ.Fact{
-			{Kind: differ.ItemsAdded, Thread: ref, Actor: bob, Count: 1, ItemKind: forge.InlineComment},
+			{Kind: differ.ItemsAdded, Thread: ref, Actor: dave, Count: 1, ItemKind: forge.InlineComment},
 		}))
 	})
 

@@ -317,6 +317,51 @@ var _ = Describe("hook post-tool-use", func() {
 		Expect(stderr.String()).NotTo(ContainSubstring(toolText))
 	})
 
+	It("asks the next host's provider when the first one's recognition panics", func(ctx SpecContext) {
+		got := okDaemon()
+		edges := cli.TestEdges{HookDeadline: unhurried, Providers: func() (*forge.Registry, []forge.Host) {
+			reg, err := forge.NewRegistry(github.New(), panickyRecognizer{toy.New()})
+			Expect(err).NotTo(HaveOccurred())
+			return reg, []forge.Host{
+				{Name: "toy.test", Provider: "toy", Web: "https://toy.test"},
+				{Name: "github.com", Provider: "github", Web: "https://github.com"},
+			}
+		}}
+
+		Expect(cli.RunWith(ctx, edges, []string{"--log-level", "debug", "hook", "post-tool-use"},
+			strings.NewReader(toolEvent(nil, map[string]any{}, map[string]any{
+				"stdout": "https://github.com/octo/repo/pull/6",
+			})), stdout, stderr)).To(Succeed())
+
+		Expect(stdout.String()).To(BeEmpty())
+		Expect(got()).To(HaveLen(1))
+		Expect(nominateBody(got()[0]).Threads).To(Equal([]daemon.ThreadBody{pr(6)}))
+		Expect(stderr.String()).To(SatisfyAll(
+			ContainSubstring(`"msg":"post-tool-use hook: recognizing a reference panicked; that provider was skipped"`),
+			ContainSubstring(`"provider":"toy"`), ContainSubstring(`"stack":"goroutine `)))
+		Expect(stderr.String()).NotTo(ContainSubstring(toolText))
+	})
+
+	It("says that it panicked, with the stack at debug level, when something other than a provider panics",
+		func(ctx SpecContext) {
+			got := okDaemon()
+			edges := cli.TestEdges{HookDeadline: unhurried, Providers: func() (*forge.Registry, []forge.Host) {
+				panic(toolText)
+			}}
+
+			Expect(cli.RunWith(ctx, edges, []string{"--log-level", "debug", "hook", "post-tool-use"},
+				strings.NewReader(toolEvent(nil, map[string]any{}, map[string]any{
+					"stdout": "https://github.com/octo/repo/pull/6",
+				})), stdout, stderr)).To(Succeed())
+
+			Expect(stdout.String()).To(BeEmpty())
+			Expect(got()).To(BeEmpty())
+			Expect(stderr.String()).To(SatisfyAll(
+				ContainSubstring(`"level":"DEBUG","msg":"post-tool-use hook: panicked; it stopped there"`),
+				ContainSubstring(`"stack":"goroutine `)))
+			Expect(stderr.String()).NotTo(Or(ContainSubstring(toolText), ContainSubstring("a provider's call")))
+		})
+
 	It("gives up on a daemon that accepts and never answers, at its deadline, printing nothing and exiting 0",
 		func(ctx SpecContext) {
 			path := control.SocketPath(runtimeDir())

@@ -84,6 +84,8 @@ type Directory struct {
 	restored map[string]Registration
 	// file is nil for a directory kept in memory only.
 	file *registrationsFile
+	// gone is what Gone returns, set by each write of the file.
+	gone int
 }
 
 // NewDirectory returns an empty Directory kept in memory only.

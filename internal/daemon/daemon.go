@@ -129,13 +129,15 @@ type Deliverer interface {
 // *session.Directory. Unconfirmed counts the registrations it restored at
 // start that wait for a live listing; Confirm settles them against one
 // that was read, and returns the ids it made registrations and how many it
-// dropped.
+// dropped. Gone counts the registrations a live listing read through it
+// could forget (session.Directory.Listed).
 //
 //counterfeiter:generate . Directory
 type Directory interface {
 	Register(r session.Registration, source string) (movedFrom string)
 	Get(id string) (session.Registration, bool)
 	Unconfirmed() int
+	Gone() int
 	Confirm(live []session.Live) (confirmed []string, dropped int)
 }
 
@@ -587,8 +589,8 @@ func (d *Daemon) reportStart(ctx context.Context) {
 	rec := RecoveryStatus{
 		BindingsRestored: d.deps.Recovery.BindingsRestored,
 		StateReset:       d.deps.Recovery.StateReset,
-		Orphaned:         d.orphaned(d.deps.Store.Bindings()),
 	}
+	rec.Orphaned, rec.OrphanedUnnamed = d.orphaned(d.deps.Store.Bindings())
 	if rec.BindingsRestored {
 		d.log.ErrorContext(ctx, "bindings were restored from their backup")
 	}
@@ -600,13 +602,12 @@ func (d *Daemon) reportStart(ctx context.Context) {
 			"an earlier release took the id as given", slog.Int("bindings", n))
 	}
 	for _, o := range rec.Orphaned {
-		// An earlier release kept facts under any id a request named.
-		id := o.Session
-		if !session.ValidID(id) {
-			id = "invalid"
-		}
 		d.log.ErrorContext(ctx, "session holds pending facts and no binding",
-			slog.String("session", id), slog.Int("facts", o.Facts))
+			slog.String("session", o.Session), slog.Int("facts", o.Facts))
+	}
+	if u := rec.OrphanedUnnamed; u.Sessions > 0 {
+		d.log.ErrorContext(ctx, "sessions whose ids are not session ids hold pending facts and no binding",
+			slog.Int("sessions", u.Sessions), slog.Int("facts", u.Facts))
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

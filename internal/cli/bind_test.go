@@ -186,7 +186,7 @@ var _ = Describe("binding commands", func() {
 			"the daemon could not save the change; its log has the cause (store_failed)"),
 	)
 
-	It("binds a session the daemon has not seen, with a one-line note", func(ctx SpecContext) {
+	It("binds a session that is not registered, with a one-line note", func(ctx SpecContext) {
 		startDaemon(func(control.Request) control.Response {
 			return control.Response{OK: true, Outcome: daemon.OutcomeOK, Body: json.RawMessage(`{"not_registered":true}`)}
 		})
@@ -196,7 +196,7 @@ var _ = Describe("binding commands", func() {
 		lines := strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
 		Expect(lines).To(HaveLen(2))
 		Expect(lines[0]).To(Equal("subscribed github.com/o/r#5 for session sess-typo"))
-		Expect(lines[1]).To(Equal("note: the daemon has not seen session sess-typo since it started; " +
+		Expect(lines[1]).To(Equal("note: session sess-typo is not registered with the daemon; " +
 			"the binding takes effect when that session next runs a hook or its kept registration is confirmed " +
 			`(see "The daemon" in the reference; check the id with ` + "`claude-notify status`)"))
 	})

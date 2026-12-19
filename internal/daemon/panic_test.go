@@ -3,6 +3,8 @@ package daemon_test
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -163,6 +165,75 @@ var _ = Describe("a daemon whose provider panics on one host", func() {
 		Entry("a grouping that panicked is none: only the search across the host is made", "DerivedGroups",
 			ContainElement("Derived:@toy-me")),
 	)
+
+	It("logs a check of the provider's own that panics at every call once a sweep at error level, and each "+
+		"other panic of the sweep at debug level without the stack", func(ctx SpecContext) {
+		h.extra = []daemon.Host{{Name: toyHost, Provider: panickyToy{toy.New(), "ValidRef"}, Reader: tr, Account: "toy-me"}}
+		h.rebuild()
+		tr.Put(toyDetection(3), content())
+		links[s1] = []lookup.Reference{{Ref: toyRef(3), Created: true}, {Ref: toyRef(12)}, {Ref: toyRef(13)}}
+		// told counts the panics of ValidRef logged at error level, then at
+		// debug level, and how many lines carry a stack.
+		told := func() (loud, quiet, stacks int) {
+			for line := range strings.Lines(h.logs.String()) {
+				if !strings.Contains(line, `"method":"ValidRef"`) {
+					continue
+				}
+				Expect(line).To(ContainSubstring(`"msg":"a provider's call panicked; it failed"`))
+				switch {
+				case strings.Contains(line, `"level":"ERROR"`):
+					loud++
+				case strings.Contains(line, `"level":"DEBUG"`):
+					quiet++
+				}
+				if strings.Contains(line, `"stack":`) {
+					stacks++
+				}
+			}
+			return loud, quiet, stacks
+		}
+
+		h.cycle(ctx)
+		loud, quiet, stacks := told()
+		Expect(loud).To(Equal(1), "one error line in the first sweep")
+		Expect(quiet).To(BeNumerically(">=", 1), "the sweep's other panics, at debug")
+		Expect(stacks).To(Equal(1), "only the error line carries the stack")
+
+		h.advance(h.cfg.InferEvery)
+		h.cycle(ctx)
+		loud, _, stacks = told()
+		Expect(loud).To(Equal(2), "one more in the next sweep")
+		Expect(stacks).To(Equal(2))
+		Expect(h.logs.String()).NotTo(ContainSubstring("IGNORE"))
+	})
+
+	It("says a check of the provider's own that panics at error level again after each sweep, with no inference "+
+		"round", func(ctx SpecContext) {
+		h.extra = []daemon.Host{{Name: toyHost, Provider: panickyToy{toy.New(), "ValidRef"}, Reader: tr, Account: "toy-me"}}
+		deps := h.deps()
+		deps.Lookup = nil
+		d, err := daemon.New(deps, h.cfg)
+		Expect(err).NotTo(HaveOccurred())
+		body := daemon.NominateBody{Threads: []daemon.ThreadBody{toyThreadBody(3, "")}}
+		nominate := func() {
+			GinkgoHelper()
+			Expect(d.Handle(ctx, nominateRequest(s1, body))).To(HaveField("OK", true))
+		}
+		loud := func() int {
+			return len(slices.DeleteFunc(loudLogs(h.logs.String()), func(l string) bool {
+				return !strings.Contains(l, `"method":"ValidRef"`)
+			}))
+		}
+
+		nominate()
+		nominate()
+		Expect(loud()).To(Equal(1))
+		Expect(d.Cycle(ctx)).To(Succeed())
+		nominate()
+		nominate()
+
+		Expect(loud()).To(Equal(2), "once more after the sweep")
+	})
 
 	DescribeTable("treats a sweep read that panicked as one that failed",
 		func(ctx SpecContext, method string) {

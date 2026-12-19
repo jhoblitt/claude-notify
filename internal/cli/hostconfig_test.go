@@ -696,6 +696,28 @@ hosts:
 			Expect(ghTokenCalls(run)).To(Equal(1))
 			Expect(p.TokenCalls()).To(Equal(1))
 		})
+
+		It("starts with a host whose provider panics making its token source, failing that host's lookups as "+
+			"panicked", func(ctx SpecContext) {
+			b := toy.New()
+			b.Reader("bare.test").SetAccount("bare-me", nil)
+			reg, err := forge.NewRegistry(github.New(), panickyBare{bare{b}, "TokenSource"})
+			Expect(err).NotTo(HaveOccurred())
+			edges.Registry = reg
+			edges.GitHubAPI = newFakeGitHub(nil).URL
+			cfg := mustLoad(ctx, "hosts:\n  github.com: {provider: github}\n  bare.test: {provider: bare}\n")
+
+			hosts, err := cli.DaemonHosts(ctx, edges, cfg)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(hosts).To(HaveLen(2))
+			Expect(hosts[1]).To(HaveField("Account", "bare-me"))
+			for range 2 {
+				err = hosts[1].Prepare(ctx)
+				Expect(err).To(MatchError(forge.ErrPanicked))
+				Expect(forge.Classify(err)).To(Equal(forge.Failure{Reason: forge.ReasonPanicked}))
+			}
+		})
 	})
 
 	It("passes a host's reads through the boundary's checks once, the daemon's own wrapping included",

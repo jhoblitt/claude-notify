@@ -152,6 +152,14 @@ func printStatus(w io.Writer, st daemon.StatusResult, pending bool, reg *forge.R
 	for _, o := range st.Orphaned {
 		fmt.Fprintf(w, "orphaned: session %s holds %d facts and no binding\n", reduced(o.Session), o.Facts)
 	}
+	switch u := st.OrphanedUnnamed; u.Sessions {
+	case 0:
+	case 1:
+		fmt.Fprintf(w, "orphaned: 1 session whose id is not a session id holds %d facts and no binding\n", u.Facts)
+	default:
+		fmt.Fprintf(w, "orphaned: %d sessions whose ids are not session ids hold %d facts and no binding\n",
+			u.Sessions, u.Facts)
+	}
 }
 
 // readsLegacy reports whether the daemon whose hosts these are reads the

@@ -79,9 +79,9 @@ older than the subcommand prints its help to no one. The redirection
 discards the hook's own debug log too: to see it, run `claude-notify hook
 post-tool-use --log-level debug` by hand with an event on standard input. It
 has no timeout, since Claude Code applies none to a background hook; its
-own 2-second deadline bounds it. A provider's recognition of a reference
-that panics in it skips that reference, and the hook still prints nothing
-and exits 0. When `claude-notify` is not on that
+own 2-second deadline bounds it. A provider whose recognition of a
+reference panics in it recognizes nothing there, the next host's provider
+is asked, and the hook still prints nothing and exits 0. When `claude-notify` is not on that
 `PATH`, each of them exits 0 and prints nothing. Its skill,
 [`claude-notify`](../plugins/thread-notify/skills/claude-notify/SKILL.md),
 renders this reference's rules for a session that receives a digest: what
@@ -143,7 +143,14 @@ which the system clears at logout or reboot; with `runtime-dir` set to a
 directory on disk, the file stays until the daemon rewrites or removes it.
 The daemon writes the file when a registration is added, changed, moved by
 a `/clear` or dropped, and leaves it when it stops; it holds only
-registrations whose socket is still there.
+registrations whose socket is still there. A registration whose socket is
+gone is forgotten in memory too once a live listing the daemon began to
+read after that session's last hook does not show the session: no frame
+could reach it, and if the session still runs, its next hook registers it
+again. One with no socket is never forgotten so. While the last write of the
+file found a registration whose socket is gone, each sweep reads the
+listing, so the forgetting waits on nothing else reading one; a sweep reads
+no listing for it otherwise.
 
 At start the daemon reads the file back. It drops at once a registration
 whose socket is not there under its process id, and uses one only once a
@@ -179,7 +186,10 @@ host's reads for the sweep, as any failed lookup does; a provider's check
 of a reference that panics counts the reference not valid that round, and
 its grouping of paths for the backport search counts as no groups. The
 daemon logs `a provider's call panicked; it failed` at error level with the
-host, the call's name and the stack, never the panic's value. A member
+host, the call's name and the stack, never the panic's value. The check of
+a reference and the grouping each log that line at most once for each host
+from the start of one sweep to the start of the next; their other panics in
+that time are logged at debug level, without the stack. A member
 lookup that panics is counted as not made, so its thread is decided at a
 later sweep, and a daemon of one host whose account read panics exits with
 the reason `panicked`. `doctor` shows a panic in a host's
@@ -277,12 +287,16 @@ session that reads it.
 A failed read of the live session listing (`claude agents --json`) gives
 a `reason` from a set of its own, on `reading the live listing failed`,
 `reading the live listing failed; no frame written`, `reading the live
-listing for status failed` and `reading the live listing to confirm
-restored session registrations failed; tried again each sweep`:
+listing for status failed`, `reading the live listing to confirm
+restored session registrations failed; tried again each sweep` and, at
+debug level, `reading the live listing to forget ended sessions'
+registrations failed`:
 
 | Listing `reason` | The failure |
 |---|---|
 | `not_parseable` | its output is not a listing the daemon can read |
+| `too_large` | its output passed the 4 MiB the daemon keeps of it |
+| `timed_out` | the read's deadline passed before `claude` answered |
 | `exit_status` | `claude` ran and failed |
 | `could_not_run` | `claude` could not be run, or failed in another way |
 
@@ -934,10 +948,20 @@ a note). An old key
 the entry also sets is named on a line of its own: `wake-associations is
 dropped, as the github.com entry already sets wake, whose value the entry
 keeps`; and an entry's value that is not valid: `the github.com entry's wake
-holds a value that is not valid, so the entry leaves it out`. For a file
-that is not YAML, the line says `and only a YAML configuration file (.yaml
-or .yml) may hold hosts; move the configuration in FILE to a YAML file,
-without them, and add to it:` and the whole `hosts:` block follows.
+holds a value that is not valid, so the entry leaves it out`. An anchor on
+an old key or on the github.com entry being replaced that an alias
+elsewhere in the file uses is named too, since removing it would leave the
+alias undefined: `&people is on a part of the file these steps remove, and
+*people uses it elsewhere: first write its value in place of each *people`.
+For a file that is not YAML, the line says `and only a YAML configuration
+file (.yaml or .yml) may hold hosts; move the configuration in FILE to a
+YAML file, without them, and add to it:` and the whole `hosts:` block
+follows; when that file holds `hosts` already, it says `move the
+configuration in FILE to a YAML file, without them, writing hosts as a
+block, one host a line, and put this entry under its hosts: key:` and the
+entry follows, or, when they hold a github.com entry, `… and replace the
+github.com entry under its hosts: key with this one:` and the entry follows,
+built from that entry as from a YAML file's, its `enabled` kept.
 
 A value is printed only when it passes its key's own checks. An old key
 whose value does not is named on a line of its own: `trusted-repos holds a
@@ -982,17 +1006,24 @@ person to run. That refusal is a guard against accidents, not a security
 control: any process running as you outside the sandbox can reach the
 control socket and the state files.
 
-A binding for a session id the daemon has not seen since it started is
+A binding for a session id that is not registered with the daemon is
 made, with a note: it takes effect when that session next runs a hook or
 its kept registration is confirmed (see [The daemon](#the-daemon)), or
 never, if the id is wrong. An id that is not 1 to 128 letters, digits, `.`,
 `_` and `-`, which a Claude Code session's id always is, is refused as not
 valid whether a hook, one of these commands or `assign` sends it, and the
-daemon logs the refusal without the id. An earlier release kept any id: a
-binding under such an id is dropped at start (see
-[The state files](#the-state-files)), a registration in `sessions.json`
-under one is dropped too, and pending facts under one are reported in the
-log at start under the word `invalid`.
+daemon logs the refusal without the id. A binding change that the
+bindings' own rules refuse is refused as not valid too, and the daemon logs
+`binding change refused as not valid` with its error, which names no
+session and no thread. An earlier release kept any id: a binding under such
+an id is dropped at start (see [The state files](#the-state-files)), a
+registration in `sessions.json` under one is dropped too, a wake budget
+kept under one is forgotten, and the sessions holding pending facts under
+such ids are reported together, naming none of them: at start the daemon
+logs `sessions whose ids are not session ids hold pending facts and no
+binding` with their number as `sessions` and their facts as `facts`, and
+`status` prints `orphaned: N sessions whose ids are not session ids hold M
+facts and no binding`.
 
 ### Owner inference
 
@@ -1526,8 +1557,8 @@ sets them.
 `claude-notify monitor` shows, as it happens, what the daemon generates,
 decides, queues and delivers, for every session: one line per event, until
 you interrupt it (Ctrl-C ends it with no error). It is for a person at a
-terminal: no hook and no skill gives its output to a session, and its lines
-carry only fixed words and reduced names, as a digest does.
+terminal: no hook and no skill gives its output to a session, and the
+daemon composes each of its lines, as the end of this section says.
 
 ```text
 16:42:07 fact     rook/rook#19027        CI on head a1b6251: PASSED.
@@ -1595,8 +1626,14 @@ written; and, for a thread, the wake budget is spent. Each is shown when it
 begins or changes, not at every sweep while it lasts: a `waiting` line once
 for a session while one reason holds it back, a budget `held` line once for
 a thread while the budget refuses it, and the listing line once until a
-listing is read. When the state ends, as when a frame goes, and later
-begins again, it is shown again.
+listing is read. When the state ends and later begins again, it is shown
+again. A session's reason ends when nothing holds its frames back any more,
+as when a frame goes, or when another reason takes its place. A thread's
+budget refusal lasts through the frames that go for the session's other
+threads: it ends when the budget allows the thread; when no wake fact waits
+for the session and no frame is in flight; or when the session is not
+registered, is in bypass-permissions mode, is not in the live listing, or
+is held back by a turn that ended without a stop.
 
 ```sh
 claude-notify monitor                       # the last 50 events, then each as it happens
@@ -1629,9 +1666,9 @@ names none, it fails. A daemon older than the command does not know the
 request, and `monitor` exits with ``the running daemon is older than this
 command and cannot be monitored; restart it with `claude-notify daemon` ``.
 
-The daemon composes every line: its own fixed words, a fact in a digest's
-words under a digest's naming and trust rules, and names reduced to
-`[A-Za-z0-9._/-]`. The kind is colored, and the time dimmed, only when
+The daemon composes every line: its own fixed words, counts and times, a
+fact in a digest's words under a digest's naming and trust rules, and names
+reduced to `[A-Za-z0-9._/-]`. The kind is colored, and the time dimmed, only when
 standard output is a terminal and `NO_COLOR` is not set.
 
 ## doctor

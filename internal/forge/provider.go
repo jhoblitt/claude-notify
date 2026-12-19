@@ -152,6 +152,17 @@ func (r *Registry) Names() []string {
 // registered provider once, with only its own hosts, until one recognizes
 // s.
 func (r *Registry) Recognize(s string, hosts []Host) (ThreadRef, bool) {
+	return r.RecognizeWith(hosts, func(_ string, p Provider, hosts []Host) (ThreadRef, bool) {
+		return p.Recognize(s, hosts)
+	})
+}
+
+// RecognizeWith is Recognize with each provider asked through ask, which is
+// given the provider's name, the provider and its own hosts, and returns
+// what the provider recognized.
+func (r *Registry) RecognizeWith(hosts []Host, ask func(name string, p Provider, hosts []Host) (ThreadRef, bool)) (
+	ThreadRef, bool,
+) {
 	var order []string
 	groups := map[string][]Host{}
 	for _, h := range hosts {
@@ -165,7 +176,7 @@ func (r *Registry) Recognize(s string, hosts []Host) (ThreadRef, bool) {
 		if !ok {
 			continue
 		}
-		if ref, ok := p.Recognize(s, groups[name]); ok {
+		if ref, ok := ask(name, p, groups[name]); ok {
 			return ref, true
 		}
 	}

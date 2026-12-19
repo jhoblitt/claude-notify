@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/digest"
@@ -40,6 +41,10 @@ type hostState struct {
 	memoryKept uint64
 	// log takes the error line of a check of the provider's own that panics.
 	log *slog.Logger
+	// validRefTold and groupsTold are set once a panic of ValidRef or of
+	// DerivedGroups has been logged at error level since the last sweep
+	// began (recoverCheck); Cycle clears them.
+	validRefTold, groupsTold atomic.Bool
 
 	// d.mu guards account, unavailable, since, outcome, budget and skipped.
 	// account is what the reads that name an account send; unavailable is

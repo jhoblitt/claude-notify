@@ -29,9 +29,12 @@ type Delivered struct {
 	LabelsUnknown bool
 
 	// NewestItemAt is the latest creation time of any item seen. An unseen
-	// item created earlier is an older item entering the read's window; one
-	// created in the same instant is new as far as its kind's total grew,
-	// or always where the read gives no total for its kind.
+	// item created later is new. One created in the same instant, and an
+	// older one of a kind that can be submitted late, are new while the
+	// growth in their kind's total that the later items do not explain
+	// lasts, shared between them, ties first; where the read gives no total
+	// for its kind, every one created in the same instant is new and no
+	// older one is. Any other older item is one entering the read's window.
 	NewestItemAt time.Time
 	// GreenSince is when HeadOID was first seen green: a check passed and
 	// nothing failed, is running or is queued. Zero while it is not green.

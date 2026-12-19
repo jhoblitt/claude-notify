@@ -406,6 +406,8 @@ func (d *Daemon) stored(ctx context.Context, err error) control.Response {
 	case errors.Is(err, registry.ErrNotOwner):
 		return refuse(OutcomeNotOwner)
 	case errors.Is(err, registry.ErrInvalid):
+		// The registry's errors name no session and no thread.
+		d.log.WarnContext(ctx, "binding change refused as not valid", slog.Any("error", err))
 		return refuse(OutcomeInvalid)
 	}
 	d.log.ErrorContext(ctx, "binding change failed", slog.Any("error", err))
@@ -663,9 +665,10 @@ func (d *Daemon) status(ctx context.Context, req StatusBody) (st StatusResult, o
 			out.OtherRegisteredNames[r.ID] = name
 		}
 	}
-	out.Orphaned = d.orphaned(bindings)
+	out.Orphaned, out.OrphanedUnnamed = d.orphaned(bindings)
 	if out.Session != "" {
 		out.Orphaned = slices.DeleteFunc(out.Orphaned, func(o OrphanedPending) bool { return o.Session != out.Session })
+		out.OrphanedUnnamed = OrphanedUnnamed{}
 	}
 	if req.Pending {
 		out.Pending = true
@@ -820,18 +823,29 @@ func fit(out StatusResult, shown []SessionStatus) (kept []SessionStatus, leftOut
 	return keep(n), len(shown) - n
 }
 
-// orphaned returns the sessions that hold facts with no binding.
-func (d *Daemon) orphaned(bindings []registry.Binding) []OrphanedPending {
-	var out []OrphanedPending
+// orphaned returns the sessions that hold facts with no binding: by id
+// those whose id is a session id, and counted together, unnamed, the others,
+// under which an earlier release kept facts for any id a request named.
+func (d *Daemon) orphaned(bindings []registry.Binding) ([]OrphanedPending, OrphanedUnnamed) {
+	var (
+		out     []OrphanedPending
+		unnamed OrphanedUnnamed
+	)
 	for _, id := range d.deps.Store.PendingSessions() {
 		if slices.ContainsFunc(bindings, func(b registry.Binding) bool { return b.Session == id }) {
 			continue
 		}
-		if n := len(d.deps.Store.Pending(id)); n > 0 {
+		n := len(d.deps.Store.Pending(id))
+		switch {
+		case n == 0:
+		case session.ValidID(id):
 			out = append(out, OrphanedPending{Session: id, Facts: n})
+		default:
+			unnamed.Sessions++
+			unnamed.Facts += n
 		}
 	}
-	return out
+	return out, unnamed
 }
 
 // bindingStatus is b as status shows it; its host is left out when it is

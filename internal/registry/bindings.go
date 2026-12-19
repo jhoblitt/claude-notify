@@ -168,7 +168,10 @@ func (d bindingsDoc) owner(t forge.ThreadRef) int {
 // validate checks the invariants Bind enforces, so a file that breaks them
 // is not used. It returns the index of the first binding that breaks one
 // and, in fixed words, what it breaks; -1 when none does. A foreign
-// binding is passed over: the decode drops it once the rest is valid.
+// binding is passed over, whatever other rule it breaks, and the decode
+// drops it once the rest is valid: no session can ever hold it, so it is
+// dead either way, and refusing the start over it would keep the daemon
+// down for a binding nothing could use.
 func (d bindingsDoc) validate() (index int, reason string) {
 	type pair struct {
 		session string

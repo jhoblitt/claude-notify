@@ -289,6 +289,26 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 			Expect(r.Holds()).To(Equal(holds()))
 		})
 
+		It("keep no session's wakes under an id that is not a session id, when set or when read", func() {
+			const notAnID = "not a session id!"
+			m := policyMemory()
+			m.Wakes.Sessions[notAnID] = []registry.Wake{{At: t9}}
+
+			s.SetPolicyMemory(m)
+
+			Expect(s.PolicyMemory()).To(Equal(policyMemory()), "dropped when set")
+			Expect(s.Close()).To(Succeed())
+			Expect(stateFile()).NotTo(ContainSubstring(notAnID))
+
+			planted := strings.Replace(stateFile(), "\n  sessions:\n    s1:\n", "\n  sessions:\n    '"+notAnID+"':\n", 1)
+			Expect(planted).To(ContainSubstring(notAnID))
+			Expect(os.WriteFile(filepath.Join(dir, "state.yaml"), []byte(planted), 0o600)).To(Succeed())
+			r := open(dir)
+			want := policyMemory()
+			want.Wakes.Sessions = nil
+			Expect(r.PolicyMemory()).To(Equal(want), "dropped when read")
+		})
+
 		It("make a write due when one is learned or a push forgotten or seen again a day later, "+
 			"and not when a wake is forgotten or a push seen again sooner", func() {
 			Expect(s.Flush()).To(Succeed())
@@ -480,7 +500,8 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 			mem.Host, mem.NodeID = strings.ToLower(b.Thread.Host), b.NodeID
 			pm := registry.PolicyMemory{
 				Wakes: registry.Wakes{
-					Sessions: map[string][]registry.Wake{g.next(): {generated[registry.Wake](g)}},
+					// A session's id, since the store keeps no wakes under another key.
+					Sessions: map[string][]registry.Wake{b.Session: {generated[registry.Wake](g)}},
 					Threads:  map[forge.ThreadRef][]time.Time{b.Thread: generated[[]time.Time](g)},
 					Exempt:   map[forge.ThreadRef]time.Time{b.Thread: generated[time.Time](g)},
 				},

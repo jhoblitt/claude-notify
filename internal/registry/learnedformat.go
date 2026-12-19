@@ -303,6 +303,10 @@ func (s *Store) boundNode(k memoryKey) bool {
 func loadPolicyMemory(stored *storedState) PolicyMemory {
 	var out PolicyMemory
 	for id, ws := range stored.Wakes.Sessions {
+		// An earlier release kept a budget under any id a request named.
+		if !validSessionID(id) {
+			continue
+		}
 		for _, w := range ws {
 			out.Wakes.Sessions = setIn(out.Wakes.Sessions, id, append(out.Wakes.Sessions[id], Wake(w)))
 		}

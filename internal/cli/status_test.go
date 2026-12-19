@@ -49,6 +49,7 @@ var _ = Describe("status", func() {
 				},
 			}},
 			Orphaned:         []daemon.OrphanedPending{{Session: "gone", Facts: 4}},
+			OrphanedUnnamed:  daemon.OrphanedUnnamed{Sessions: 2, Facts: 3},
 			Live:             daemon.LiveStatus{Read: true, Interactive: 1},
 			WakeAssociations: []string{"OWNER", "MEMBER", "COLLABORATOR"},
 		})
@@ -66,6 +67,7 @@ session sess-1 registered pid 4242 mode default
   delivery: 3 waiting (1 wake), 2 in flight, 1 undelivered, retry 2026-12-09T11:00:00Z
   digest written via socket: 2 facts since 2026-12-09T10:00:00Z
 orphaned: session gone holds 4 facts and no binding
+orphaned: 2 sessions whose ids are not session ids hold 3 facts and no binding
 `))
 	})
 
