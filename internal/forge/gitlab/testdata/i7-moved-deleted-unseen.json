@@ -1,0 +1,1390 @@
+{
+  "confidential": {
+    "issue": "grp/sub/app#10",
+    "made": [
+      {
+        "method": "POST",
+        "path": "/api/v4/projects/1/issues",
+        "as": "alice",
+        "request_body": {
+          "title": "i7 confidential"
+        },
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HWH5Q5EYH3T8SYRQG2RV\",\"version\":\"1\"}"
+        },
+        "body": {
+          "id": 11,
+          "iid": 10,
+          "project_id": 1,
+          "title": "i7 confidential",
+          "description": null,
+          "state": "opened",
+          "created_at": "2026-12-19T21:15:32.294Z",
+          "updated_at": "2026-12-19T21:15:32.294Z",
+          "closed_at": null,
+          "closed_by": null,
+          "labels": [],
+          "milestone": null,
+          "assignees": [],
+          "author": {
+            "id": 3,
+            "username": "alice",
+            "name": "alice",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/alice"
+          },
+          "type": "ISSUE",
+          "assignee": null,
+          "user_notes_count": 0,
+          "merge_requests_count": 0,
+          "upvotes": 0,
+          "downvotes": 0,
+          "due_date": null,
+          "confidential": false,
+          "discussion_locked": null,
+          "issue_type": "issue",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/10",
+          "time_stats": {
+            "time_estimate": 0,
+            "total_time_spent": 0,
+            "human_time_estimate": null,
+            "human_total_time_spent": null
+          },
+          "task_completion_status": {
+            "count": 0,
+            "completed_count": 0
+          },
+          "blocking_issues_count": 0,
+          "has_tasks": true,
+          "task_status": "",
+          "_links": {
+            "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/10",
+            "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/10/notes",
+            "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/10/award_emoji",
+            "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+            "closed_as_duplicate_of": null
+          },
+          "references": {
+            "short": "#10",
+            "relative": "#10",
+            "full": "grp/sub/app#10"
+          },
+          "severity": "UNKNOWN",
+          "subscribed": true,
+          "moved_to_id": null,
+          "service_desk_reply_to": null
+        },
+        "at": "2026-12-19T21:15:32.339377255Z"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v4/projects/1/issues/10/notes",
+        "as": "dave",
+        "request_body": {
+          "body": "i7 comment by dave before"
+        },
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HY2GMPBE56C2DKJ4YPC9\",\"version\":\"1\"}"
+        },
+        "body": {
+          "id": 21,
+          "type": null,
+          "body": "i7 comment by dave before",
+          "attachment": null,
+          "author": {
+            "id": 6,
+            "username": "dave",
+            "name": "dave",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/dave"
+          },
+          "created_at": "2026-12-19T21:15:33.877Z",
+          "updated_at": "2026-12-19T21:15:33.877Z",
+          "system": false,
+          "noteable_id": 11,
+          "noteable_type": "Issue",
+          "project_id": 1,
+          "resolvable": false,
+          "confidential": false,
+          "internal": false,
+          "noteable_iid": 10,
+          "commands_changes": {}
+        },
+        "at": "2026-12-19T21:15:33.897165472Z"
+      },
+      {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "dave",
+        "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { id fullPath issue(iid: $i) { iid state updatedAt confidential moved movedTo { iid webUrl } } } }",
+        "variables": {
+          "i": "10",
+          "p": "grp/sub/app"
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HY49CWCN9FX64Y2ZH84Z\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "project": {
+              "id": "gid://gitlab/Project/1",
+              "fullPath": "grp/sub/app",
+              "issue": {
+                "iid": "10",
+                "state": "opened",
+                "updatedAt": "2026-12-19T21:15:32Z",
+                "confidential": false,
+                "moved": false,
+                "movedTo": null
+              }
+            }
+          }
+        },
+        "at": "2026-12-19T21:15:33.933000588Z"
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v4/projects/1/issues/10",
+        "as": "alice",
+        "request_body": {
+          "confidential": true
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HZMAZ5ZSEM5D24G3TVJP\",\"version\":\"1\"}"
+        },
+        "body": {
+          "id": 11,
+          "iid": 10,
+          "project_id": 1,
+          "title": "i7 confidential",
+          "description": null,
+          "state": "opened",
+          "created_at": "2026-12-19T21:15:32.294Z",
+          "updated_at": "2026-12-19T21:15:35.465Z",
+          "closed_at": null,
+          "closed_by": null,
+          "labels": [],
+          "milestone": null,
+          "assignees": [],
+          "author": {
+            "id": 3,
+            "username": "alice",
+            "name": "alice",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/alice"
+          },
+          "type": "ISSUE",
+          "assignee": null,
+          "user_notes_count": 1,
+          "merge_requests_count": 0,
+          "upvotes": 0,
+          "downvotes": 0,
+          "due_date": null,
+          "confidential": true,
+          "discussion_locked": null,
+          "issue_type": "issue",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/10",
+          "time_stats": {
+            "time_estimate": 0,
+            "total_time_spent": 0,
+            "human_time_estimate": null,
+            "human_total_time_spent": null
+          },
+          "task_completion_status": {
+            "count": 0,
+            "completed_count": 0
+          },
+          "blocking_issues_count": 0,
+          "has_tasks": true,
+          "task_status": "",
+          "_links": {
+            "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/10",
+            "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/10/notes",
+            "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/10/award_emoji",
+            "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+            "closed_as_duplicate_of": null
+          },
+          "references": {
+            "short": "#10",
+            "relative": "#10",
+            "full": "grp/sub/app#10"
+          },
+          "severity": "UNKNOWN",
+          "subscribed": true,
+          "moved_to_id": null,
+          "service_desk_reply_to": null
+        },
+        "at": "2026-12-19T21:15:35.51335333Z"
+      }
+    ],
+    "reads": {
+      "dave": {
+        "batch": {
+          "method": "POST",
+          "path": "/api/graphql",
+          "as": "dave",
+          "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+          "variables": {
+            "i0": [
+              "10"
+            ],
+            "p0": [
+              "gid://gitlab/Project/1"
+            ]
+          },
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json; charset=utf-8",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M88NQGFFBMPNAP8ER9YM\",\"version\":\"1\"}"
+          },
+          "body": {
+            "data": {
+              "currentUser": {
+                "username": "dave"
+              },
+              "a0": {
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/Project/1",
+                    "fullPath": "grp/sub/app",
+                    "issues": {
+                      "nodes": []
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "at": "2026-12-19T21:16:49.850225396Z"
+        },
+        "content": {
+          "method": "POST",
+          "path": "/api/graphql",
+          "as": "dave",
+          "query": "query($p: [ID!]!, $i: [String!]!, $n: Int!) {\n  currentUser { username }\n  projects(ids: $p) { nodes { id fullPath issues(iids: $i) { nodes {\n    iid\n    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {\n      id createdAt lastEditedAt lastEditedBy { username } system\n      author { username bot } maxAccessLevelOfAuthor position { positionType }\n    } }\n  } } } }\n}",
+          "variables": {
+            "i": [
+              "10"
+            ],
+            "n": 50,
+            "p": [
+              "gid://gitlab/Project/1"
+            ]
+          },
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json; charset=utf-8",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8HJQX7MH914563P68ET\",\"version\":\"1\"}"
+          },
+          "body": {
+            "data": {
+              "currentUser": {
+                "username": "dave"
+              },
+              "projects": {
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/Project/1",
+                    "fullPath": "grp/sub/app",
+                    "issues": {
+                      "nodes": []
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "at": "2026-12-19T21:16:50.132518569Z"
+        },
+        "project_issue": {
+          "method": "POST",
+          "path": "/api/graphql",
+          "as": "dave",
+          "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { id fullPath issue(iid: $i) { iid state updatedAt confidential moved movedTo { iid webUrl } } } }",
+          "variables": {
+            "i": "10",
+            "p": "grp/sub/app"
+          },
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json; charset=utf-8",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M89TQMPJNN801NNK6A79\",\"version\":\"1\"}"
+          },
+          "body": {
+            "data": {
+              "project": {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issue": null
+              }
+            }
+          },
+          "at": "2026-12-19T21:16:49.881850418Z"
+        },
+        "resolve": {
+          "method": "POST",
+          "path": "/api/graphql",
+          "as": "dave",
+          "query": "query($path: ID!, $iid: String!) {\n  currentUser { username }\n  project(fullPath: $path) { id fullPath issues(iids: [$iid]) { nodes { ...issueSnapshot } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+          "variables": {
+            "iid": "10",
+            "path": "grp/sub/app"
+          },
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json; charset=utf-8",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M87NQWPCZDVNSW829N98\",\"version\":\"1\"}"
+          },
+          "body": {
+            "data": {
+              "currentUser": {
+                "username": "dave"
+              },
+              "project": {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issues": {
+                  "nodes": []
+                }
+              }
+            }
+          },
+          "at": "2026-12-19T21:16:49.813371905Z"
+        },
+        "resource_state_events": {
+          "method": "GET",
+          "path": "/api/v4/projects/1/issues/10/resource_state_events",
+          "as": "dave",
+          "status": 404,
+          "headers": {
+            "Content-Type": "application/json",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8GTA8PW9K4HXFC9415A\",\"version\":\"1\"}"
+          },
+          "body": {
+            "message": "404 Not found"
+          },
+          "at": "2026-12-19T21:16:50.098720743Z"
+        },
+        "rest_issue": {
+          "method": "GET",
+          "path": "/api/v4/projects/1/issues/10",
+          "as": "dave",
+          "status": 404,
+          "headers": {
+            "Content-Type": "application/json",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8ATC4CF8213QEFQAK3R\",\"version\":\"1\"}"
+          },
+          "body": {
+            "message": "404 Not found"
+          },
+          "at": "2026-12-19T21:16:49.909766121Z"
+        }
+      },
+      "notify": {
+        "batch": {
+          "method": "POST",
+          "path": "/api/graphql",
+          "as": "notify",
+          "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+          "variables": {
+            "i0": [
+              "10"
+            ],
+            "p0": [
+              "gid://gitlab/Project/1"
+            ]
+          },
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json; charset=utf-8",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8CXKNV1T2XZMSCMDARQ\",\"version\":\"1\"}"
+          },
+          "body": {
+            "data": {
+              "currentUser": {
+                "username": "notify"
+              },
+              "a0": {
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/Project/1",
+                    "fullPath": "grp/sub/app",
+                    "issues": {
+                      "nodes": [
+                        {
+                          "iid": "10",
+                          "state": "opened",
+                          "updatedAt": "2026-12-19T21:15:35Z",
+                          "userNotesCount": 1,
+                          "author": {
+                            "username": "alice"
+                          },
+                          "labels": {
+                            "pageInfo": {
+                              "hasNextPage": false,
+                              "endCursor": null
+                            },
+                            "nodes": []
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "at": "2026-12-19T21:16:49.996705704Z"
+        },
+        "project_issue": {
+          "method": "POST",
+          "path": "/api/graphql",
+          "as": "notify",
+          "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { id fullPath issue(iid: $i) { iid state updatedAt confidential moved movedTo { iid webUrl } } } }",
+          "variables": {
+            "i": "10",
+            "p": "grp/sub/app"
+          },
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json; charset=utf-8",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8EC3H09D6F1RT3AM5K4\",\"version\":\"1\"}"
+          },
+          "body": {
+            "data": {
+              "project": {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issue": {
+                  "iid": "10",
+                  "state": "opened",
+                  "updatedAt": "2026-12-19T21:15:35Z",
+                  "confidential": true,
+                  "moved": false,
+                  "movedTo": null
+                }
+              }
+            }
+          },
+          "at": "2026-12-19T21:16:50.030537403Z"
+        },
+        "resolve": {
+          "method": "POST",
+          "path": "/api/graphql",
+          "as": "notify",
+          "query": "query($path: ID!, $iid: String!) {\n  currentUser { username }\n  project(fullPath: $path) { id fullPath issues(iids: [$iid]) { nodes { ...issueSnapshot } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+          "variables": {
+            "iid": "10",
+            "path": "grp/sub/app"
+          },
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json; charset=utf-8",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8BP9AJ5A6AE6VCSV0HE\",\"version\":\"1\"}"
+          },
+          "body": {
+            "data": {
+              "currentUser": {
+                "username": "notify"
+              },
+              "project": {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issues": {
+                  "nodes": [
+                    {
+                      "iid": "10",
+                      "state": "opened",
+                      "updatedAt": "2026-12-19T21:15:35Z",
+                      "userNotesCount": 1,
+                      "author": {
+                        "username": "alice"
+                      },
+                      "labels": {
+                        "pageInfo": {
+                          "hasNextPage": false,
+                          "endCursor": null
+                        },
+                        "nodes": []
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "at": "2026-12-19T21:16:49.949132523Z"
+        },
+        "rest_issue": {
+          "method": "GET",
+          "path": "/api/v4/projects/1/issues/10",
+          "as": "notify",
+          "status": 200,
+          "headers": {
+            "Content-Type": "application/json",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8FE8VY4ZABMPR72Z75X\",\"version\":\"1\"}"
+          },
+          "body": {
+            "id": 11,
+            "iid": 10,
+            "project_id": 1,
+            "title": "i7 confidential",
+            "description": null,
+            "state": "opened",
+            "created_at": "2026-12-19T21:15:32.294Z",
+            "updated_at": "2026-12-19T21:15:35.465Z",
+            "closed_at": null,
+            "closed_by": null,
+            "labels": [],
+            "milestone": null,
+            "assignees": [],
+            "author": {
+              "id": 3,
+              "username": "alice",
+              "name": "alice",
+              "state": "active",
+              "locked": false,
+              "avatar_url": null,
+              "web_url": "https://gitlab.instance.invalid:8943/alice"
+            },
+            "type": "ISSUE",
+            "assignee": null,
+            "user_notes_count": 1,
+            "merge_requests_count": 0,
+            "upvotes": 0,
+            "downvotes": 0,
+            "due_date": null,
+            "confidential": true,
+            "discussion_locked": null,
+            "issue_type": "issue",
+            "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/10",
+            "time_stats": {
+              "time_estimate": 0,
+              "total_time_spent": 0,
+              "human_time_estimate": null,
+              "human_total_time_spent": null
+            },
+            "task_completion_status": {
+              "count": 0,
+              "completed_count": 0
+            },
+            "blocking_issues_count": 0,
+            "has_tasks": true,
+            "task_status": "",
+            "_links": {
+              "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/10",
+              "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/10/notes",
+              "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/10/award_emoji",
+              "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+              "closed_as_duplicate_of": null
+            },
+            "references": {
+              "short": "#10",
+              "relative": "#10",
+              "full": "grp/sub/app#10"
+            },
+            "severity": "UNKNOWN",
+            "subscribed": false,
+            "moved_to_id": null,
+            "service_desk_reply_to": null
+          },
+          "at": "2026-12-19T21:16:50.073946255Z"
+        }
+      }
+    }
+  },
+  "deleted": {
+    "issue": "grp/sub/app#9",
+    "made": [
+      {
+        "method": "POST",
+        "path": "/api/v4/projects/1/issues",
+        "as": "alice",
+        "request_body": {
+          "title": "i7 to be deleted"
+        },
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HQR632RDXV1YM8DK77EH\",\"version\":\"1\"}"
+        },
+        "body": {
+          "id": 10,
+          "iid": 9,
+          "project_id": 1,
+          "title": "i7 to be deleted",
+          "description": null,
+          "state": "opened",
+          "created_at": "2026-12-19T21:15:27.402Z",
+          "updated_at": "2026-12-19T21:15:27.402Z",
+          "closed_at": null,
+          "closed_by": null,
+          "labels": [],
+          "milestone": null,
+          "assignees": [],
+          "author": {
+            "id": 3,
+            "username": "alice",
+            "name": "alice",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/alice"
+          },
+          "type": "ISSUE",
+          "assignee": null,
+          "user_notes_count": 0,
+          "merge_requests_count": 0,
+          "upvotes": 0,
+          "downvotes": 0,
+          "due_date": null,
+          "confidential": false,
+          "discussion_locked": null,
+          "issue_type": "issue",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/9",
+          "time_stats": {
+            "time_estimate": 0,
+            "total_time_spent": 0,
+            "human_time_estimate": null,
+            "human_total_time_spent": null
+          },
+          "task_completion_status": {
+            "count": 0,
+            "completed_count": 0
+          },
+          "blocking_issues_count": 0,
+          "has_tasks": true,
+          "task_status": "",
+          "_links": {
+            "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/9",
+            "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/9/notes",
+            "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/9/award_emoji",
+            "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+            "closed_as_duplicate_of": null
+          },
+          "references": {
+            "short": "#9",
+            "relative": "#9",
+            "full": "grp/sub/app#9"
+          },
+          "severity": "UNKNOWN",
+          "subscribed": true,
+          "moved_to_id": null,
+          "service_desk_reply_to": null
+        },
+        "at": "2026-12-19T21:15:27.457965183Z"
+      },
+      {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { id fullPath issue(iid: $i) { iid state updatedAt confidential moved movedTo { iid webUrl } } } }",
+        "variables": {
+          "i": "9",
+          "p": "grp/sub/app"
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HS9ZTN1XHM5Y1EBY4HAA\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "project": {
+              "id": "gid://gitlab/Project/1",
+              "fullPath": "grp/sub/app",
+              "issue": {
+                "iid": "9",
+                "state": "opened",
+                "updatedAt": "2026-12-19T21:15:27Z",
+                "confidential": false,
+                "moved": false,
+                "movedTo": null
+              }
+            }
+          }
+        },
+        "at": "2026-12-19T21:15:28.998614172Z"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v4/projects/1/issues/9",
+        "as": "root",
+        "status": 204,
+        "headers": {
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HSB6KAGGJS27ZXN88KTA\",\"version\":\"1\"}"
+        },
+        "at": "2026-12-19T21:15:29.080215129Z"
+      }
+    ],
+    "reads": {
+      "batch": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "i0": [
+            "9"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M83YE5J7NVNHCDVVP0J7\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": []
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:16:49.698307538Z"
+      },
+      "project_issue": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { id fullPath issue(iid: $i) { iid state updatedAt confidential moved movedTo { iid webUrl } } } }",
+        "variables": {
+          "i": "9",
+          "p": "grp/sub/app"
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8529S39PTGX780Y2FQ0\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "project": {
+              "id": "gid://gitlab/Project/1",
+              "fullPath": "grp/sub/app",
+              "issue": null
+            }
+          }
+        },
+        "at": "2026-12-19T21:16:49.729566575Z"
+      },
+      "resolve": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($path: ID!, $iid: String!) {\n  currentUser { username }\n  project(fullPath: $path) { id fullPath issues(iids: [$iid]) { nodes { ...issueSnapshot } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "iid": "9",
+          "path": "grp/sub/app"
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M82VA26SPG2K9BXMFZAZ\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "project": {
+              "id": "gid://gitlab/Project/1",
+              "fullPath": "grp/sub/app",
+              "issues": {
+                "nodes": []
+              }
+            }
+          }
+        },
+        "at": "2026-12-19T21:16:49.662162252Z"
+      },
+      "resource_state_events": {
+        "method": "GET",
+        "path": "/api/v4/projects/1/issues/9/resource_state_events",
+        "as": "notify",
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M86V9FSNJTZPPCMMHAZQ\",\"version\":\"1\"}"
+        },
+        "body": {
+          "message": "404 Not found"
+        },
+        "at": "2026-12-19T21:16:49.780712539Z"
+      },
+      "rest_issue": {
+        "method": "GET",
+        "path": "/api/v4/projects/1/issues/9",
+        "as": "notify",
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M861F0S3B0H3BD3EJXM6\",\"version\":\"1\"}"
+        },
+        "body": {
+          "message": "404 Not found"
+        },
+        "at": "2026-12-19T21:16:49.754826231Z"
+      }
+    }
+  },
+  "item": "I7",
+  "moved": {
+    "made": [
+      {
+        "method": "POST",
+        "path": "/api/v4/projects/2/members",
+        "as": "root",
+        "request_body": {
+          "access_level": 30,
+          "user_id": 4
+        },
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HJFW4DP3PFMYS4JCC5FK\",\"version\":\"1\"}"
+        },
+        "body": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob",
+          "access_level": 30,
+          "created_at": "2026-12-19T21:15:22.044Z",
+          "created_by": {
+            "id": 1,
+            "username": "root",
+            "name": "Administrator",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/root"
+          },
+          "expires_at": null,
+          "email": "bob@example.invalid",
+          "membership_state": "active"
+        },
+        "at": "2026-12-19T21:15:22.111385548Z"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v4/projects/1/issues",
+        "as": "alice",
+        "request_body": {
+          "title": "i7 to be moved"
+        },
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HJKZ1A9229G7Y3T0YAAS\",\"version\":\"1\"}"
+        },
+        "body": {
+          "id": 8,
+          "iid": 8,
+          "project_id": 1,
+          "title": "i7 to be moved",
+          "description": null,
+          "state": "opened",
+          "created_at": "2026-12-19T21:15:22.154Z",
+          "updated_at": "2026-12-19T21:15:22.154Z",
+          "closed_at": null,
+          "closed_by": null,
+          "labels": [],
+          "milestone": null,
+          "assignees": [],
+          "author": {
+            "id": 3,
+            "username": "alice",
+            "name": "alice",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/alice"
+          },
+          "type": "ISSUE",
+          "assignee": null,
+          "user_notes_count": 0,
+          "merge_requests_count": 0,
+          "upvotes": 0,
+          "downvotes": 0,
+          "due_date": null,
+          "confidential": false,
+          "discussion_locked": null,
+          "issue_type": "issue",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/8",
+          "time_stats": {
+            "time_estimate": 0,
+            "total_time_spent": 0,
+            "human_time_estimate": null,
+            "human_total_time_spent": null
+          },
+          "task_completion_status": {
+            "count": 0,
+            "completed_count": 0
+          },
+          "blocking_issues_count": 0,
+          "has_tasks": true,
+          "task_status": "",
+          "_links": {
+            "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/8",
+            "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/8/notes",
+            "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/8/award_emoji",
+            "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+            "closed_as_duplicate_of": null
+          },
+          "references": {
+            "short": "#8",
+            "relative": "#8",
+            "full": "grp/sub/app#8"
+          },
+          "severity": "UNKNOWN",
+          "subscribed": true,
+          "moved_to_id": null,
+          "service_desk_reply_to": null
+        },
+        "at": "2026-12-19T21:15:22.203537409Z"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v4/projects/1/issues/8/move",
+        "as": "bob",
+        "request_body": {
+          "to_project_id": 2
+        },
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82HM5RZVN2M1JDP1EFWF1V\",\"version\":\"1\"}"
+        },
+        "body": {
+          "id": 9,
+          "iid": 1,
+          "project_id": 2,
+          "title": "i7 to be moved",
+          "description": null,
+          "state": "opened",
+          "created_at": "2026-12-19T21:15:22.154Z",
+          "updated_at": "2026-12-19T21:15:23.801Z",
+          "closed_at": null,
+          "closed_by": null,
+          "labels": [],
+          "milestone": null,
+          "assignees": [],
+          "author": {
+            "id": 3,
+            "username": "alice",
+            "name": "alice",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/alice"
+          },
+          "type": "ISSUE",
+          "assignee": null,
+          "user_notes_count": 0,
+          "merge_requests_count": 0,
+          "upvotes": 0,
+          "downvotes": 0,
+          "due_date": null,
+          "confidential": false,
+          "discussion_locked": null,
+          "issue_type": "issue",
+          "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/issues/1",
+          "time_stats": {
+            "time_estimate": 0,
+            "total_time_spent": 0,
+            "human_time_estimate": null,
+            "human_total_time_spent": null
+          },
+          "task_completion_status": {
+            "count": 0,
+            "completed_count": 0
+          },
+          "blocking_issues_count": 0,
+          "has_tasks": true,
+          "task_status": "",
+          "_links": {
+            "self": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/1",
+            "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/1/notes",
+            "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/1/award_emoji",
+            "project": "https://gitlab.instance.invalid:8943/api/v4/projects/2",
+            "closed_as_duplicate_of": null
+          },
+          "references": {
+            "short": "#1",
+            "relative": "notify/own#1",
+            "full": "notify/own#1"
+          },
+          "severity": "UNKNOWN",
+          "subscribed": true,
+          "moved_to_id": null,
+          "service_desk_reply_to": null
+        },
+        "at": "2026-12-19T21:15:24.075140337Z"
+      }
+    ],
+    "new": "notify/own#1",
+    "old": "grp/sub/app#8",
+    "reads": {
+      "batch": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "i0": [
+            "8"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M7WEZB0BAYB78RZE93VE\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "8",
+                        "state": "closed",
+                        "updatedAt": "2026-12-19T21:15:23Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:16:49.466126635Z"
+      },
+      "new_issue_rest": {
+        "method": "GET",
+        "path": "/api/v4/projects/2/issues/1",
+        "as": "notify",
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M81JY41X7GKBXQT6T640\",\"version\":\"1\"}"
+        },
+        "body": {
+          "id": 9,
+          "iid": 1,
+          "project_id": 2,
+          "title": "i7 to be moved",
+          "description": null,
+          "state": "opened",
+          "created_at": "2026-12-19T21:15:22.154Z",
+          "updated_at": "2026-12-19T21:15:23.801Z",
+          "closed_at": null,
+          "closed_by": null,
+          "labels": [],
+          "milestone": null,
+          "assignees": [],
+          "author": {
+            "id": 3,
+            "username": "alice",
+            "name": "alice",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/alice"
+          },
+          "type": "ISSUE",
+          "assignee": null,
+          "user_notes_count": 0,
+          "merge_requests_count": 0,
+          "upvotes": 0,
+          "downvotes": 0,
+          "due_date": null,
+          "confidential": false,
+          "discussion_locked": null,
+          "issue_type": "issue",
+          "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/issues/1",
+          "time_stats": {
+            "time_estimate": 0,
+            "total_time_spent": 0,
+            "human_time_estimate": null,
+            "human_total_time_spent": null
+          },
+          "task_completion_status": {
+            "count": 0,
+            "completed_count": 0
+          },
+          "blocking_issues_count": 0,
+          "has_tasks": true,
+          "task_status": "",
+          "_links": {
+            "self": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/1",
+            "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/1/notes",
+            "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/1/award_emoji",
+            "project": "https://gitlab.instance.invalid:8943/api/v4/projects/2",
+            "closed_as_duplicate_of": null
+          },
+          "references": {
+            "short": "#1",
+            "relative": "#1",
+            "full": "notify/own#1"
+          },
+          "severity": "UNKNOWN",
+          "subscribed": false,
+          "moved_to_id": null,
+          "service_desk_reply_to": null
+        },
+        "at": "2026-12-19T21:16:49.627359727Z"
+      },
+      "project_issue": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { id fullPath issue(iid: $i) { iid state updatedAt confidential moved movedTo { iid webUrl } } } }",
+        "variables": {
+          "i": "8",
+          "p": "grp/sub/app"
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M7XTYZJQGG1YRGYNECRA\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "project": {
+              "id": "gid://gitlab/Project/1",
+              "fullPath": "grp/sub/app",
+              "issue": {
+                "iid": "8",
+                "state": "closed",
+                "updatedAt": "2026-12-19T21:15:23Z",
+                "confidential": false,
+                "moved": true,
+                "movedTo": {
+                  "iid": "1",
+                  "webUrl": "https://gitlab.instance.invalid:8943/notify/own/-/issues/1"
+                }
+              }
+            }
+          }
+        },
+        "at": "2026-12-19T21:16:49.509042305Z"
+      },
+      "resolve": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($path: ID!, $iid: String!) {\n  currentUser { username }\n  project(fullPath: $path) { id fullPath issues(iids: [$iid]) { nodes { ...issueSnapshot } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "iid": "8",
+          "path": "grp/sub/app"
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M7V7JB8KEWQXZPAKRE07\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "project": {
+              "id": "gid://gitlab/Project/1",
+              "fullPath": "grp/sub/app",
+              "issues": {
+                "nodes": [
+                  {
+                    "iid": "8",
+                    "state": "closed",
+                    "updatedAt": "2026-12-19T21:15:23Z",
+                    "userNotesCount": 0,
+                    "author": {
+                      "username": "alice"
+                    },
+                    "labels": {
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      },
+                      "nodes": []
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "at": "2026-12-19T21:16:49.422721991Z"
+      },
+      "resource_state_events": {
+        "method": "GET",
+        "path": "/api/v4/projects/1/issues/8/resource_state_events",
+        "as": "notify",
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/8/resource_state_events?eventable_id=8&id=1&page=1&per_page=20>; rel=\"first\", <https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/8/resource_state_events?eventable_id=8&id=1&page=1&per_page=20>; rel=\"last\"",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M80JFR7H19QD4E96XRRQ\",\"version\":\"1\"}",
+          "X-Page": "1",
+          "X-Per-Page": "20",
+          "X-Total": "1",
+          "X-Total-Pages": "1"
+        },
+        "body": [
+          {
+            "id": 9,
+            "user": {
+              "id": 4,
+              "username": "bob",
+              "name": "bob",
+              "state": "active",
+              "locked": false,
+              "avatar_url": null,
+              "web_url": "https://gitlab.instance.invalid:8943/bob"
+            },
+            "created_at": "2026-12-19T21:15:23.873Z",
+            "resource_type": "Issue",
+            "resource_id": 8,
+            "state": "closed"
+          }
+        ],
+        "at": "2026-12-19T21:16:49.586218796Z"
+      },
+      "rest_issue": {
+        "method": "GET",
+        "path": "/api/v4/projects/1/issues/8",
+        "as": "notify",
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M7Z593RPWM3EQ7SFYQ9K\",\"version\":\"1\"}"
+        },
+        "body": {
+          "id": 8,
+          "iid": 8,
+          "project_id": 1,
+          "title": "i7 to be moved",
+          "description": null,
+          "state": "closed",
+          "created_at": "2026-12-19T21:15:22.154Z",
+          "updated_at": "2026-12-19T21:15:23.900Z",
+          "closed_at": "2026-12-19T21:15:23.859Z",
+          "closed_by": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "labels": [],
+          "milestone": null,
+          "assignees": [],
+          "author": {
+            "id": 3,
+            "username": "alice",
+            "name": "alice",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/alice"
+          },
+          "type": "ISSUE",
+          "assignee": null,
+          "user_notes_count": 0,
+          "merge_requests_count": 0,
+          "upvotes": 0,
+          "downvotes": 0,
+          "due_date": null,
+          "confidential": false,
+          "discussion_locked": null,
+          "issue_type": "issue",
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/8",
+          "time_stats": {
+            "time_estimate": 0,
+            "total_time_spent": 0,
+            "human_time_estimate": null,
+            "human_total_time_spent": null
+          },
+          "task_completion_status": {
+            "count": 0,
+            "completed_count": 0
+          },
+          "blocking_issues_count": 0,
+          "has_tasks": true,
+          "task_status": "",
+          "_links": {
+            "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/8",
+            "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/8/notes",
+            "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/8/award_emoji",
+            "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+            "closed_as_duplicate_of": null
+          },
+          "references": {
+            "short": "#8",
+            "relative": "#8",
+            "full": "grp/sub/app#8"
+          },
+          "severity": "UNKNOWN",
+          "subscribed": false,
+          "moved_to_id": 9,
+          "service_desk_reply_to": null
+        },
+        "at": "2026-12-19T21:16:49.553981339Z"
+      }
+    }
+  }
+}

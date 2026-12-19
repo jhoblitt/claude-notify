@@ -1,0 +1,1634 @@
+{
+  "as": "notify",
+  "item": "I5",
+  "queries": [
+    {
+      "name": "issue snapshot, 1 issue aliases",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "i0": [
+            "1",
+            "2",
+            "3"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D8WNBGHKEVM7X62GZA7G\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 55,
+              "limit": 250
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.130959884Z"
+      }
+    },
+    {
+      "name": "issue snapshot, 2 issue aliases",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n  a1: projects(ids: $p1) { nodes { id fullPath issues(iids: $i1) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "i0": [
+            "1",
+            "2",
+            "3"
+          ],
+          "i1": [
+            "1",
+            "2",
+            "3"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ],
+          "p1": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D8YBNW00A79HTN23AKGQ\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 105,
+              "limit": 250
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a1": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.186000042Z"
+      }
+    },
+    {
+      "name": "issue snapshot, 3 issue aliases",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!, $p2: [ID!]!, $i2: [String!]!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n  a1: projects(ids: $p1) { nodes { id fullPath issues(iids: $i1) { nodes { ...issueSnapshot } } } }\n  a2: projects(ids: $p2) { nodes { id fullPath issues(iids: $i2) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "i0": [
+            "1",
+            "2",
+            "3"
+          ],
+          "i1": [
+            "1",
+            "2",
+            "3"
+          ],
+          "i2": [
+            "1",
+            "2",
+            "3"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ],
+          "p1": [
+            "gid://gitlab/Project/1"
+          ],
+          "p2": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D902EX6B0W4B01X503SM\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 155,
+              "limit": 250
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a1": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a2": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.292263337Z"
+      }
+    },
+    {
+      "name": "issue snapshot, 4 issue aliases",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!, $p2: [ID!]!, $i2: [String!]!, $p3: [ID!]!, $i3: [String!]!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n  a1: projects(ids: $p1) { nodes { id fullPath issues(iids: $i1) { nodes { ...issueSnapshot } } } }\n  a2: projects(ids: $p2) { nodes { id fullPath issues(iids: $i2) { nodes { ...issueSnapshot } } } }\n  a3: projects(ids: $p3) { nodes { id fullPath issues(iids: $i3) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "i0": [
+            "1",
+            "2",
+            "3"
+          ],
+          "i1": [
+            "1",
+            "2",
+            "3"
+          ],
+          "i2": [
+            "1",
+            "2",
+            "3"
+          ],
+          "i3": [
+            "1",
+            "2",
+            "3"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ],
+          "p1": [
+            "gid://gitlab/Project/1"
+          ],
+          "p2": [
+            "gid://gitlab/Project/1"
+          ],
+          "p3": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D93CFGKWZQMYV3W0B0N0\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 205,
+              "limit": 250
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a1": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a2": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a3": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.373997123Z"
+      }
+    },
+    {
+      "name": "issue snapshot, 1 issue alias, 1 issue asked",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "i0": [
+            "1"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D95YGJFR3N7RJXJC7PQK\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 55,
+              "limit": 250
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.423753417Z"
+      }
+    },
+    {
+      "name": "merge request snapshot, 1 merge request aliases",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  a0: projects(ids: $p0) { nodes { id fullPath mergeRequests(iids: $i0) { nodes { ...snapshot } } } }\n}\nfragment snapshot on MergeRequest {\n  iid state draft updatedAt diffHeadSha userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n  approvedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n  headPipeline { sha status mergeRequestEventType }\n}\n",
+        "variables": {
+          "i0": [
+            "1"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D97GKGADSK6NP5ERVN4W\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 77,
+              "limit": 250
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "mergeRequests": {
+                    "nodes": [
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "draft": false,
+                        "updatedAt": "2026-12-19T21:11:13Z",
+                        "diffHeadSha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "approvedBy": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "headPipeline": {
+                          "sha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                          "status": "FAILED",
+                          "mergeRequestEventType": "DETACHED"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.508550432Z"
+      }
+    },
+    {
+      "name": "merge request snapshot, 2 merge request aliases",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  a0: projects(ids: $p0) { nodes { id fullPath mergeRequests(iids: $i0) { nodes { ...snapshot } } } }\n  a1: projects(ids: $p1) { nodes { id fullPath mergeRequests(iids: $i1) { nodes { ...snapshot } } } }\n}\nfragment snapshot on MergeRequest {\n  iid state draft updatedAt diffHeadSha userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n  approvedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n  headPipeline { sha status mergeRequestEventType }\n}\n",
+        "variables": {
+          "i0": [
+            "1"
+          ],
+          "i1": [
+            "1"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ],
+          "p1": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D9A48GVHPYNCXDWMB4VE\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 149,
+              "limit": 250
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "mergeRequests": {
+                    "nodes": [
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "draft": false,
+                        "updatedAt": "2026-12-19T21:11:13Z",
+                        "diffHeadSha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "approvedBy": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "headPipeline": {
+                          "sha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                          "status": "FAILED",
+                          "mergeRequestEventType": "DETACHED"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a1": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "mergeRequests": {
+                    "nodes": [
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "draft": false,
+                        "updatedAt": "2026-12-19T21:11:13Z",
+                        "diffHeadSha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "approvedBy": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "headPipeline": {
+                          "sha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                          "status": "FAILED",
+                          "mergeRequestEventType": "DETACHED"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.577887811Z"
+      }
+    },
+    {
+      "name": "mixed, 1 merge request alias and 1 issue alias",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  a0: projects(ids: $p0) { nodes { id fullPath mergeRequests(iids: $i0) { nodes { ...snapshot } } } }\n  a1: projects(ids: $p1) { nodes { id fullPath issues(iids: $i1) { nodes { ...issueSnapshot } } } }\n}\nfragment snapshot on MergeRequest {\n  iid state draft updatedAt diffHeadSha userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n  approvedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n  headPipeline { sha status mergeRequestEventType }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "i0": [
+            "1"
+          ],
+          "i1": [
+            "1",
+            "2",
+            "3"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ],
+          "p1": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D9CADTBJG7J7SSBDN2SK\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 127,
+              "limit": 250
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "mergeRequests": {
+                    "nodes": [
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "draft": false,
+                        "updatedAt": "2026-12-19T21:11:13Z",
+                        "diffHeadSha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "approvedBy": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "headPipeline": {
+                          "sha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                          "status": "FAILED",
+                          "mergeRequestEventType": "DETACHED"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a1": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.655257043Z"
+      }
+    },
+    {
+      "name": "mixed, 1 merge request alias and 2 issue aliases",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p0: [ID!]!, $i0: [String!]!, $p1: [ID!]!, $i1: [String!]!, $p2: [ID!]!, $i2: [String!]!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  a0: projects(ids: $p0) { nodes { id fullPath mergeRequests(iids: $i0) { nodes { ...snapshot } } } }\n  a1: projects(ids: $p1) { nodes { id fullPath issues(iids: $i1) { nodes { ...issueSnapshot } } } }\n  a2: projects(ids: $p2) { nodes { id fullPath issues(iids: $i2) { nodes { ...issueSnapshot } } } }\n}\nfragment snapshot on MergeRequest {\n  iid state draft updatedAt diffHeadSha userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n  approvedBy(first: 100) { pageInfo { hasNextPage endCursor } nodes { id } }\n  headPipeline { sha status mergeRequestEventType }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "i0": [
+            "1"
+          ],
+          "i1": [
+            "1",
+            "2",
+            "3"
+          ],
+          "i2": [
+            "1",
+            "2",
+            "3"
+          ],
+          "p0": [
+            "gid://gitlab/Project/1"
+          ],
+          "p1": [
+            "gid://gitlab/Project/1"
+          ],
+          "p2": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D9EQJ455XFVSA8DJ14RF\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 177,
+              "limit": 250
+            },
+            "a0": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "mergeRequests": {
+                    "nodes": [
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "draft": false,
+                        "updatedAt": "2026-12-19T21:11:13Z",
+                        "diffHeadSha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "approvedBy": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        },
+                        "headPipeline": {
+                          "sha": "fd00bc5d545172b44d89d7129c63aeb0dd9e9419",
+                          "status": "FAILED",
+                          "mergeRequestEventType": "DETACHED"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a1": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "a2": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "3",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "2",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      },
+                      {
+                        "iid": "1",
+                        "state": "opened",
+                        "updatedAt": "2026-12-19T21:11:12Z",
+                        "userNotesCount": 0,
+                        "author": {
+                          "username": "alice"
+                        },
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.737281071Z"
+      }
+    },
+    {
+      "name": "issue content, notes(last: 50)",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p: [ID!]!, $i: [String!]!, $n: Int!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  projects(ids: $p) { nodes { id fullPath issues(iids: $i) { nodes {\n    iid\n    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {\n      id createdAt lastEditedAt lastEditedBy { username } system\n      author { username bot } maxAccessLevelOfAuthor position { positionType }\n    } }\n  } } } }\n}",
+        "variables": {
+          "i": [
+            "1"
+          ],
+          "n": 50,
+          "p": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D9H9MSRBC920SXPT3RE9\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 69,
+              "limit": 250
+            },
+            "projects": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "1",
+                        "notes": {
+                          "pageInfo": {
+                            "hasPreviousPage": false
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.786450959Z"
+      }
+    },
+    {
+      "name": "issue content, notes(last: 100)",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p: [ID!]!, $i: [String!]!, $n: Int!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  projects(ids: $p) { nodes { id fullPath issues(iids: $i) { nodes {\n    iid\n    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {\n      id createdAt lastEditedAt lastEditedBy { username } system\n      author { username bot } maxAccessLevelOfAuthor position { positionType }\n    } }\n  } } } }\n}",
+        "variables": {
+          "i": [
+            "1"
+          ],
+          "n": 100,
+          "p": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D9JTA7SVANDVMDTWHY8M\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 85,
+              "limit": 250
+            },
+            "projects": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/Project/1",
+                  "fullPath": "grp/sub/app",
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "1",
+                        "notes": {
+                          "pageInfo": {
+                            "hasPreviousPage": false
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.827498595Z"
+      }
+    },
+    {
+      "name": "issue label page",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($p: [ID!]!, $i: [String!]!, $after: String!) {\n  queryComplexity { score limit }\n  projects(ids: $p) { nodes { issues(iids: $i) { nodes {\n    iid\n    labels(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { title } }\n  } } } }\n}",
+        "variables": {
+          "after": "eyJpZCI6IjEifQ",
+          "i": [
+            "1"
+          ],
+          "p": [
+            "gid://gitlab/Project/1"
+          ]
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D9M3BAF03B77GGZQJDWX\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "queryComplexity": {
+              "score": 39,
+              "limit": 250
+            },
+            "projects": {
+              "nodes": [
+                {
+                  "issues": {
+                    "nodes": [
+                      {
+                        "iid": "1",
+                        "labels": {
+                          "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                          },
+                          "nodes": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.865975963Z"
+      }
+    },
+    {
+      "name": "issue resolve, project(fullPath:) issues(iids:)",
+      "response": {
+        "method": "POST",
+        "path": "/api/graphql",
+        "as": "notify",
+        "query": "query($path: ID!, $iid: String!) {\n  currentUser { username }\n  queryComplexity { score limit }\n  project(fullPath: $path) { id fullPath issues(iids: [$iid]) { nodes { ...issueSnapshot } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+        "variables": {
+          "iid": "1",
+          "path": "grp/sub/app"
+        },
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82D9NA49N171DDZ07D6F4C\",\"version\":\"1\"}"
+        },
+        "body": {
+          "data": {
+            "currentUser": {
+              "username": "notify"
+            },
+            "queryComplexity": {
+              "score": 29,
+              "limit": 250
+            },
+            "project": {
+              "id": "gid://gitlab/Project/1",
+              "fullPath": "grp/sub/app",
+              "issues": {
+                "nodes": [
+                  {
+                    "iid": "1",
+                    "state": "opened",
+                    "updatedAt": "2026-12-19T21:11:12Z",
+                    "userNotesCount": 0,
+                    "author": {
+                      "username": "alice"
+                    },
+                    "labels": {
+                      "pageInfo": {
+                        "hasNextPage": false,
+                        "endCursor": null
+                      },
+                      "nodes": []
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "at": "2026-12-19T21:13:01.904688531Z"
+      }
+    }
+  ]
+}

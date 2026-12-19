@@ -1,0 +1,1876 @@
+{
+  "issue": 5,
+  "item": "I4",
+  "made": [
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues",
+      "as": "alice",
+      "request_body": {
+        "title": "i4 issue"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82C0G4S654AJM4GF8GN7QX\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 5,
+        "iid": 5,
+        "project_id": 1,
+        "title": "i4 issue",
+        "description": null,
+        "state": "opened",
+        "created_at": "2026-12-19T21:12:19.750Z",
+        "updated_at": "2026-12-19T21:12:19.750Z",
+        "closed_at": null,
+        "closed_by": null,
+        "labels": [],
+        "milestone": null,
+        "assignees": [],
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "type": "ISSUE",
+        "assignee": null,
+        "user_notes_count": 0,
+        "merge_requests_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "due_date": null,
+        "confidential": false,
+        "discussion_locked": null,
+        "issue_type": "issue",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/5",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "blocking_issues_count": 0,
+        "has_tasks": true,
+        "task_status": "",
+        "_links": {
+          "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5",
+          "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/notes",
+          "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/award_emoji",
+          "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+          "closed_as_duplicate_of": null
+        },
+        "references": {
+          "short": "#5",
+          "relative": "#5",
+          "full": "grp/sub/app#5"
+        },
+        "severity": "UNKNOWN",
+        "subscribed": true,
+        "moved_to_id": null,
+        "service_desk_reply_to": null
+      },
+      "at": "2026-12-19T21:12:19.798447693Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues/5/discussions",
+      "as": "bob",
+      "request_body": {
+        "body": "i4 comment by bob, starting a thread"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82C21KV1XK4FEJVN7CX07G\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": "68a51febdd5ff7419c0eb785c9131709e0b0a750",
+        "individual_note": false,
+        "notes": [
+          {
+            "id": 3,
+            "type": "DiscussionNote",
+            "body": "i4 comment by bob, starting a thread",
+            "attachment": null,
+            "author": {
+              "id": 4,
+              "username": "bob",
+              "name": "bob",
+              "state": "active",
+              "locked": false,
+              "avatar_url": null,
+              "web_url": "https://gitlab.instance.invalid:8943/bob"
+            },
+            "created_at": "2026-12-19T21:12:21.354Z",
+            "updated_at": "2026-12-19T21:12:21.354Z",
+            "system": false,
+            "noteable_id": 5,
+            "noteable_type": "Issue",
+            "project_id": 1,
+            "resolvable": true,
+            "resolved": false,
+            "resolved_by": null,
+            "resolved_at": null,
+            "confidential": false,
+            "internal": false,
+            "noteable_iid": 5,
+            "commands_changes": {}
+          }
+        ]
+      },
+      "at": "2026-12-19T21:12:21.422063915Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues/5/notes",
+      "as": "alice",
+      "request_body": {
+        "body": "i4 comment by alice"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82C3MB0J6CMPSPM946DBJZ\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 4,
+        "type": null,
+        "body": "i4 comment by alice",
+        "attachment": null,
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "created_at": "2026-12-19T21:12:22.995Z",
+        "updated_at": "2026-12-19T21:12:22.995Z",
+        "system": false,
+        "noteable_id": 5,
+        "noteable_type": "Issue",
+        "project_id": 1,
+        "resolvable": false,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 5,
+        "commands_changes": {}
+      },
+      "at": "2026-12-19T21:12:23.062537777Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues/5/notes",
+      "as": "carol",
+      "request_body": {
+        "body": "i4 comment by carol"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82C57K2JPT3G80FR3E2ARP\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 5,
+        "type": null,
+        "body": "i4 comment by carol",
+        "attachment": null,
+        "author": {
+          "id": 5,
+          "username": "carol",
+          "name": "carol",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/carol"
+        },
+        "created_at": "2026-12-19T21:12:24.620Z",
+        "updated_at": "2026-12-19T21:12:24.620Z",
+        "system": false,
+        "noteable_id": 5,
+        "noteable_type": "Issue",
+        "project_id": 1,
+        "resolvable": false,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 5,
+        "commands_changes": {}
+      },
+      "at": "2026-12-19T21:12:24.65039266Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues/5/notes",
+      "as": "dave",
+      "request_body": {
+        "body": "i4 comment by dave"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82C6S72X488CXEAY6VCXN7\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 6,
+        "type": null,
+        "body": "i4 comment by dave",
+        "attachment": null,
+        "author": {
+          "id": 6,
+          "username": "dave",
+          "name": "dave",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/dave"
+        },
+        "created_at": "2026-12-19T21:12:26.190Z",
+        "updated_at": "2026-12-19T21:12:26.190Z",
+        "system": false,
+        "noteable_id": 5,
+        "noteable_type": "Issue",
+        "project_id": 1,
+        "resolvable": false,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 5,
+        "commands_changes": {}
+      },
+      "at": "2026-12-19T21:12:26.223726303Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues/5/notes",
+      "as": "bot",
+      "request_body": {
+        "body": "i4 comment by bot"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82C8AD4DX6K3S1N53T4AKK\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 7,
+        "type": null,
+        "body": "i4 comment by bot",
+        "attachment": null,
+        "author": {
+          "id": 7,
+          "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+          "name": "****",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/project_1_bot_e7ab0002091923e0b7fa74e153eb542a"
+        },
+        "created_at": "2026-12-19T21:12:27.770Z",
+        "updated_at": "2026-12-19T21:12:27.770Z",
+        "system": false,
+        "noteable_id": 5,
+        "noteable_type": "Issue",
+        "project_id": 1,
+        "resolvable": false,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 5,
+        "commands_changes": {}
+      },
+      "at": "2026-12-19T21:12:27.802262537Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues/5/discussions/68a51febdd5ff7419c0eb785c9131709e0b0a750/notes",
+      "as": "alice",
+      "request_body": {
+        "body": "i4 reply by alice in bob's thread"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82C9VQJQZ191Y56SWMJB5P\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 8,
+        "type": "DiscussionNote",
+        "body": "i4 reply by alice in bob's thread",
+        "attachment": null,
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "created_at": "2026-12-19T21:12:29.372Z",
+        "updated_at": "2026-12-19T21:12:29.372Z",
+        "system": false,
+        "noteable_id": 5,
+        "noteable_type": "Issue",
+        "project_id": 1,
+        "resolvable": true,
+        "resolved": false,
+        "resolved_by": null,
+        "resolved_at": null,
+        "confidential": false,
+        "internal": false,
+        "noteable_iid": 5,
+        "commands_changes": {}
+      },
+      "at": "2026-12-19T21:12:29.39735127Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues/5/notes",
+      "as": "bob",
+      "request_body": {
+        "body": "i4 internal note by bob",
+        "internal": true
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CBDJ57MHG89H2FZRKPGT\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 9,
+        "type": null,
+        "body": "i4 internal note by bob",
+        "attachment": null,
+        "author": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob"
+        },
+        "created_at": "2026-12-19T21:12:30.944Z",
+        "updated_at": "2026-12-19T21:12:30.944Z",
+        "system": false,
+        "noteable_id": 5,
+        "noteable_type": "Issue",
+        "project_id": 1,
+        "resolvable": false,
+        "confidential": true,
+        "internal": true,
+        "noteable_iid": 5,
+        "commands_changes": {}
+      },
+      "at": "2026-12-19T21:12:30.971738253Z"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v4/projects/1/issues/5",
+      "as": "bob",
+      "request_body": {
+        "add_labels": "docs"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CCYS0ZB7QCPGSYTGGN64\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 5,
+        "iid": 5,
+        "project_id": 1,
+        "title": "i4 issue",
+        "description": null,
+        "state": "opened",
+        "created_at": "2026-12-19T21:12:19.750Z",
+        "updated_at": "2026-12-19T21:12:32.541Z",
+        "closed_at": null,
+        "closed_by": null,
+        "labels": [
+          "docs"
+        ],
+        "milestone": null,
+        "assignees": [],
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "type": "ISSUE",
+        "assignee": null,
+        "user_notes_count": 7,
+        "merge_requests_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "due_date": null,
+        "confidential": false,
+        "discussion_locked": null,
+        "issue_type": "issue",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/5",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "blocking_issues_count": 0,
+        "has_tasks": true,
+        "task_status": "",
+        "_links": {
+          "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5",
+          "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/notes",
+          "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/award_emoji",
+          "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+          "closed_as_duplicate_of": null
+        },
+        "references": {
+          "short": "#5",
+          "relative": "#5",
+          "full": "grp/sub/app#5"
+        },
+        "severity": "UNKNOWN",
+        "subscribed": true,
+        "moved_to_id": null,
+        "service_desk_reply_to": null
+      },
+      "at": "2026-12-19T21:12:32.601576292Z"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v4/projects/1/issues/5",
+      "as": "bob",
+      "request_body": {
+        "state_event": "close"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CEHP2K0RXP639BQ2F59E\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 5,
+        "iid": 5,
+        "project_id": 1,
+        "title": "i4 issue",
+        "description": null,
+        "state": "closed",
+        "created_at": "2026-12-19T21:12:19.750Z",
+        "updated_at": "2026-12-19T21:12:34.134Z",
+        "closed_at": "2026-12-19T21:12:34.128Z",
+        "closed_by": {
+          "id": 4,
+          "username": "bob",
+          "name": "bob",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/bob"
+        },
+        "labels": [
+          "docs"
+        ],
+        "milestone": null,
+        "assignees": [],
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "type": "ISSUE",
+        "assignee": null,
+        "user_notes_count": 7,
+        "merge_requests_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "due_date": null,
+        "confidential": false,
+        "discussion_locked": null,
+        "issue_type": "issue",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/5",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "blocking_issues_count": 0,
+        "has_tasks": true,
+        "task_status": "",
+        "_links": {
+          "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5",
+          "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/notes",
+          "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/award_emoji",
+          "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+          "closed_as_duplicate_of": null
+        },
+        "references": {
+          "short": "#5",
+          "relative": "#5",
+          "full": "grp/sub/app#5"
+        },
+        "severity": "UNKNOWN",
+        "subscribed": true,
+        "moved_to_id": null,
+        "service_desk_reply_to": null
+      },
+      "at": "2026-12-19T21:12:34.209158744Z"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v4/projects/1/issues/5",
+      "as": "bob",
+      "request_body": {
+        "state_event": "reopen"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CG3X8X3Z8V3C3RFEMZ4Y\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 5,
+        "iid": 5,
+        "project_id": 1,
+        "title": "i4 issue",
+        "description": null,
+        "state": "opened",
+        "created_at": "2026-12-19T21:12:19.750Z",
+        "updated_at": "2026-12-19T21:12:35.741Z",
+        "closed_at": null,
+        "closed_by": null,
+        "labels": [
+          "docs"
+        ],
+        "milestone": null,
+        "assignees": [],
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "type": "ISSUE",
+        "assignee": null,
+        "user_notes_count": 7,
+        "merge_requests_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "due_date": null,
+        "confidential": false,
+        "discussion_locked": null,
+        "issue_type": "issue",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/5",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "blocking_issues_count": 0,
+        "has_tasks": true,
+        "task_status": "",
+        "_links": {
+          "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5",
+          "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/notes",
+          "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/award_emoji",
+          "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+          "closed_as_duplicate_of": null
+        },
+        "references": {
+          "short": "#5",
+          "relative": "#5",
+          "full": "grp/sub/app#5"
+        },
+        "severity": "UNKNOWN",
+        "subscribed": true,
+        "moved_to_id": null,
+        "service_desk_reply_to": null
+      },
+      "at": "2026-12-19T21:12:35.822055646Z"
+    }
+  ],
+  "project": "grp/sub/app",
+  "reads": {
+    "carol_only_comments": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "carol",
+      "query": "query($p: ID!, $i: String!, $f: NotesFilterType!) { project(fullPath: $p) { issue(iid: $i) { iid notes(filter: $f, first: 100) { pageInfo { hasNextPage hasPreviousPage } nodes {\n  id createdAt system internal author { username bot } maxAccessLevelOfAuthor position { positionType }\n  discussion { id } resolvable systemNoteMetadata { action }\n} } } } }",
+      "variables": {
+        "f": "ONLY_COMMENTS",
+        "i": "5",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CKKFT0QZZJS3YYNR9ZJJ\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "issue": {
+              "iid": "5",
+              "notes": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "hasPreviousPage": false
+                },
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/DiscussionNote/3",
+                    "createdAt": "2026-12-19T21:12:21Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "bob",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/68a51febdd5ff7419c0eb785c9131709e0b0a750"
+                    },
+                    "resolvable": true,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/4",
+                    "createdAt": "2026-12-19T21:12:22Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "alice",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Developer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/80a5b61a52e75a8f131fd544c46d1c94a933e8a2"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/5",
+                    "createdAt": "2026-12-19T21:12:24Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "carol",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Reporter",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/d840687611c9f2ca9accb74bcac8c85f9d0e6848"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/6",
+                    "createdAt": "2026-12-19T21:12:26Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "dave",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": null,
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/f402fd315ac16151f3e40c5196ce4e75d3aad0af"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/7",
+                    "createdAt": "2026-12-19T21:12:27Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+                      "bot": true
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/34568416c79dcfe475a2bfcd7db5c1ae8bebeaa4"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/DiscussionNote/8",
+                    "createdAt": "2026-12-19T21:12:29Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "alice",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Developer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/68a51febdd5ff7419c0eb785c9131709e0b0a750"
+                    },
+                    "resolvable": true,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/9",
+                    "createdAt": "2026-12-19T21:12:30Z",
+                    "system": false,
+                    "internal": true,
+                    "author": {
+                      "username": "bob",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/e960235aa1a58ae291480e50ff263566a31569e4"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:12:39.365596407Z"
+    },
+    "dave_last_100": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "dave",
+      "query": "query($p: [ID!]!, $i: [String!]!, $n: Int!) {\n  currentUser { username }\n  projects(ids: $p) { nodes { id fullPath issues(iids: $i) { nodes {\n    iid\n    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {\n      id createdAt lastEditedAt lastEditedBy { username } system\n      author { username bot } maxAccessLevelOfAuthor position { positionType }\n    } }\n  } } } }\n}",
+      "variables": {
+        "i": [
+          "5"
+        ],
+        "n": 100,
+        "p": [
+          "gid://gitlab/Project/1"
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CKF6XQKXE3W7A1FHAMWX\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "dave"
+          },
+          "projects": {
+            "nodes": [
+              {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issues": {
+                  "nodes": [
+                    {
+                      "iid": "5",
+                      "notes": {
+                        "pageInfo": {
+                          "hasPreviousPage": false
+                        },
+                        "nodes": [
+                          {
+                            "id": "gid://gitlab/DiscussionNote/3",
+                            "createdAt": "2026-12-19T21:12:21Z",
+                            "lastEditedAt": "2026-12-19T21:12:21Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "bob",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Maintainer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/4",
+                            "createdAt": "2026-12-19T21:12:22Z",
+                            "lastEditedAt": "2026-12-19T21:12:22Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "alice",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Developer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/5",
+                            "createdAt": "2026-12-19T21:12:24Z",
+                            "lastEditedAt": "2026-12-19T21:12:24Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "carol",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Reporter",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/6",
+                            "createdAt": "2026-12-19T21:12:26Z",
+                            "lastEditedAt": "2026-12-19T21:12:26Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "dave",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": null,
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/7",
+                            "createdAt": "2026-12-19T21:12:27Z",
+                            "lastEditedAt": "2026-12-19T21:12:27Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+                              "bot": true
+                            },
+                            "maxAccessLevelOfAuthor": "Maintainer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/DiscussionNote/8",
+                            "createdAt": "2026-12-19T21:12:29Z",
+                            "lastEditedAt": "2026-12-19T21:12:29Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "alice",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Developer",
+                            "position": null
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:12:39.202463151Z"
+    },
+    "dave_last_3": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "dave",
+      "query": "query($p: [ID!]!, $i: [String!]!, $n: Int!) {\n  currentUser { username }\n  projects(ids: $p) { nodes { id fullPath issues(iids: $i) { nodes {\n    iid\n    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {\n      id createdAt lastEditedAt lastEditedBy { username } system\n      author { username bot } maxAccessLevelOfAuthor position { positionType }\n    } }\n  } } } }\n}",
+      "variables": {
+        "i": [
+          "5"
+        ],
+        "n": 3,
+        "p": [
+          "gid://gitlab/Project/1"
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CKD865QPDX4HJXM68VZ4\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "dave"
+          },
+          "projects": {
+            "nodes": [
+              {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issues": {
+                  "nodes": [
+                    {
+                      "iid": "5",
+                      "notes": {
+                        "pageInfo": {
+                          "hasPreviousPage": true
+                        },
+                        "nodes": [
+                          {
+                            "id": "gid://gitlab/Note/6",
+                            "createdAt": "2026-12-19T21:12:26Z",
+                            "lastEditedAt": "2026-12-19T21:12:26Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "dave",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": null,
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/7",
+                            "createdAt": "2026-12-19T21:12:27Z",
+                            "lastEditedAt": "2026-12-19T21:12:27Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+                              "bot": true
+                            },
+                            "maxAccessLevelOfAuthor": "Maintainer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/DiscussionNote/8",
+                            "createdAt": "2026-12-19T21:12:29Z",
+                            "lastEditedAt": "2026-12-19T21:12:29Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "alice",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Developer",
+                            "position": null
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:12:39.142305272Z"
+    },
+    "dave_only_comments": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "dave",
+      "query": "query($p: ID!, $i: String!, $f: NotesFilterType!) { project(fullPath: $p) { issue(iid: $i) { iid notes(filter: $f, first: 100) { pageInfo { hasNextPage hasPreviousPage } nodes {\n  id createdAt system internal author { username bot } maxAccessLevelOfAuthor position { positionType }\n  discussion { id } resolvable systemNoteMetadata { action }\n} } } } }",
+      "variables": {
+        "f": "ONLY_COMMENTS",
+        "i": "5",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CKH2F7C8N3ZZ2ZDZVZ5Y\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "issue": {
+              "iid": "5",
+              "notes": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "hasPreviousPage": false
+                },
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/DiscussionNote/3",
+                    "createdAt": "2026-12-19T21:12:21Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "bob",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/68a51febdd5ff7419c0eb785c9131709e0b0a750"
+                    },
+                    "resolvable": true,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/4",
+                    "createdAt": "2026-12-19T21:12:22Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "alice",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Developer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/80a5b61a52e75a8f131fd544c46d1c94a933e8a2"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/5",
+                    "createdAt": "2026-12-19T21:12:24Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "carol",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Reporter",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/d840687611c9f2ca9accb74bcac8c85f9d0e6848"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/6",
+                    "createdAt": "2026-12-19T21:12:26Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "dave",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": null,
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/f402fd315ac16151f3e40c5196ce4e75d3aad0af"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/7",
+                    "createdAt": "2026-12-19T21:12:27Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+                      "bot": true
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/34568416c79dcfe475a2bfcd7db5c1ae8bebeaa4"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/DiscussionNote/8",
+                    "createdAt": "2026-12-19T21:12:29Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "alice",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Developer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/68a51febdd5ff7419c0eb785c9131709e0b0a750"
+                    },
+                    "resolvable": true,
+                    "systemNoteMetadata": null
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:12:39.279319654Z"
+    },
+    "notify_all_notes": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!, $f: NotesFilterType!) { project(fullPath: $p) { issue(iid: $i) { iid notes(filter: $f, first: 100) { pageInfo { hasNextPage hasPreviousPage } nodes {\n  id createdAt system internal author { username bot } maxAccessLevelOfAuthor position { positionType }\n  discussion { id } resolvable systemNoteMetadata { action }\n} } } } }",
+      "variables": {
+        "f": "ALL_NOTES",
+        "i": "5",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CKB88ZVYNEMZ77QKZCHC\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "issue": {
+              "iid": "5",
+              "notes": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "hasPreviousPage": false
+                },
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/DiscussionNote/3",
+                    "createdAt": "2026-12-19T21:12:21Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "bob",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/68a51febdd5ff7419c0eb785c9131709e0b0a750"
+                    },
+                    "resolvable": true,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/4",
+                    "createdAt": "2026-12-19T21:12:22Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "alice",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Developer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/80a5b61a52e75a8f131fd544c46d1c94a933e8a2"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/5",
+                    "createdAt": "2026-12-19T21:12:24Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "carol",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Reporter",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/d840687611c9f2ca9accb74bcac8c85f9d0e6848"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/6",
+                    "createdAt": "2026-12-19T21:12:26Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "dave",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": null,
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/f402fd315ac16151f3e40c5196ce4e75d3aad0af"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/7",
+                    "createdAt": "2026-12-19T21:12:27Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+                      "bot": true
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/34568416c79dcfe475a2bfcd7db5c1ae8bebeaa4"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/DiscussionNote/8",
+                    "createdAt": "2026-12-19T21:12:29Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "alice",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Developer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/68a51febdd5ff7419c0eb785c9131709e0b0a750"
+                    },
+                    "resolvable": true,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/9",
+                    "createdAt": "2026-12-19T21:12:30Z",
+                    "system": false,
+                    "internal": true,
+                    "author": {
+                      "username": "bob",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/e960235aa1a58ae291480e50ff263566a31569e4"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:12:39.080755278Z"
+    },
+    "notify_last_100": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: [ID!]!, $i: [String!]!, $n: Int!) {\n  currentUser { username }\n  projects(ids: $p) { nodes { id fullPath issues(iids: $i) { nodes {\n    iid\n    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {\n      id createdAt lastEditedAt lastEditedBy { username } system\n      author { username bot } maxAccessLevelOfAuthor position { positionType }\n    } }\n  } } } }\n}",
+      "variables": {
+        "i": [
+          "5"
+        ],
+        "n": 100,
+        "p": [
+          "gid://gitlab/Project/1"
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CK7A9FM2RC54JHKVDEZB\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "notify"
+          },
+          "projects": {
+            "nodes": [
+              {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issues": {
+                  "nodes": [
+                    {
+                      "iid": "5",
+                      "notes": {
+                        "pageInfo": {
+                          "hasPreviousPage": false
+                        },
+                        "nodes": [
+                          {
+                            "id": "gid://gitlab/DiscussionNote/3",
+                            "createdAt": "2026-12-19T21:12:21Z",
+                            "lastEditedAt": "2026-12-19T21:12:21Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "bob",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Maintainer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/4",
+                            "createdAt": "2026-12-19T21:12:22Z",
+                            "lastEditedAt": "2026-12-19T21:12:22Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "alice",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Developer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/5",
+                            "createdAt": "2026-12-19T21:12:24Z",
+                            "lastEditedAt": "2026-12-19T21:12:24Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "carol",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Reporter",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/6",
+                            "createdAt": "2026-12-19T21:12:26Z",
+                            "lastEditedAt": "2026-12-19T21:12:26Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "dave",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": null,
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/7",
+                            "createdAt": "2026-12-19T21:12:27Z",
+                            "lastEditedAt": "2026-12-19T21:12:27Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+                              "bot": true
+                            },
+                            "maxAccessLevelOfAuthor": "Maintainer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/DiscussionNote/8",
+                            "createdAt": "2026-12-19T21:12:29Z",
+                            "lastEditedAt": "2026-12-19T21:12:29Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "alice",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Developer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/9",
+                            "createdAt": "2026-12-19T21:12:30Z",
+                            "lastEditedAt": "2026-12-19T21:12:30Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "bob",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Maintainer",
+                            "position": null
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:12:38.949359044Z"
+    },
+    "notify_last_3": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: [ID!]!, $i: [String!]!, $n: Int!) {\n  currentUser { username }\n  projects(ids: $p) { nodes { id fullPath issues(iids: $i) { nodes {\n    iid\n    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {\n      id createdAt lastEditedAt lastEditedBy { username } system\n      author { username bot } maxAccessLevelOfAuthor position { positionType }\n    } }\n  } } } }\n}",
+      "variables": {
+        "i": [
+          "5"
+        ],
+        "n": 3,
+        "p": [
+          "gid://gitlab/Project/1"
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CK588DHMD050G2AYGHM0\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "notify"
+          },
+          "projects": {
+            "nodes": [
+              {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issues": {
+                  "nodes": [
+                    {
+                      "iid": "5",
+                      "notes": {
+                        "pageInfo": {
+                          "hasPreviousPage": true
+                        },
+                        "nodes": [
+                          {
+                            "id": "gid://gitlab/Note/7",
+                            "createdAt": "2026-12-19T21:12:27Z",
+                            "lastEditedAt": "2026-12-19T21:12:27Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+                              "bot": true
+                            },
+                            "maxAccessLevelOfAuthor": "Maintainer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/DiscussionNote/8",
+                            "createdAt": "2026-12-19T21:12:29Z",
+                            "lastEditedAt": "2026-12-19T21:12:29Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "alice",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Developer",
+                            "position": null
+                          },
+                          {
+                            "id": "gid://gitlab/Note/9",
+                            "createdAt": "2026-12-19T21:12:30Z",
+                            "lastEditedAt": "2026-12-19T21:12:30Z",
+                            "lastEditedBy": null,
+                            "system": false,
+                            "author": {
+                              "username": "bob",
+                              "bot": false
+                            },
+                            "maxAccessLevelOfAuthor": "Maintainer",
+                            "position": null
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:12:38.890485376Z"
+    },
+    "notify_only_comments": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!, $f: NotesFilterType!) { project(fullPath: $p) { issue(iid: $i) { iid notes(filter: $f, first: 100) { pageInfo { hasNextPage hasPreviousPage } nodes {\n  id createdAt system internal author { username bot } maxAccessLevelOfAuthor position { positionType }\n  discussion { id } resolvable systemNoteMetadata { action }\n} } } } }",
+      "variables": {
+        "f": "ONLY_COMMENTS",
+        "i": "5",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CK95W58T8R3D1HTKP5RJ\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "issue": {
+              "iid": "5",
+              "notes": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "hasPreviousPage": false
+                },
+                "nodes": [
+                  {
+                    "id": "gid://gitlab/DiscussionNote/3",
+                    "createdAt": "2026-12-19T21:12:21Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "bob",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/68a51febdd5ff7419c0eb785c9131709e0b0a750"
+                    },
+                    "resolvable": true,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/4",
+                    "createdAt": "2026-12-19T21:12:22Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "alice",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Developer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/80a5b61a52e75a8f131fd544c46d1c94a933e8a2"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/5",
+                    "createdAt": "2026-12-19T21:12:24Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "carol",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Reporter",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/d840687611c9f2ca9accb74bcac8c85f9d0e6848"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/6",
+                    "createdAt": "2026-12-19T21:12:26Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "dave",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": null,
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/f402fd315ac16151f3e40c5196ce4e75d3aad0af"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/7",
+                    "createdAt": "2026-12-19T21:12:27Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+                      "bot": true
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/34568416c79dcfe475a2bfcd7db5c1ae8bebeaa4"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/DiscussionNote/8",
+                    "createdAt": "2026-12-19T21:12:29Z",
+                    "system": false,
+                    "internal": false,
+                    "author": {
+                      "username": "alice",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Developer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/68a51febdd5ff7419c0eb785c9131709e0b0a750"
+                    },
+                    "resolvable": true,
+                    "systemNoteMetadata": null
+                  },
+                  {
+                    "id": "gid://gitlab/Note/9",
+                    "createdAt": "2026-12-19T21:12:30Z",
+                    "system": false,
+                    "internal": true,
+                    "author": {
+                      "username": "bob",
+                      "bot": false
+                    },
+                    "maxAccessLevelOfAuthor": "Maintainer",
+                    "position": null,
+                    "discussion": {
+                      "id": "gid://gitlab/Discussion/e960235aa1a58ae291480e50ff263566a31569e4"
+                    },
+                    "resolvable": false,
+                    "systemNoteMetadata": null
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:12:39.015975043Z"
+    },
+    "rest_notes_notify": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/issues/5/notes?per_page=100",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "Link": "<https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/notes?activity_filter=all_notes&id=1&noteable_id=5&order_by=created_at&page=1&per_page=100&sort=desc>; rel=\"first\", <https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/5/notes?activity_filter=all_notes&id=1&noteable_id=5&order_by=created_at&page=1&per_page=100&sort=desc>; rel=\"last\"",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82CKP56YCKFP8M27K3J639\",\"version\":\"1\"}",
+        "X-Page": "1",
+        "X-Per-Page": "100",
+        "X-Total": "7",
+        "X-Total-Pages": "1"
+      },
+      "body": [
+        {
+          "id": 9,
+          "type": null,
+          "body": "i4 internal note by bob",
+          "attachment": null,
+          "author": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-19T21:12:30.944Z",
+          "updated_at": "2026-12-19T21:12:30.944Z",
+          "system": false,
+          "noteable_id": 5,
+          "noteable_type": "Issue",
+          "project_id": 1,
+          "resolvable": false,
+          "confidential": true,
+          "internal": true,
+          "noteable_iid": 5,
+          "commands_changes": {}
+        },
+        {
+          "id": 8,
+          "type": "DiscussionNote",
+          "body": "i4 reply by alice in bob's thread",
+          "attachment": null,
+          "author": {
+            "id": 3,
+            "username": "alice",
+            "name": "alice",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/alice"
+          },
+          "created_at": "2026-12-19T21:12:29.372Z",
+          "updated_at": "2026-12-19T21:12:29.372Z",
+          "system": false,
+          "noteable_id": 5,
+          "noteable_type": "Issue",
+          "project_id": 1,
+          "resolvable": true,
+          "resolved": false,
+          "resolved_by": null,
+          "resolved_at": null,
+          "confidential": false,
+          "internal": false,
+          "noteable_iid": 5,
+          "commands_changes": {}
+        },
+        {
+          "id": 7,
+          "type": null,
+          "body": "i4 comment by bot",
+          "attachment": null,
+          "author": {
+            "id": 7,
+            "username": "project_1_bot_e7ab0002091923e0b7fa74e153eb542a",
+            "name": "****",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/project_1_bot_e7ab0002091923e0b7fa74e153eb542a"
+          },
+          "created_at": "2026-12-19T21:12:27.770Z",
+          "updated_at": "2026-12-19T21:12:27.770Z",
+          "system": false,
+          "noteable_id": 5,
+          "noteable_type": "Issue",
+          "project_id": 1,
+          "resolvable": false,
+          "confidential": false,
+          "internal": false,
+          "noteable_iid": 5,
+          "commands_changes": {}
+        },
+        {
+          "id": 6,
+          "type": null,
+          "body": "i4 comment by dave",
+          "attachment": null,
+          "author": {
+            "id": 6,
+            "username": "dave",
+            "name": "dave",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/dave"
+          },
+          "created_at": "2026-12-19T21:12:26.190Z",
+          "updated_at": "2026-12-19T21:12:26.190Z",
+          "system": false,
+          "noteable_id": 5,
+          "noteable_type": "Issue",
+          "project_id": 1,
+          "resolvable": false,
+          "confidential": false,
+          "internal": false,
+          "noteable_iid": 5,
+          "commands_changes": {}
+        },
+        {
+          "id": 5,
+          "type": null,
+          "body": "i4 comment by carol",
+          "attachment": null,
+          "author": {
+            "id": 5,
+            "username": "carol",
+            "name": "carol",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/carol"
+          },
+          "created_at": "2026-12-19T21:12:24.620Z",
+          "updated_at": "2026-12-19T21:12:24.620Z",
+          "system": false,
+          "noteable_id": 5,
+          "noteable_type": "Issue",
+          "project_id": 1,
+          "resolvable": false,
+          "confidential": false,
+          "internal": false,
+          "noteable_iid": 5,
+          "commands_changes": {}
+        },
+        {
+          "id": 4,
+          "type": null,
+          "body": "i4 comment by alice",
+          "attachment": null,
+          "author": {
+            "id": 3,
+            "username": "alice",
+            "name": "alice",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/alice"
+          },
+          "created_at": "2026-12-19T21:12:22.995Z",
+          "updated_at": "2026-12-19T21:12:22.995Z",
+          "system": false,
+          "noteable_id": 5,
+          "noteable_type": "Issue",
+          "project_id": 1,
+          "resolvable": false,
+          "confidential": false,
+          "internal": false,
+          "noteable_iid": 5,
+          "commands_changes": {}
+        },
+        {
+          "id": 3,
+          "type": "DiscussionNote",
+          "body": "i4 comment by bob, starting a thread",
+          "attachment": null,
+          "author": {
+            "id": 4,
+            "username": "bob",
+            "name": "bob",
+            "state": "active",
+            "locked": false,
+            "avatar_url": null,
+            "web_url": "https://gitlab.instance.invalid:8943/bob"
+          },
+          "created_at": "2026-12-19T21:12:21.354Z",
+          "updated_at": "2026-12-19T21:12:21.354Z",
+          "system": false,
+          "noteable_id": 5,
+          "noteable_type": "Issue",
+          "project_id": 1,
+          "resolvable": true,
+          "resolved": false,
+          "resolved_by": null,
+          "resolved_at": null,
+          "confidential": false,
+          "internal": false,
+          "noteable_iid": 5,
+          "commands_changes": {}
+        }
+      ],
+      "at": "2026-12-19T21:12:39.429633251Z"
+    }
+  }
+}

@@ -1,0 +1,1985 @@
+{
+  "absent_number": 77,
+  "item": "I2b",
+  "made": [
+    {
+      "fillers_in_notify_own": [
+        {
+          "method": "POST",
+          "path": "/api/v4/projects/2/issues",
+          "as": "root (Sudo: notify)",
+          "request_body": {
+            "title": "filler 1"
+          },
+          "status": 201,
+          "headers": {
+            "Content-Type": "application/json",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VH6827TF7X7BD674H1D0\",\"version\":\"1\"}"
+          },
+          "body": {
+            "id": 1,
+            "iid": 1,
+            "project_id": 2,
+            "title": "filler 1",
+            "description": null,
+            "state": "opened",
+            "created_at": "2026-12-19T21:38:16.975Z",
+            "updated_at": "2026-12-19T21:38:16.975Z",
+            "closed_at": null,
+            "closed_by": null,
+            "labels": [],
+            "milestone": null,
+            "assignees": [],
+            "author": {
+              "id": 2,
+              "username": "notify",
+              "name": "notify",
+              "state": "active",
+              "locked": false,
+              "avatar_url": null,
+              "web_url": "https://gitlab.instance.invalid:8943/notify"
+            },
+            "type": "ISSUE",
+            "assignee": null,
+            "user_notes_count": 0,
+            "merge_requests_count": 0,
+            "upvotes": 0,
+            "downvotes": 0,
+            "due_date": null,
+            "confidential": false,
+            "discussion_locked": null,
+            "issue_type": "issue",
+            "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/issues/1",
+            "time_stats": {
+              "time_estimate": 0,
+              "total_time_spent": 0,
+              "human_time_estimate": null,
+              "human_total_time_spent": null
+            },
+            "task_completion_status": {
+              "count": 0,
+              "completed_count": 0
+            },
+            "blocking_issues_count": 0,
+            "has_tasks": true,
+            "task_status": "",
+            "_links": {
+              "self": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/1",
+              "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/1/notes",
+              "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/1/award_emoji",
+              "project": "https://gitlab.instance.invalid:8943/api/v4/projects/2",
+              "closed_as_duplicate_of": null
+            },
+            "references": {
+              "short": "#1",
+              "relative": "#1",
+              "full": "notify/own#1"
+            },
+            "severity": "UNKNOWN",
+            "subscribed": true,
+            "moved_to_id": null,
+            "service_desk_reply_to": null
+          },
+          "at": "2026-12-19T21:38:17.110477094Z"
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 2,
+          "iid": 2,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 3,
+          "iid": 3,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 4,
+          "iid": 4,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 5,
+          "iid": 5,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 6,
+          "iid": 6,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 7,
+          "iid": 7,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 8,
+          "iid": 8,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 9,
+          "iid": 9,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 10,
+          "iid": 10,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 11,
+          "iid": 11,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 12,
+          "iid": 12,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 13,
+          "iid": 13,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 14,
+          "iid": 14,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 15,
+          "iid": 15,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 16,
+          "iid": 16,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 17,
+          "iid": 17,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 18,
+          "iid": 18,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 19,
+          "iid": 19,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 20,
+          "iid": 20,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 21,
+          "iid": 21,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 22,
+          "iid": 22,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 23,
+          "iid": 23,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 24,
+          "iid": 24,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 25,
+          "iid": 25,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 26,
+          "iid": 26,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 27,
+          "iid": 27,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 28,
+          "iid": 28,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 29,
+          "iid": 29,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 30,
+          "iid": 30,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 31,
+          "iid": 31,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 32,
+          "iid": 32,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 33,
+          "iid": 33,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 34,
+          "iid": 34,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 35,
+          "iid": 35,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 36,
+          "iid": 36,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 37,
+          "iid": 37,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 38,
+          "iid": 38,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 39,
+          "iid": 39,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 40,
+          "iid": 40,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 41,
+          "iid": 41,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 42,
+          "iid": 42,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 43,
+          "iid": 43,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 44,
+          "iid": 44,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 45,
+          "iid": 45,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 46,
+          "iid": 46,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 47,
+          "iid": 47,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 48,
+          "iid": 48,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "as": "root (Sudo: notify)",
+          "id": 49,
+          "iid": 49,
+          "method": "POST",
+          "note": "response body not kept; its id and iid are above",
+          "path": "/api/v4/projects/2/issues",
+          "status": 201
+        },
+        {
+          "method": "POST",
+          "path": "/api/v4/projects/2/issues",
+          "as": "root (Sudo: notify)",
+          "request_body": {
+            "title": "filler 50"
+          },
+          "status": 201,
+          "headers": {
+            "Content-Type": "application/json",
+            "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VN86Q1A65J2QWZKC3VH4\",\"version\":\"1\"}"
+          },
+          "body": {
+            "id": 50,
+            "iid": 50,
+            "project_id": 2,
+            "title": "filler 50",
+            "description": null,
+            "state": "opened",
+            "created_at": "2026-12-19T21:38:21.094Z",
+            "updated_at": "2026-12-19T21:38:21.094Z",
+            "closed_at": null,
+            "closed_by": null,
+            "labels": [],
+            "milestone": null,
+            "assignees": [],
+            "author": {
+              "id": 2,
+              "username": "notify",
+              "name": "notify",
+              "state": "active",
+              "locked": false,
+              "avatar_url": null,
+              "web_url": "https://gitlab.instance.invalid:8943/notify"
+            },
+            "type": "ISSUE",
+            "assignee": null,
+            "user_notes_count": 0,
+            "merge_requests_count": 0,
+            "upvotes": 0,
+            "downvotes": 0,
+            "due_date": null,
+            "confidential": false,
+            "discussion_locked": null,
+            "issue_type": "issue",
+            "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/issues/50",
+            "time_stats": {
+              "time_estimate": 0,
+              "total_time_spent": 0,
+              "human_time_estimate": null,
+              "human_total_time_spent": null
+            },
+            "task_completion_status": {
+              "count": 0,
+              "completed_count": 0
+            },
+            "blocking_issues_count": 0,
+            "has_tasks": true,
+            "task_status": "",
+            "_links": {
+              "self": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/50",
+              "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/50/notes",
+              "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/2/issues/50/award_emoji",
+              "project": "https://gitlab.instance.invalid:8943/api/v4/projects/2",
+              "closed_as_duplicate_of": null
+            },
+            "references": {
+              "short": "#50",
+              "relative": "#50",
+              "full": "notify/own#50"
+            },
+            "severity": "UNKNOWN",
+            "subscribed": true,
+            "moved_to_id": null,
+            "service_desk_reply_to": null
+          },
+          "at": "2026-12-19T21:38:21.140072112Z"
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/repository/branches?branch=i2b-mr&ref=main",
+      "as": "alice",
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VNAMQ656V4K93FNBSQ3F\",\"version\":\"1\"}"
+      },
+      "body": {
+        "name": "i2b-mr",
+        "commit": {
+          "id": "cdfba23ce46ab439cc8c611138797ca4ec75a31b",
+          "short_id": "cdfba23c",
+          "created_at": "2026-12-19T21:37:09.000+00:00",
+          "parent_ids": [],
+          "title": "Reset to the seed",
+          "message": "Reset to the seed",
+          "author_name": "Administrator",
+          "author_email": "admin@example.com",
+          "authored_date": "2026-12-19T21:37:09.000+00:00",
+          "committer_name": "Administrator",
+          "committer_email": "admin@example.com",
+          "committed_date": "2026-12-19T21:37:09.000+00:00",
+          "trailers": {},
+          "extended_trailers": {},
+          "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/commit/cdfba23ce46ab439cc8c611138797ca4ec75a31b"
+        },
+        "merged": false,
+        "protected": false,
+        "developers_can_push": false,
+        "developers_can_merge": false,
+        "can_push": true,
+        "default": false,
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/tree/i2b-mr"
+      },
+      "at": "2026-12-19T21:38:21.312267778Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/repository/commits",
+      "as": "alice",
+      "request_body": {
+        "actions": [
+          {
+            "action": "create",
+            "content": "i2b-mr\n",
+            "file_path": "i2b-mr.txt"
+          }
+        ],
+        "branch": "i2b-mr",
+        "commit_message": "probe i2b-mr"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VNG0SEF893GZMADXWK0S\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": "840b3c1e92839acecd75374a2e1e894a98318221",
+        "short_id": "840b3c1e",
+        "created_at": "2026-12-19T21:38:21.000+00:00",
+        "parent_ids": [
+          "cdfba23ce46ab439cc8c611138797ca4ec75a31b"
+        ],
+        "title": "probe i2b-mr",
+        "message": "probe i2b-mr",
+        "author_name": "alice",
+        "author_email": "alice@example.invalid",
+        "authored_date": "2026-12-19T21:38:21.000+00:00",
+        "committer_name": "alice",
+        "committer_email": "alice@example.invalid",
+        "committed_date": "2026-12-19T21:38:21.000+00:00",
+        "trailers": {},
+        "extended_trailers": {},
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/commit/840b3c1e92839acecd75374a2e1e894a98318221",
+        "stats": {
+          "additions": 1,
+          "deletions": 0,
+          "total": 1
+        },
+        "status": null,
+        "project_id": 1,
+        "last_pipeline": null
+      },
+      "at": "2026-12-19T21:38:21.518302656Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/merge_requests",
+      "as": "alice",
+      "request_body": {
+        "description": "",
+        "source_branch": "i2b-mr",
+        "target_branch": "main",
+        "title": "i2b merge request"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VNPECRFA545CHDAYQ3XX\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 1,
+        "iid": 1,
+        "project_id": 1,
+        "title": "i2b merge request",
+        "description": "",
+        "state": "opened",
+        "created_at": "2026-12-19T21:38:21.558Z",
+        "updated_at": "2026-12-19T21:38:21.558Z",
+        "merged_by": null,
+        "merge_user": null,
+        "merged_at": null,
+        "closed_by": null,
+        "closed_at": null,
+        "target_branch": "main",
+        "source_branch": "i2b-mr",
+        "user_notes_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "assignees": [],
+        "assignee": null,
+        "reviewers": [],
+        "source_project_id": 1,
+        "target_project_id": 1,
+        "labels": [],
+        "draft": false,
+        "work_in_progress": false,
+        "milestone": null,
+        "merge_when_pipeline_succeeds": false,
+        "merge_status": "checking",
+        "detailed_merge_status": "preparing",
+        "sha": "840b3c1e92839acecd75374a2e1e894a98318221",
+        "merge_commit_sha": null,
+        "squash_commit_sha": null,
+        "discussion_locked": null,
+        "should_remove_source_branch": null,
+        "force_remove_source_branch": null,
+        "prepared_at": null,
+        "reference": "!1",
+        "references": {
+          "short": "!1",
+          "relative": "!1",
+          "full": "grp/sub/app!1"
+        },
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/merge_requests/1",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "squash": false,
+        "squash_on_merge": false,
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "has_conflicts": false,
+        "blocking_discussions_resolved": true,
+        "approvals_before_merge": null,
+        "subscribed": true,
+        "changes_count": null,
+        "latest_build_started_at": null,
+        "latest_build_finished_at": null,
+        "first_deployed_to_production_at": null,
+        "pipeline": null,
+        "head_pipeline": null,
+        "diff_refs": null,
+        "merge_error": null,
+        "user": {
+          "can_merge": false
+        }
+      },
+      "at": "2026-12-19T21:38:21.646620412Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues",
+      "as": "alice",
+      "request_body": {
+        "title": "i2b issue"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VNTE4BSQ5VXCFZZJDQ13\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 51,
+        "iid": 1,
+        "project_id": 1,
+        "title": "i2b issue",
+        "description": null,
+        "state": "opened",
+        "created_at": "2026-12-19T21:38:21.689Z",
+        "updated_at": "2026-12-19T21:38:21.689Z",
+        "closed_at": null,
+        "closed_by": null,
+        "labels": [],
+        "milestone": null,
+        "assignees": [],
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "type": "ISSUE",
+        "assignee": null,
+        "user_notes_count": 0,
+        "merge_requests_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "due_date": null,
+        "confidential": false,
+        "discussion_locked": null,
+        "issue_type": "issue",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/1",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "blocking_issues_count": 0,
+        "has_tasks": true,
+        "task_status": "",
+        "_links": {
+          "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/1",
+          "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/1/notes",
+          "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/1/award_emoji",
+          "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+          "closed_as_duplicate_of": null
+        },
+        "references": {
+          "short": "#1",
+          "relative": "#1",
+          "full": "grp/sub/app#1"
+        },
+        "severity": "UNKNOWN",
+        "subscribed": true,
+        "moved_to_id": null,
+        "service_desk_reply_to": null
+      },
+      "at": "2026-12-19T21:38:21.745589113Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/1/issues",
+      "as": "alice",
+      "request_body": {
+        "issue_type": "incident",
+        "title": "i2b incident"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VNXHP7WCVDAXSN14HMJC\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 52,
+        "iid": 2,
+        "project_id": 1,
+        "title": "i2b incident",
+        "description": null,
+        "state": "opened",
+        "created_at": "2026-12-19T21:38:21.781Z",
+        "updated_at": "2026-12-19T21:38:21.781Z",
+        "closed_at": null,
+        "closed_by": null,
+        "labels": [],
+        "milestone": null,
+        "assignees": [],
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "type": "INCIDENT",
+        "assignee": null,
+        "user_notes_count": 0,
+        "merge_requests_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "due_date": null,
+        "confidential": false,
+        "discussion_locked": null,
+        "issue_type": "incident",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/2",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "blocking_issues_count": 0,
+        "has_tasks": true,
+        "task_status": "",
+        "_links": {
+          "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/2",
+          "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/2/notes",
+          "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/2/award_emoji",
+          "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+          "closed_as_duplicate_of": null
+        },
+        "references": {
+          "short": "#2",
+          "relative": "#2",
+          "full": "grp/sub/app#2"
+        },
+        "severity": "UNKNOWN",
+        "subscribed": true,
+        "moved_to_id": null,
+        "service_desk_reply_to": null
+      },
+      "at": "2026-12-19T21:38:21.878511552Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "alice",
+      "query": "query($p: ID!) { project(fullPath: $p) { workItemTypes { nodes { id name } } } }",
+      "variables": {
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VP1PMRTWNWEGTPE33AV3\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "workItemTypes": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/WorkItems::Type/8",
+                  "name": "Epic"
+                },
+                {
+                  "id": "gid://gitlab/WorkItems::Type/2",
+                  "name": "Incident"
+                },
+                {
+                  "id": "gid://gitlab/WorkItems::Type/1",
+                  "name": "Issue"
+                },
+                {
+                  "id": "gid://gitlab/WorkItems::Type/7",
+                  "name": "Key Result"
+                },
+                {
+                  "id": "gid://gitlab/WorkItems::Type/6",
+                  "name": "Objective"
+                },
+                {
+                  "id": "gid://gitlab/WorkItems::Type/4",
+                  "name": "Requirement"
+                },
+                {
+                  "id": "gid://gitlab/WorkItems::Type/5",
+                  "name": "Task"
+                },
+                {
+                  "id": "gid://gitlab/WorkItems::Type/3",
+                  "name": "Test Case"
+                },
+                {
+                  "id": "gid://gitlab/WorkItems::Type/9",
+                  "name": "Ticket"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:38:21.923151887Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "alice",
+      "query": "mutation($in: WorkItemCreateInput!) { workItemCreate(input: $in) { errors workItem { id iid webUrl workItemType { name } } } }",
+      "variables": {
+        "in": {
+          "hierarchyWidget": {
+            "parentId": "gid://gitlab/WorkItem/51"
+          },
+          "projectPath": "grp/sub/app",
+          "title": "i2b task",
+          "workItemTypeId": "gid://gitlab/WorkItems::Type/5"
+        }
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VP33MZV4NHMNXG4KBW6V\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "workItemCreate": {
+            "errors": [],
+            "workItem": {
+              "id": "gid://gitlab/WorkItem/53",
+              "iid": "3",
+              "webUrl": "https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3",
+              "workItemType": {
+                "name": "Task"
+              }
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:38:22.134036036Z"
+    }
+  ],
+  "numbers": {
+    "incident": {
+      "id": 52,
+      "iid": 2
+    },
+    "issue": {
+      "id": 51,
+      "iid": 1
+    },
+    "merge_request": {
+      "iid": 1
+    },
+    "task": {
+      "id": 53,
+      "iid": 3
+    }
+  },
+  "project": "grp/sub/app",
+  "project_id": 1,
+  "reads": {
+    "graphql_incident": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { issue(iid: $i) { id iid type webUrl } } }",
+      "variables": {
+        "i": "2",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VPFQ8WXTMKRN7SGAVP8Y\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "issue": {
+              "id": "gid://gitlab/Issue/52",
+              "iid": "2",
+              "type": "INCIDENT",
+              "webUrl": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/2"
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:38:22.36863456Z"
+    },
+    "graphql_issue": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { issue(iid: $i) { id iid type webUrl } } }",
+      "variables": {
+        "i": "1",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VPCZ2VB4F94HX3PA0W0W\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "issue": {
+              "id": "gid://gitlab/Issue/51",
+              "iid": "1",
+              "type": "ISSUE",
+              "webUrl": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/1"
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:38:22.276918724Z"
+    },
+    "graphql_task": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { issue(iid: $i) { id iid type webUrl } } }",
+      "variables": {
+        "i": "3",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VP9P2DKJ7VCSPWFBVV9C\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "issue": {
+              "id": "gid://gitlab/Issue/53",
+              "iid": "3",
+              "type": "TASK",
+              "webUrl": "https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3"
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:38:22.186266047Z"
+    },
+    "graphql_task_work_item": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { workItems(iid: $i) { nodes { id iid webUrl workItemType { name } } } } }",
+      "variables": {
+        "i": "3",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VPJE88X04JDSK6FXPR9B\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "workItems": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/WorkItem/53",
+                  "iid": "3",
+                  "webUrl": "https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3",
+                  "workItemType": {
+                    "name": "Task"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:38:22.472539243Z"
+    },
+    "rest_incident": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/issues/2",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VPH0N2VQVN6ZB6VVCJH2\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 52,
+        "iid": 2,
+        "project_id": 1,
+        "title": "i2b incident",
+        "description": null,
+        "state": "opened",
+        "created_at": "2026-12-19T21:38:21.781Z",
+        "updated_at": "2026-12-19T21:38:21.781Z",
+        "closed_at": null,
+        "closed_by": null,
+        "labels": [],
+        "milestone": null,
+        "assignees": [],
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "type": "INCIDENT",
+        "assignee": null,
+        "user_notes_count": 0,
+        "merge_requests_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "due_date": null,
+        "confidential": false,
+        "discussion_locked": null,
+        "issue_type": "incident",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/2",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "blocking_issues_count": 0,
+        "has_tasks": true,
+        "task_status": "",
+        "_links": {
+          "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/2",
+          "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/2/notes",
+          "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/2/award_emoji",
+          "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+          "closed_as_duplicate_of": null
+        },
+        "references": {
+          "short": "#2",
+          "relative": "#2",
+          "full": "grp/sub/app#2"
+        },
+        "severity": "UNKNOWN",
+        "subscribed": false,
+        "moved_to_id": null,
+        "service_desk_reply_to": null
+      },
+      "at": "2026-12-19T21:38:22.41457115Z"
+    },
+    "rest_issue": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/issues/1",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VPE5RHE7EFFC7MHA3006\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 51,
+        "iid": 1,
+        "project_id": 1,
+        "title": "i2b issue",
+        "description": null,
+        "state": "opened",
+        "created_at": "2026-12-19T21:38:21.689Z",
+        "updated_at": "2026-12-19T21:38:21.689Z",
+        "closed_at": null,
+        "closed_by": null,
+        "labels": [],
+        "milestone": null,
+        "assignees": [],
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "type": "ISSUE",
+        "assignee": null,
+        "user_notes_count": 0,
+        "merge_requests_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "due_date": null,
+        "confidential": false,
+        "discussion_locked": null,
+        "issue_type": "issue",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/issues/1",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "blocking_issues_count": 0,
+        "has_tasks": true,
+        "task_status": "",
+        "_links": {
+          "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/1",
+          "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/1/notes",
+          "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/1/award_emoji",
+          "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+          "closed_as_duplicate_of": null
+        },
+        "references": {
+          "short": "#1",
+          "relative": "#1",
+          "full": "grp/sub/app#1"
+        },
+        "severity": "UNKNOWN",
+        "subscribed": false,
+        "moved_to_id": null,
+        "service_desk_reply_to": null
+      },
+      "at": "2026-12-19T21:38:22.327345012Z"
+    },
+    "rest_task": {
+      "method": "GET",
+      "path": "/api/v4/projects/1/issues/3",
+      "as": "notify",
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VPBA1MME47DE9CTG7AMW\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 53,
+        "iid": 3,
+        "project_id": 1,
+        "title": "i2b task",
+        "description": null,
+        "state": "opened",
+        "created_at": "2026-12-19T21:38:21.990Z",
+        "updated_at": "2026-12-19T21:38:21.990Z",
+        "closed_at": null,
+        "closed_by": null,
+        "labels": [],
+        "milestone": null,
+        "assignees": [],
+        "author": {
+          "id": 3,
+          "username": "alice",
+          "name": "alice",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/alice"
+        },
+        "type": "TASK",
+        "assignee": null,
+        "user_notes_count": 0,
+        "merge_requests_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "due_date": null,
+        "confidential": false,
+        "discussion_locked": null,
+        "issue_type": "task",
+        "web_url": "https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "blocking_issues_count": 0,
+        "has_tasks": true,
+        "task_status": "",
+        "_links": {
+          "self": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/3",
+          "notes": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/3/notes",
+          "award_emoji": "https://gitlab.instance.invalid:8943/api/v4/projects/1/issues/3/award_emoji",
+          "project": "https://gitlab.instance.invalid:8943/api/v4/projects/1",
+          "closed_as_duplicate_of": null
+        },
+        "references": {
+          "short": "#3",
+          "relative": "#3",
+          "full": "grp/sub/app#3"
+        },
+        "severity": "UNKNOWN",
+        "subscribed": false,
+        "moved_to_id": null,
+        "service_desk_reply_to": null
+      },
+      "at": "2026-12-19T21:38:22.239605132Z"
+    }
+  },
+  "web": {
+    "incident_form_absent": {
+      "data_attributes": null,
+      "length": 56964,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/issues/incident/77",
+        "as": "anonymous",
+        "status": 404,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQFN5VVQN0GT674D9H7V\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 56964 bytes not kept",
+        "at": "2026-12-19T21:38:23.376279803Z"
+      },
+      "sha256": "a0889a167ecead01f0c8afa77db9ff1995967ef97bbed3d45768d2003cd0943a",
+      "sha256_without_csrf_and_nonce": "a0889a167ecead01f0c8afa77db9ff1995967ef97bbed3d45768d2003cd0943a",
+      "status": 404,
+      "title": "Not Found"
+    },
+    "incident_form_incident_global_id": {
+      "data_attributes": null,
+      "length": 56964,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/issues/incident/52",
+        "as": "anonymous",
+        "status": 404,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQEQF9HRDSVFJ47Q8XBS\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 56964 bytes not kept",
+        "at": "2026-12-19T21:38:23.348837244Z"
+      },
+      "sha256": "a0889a167ecead01f0c8afa77db9ff1995967ef97bbed3d45768d2003cd0943a",
+      "sha256_without_csrf_and_nonce": "a0889a167ecead01f0c8afa77db9ff1995967ef97bbed3d45768d2003cd0943a",
+      "status": 404,
+      "title": "Not Found"
+    },
+    "incident_form_incident_iid": {
+      "data_attributes": [
+        "data-author-id=3",
+        "data-can-add-related-issues=false",
+        "data-force-desktop-expanded-sidebar=",
+        "data-full-path=grp/sub/app",
+        "data-group-full-path=grp/sub",
+        "data-has-issue-weights-feature=false",
+        "data-help-path=/help/user/project/issues/related_issues",
+        "data-iid=2",
+        "data-issuable-id=52",
+        "data-issuable-iid=2",
+        "data-issue-iid=2",
+        "data-issue-update=/grp/sub/app/-/issues/2.json",
+        "data-labels-fetch-path=/grp/sub/app/-/labels.json?include_ancestor_groups=true",
+        "data-labels-manage-path=/grp/sub/app/-/labels",
+        "data-namespace-id=8",
+        "data-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-page-type-id=2",
+        "data-project-full-path=grp/sub/app",
+        "data-project-id=1",
+        "data-project-issues-path=/grp/sub/app/-/issues",
+        "data-project-path=app",
+        "data-project-path=grp/sub/app",
+        "data-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-report-abuse-path=/-/abuse_reports/add_category",
+        "data-root-path=/",
+        "data-show-categorized-issues=false",
+        "data-sign-in-path=/users/sign_in?redirect_to_referer=yes",
+        "data-testid=assignee-block-container",
+        "data-testid=breadcrumb-current-link",
+        "data-testid=breadcrumb-links",
+        "data-testid=chevron-double-lg-left-icon",
+        "data-testid=chevron-double-lg-right-icon",
+        "data-testid=chevron-down-icon",
+        "data-testid=close-icon",
+        "data-testid=dropdown-input-field",
+        "data-testid=dropdown-list-content",
+        "data-testid=escalation_status_container",
+        "data-testid=flash-container",
+        "data-testid=navbar",
+        "data-testid=search-icon",
+        "data-testid=sidebar-icon",
+        "data-testid=sidebar-milestones",
+        "data-testid=top-bar",
+        "data-wi-full-path=grp/sub/app",
+        "data-wi-has-issue-weights-feature=false",
+        "data-wi-issues-list-path=/grp/sub/app/-/issues",
+        "data-wi-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-wi-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-wi-report-abuse-path=/-/abuse_reports/add_category",
+        "data-wi-sign-in-path=/users/sign_in?redirect_to_referer=yes"
+      ],
+      "length": 48873,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/issues/incident/2",
+        "as": "anonymous",
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQB3Q3VG48S6QJARER01\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 48873 bytes not kept",
+        "at": "2026-12-19T21:38:23.318953489Z"
+      },
+      "sha256": "1ea781eb09a9154871aee7e89c6c099da1f2f5a43ecad0cf5bf96f27c97dd0d2",
+      "sha256_without_csrf_and_nonce": "c61526af5a7e0413b69b1568f0befdf488afc7e1fa2ca2d701c43d54d4592ce9",
+      "status": 200,
+      "title": "i2b incident (#2) · Incidents · grp / sub / app · GitLab"
+    },
+    "incident_form_issue_iid": {
+      "data_attributes": null,
+      "length": 56964,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/issues/incident/1",
+        "as": "anonymous",
+        "status": 404,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQ3AXP4BP54PAQ1H4PWT\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 56964 bytes not kept",
+        "at": "2026-12-19T21:38:22.986114667Z"
+      },
+      "sha256": "a0889a167ecead01f0c8afa77db9ff1995967ef97bbed3d45768d2003cd0943a",
+      "sha256_without_csrf_and_nonce": "a0889a167ecead01f0c8afa77db9ff1995967ef97bbed3d45768d2003cd0943a",
+      "status": 404,
+      "title": "Not Found"
+    },
+    "issues_absent": {
+      "data_attributes": null,
+      "length": 56964,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/issues/77",
+        "as": "anonymous",
+        "status": 404,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQ0289D47J4FG1XMMBNF\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 56964 bytes not kept",
+        "at": "2026-12-19T21:38:22.881490828Z"
+      },
+      "sha256": "a0889a167ecead01f0c8afa77db9ff1995967ef97bbed3d45768d2003cd0943a",
+      "sha256_without_csrf_and_nonce": "a0889a167ecead01f0c8afa77db9ff1995967ef97bbed3d45768d2003cd0943a",
+      "status": 404,
+      "title": "Not Found"
+    },
+    "issues_incident_iid": {
+      "data_attributes": [
+        "data-author-id=3",
+        "data-can-add-related-issues=false",
+        "data-force-desktop-expanded-sidebar=",
+        "data-full-path=grp/sub/app",
+        "data-group-full-path=grp/sub",
+        "data-has-issue-weights-feature=false",
+        "data-help-path=/help/user/project/issues/related_issues",
+        "data-iid=2",
+        "data-issuable-id=52",
+        "data-issuable-iid=2",
+        "data-issue-iid=2",
+        "data-issue-update=/grp/sub/app/-/issues/2.json",
+        "data-labels-fetch-path=/grp/sub/app/-/labels.json?include_ancestor_groups=true",
+        "data-labels-manage-path=/grp/sub/app/-/labels",
+        "data-namespace-id=8",
+        "data-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-page-type-id=2",
+        "data-path=/api/v4/projects/1/issues/2/award_emoji",
+        "data-project-full-path=grp/sub/app",
+        "data-project-id=1",
+        "data-project-issues-path=/grp/sub/app/-/issues",
+        "data-project-path=app",
+        "data-project-path=grp/sub/app",
+        "data-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-report-abuse-path=/-/abuse_reports/add_category",
+        "data-root-path=/",
+        "data-show-categorized-issues=false",
+        "data-sign-in-path=/users/sign_in?redirect_to_referer=yes",
+        "data-testid=assignee-block-container",
+        "data-testid=breadcrumb-current-link",
+        "data-testid=breadcrumb-links",
+        "data-testid=chevron-double-lg-left-icon",
+        "data-testid=chevron-double-lg-right-icon",
+        "data-testid=chevron-down-icon",
+        "data-testid=close-icon",
+        "data-testid=dropdown-input-field",
+        "data-testid=dropdown-list-content",
+        "data-testid=escalation_status_container",
+        "data-testid=flash-container",
+        "data-testid=navbar",
+        "data-testid=search-icon",
+        "data-testid=sidebar-icon",
+        "data-testid=sidebar-milestones",
+        "data-testid=top-bar",
+        "data-wi-full-path=grp/sub/app",
+        "data-wi-has-issue-weights-feature=false",
+        "data-wi-issues-list-path=/grp/sub/app/-/issues",
+        "data-wi-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-wi-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-wi-report-abuse-path=/-/abuse_reports/add_category",
+        "data-wi-sign-in-path=/users/sign_in?redirect_to_referer=yes"
+      ],
+      "length": 48682,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/issues/2",
+        "as": "anonymous",
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VPWQFHM6BT4KCXTTGFX7\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 48682 bytes not kept",
+        "at": "2026-12-19T21:38:22.849715736Z"
+      },
+      "sha256": "3f427f0726031c205e428f32a1fb271c00afbcd7796e7bf42c3220af10d64dc2",
+      "sha256_without_csrf_and_nonce": "ba861238db03a3f96828341689b75ff60843bdf98871b64e06a5bc305bb038fe",
+      "status": 200,
+      "title": "i2b incident (#2) · Issues · grp / sub / app · GitLab"
+    },
+    "issues_issue_iid": {
+      "data_attributes": [
+        "data-author-id=3",
+        "data-can-add-related-issues=false",
+        "data-force-desktop-expanded-sidebar=",
+        "data-full-path=grp/sub/app",
+        "data-group-full-path=grp/sub",
+        "data-has-issue-weights-feature=false",
+        "data-help-path=/help/user/project/issues/related_issues",
+        "data-iid=1",
+        "data-issuable-id=51",
+        "data-issuable-iid=1",
+        "data-issue-iid=1",
+        "data-issue-path=/grp/sub/app/-/issues/1",
+        "data-issue-update=/grp/sub/app/-/issues/1.json",
+        "data-labels-fetch-path=/grp/sub/app/-/labels.json?include_ancestor_groups=true",
+        "data-labels-manage-path=/grp/sub/app/-/labels",
+        "data-namespace-id=8",
+        "data-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-page-type-id=1",
+        "data-path=/api/v4/projects/1/issues/1/award_emoji",
+        "data-project-full-path=grp/sub/app",
+        "data-project-id=1",
+        "data-project-issues-path=/grp/sub/app/-/issues",
+        "data-project-path=app",
+        "data-project-path=grp/sub/app",
+        "data-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-report-abuse-path=/-/abuse_reports/add_category",
+        "data-root-path=/",
+        "data-show-categorized-issues=false",
+        "data-sign-in-path=/users/sign_in?redirect_to_referer=yes",
+        "data-testid=assignee-block-container",
+        "data-testid=breadcrumb-current-link",
+        "data-testid=breadcrumb-links",
+        "data-testid=chevron-double-lg-left-icon",
+        "data-testid=chevron-double-lg-right-icon",
+        "data-testid=chevron-down-icon",
+        "data-testid=close-icon",
+        "data-testid=dropdown-input-field",
+        "data-testid=dropdown-list-content",
+        "data-testid=flash-container",
+        "data-testid=navbar",
+        "data-testid=search-icon",
+        "data-testid=sidebar-icon",
+        "data-testid=sidebar-milestones",
+        "data-testid=top-bar",
+        "data-wi-full-path=grp/sub/app",
+        "data-wi-has-issue-weights-feature=false",
+        "data-wi-issues-list-path=/grp/sub/app/-/issues",
+        "data-wi-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-wi-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-wi-report-abuse-path=/-/abuse_reports/add_category",
+        "data-wi-sign-in-path=/users/sign_in?redirect_to_referer=yes"
+      ],
+      "length": 50080,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/issues/1",
+        "as": "anonymous",
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VPM8H0YF25SCQRKTAWXG\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 50080 bytes not kept",
+        "at": "2026-12-19T21:38:22.742737934Z"
+      },
+      "sha256": "80f13653afb770cc64ba0f871ea73741fd9069e296be59f1a54ca77bbe38fdbc",
+      "sha256_without_csrf_and_nonce": "5a18c07c3ee2eb5ccbab23d96be3e60be9b2f245554acd708560cac642d99952",
+      "status": 200,
+      "title": "i2b issue (#1) · Issues · grp / sub / app · GitLab"
+    },
+    "issues_task_iid": {
+      "data_attributes": null,
+      "length": 115,
+      "location": "https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/issues/3",
+        "as": "anonymous",
+        "status": 302,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "Location": "https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQ4ATDWJ8A6X14JP6Z8C\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 115 bytes not kept",
+        "at": "2026-12-19T21:38:23.015730961Z"
+      },
+      "sha256": "35fcde103f27fea47f980c8e5f8d020e934fafa3cb719e391c5e3a4fdce9110d",
+      "sha256_without_csrf_and_nonce": "35fcde103f27fea47f980c8e5f8d020e934fafa3cb719e391c5e3a4fdce9110d",
+      "status": 302,
+      "title": ""
+    },
+    "work_items_absent": {
+      "data_attributes": [
+        "data-force-desktop-expanded-sidebar=",
+        "data-full-path=grp/sub/app",
+        "data-group-full-path=grp/sub",
+        "data-has-issue-weights-feature=false",
+        "data-issues-list-path=/grp/sub/app/-/issues",
+        "data-namespace-id=8",
+        "data-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-project-full-path=grp/sub/app",
+        "data-project-id=1",
+        "data-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-report-abuse-path=/-/abuse_reports/add_category",
+        "data-root-path=/",
+        "data-sign-in-path=/users/sign_in?redirect_to_referer=yes",
+        "data-testid=breadcrumb-current-link",
+        "data-testid=breadcrumb-links",
+        "data-testid=flash-container",
+        "data-testid=navbar",
+        "data-testid=sidebar-icon",
+        "data-testid=top-bar"
+      ],
+      "length": 29854,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/work_items/77",
+        "as": "anonymous",
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQ74DK0MN0MGREC3CRSC\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 29854 bytes not kept",
+        "at": "2026-12-19T21:38:23.137075815Z"
+      },
+      "sha256": "19a62241dbc6b625a62c4faa9d68595386b1f773f8ba54d6f168b94d4114d86b",
+      "sha256_without_csrf_and_nonce": "d6f4ee895ec91f30f2fdd9ed2c650c7da9bad2ba65b932e2a2e685c11bf6d5f3",
+      "status": 200,
+      "title": "#77 · grp / sub / app · GitLab"
+    },
+    "work_items_issue_iid": {
+      "data_attributes": [
+        "data-force-desktop-expanded-sidebar=",
+        "data-full-path=grp/sub/app",
+        "data-group-full-path=grp/sub",
+        "data-has-issue-weights-feature=false",
+        "data-issues-list-path=/grp/sub/app/-/issues",
+        "data-namespace-id=8",
+        "data-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-project-full-path=grp/sub/app",
+        "data-project-id=1",
+        "data-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-report-abuse-path=/-/abuse_reports/add_category",
+        "data-root-path=/",
+        "data-sign-in-path=/users/sign_in?redirect_to_referer=yes",
+        "data-testid=breadcrumb-current-link",
+        "data-testid=breadcrumb-links",
+        "data-testid=flash-container",
+        "data-testid=navbar",
+        "data-testid=sidebar-icon",
+        "data-testid=top-bar"
+      ],
+      "length": 29846,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/work_items/1",
+        "as": "anonymous",
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQ91AQYETA73W0RGAW0Y\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 29846 bytes not kept",
+        "at": "2026-12-19T21:38:23.202517237Z"
+      },
+      "sha256": "6b2eedcd8555ab5116dc0fdf464e15522f3d316746214e8e597de6ee58d7bc4d",
+      "sha256_without_csrf_and_nonce": "0886d9b696b243fa7162e199119ea8e2eb0963cd24cd2b75b18151ff83947416",
+      "status": 200,
+      "title": "#1 · grp / sub / app · GitLab"
+    },
+    "work_items_task_global_id": {
+      "data_attributes": [
+        "data-force-desktop-expanded-sidebar=",
+        "data-full-path=grp/sub/app",
+        "data-group-full-path=grp/sub",
+        "data-has-issue-weights-feature=false",
+        "data-issues-list-path=/grp/sub/app/-/issues",
+        "data-namespace-id=8",
+        "data-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-project-full-path=grp/sub/app",
+        "data-project-id=1",
+        "data-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-report-abuse-path=/-/abuse_reports/add_category",
+        "data-root-path=/",
+        "data-sign-in-path=/users/sign_in?redirect_to_referer=yes",
+        "data-testid=breadcrumb-current-link",
+        "data-testid=breadcrumb-links",
+        "data-testid=flash-container",
+        "data-testid=navbar",
+        "data-testid=sidebar-icon",
+        "data-testid=top-bar"
+      ],
+      "length": 29854,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/work_items/53",
+        "as": "anonymous",
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQ12YEZY1285MY9HHW7B\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 29854 bytes not kept",
+        "at": "2026-12-19T21:38:22.954021339Z"
+      },
+      "sha256": "ee2f2f33f125a752501cf31c11d1a848bb5fbb8e257a3687e9868d777aac5489",
+      "sha256_without_csrf_and_nonce": "01276a30db5409fcefc3539e94d66d84e4b75c6ef2473d79cb3243b4588004ef",
+      "status": 200,
+      "title": "#53 · grp / sub / app · GitLab"
+    },
+    "work_items_task_iid": {
+      "data_attributes": [
+        "data-force-desktop-expanded-sidebar=",
+        "data-full-path=grp/sub/app",
+        "data-group-full-path=grp/sub",
+        "data-has-issue-weights-feature=false",
+        "data-issues-list-path=/grp/sub/app/-/issues",
+        "data-namespace-id=8",
+        "data-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-project-full-path=grp/sub/app",
+        "data-project-id=1",
+        "data-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-report-abuse-path=/-/abuse_reports/add_category",
+        "data-root-path=/",
+        "data-sign-in-path=/users/sign_in?redirect_to_referer=yes",
+        "data-testid=breadcrumb-current-link",
+        "data-testid=breadcrumb-links",
+        "data-testid=flash-container",
+        "data-testid=navbar",
+        "data-testid=sidebar-icon",
+        "data-testid=top-bar"
+      ],
+      "length": 29846,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/work_items/3",
+        "as": "anonymous",
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQ573TZPP8D2T3SXY9B8\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 29846 bytes not kept",
+        "at": "2026-12-19T21:38:23.075739131Z"
+      },
+      "sha256": "f8fa508a6a1ba2514e70e77b6b409d5803aaf3093e69def061fcd49cc391b6d4",
+      "sha256_without_csrf_and_nonce": "142da72c173b6df56df4e4755618829423774585c351f82ff139afadd3093469",
+      "status": 200,
+      "title": "#3 · grp / sub / app · GitLab"
+    },
+    "work_items_task_iid_again": {
+      "data_attributes": [
+        "data-force-desktop-expanded-sidebar=",
+        "data-full-path=grp/sub/app",
+        "data-group-full-path=grp/sub",
+        "data-has-issue-weights-feature=false",
+        "data-issues-list-path=/grp/sub/app/-/issues",
+        "data-namespace-id=8",
+        "data-new-comment-template-paths=[{&quot;text&quot;:&quot;Manage your comment templates&quot;,&quot;path&quot;:&quot;/-/profile/comment_templates&quot;}]",
+        "data-project-full-path=grp/sub/app",
+        "data-project-id=1",
+        "data-register-path=/users/sign_up?redirect_to_referer=yes",
+        "data-report-abuse-path=/-/abuse_reports/add_category",
+        "data-root-path=/",
+        "data-sign-in-path=/users/sign_in?redirect_to_referer=yes",
+        "data-testid=breadcrumb-current-link",
+        "data-testid=breadcrumb-links",
+        "data-testid=flash-container",
+        "data-testid=navbar",
+        "data-testid=sidebar-icon",
+        "data-testid=top-bar"
+      ],
+      "length": 29846,
+      "location": "",
+      "request": {
+        "method": "GET",
+        "path": "/grp/sub/app/-/work_items/3",
+        "as": "anonymous",
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83VQGGCZHNTFJEFT0QE93Q\",\"version\":\"1\"}"
+        },
+        "note": "HTML body of 29846 bytes not kept",
+        "at": "2026-12-19T21:38:23.442947218Z"
+      },
+      "sha256": "249b3707f40280806b67aefaec27ebbd6ebac5cdc3a254e4dabebd3d7ee9ddb9",
+      "sha256_without_csrf_and_nonce": "142da72c173b6df56df4e4755618829423774585c351f82ff139afadd3093469",
+      "status": 200,
+      "title": "#3 · grp / sub / app · GitLab"
+    }
+  },
+  "work_items_page_differences": {
+    "absent_77_vs_task_iid_3": {
+      "first": "/grp/sub/app/-/work_items/77",
+      "lines": [
+        "<title>#77 · grp / sub / app · GitLab</title>",
+        "<meta content=\"#77 · grp / sub / app · GitLab\" property=\"og:title\">",
+        "<meta content=\"https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/77\" property=\"og:url\">",
+        "<meta content=\"#77 · grp / sub / app · GitLab\" property=\"twitter:title\">",
+        "<a href=\"/grp/sub/app/-/work_items/77\">#77</a>",
+        "{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"grp\",\"item\":\"https://gitlab.instance.invalid:8943/grp\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"sub\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"app\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app\"},{\"@type\":\"ListItem\",\"position\":4,\"name\":\"Issues\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app/-/issues\"},{\"@type\":\"ListItem\",\"position\":5,\"name\":\"#77\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/77\"}]}"
+      ],
+      "second": "/grp/sub/app/-/work_items/3"
+    },
+    "note": "lines of the first page (split at each '><') that the second does not hold, with the CSRF token and the script nonce blanked; each page fetched anonymously",
+    "task_global_id_53_vs_absent_77": {
+      "first": "/grp/sub/app/-/work_items/53",
+      "lines": [
+        "<title>#53 · grp / sub / app · GitLab</title>",
+        "<meta content=\"#53 · grp / sub / app · GitLab\" property=\"og:title\">",
+        "<meta content=\"https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/53\" property=\"og:url\">",
+        "<meta content=\"#53 · grp / sub / app · GitLab\" property=\"twitter:title\">",
+        "<a href=\"/grp/sub/app/-/work_items/53\">#53</a>",
+        "{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"grp\",\"item\":\"https://gitlab.instance.invalid:8943/grp\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"sub\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"app\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app\"},{\"@type\":\"ListItem\",\"position\":4,\"name\":\"Issues\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app/-/issues\"},{\"@type\":\"ListItem\",\"position\":5,\"name\":\"#53\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/53\"}]}"
+      ],
+      "second": "/grp/sub/app/-/work_items/77"
+    },
+    "task_iid_3_vs_absent_77": {
+      "first": "/grp/sub/app/-/work_items/3",
+      "lines": [
+        "<title>#3 · grp / sub / app · GitLab</title>",
+        "<meta content=\"#3 · grp / sub / app · GitLab\" property=\"og:title\">",
+        "<meta content=\"https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3\" property=\"og:url\">",
+        "<meta content=\"#3 · grp / sub / app · GitLab\" property=\"twitter:title\">",
+        "<a href=\"/grp/sub/app/-/work_items/3\">#3</a>",
+        "{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"grp\",\"item\":\"https://gitlab.instance.invalid:8943/grp\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"sub\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"app\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app\"},{\"@type\":\"ListItem\",\"position\":4,\"name\":\"Issues\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app/-/issues\"},{\"@type\":\"ListItem\",\"position\":5,\"name\":\"#3\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3\"}]}"
+      ],
+      "second": "/grp/sub/app/-/work_items/77"
+    },
+    "task_iid_3_vs_issue_iid_1": {
+      "first": "/grp/sub/app/-/work_items/3",
+      "lines": [
+        "<title>#3 · grp / sub / app · GitLab</title>",
+        "<meta content=\"#3 · grp / sub / app · GitLab\" property=\"og:title\">",
+        "<meta content=\"https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3\" property=\"og:url\">",
+        "<meta content=\"#3 · grp / sub / app · GitLab\" property=\"twitter:title\">",
+        "<a href=\"/grp/sub/app/-/work_items/3\">#3</a>",
+        "{\"@context\":\"https://schema.org\",\"@type\":\"BreadcrumbList\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"grp\",\"item\":\"https://gitlab.instance.invalid:8943/grp\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"sub\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"app\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app\"},{\"@type\":\"ListItem\",\"position\":4,\"name\":\"Issues\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app/-/issues\"},{\"@type\":\"ListItem\",\"position\":5,\"name\":\"#3\",\"item\":\"https://gitlab.instance.invalid:8943/grp/sub/app/-/work_items/3\"}]}"
+      ],
+      "second": "/grp/sub/app/-/work_items/1"
+    }
+  }
+}
