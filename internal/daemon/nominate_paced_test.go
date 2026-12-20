@@ -268,6 +268,75 @@ var _ = Describe("a merge request nominated on a GitLab host, whose reads go thr
 			})
 	})
 
+	Describe("refused as held back by a host whose hold has ended by the time it is asked when the hold ends",
+		func() {
+			var (
+				pacer *daemonfakes.FakePacer
+				// refusals is how many resolves, from the next, are refused
+				// as held back.
+				refusals int
+			)
+
+			BeforeEach(func() {
+				pacer = &daemonfakes.FakePacer{}
+				refusals = 0
+				reader.ResolveStub = func(_ context.Context, r forge.ThreadRef) (forge.Detection, error) {
+					if refusals > 0 {
+						refusals--
+						return forge.Detection{}, fmt.Errorf("resolving a merge request: %w", pace.ErrHeldBack)
+					}
+					return forge.Detection{
+						Ref: r, NodeID: fmt.Sprintf("gid://gitlab/Project/7/MergeRequest/%d", r.Number), RepoID: "gid://gitlab/Project/7",
+						Kind: forge.Change, State: "opened", ViewerIsAuthor: true, CreatedAt: h.clock.Now().Add(-time.Minute),
+					}, nil
+				}
+				h.extra = []daemon.Host{{Name: glHost, Provider: gitlab.New(), Reader: reader, Account: "notify", Pace: pacer}}
+				h.rebuild()
+			})
+
+			DescribeTable("is read again in the same pass, not counted against the session's reads, and bound",
+				func(ctx SpecContext, heldUntil time.Time) {
+					// One read an hour: a refused read still counted would
+					// leave none for the read after it.
+					h.cfg.MaxNominatedReadsPerHour = 1
+					h.rebuild()
+					pacer.HeldUntilReturns(heldUntil)
+					refusals = 1
+
+					nominate(ctx, 1)
+
+					Expect(judge(ctx)).To(BeZero(), "nothing left waiting")
+					Expect(reads()).To(Equal(2), "read again without the clock moving")
+					Expect(bound()).To(HaveExactElements(inferredOn(1)))
+				},
+				Entry("the host reports no hold", time.Time{}),
+				Entry("the hold it reports ended a minute before", t0.Add(-time.Minute)),
+			)
+
+			DescribeTable("refused as held back again, is a failed read: read once more 30 seconds later, then settled",
+				func(ctx SpecContext, heldUntil time.Time) {
+					pacer.HeldUntilReturns(heldUntil)
+					refusals = 3
+
+					nominate(ctx, 1)
+					Expect(judge(ctx)).To(Equal(30*time.Second), "its one more read due in 30 seconds")
+					Expect(reads()).To(Equal(2), "read again at once, and then not until the one more is due")
+					h.advance(30 * time.Second)
+					judge(ctx)
+					Expect(reads()).To(Equal(3), "the failed read's one more")
+					h.advance(time.Hour)
+					judge(ctx)
+					nominate(ctx, 1)
+					judge(ctx)
+
+					Expect(reads()).To(Equal(3), "settled")
+					Expect(bound()).To(BeEmpty())
+				},
+				Entry("the host reports no hold", time.Time{}),
+				Entry("the hold it reports ended a minute before", t0.Add(-time.Minute)),
+			)
+		})
+
 	It("is bound to the session whose directory holds the subagent's transcript, the request naming no session",
 		func(ctx SpecContext) {
 			paced(pace.New(60, pace.WithClock(h.clock.Now, never)))
