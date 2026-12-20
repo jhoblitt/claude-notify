@@ -267,6 +267,27 @@ func (d *Declaration) KindOf(k ThreadKind) Kind {
 	return d.OtherKind
 }
 
+// LinkPathOf returns the link path of k when it is declared. Otherwise it
+// returns the link path of the only declared kind in space, and OtherKind's
+// when the space holds none or several.
+func (d *Declaration) LinkPathOf(k ThreadKind, space string) string {
+	var only *Kind
+	count := 0
+	for i := range d.Kinds {
+		if d.Kinds[i].Kind == k {
+			return d.Kinds[i].LinkPath
+		}
+		if d.Kinds[i].Space == space {
+			only = &d.Kinds[i]
+			count++
+		}
+	}
+	if count == 1 {
+		return only.LinkPath
+	}
+	return d.OtherKind.LinkPath
+}
+
 // SpaceOf returns the space named name.
 func (d *Declaration) SpaceOf(name string) (Space, bool) {
 	return find(d.Spaces, func(s Space) bool { return s.Name == name })
@@ -595,8 +616,18 @@ func (d *Declaration) validateDerived(v *validator) {
 // declaresChange reports whether d declares forge.Change marked Change, the
 // only kind the registry records a basis or commits on.
 func (d *Declaration) declaresChange() bool {
-	return slices.ContainsFunc(d.Kinds, func(k Kind) bool { return k.Kind == Change && k.Change })
+	return slices.ContainsFunc(d.Kinds, Kind.isChange)
 }
+
+// HoldsChange reports whether d declares, in the space named space, a kind
+// owner inference binds: forge.Change, marked Change. Only a reference in
+// such a space can name a thread the account created and a session may be
+// bound to at its creation.
+func (d *Declaration) HoldsChange(space string) bool {
+	return slices.ContainsFunc(d.Kinds, func(k Kind) bool { return k.Space == space && k.isChange() })
+}
+
+func (k Kind) isChange() bool { return k.Kind == Change && k.Change }
 
 // validator collects a declaration's errors, each prefixed with the
 // provider and the field.

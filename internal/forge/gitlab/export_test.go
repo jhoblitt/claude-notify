@@ -43,7 +43,7 @@ var ErrUnwalkable = errUnwalkable
 // SetClock makes now the clock c counts backfills on.
 func SetClock(c *Client, now func() time.Time) { c.now = now }
 
-// SetMemoryCap makes c remember at most n merge requests.
+// SetMemoryCap makes c remember at most n threads.
 func SetMemoryCap(c *Client, n int) { c.memory.cap = n }
 
 // The batch sizes and the query documents, for the live specs to score.
@@ -59,10 +59,40 @@ const (
 	MemberPageQuery    = memberPageQuery
 )
 
-var (
-	SnapshotQuery = snapshotQuery
-	ChecksQuery   = checksQuery
+var ChecksQuery = checksQuery
+
+// SnapshotQuery is the merge request detection query of n aliases.
+func SnapshotQuery(n int) string { return snapshotQuery(&spaceMergeRequests, n) }
+
+// The issue reads' batch size and documents.
+const (
+	IssueSnapshotAliases = issueSnapshotAliases
+	IssueResolveQuery    = issueResolveQuery
+	IssueContentQuery    = issueContentQuery
+	IssueLabelsPageQuery = issueLabelsPageQuery
 )
+
+// IssueSnapshotQuery is the issue detection query of n aliases.
+func IssueSnapshotQuery(n int) string { return snapshotQuery(&spaceIssues, n) }
+
+// ParseNodeID is parseNodeID, naming the space.
+func ParseNodeID(id string) (project int64, space string, iid int, ok bool) {
+	project, sp, iid, ok := parseNodeID(id)
+	if !ok {
+		return 0, "", 0, false
+	}
+	return project, sp.name, iid, true
+}
+
+// NodeID is nodeID of the space named space.
+func NodeID(space string, project int64, iid int) string {
+	for _, sp := range []*numberSpace{&spaceMergeRequests, &spaceIssues} {
+		if sp.name == space {
+			return nodeID(sp, project, iid)
+		}
+	}
+	return ""
+}
 
 // APIRoot returns the API root of c, a client this package made.
 func APIRoot(c forge.Client) string {

@@ -322,11 +322,12 @@ func (r *renderer) header() string {
 	}
 	n := strconv.Itoa(b.Thread.Number)
 	head := path + sigil + n + " (" + part + ")\n"
+	linkPath := d.LinkPathOf(b.Kind, b.Thread.Space)
 	// Only the unconfigured declaration has a kind with no link path.
-	if kind.LinkPath == "" || !forge.ValidWeb(r.words.web) {
+	if linkPath == "" || !forge.ValidWeb(r.words.web) {
 		return head + "  No link: the host is not configured.\n"
 	}
-	return head + "  " + r.words.web + "/" + path + "/" + kind.LinkPath + "/" + n + "\n"
+	return head + "  " + r.words.web + "/" + path + "/" + linkPath + "/" + n + "\n"
 }
 
 var (

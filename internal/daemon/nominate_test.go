@@ -518,6 +518,66 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		Expect(h.logs.String()).To(ContainSubstring(`"reason":"another space"`))
 	})
 
+	Describe("in a number space that holds no change", func() {
+		// toyThread is toy thread n of fleet/east in space, the account's,
+		// open, created a minute before t0.
+		toyThread := func(space string, kind forge.ThreadKind, n int) forge.Detection {
+			return forge.Detection{
+				Ref:    forge.ThreadRef{Host: toyHost, Repo: "fleet/east", Space: space, Number: n},
+				NodeID: fmt.Sprintf("T_%s_%d", space, n), RepoID: "R_fleet", Kind: kind, State: "active",
+				ViewerIsAuthor: true, CreatedAt: t0.Add(-time.Minute),
+			}
+		}
+
+		nominateOn := func(ctx context.Context, threads ...forge.ThreadRef) control.Response {
+			GinkgoHelper()
+			body := daemon.NominateBody{}
+			for _, t := range threads {
+				body.Threads = append(body.Threads, daemon.ThreadBody{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number})
+			}
+			return h.d.Handle(ctx, nominateRequest(s1, body))
+		}
+
+		It("is counted as not valid, never queued and never read", func(ctx SpecContext) {
+			reader := toy.New().Reader(toyHost)
+			h.addToy(reader, "toy-me")
+			var refs []forge.ThreadRef
+			for n := 1; n <= 10; n++ {
+				ticket := toyThread("issue", forge.Issue, n)
+				reader.Put(ticket, forge.Content{})
+				refs = append(refs, ticket.Ref)
+			}
+
+			resp := nominateOn(ctx, refs...)
+			queued := h.d.Queued()
+			judge(ctx)
+
+			Expect(resp).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+			Expect(queued).To(BeZero())
+			Expect(reader.Calls()).To(BeEmpty())
+			Expect(bindings()).To(BeEmpty())
+			Expect(h.logs.String()).To(ContainSubstring(`"msg":"nominated threads not on a configured host or not valid there","count":10`))
+		})
+
+		It("leaves the change of the same number read and bound", func(ctx SpecContext) {
+			reader := toy.New().Reader(toyHost)
+			h.addToy(reader, "toy-me")
+			ticket, proposal := toyThread("issue", forge.Issue, 5), toyThread("change", forge.Change, 5)
+			reader.Put(ticket, forge.Content{})
+			reader.Put(proposal, forge.Content{})
+
+			nominateOn(ctx, ticket.Ref, proposal.Ref)
+			judge(ctx)
+
+			Expect(reader.Calls()).To(HaveExactElements("Resolve"))
+			Expect(bindings()).To(ConsistOf(registry.Binding{
+				Thread: proposal.Ref, NodeID: proposal.NodeID, RepoID: "R_fleet", Kind: forge.Change, Own: true, Session: s1,
+				Role: registry.Owner,
+			}))
+			Expect(h.logs.String()).To(ContainSubstring(`"msg":"nominated threads not on a configured host or not valid there","count":1`))
+		})
+	})
+
 	It("is neither queued nor read with inference off", func(ctx SpecContext) {
 		h.cfg.InferOff = true
 		h.rebuild()

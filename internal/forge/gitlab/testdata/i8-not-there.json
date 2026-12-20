@@ -1,0 +1,747 @@
+{
+  "item": "I8",
+  "made": [
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/2/repository/branches?branch=i8-a&ref=main",
+      "as": "root (Sudo: notify)",
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82K1SE103TPC1E2QWYGNJW\",\"version\":\"1\"}"
+      },
+      "body": {
+        "name": "i8-a",
+        "commit": {
+          "id": "02ff59c0b75b988074c65228aa3237fc865a465e",
+          "short_id": "02ff59c0",
+          "created_at": "2026-12-19T21:10:13.000+00:00",
+          "parent_ids": [],
+          "title": "Reset to the seed",
+          "message": "Reset to the seed",
+          "author_name": "Administrator",
+          "author_email": "admin@example.com",
+          "authored_date": "2026-12-19T21:10:13.000+00:00",
+          "committer_name": "Administrator",
+          "committer_email": "admin@example.com",
+          "committed_date": "2026-12-19T21:10:13.000+00:00",
+          "trailers": {},
+          "extended_trailers": {},
+          "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/commit/02ff59c0b75b988074c65228aa3237fc865a465e"
+        },
+        "merged": false,
+        "protected": false,
+        "developers_can_push": false,
+        "developers_can_merge": false,
+        "can_push": true,
+        "default": false,
+        "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/tree/i8-a"
+      },
+      "at": "2026-12-19T21:16:10.553143846Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/2/repository/commits",
+      "as": "root (Sudo: notify)",
+      "request_body": {
+        "actions": [
+          {
+            "action": "create",
+            "content": "i8-a\n",
+            "file_path": "i8-a.txt"
+          }
+        ],
+        "branch": "i8-a",
+        "commit_message": "probe i8-a"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82K1XSPRBFBXSW0DW49TJ7\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": "d3be0ff2839c6287b3cb5e56e0ea806a1d30bea4",
+        "short_id": "d3be0ff2",
+        "created_at": "2026-12-19T21:16:10.000+00:00",
+        "parent_ids": [
+          "02ff59c0b75b988074c65228aa3237fc865a465e"
+        ],
+        "title": "probe i8-a",
+        "message": "probe i8-a",
+        "author_name": "notify",
+        "author_email": "notify@example.invalid",
+        "authored_date": "2026-12-19T21:16:10.000+00:00",
+        "committer_name": "notify",
+        "committer_email": "notify@example.invalid",
+        "committed_date": "2026-12-19T21:16:10.000+00:00",
+        "trailers": {},
+        "extended_trailers": {},
+        "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/commit/d3be0ff2839c6287b3cb5e56e0ea806a1d30bea4",
+        "stats": {
+          "additions": 1,
+          "deletions": 0,
+          "total": 1
+        },
+        "status": null,
+        "project_id": 2,
+        "last_pipeline": null
+      },
+      "at": "2026-12-19T21:16:10.744156027Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/2/merge_requests",
+      "as": "root (Sudo: notify)",
+      "request_body": {
+        "description": "",
+        "source_branch": "i8-a",
+        "target_branch": "main",
+        "title": "i8-a merge request"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82K23RBSDT7YCEYQCH8CGN\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 3,
+        "iid": 1,
+        "project_id": 2,
+        "title": "i8-a merge request",
+        "description": "",
+        "state": "opened",
+        "created_at": "2026-12-19T21:16:10.772Z",
+        "updated_at": "2026-12-19T21:16:10.772Z",
+        "merged_by": null,
+        "merge_user": null,
+        "merged_at": null,
+        "closed_by": null,
+        "closed_at": null,
+        "target_branch": "main",
+        "source_branch": "i8-a",
+        "user_notes_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "author": {
+          "id": 2,
+          "username": "notify",
+          "name": "notify",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/notify"
+        },
+        "assignees": [],
+        "assignee": null,
+        "reviewers": [],
+        "source_project_id": 2,
+        "target_project_id": 2,
+        "labels": [],
+        "draft": false,
+        "work_in_progress": false,
+        "milestone": null,
+        "merge_when_pipeline_succeeds": false,
+        "merge_status": "checking",
+        "detailed_merge_status": "preparing",
+        "sha": "d3be0ff2839c6287b3cb5e56e0ea806a1d30bea4",
+        "merge_commit_sha": null,
+        "squash_commit_sha": null,
+        "discussion_locked": null,
+        "should_remove_source_branch": null,
+        "force_remove_source_branch": null,
+        "prepared_at": null,
+        "reference": "!1",
+        "references": {
+          "short": "!1",
+          "relative": "!1",
+          "full": "notify/own!1"
+        },
+        "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/merge_requests/1",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "squash": false,
+        "squash_on_merge": false,
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "has_conflicts": false,
+        "blocking_discussions_resolved": true,
+        "approvals_before_merge": null,
+        "subscribed": true,
+        "changes_count": null,
+        "latest_build_started_at": null,
+        "latest_build_finished_at": null,
+        "first_deployed_to_production_at": null,
+        "pipeline": null,
+        "head_pipeline": null,
+        "diff_refs": null,
+        "merge_error": null,
+        "user": {
+          "can_merge": true
+        }
+      },
+      "at": "2026-12-19T21:16:10.831966468Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/2/repository/branches?branch=i8-b&ref=main",
+      "as": "root (Sudo: notify)",
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82K26GZCWK3NYQWQGEND81\",\"version\":\"1\"}"
+      },
+      "body": {
+        "name": "i8-b",
+        "commit": {
+          "id": "02ff59c0b75b988074c65228aa3237fc865a465e",
+          "short_id": "02ff59c0",
+          "created_at": "2026-12-19T21:10:13.000+00:00",
+          "parent_ids": [],
+          "title": "Reset to the seed",
+          "message": "Reset to the seed",
+          "author_name": "Administrator",
+          "author_email": "admin@example.com",
+          "authored_date": "2026-12-19T21:10:13.000+00:00",
+          "committer_name": "Administrator",
+          "committer_email": "admin@example.com",
+          "committed_date": "2026-12-19T21:10:13.000+00:00",
+          "trailers": {},
+          "extended_trailers": {},
+          "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/commit/02ff59c0b75b988074c65228aa3237fc865a465e"
+        },
+        "merged": false,
+        "protected": false,
+        "developers_can_push": false,
+        "developers_can_merge": false,
+        "can_push": true,
+        "default": false,
+        "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/tree/i8-b"
+      },
+      "at": "2026-12-19T21:16:10.96722715Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/2/repository/commits",
+      "as": "root (Sudo: notify)",
+      "request_body": {
+        "actions": [
+          {
+            "action": "create",
+            "content": "i8-b\n",
+            "file_path": "i8-b.txt"
+          }
+        ],
+        "branch": "i8-b",
+        "commit_message": "probe i8-b"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82K2AQZWEW7M2ZP0CA3NVW\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": "81a068d4ac31b8fb612f498a8772f35432fff84c",
+        "short_id": "81a068d4",
+        "created_at": "2026-12-19T21:16:10.000+00:00",
+        "parent_ids": [
+          "02ff59c0b75b988074c65228aa3237fc865a465e"
+        ],
+        "title": "probe i8-b",
+        "message": "probe i8-b",
+        "author_name": "notify",
+        "author_email": "notify@example.invalid",
+        "authored_date": "2026-12-19T21:16:10.000+00:00",
+        "committer_name": "notify",
+        "committer_email": "notify@example.invalid",
+        "committed_date": "2026-12-19T21:16:10.000+00:00",
+        "trailers": {},
+        "extended_trailers": {},
+        "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/commit/81a068d4ac31b8fb612f498a8772f35432fff84c",
+        "stats": {
+          "additions": 1,
+          "deletions": 0,
+          "total": 1
+        },
+        "status": null,
+        "project_id": 2,
+        "last_pipeline": null
+      },
+      "at": "2026-12-19T21:16:11.210946394Z"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v4/projects/2/merge_requests",
+      "as": "root (Sudo: notify)",
+      "request_body": {
+        "description": "",
+        "source_branch": "i8-b",
+        "target_branch": "main",
+        "title": "i8-b merge request"
+      },
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82K2JBY0RANWQ9E1BSBCVZ\",\"version\":\"1\"}"
+      },
+      "body": {
+        "id": 4,
+        "iid": 2,
+        "project_id": 2,
+        "title": "i8-b merge request",
+        "description": "",
+        "state": "opened",
+        "created_at": "2026-12-19T21:16:11.247Z",
+        "updated_at": "2026-12-19T21:16:11.247Z",
+        "merged_by": null,
+        "merge_user": null,
+        "merged_at": null,
+        "closed_by": null,
+        "closed_at": null,
+        "target_branch": "main",
+        "source_branch": "i8-b",
+        "user_notes_count": 0,
+        "upvotes": 0,
+        "downvotes": 0,
+        "author": {
+          "id": 2,
+          "username": "notify",
+          "name": "notify",
+          "state": "active",
+          "locked": false,
+          "avatar_url": null,
+          "web_url": "https://gitlab.instance.invalid:8943/notify"
+        },
+        "assignees": [],
+        "assignee": null,
+        "reviewers": [],
+        "source_project_id": 2,
+        "target_project_id": 2,
+        "labels": [],
+        "draft": false,
+        "work_in_progress": false,
+        "milestone": null,
+        "merge_when_pipeline_succeeds": false,
+        "merge_status": "checking",
+        "detailed_merge_status": "preparing",
+        "sha": "81a068d4ac31b8fb612f498a8772f35432fff84c",
+        "merge_commit_sha": null,
+        "squash_commit_sha": null,
+        "discussion_locked": null,
+        "should_remove_source_branch": null,
+        "force_remove_source_branch": null,
+        "prepared_at": null,
+        "reference": "!2",
+        "references": {
+          "short": "!2",
+          "relative": "!2",
+          "full": "notify/own!2"
+        },
+        "web_url": "https://gitlab.instance.invalid:8943/notify/own/-/merge_requests/2",
+        "time_stats": {
+          "time_estimate": 0,
+          "total_time_spent": 0,
+          "human_time_estimate": null,
+          "human_total_time_spent": null
+        },
+        "squash": false,
+        "squash_on_merge": false,
+        "task_completion_status": {
+          "count": 0,
+          "completed_count": 0
+        },
+        "has_conflicts": false,
+        "blocking_discussions_resolved": true,
+        "approvals_before_merge": null,
+        "subscribed": true,
+        "changes_count": null,
+        "latest_build_started_at": null,
+        "latest_build_finished_at": null,
+        "first_deployed_to_production_at": null,
+        "pipeline": null,
+        "head_pipeline": null,
+        "diff_refs": null,
+        "merge_error": null,
+        "user": {
+          "can_merge": true
+        }
+      },
+      "at": "2026-12-19T21:16:11.303280857Z"
+    }
+  ],
+  "merge_request_only_number": "notify/own 2",
+  "reads": {
+    "absent_batch": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+      "variables": {
+        "i0": [
+          "9999"
+        ],
+        "p0": [
+          "gid://gitlab/Project/1"
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8ZPRY570PRK8B71EDXT\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "notify"
+          },
+          "a0": {
+            "nodes": [
+              {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issues": {
+                  "nodes": []
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.584741449Z"
+    },
+    "absent_content": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: [ID!]!, $i: [String!]!, $n: Int!) {\n  currentUser { username }\n  projects(ids: $p) { nodes { id fullPath issues(iids: $i) { nodes {\n    iid\n    notes(filter: ONLY_COMMENTS, last: $n) { pageInfo { hasPreviousPage } nodes {\n      id createdAt lastEditedAt lastEditedBy { username } system\n      author { username bot } maxAccessLevelOfAuthor position { positionType }\n    } }\n  } } } }\n}",
+      "variables": {
+        "i": [
+          "9999"
+        ],
+        "n": 50,
+        "p": [
+          "gid://gitlab/Project/1"
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M91PDDBWE45TQ8JTX0Q6\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "notify"
+          },
+          "projects": {
+            "nodes": [
+              {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issues": {
+                  "nodes": []
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.671629555Z"
+    },
+    "absent_label_page": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: [ID!]!, $i: [String!]!, $after: String!) {\n  projects(ids: $p) { nodes { issues(iids: $i) { nodes {\n    iid\n    labels(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { title } }\n  } } } }\n}",
+      "variables": {
+        "after": "MQ",
+        "i": [
+          "9999"
+        ],
+        "p": [
+          "gid://gitlab/Project/1"
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M93FZ3V1D35NYKSPZDFD\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "projects": {
+            "nodes": [
+              {
+                "issues": {
+                  "nodes": []
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.709525436Z"
+    },
+    "absent_project_issue": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { id fullPath issue(iid: $i) { iid state } } }",
+      "variables": {
+        "i": "9999",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M90R06Y044B5ZRXS4P32\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "id": "gid://gitlab/Project/1",
+            "fullPath": "grp/sub/app",
+            "issue": null
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.614411434Z"
+    },
+    "absent_project_resolve": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($path: ID!, $iid: String!) {\n  currentUser { username }\n  project(fullPath: $path) { id fullPath issues(iids: [$iid]) { nodes { ...issueSnapshot } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+      "variables": {
+        "iid": "1",
+        "path": "grp/no-such-project"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M94NXPBQR5BBJCAPNXBA\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "notify"
+          },
+          "project": null
+        }
+      },
+      "at": "2026-12-19T21:16:50.727262742Z"
+    },
+    "absent_resolve": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($path: ID!, $iid: String!) {\n  currentUser { username }\n  project(fullPath: $path) { id fullPath issues(iids: [$iid]) { nodes { ...issueSnapshot } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+      "variables": {
+        "iid": "9999",
+        "path": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8YRTG92ME6JQMXFTCCP\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "notify"
+          },
+          "project": {
+            "id": "gid://gitlab/Project/1",
+            "fullPath": "grp/sub/app",
+            "issues": {
+              "nodes": []
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.549914599Z"
+    },
+    "mixed_batch_one_absent": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+      "variables": {
+        "i0": [
+          "9999",
+          "1"
+        ],
+        "p0": [
+          "gid://gitlab/Project/1"
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M9576K0JZ4BCHD3YXXR1\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "notify"
+          },
+          "a0": {
+            "nodes": [
+              {
+                "id": "gid://gitlab/Project/1",
+                "fullPath": "grp/sub/app",
+                "issues": {
+                  "nodes": [
+                    {
+                      "iid": "1",
+                      "state": "opened",
+                      "updatedAt": "2026-12-19T21:11:12Z",
+                      "userNotesCount": 0,
+                      "author": {
+                        "username": "alice"
+                      },
+                      "labels": {
+                        "pageInfo": {
+                          "hasNextPage": false,
+                          "endCursor": null
+                        },
+                        "nodes": []
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.77024688Z"
+    },
+    "mr_only_batch": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p0: [ID!]!, $i0: [String!]!) {\n  currentUser { username }\n  a0: projects(ids: $p0) { nodes { id fullPath issues(iids: $i0) { nodes { ...issueSnapshot } } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+      "variables": {
+        "i0": [
+          "2"
+        ],
+        "p0": [
+          "gid://gitlab/Project/2"
+        ]
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8VZNPCSCKEYC9H5TSQB\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "notify"
+          },
+          "a0": {
+            "nodes": [
+              {
+                "id": "gid://gitlab/Project/2",
+                "fullPath": "notify/own",
+                "issues": {
+                  "nodes": []
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.463316786Z"
+    },
+    "mr_only_merge_request": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { id fullPath mergeRequest(iid: $i) { iid webUrl } } }",
+      "variables": {
+        "i": "2",
+        "p": "notify/own"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8XRNVWR7WT02BF68CFM\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "id": "gid://gitlab/Project/2",
+            "fullPath": "notify/own",
+            "mergeRequest": {
+              "iid": "2",
+              "webUrl": "https://gitlab.instance.invalid:8943/notify/own/-/merge_requests/2"
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.519894399Z"
+    },
+    "mr_only_project_issue": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { id fullPath issue(iid: $i) { iid state } } }",
+      "variables": {
+        "i": "2",
+        "p": "notify/own"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8WZ9HYY8G08WV36HYQH\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "id": "gid://gitlab/Project/2",
+            "fullPath": "notify/own",
+            "issue": null
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.488751419Z"
+    },
+    "mr_only_resolve": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($path: ID!, $iid: String!) {\n  currentUser { username }\n  project(fullPath: $path) { id fullPath issues(iids: [$iid]) { nodes { ...issueSnapshot } } }\n}\nfragment issueSnapshot on Issue {\n  iid state updatedAt userNotesCount\n  author { username }\n  labels(first: 100) { pageInfo { hasNextPage endCursor } nodes { title } }\n}\n",
+      "variables": {
+        "iid": "2",
+        "path": "notify/own"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82M8V34G87F6NDWP72WQMR\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "currentUser": {
+            "username": "notify"
+          },
+          "project": {
+            "id": "gid://gitlab/Project/2",
+            "fullPath": "notify/own",
+            "issues": {
+              "nodes": []
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:16:50.431648714Z"
+    }
+  }
+}

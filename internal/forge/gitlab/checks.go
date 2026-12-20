@@ -22,7 +22,7 @@ const checksFragment = `fragment checks on MergeRequest {
 
 // checksQuery returns the checks query of n aliases.
 func checksQuery(n int) string {
-	return aliasedDocument(n, "", "checks", checksFragment)
+	return aliasedDocument(&spaceMergeRequests, n, "", "checks", checksFragment)
 }
 
 type jobNode struct {
@@ -61,9 +61,10 @@ type checksNode struct {
 // on this head. A merged-results or merge-train pipeline gives no checks
 // and Incomplete, so it is never reported. A head with more than 100 jobs
 // is Incomplete. A merge request the client did not name, or the answer
-// lacks, carries forge.ErrNotFound; one of a failed batch, or one left
-// unread after a refusal, carries forge.ErrBatchFailed wrapping the cause.
-// Checks fails only when every batch failed.
+// lacks, carries forge.ErrNotFound, as does an issue, which has no head;
+// one of a failed batch, or one left unread after a refusal, carries
+// forge.ErrBatchFailed wrapping the cause. Checks fails only when every
+// batch failed.
 func (c *Client) Checks(ctx context.Context, ds []forge.Detection) (map[string]forge.HeadChecks, error) {
 	ids := make([]string, len(ds))
 	for i := range ds {
@@ -74,6 +75,13 @@ func (c *Client) Checks(ctx context.Context, ds []forge.Detection) (map[string]f
 	for _, id := range foreign {
 		out[id] = forge.HeadChecks{Err: errNotShown}
 	}
+	batched, unread := batches(units, []*numberSpace{&spaceMergeRequests},
+		func(*numberSpace) int { return checksAliases })
+	for _, u := range unread {
+		for _, id := range u.ids {
+			out[id] = forge.HeadChecks{Err: u.space.notShown}
+		}
+	}
 	var r read
 	fail := func(us []unit, err error) {
 		for _, u := range us {
@@ -83,7 +91,7 @@ func (c *Client) Checks(ctx context.Context, ds []forge.Detection) (map[string]f
 		}
 	}
 	send := func(us []unit) error { return c.checksBatch(ctx, us, out) }
-	for batch := range slices.Chunk(units, checksAliases) {
+	for _, batch := range batched {
 		r.batch(ctx, batch, send, fail)
 	}
 	if !r.anyOK && r.firstErr != nil {

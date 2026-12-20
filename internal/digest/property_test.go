@@ -575,9 +575,11 @@ var _ = Describe("Build with hostile input", func() {
 		}
 	})
 
-	It("emits only template lines in GitLab's words, its caps on logins and paths among them", func() {
+	It("emits only template lines in GitLab's words, its caps on logins and paths and its issues among them", func() {
 		decl := gitlab.Declaration()
 		patterns := patternsFor(vocabularyOf(decl, gitLabWeb))
+		issueLink := regexp.MustCompile(`^  ` + regexp.QuoteMeta(gitLabWeb) + `/\S+/-/issues/[1-9][0-9]*$`)
+		issues := 0
 		for iteration := range 500 {
 			entries := make([]digest.Entry, r.IntN(6))
 			for i := range entries {
@@ -597,10 +599,14 @@ var _ = Describe("Build with hostile input", func() {
 
 			for line := range strings.SplitSeq(d.Text, "\n") {
 				Expect(matchesAny(patterns, line)).To(BeTrue(), "iteration %d: line %q is not a template line", iteration, line)
+				if issueLink.MatchString(line) {
+					issues++
+				}
 			}
 			opening, closing, ok := digest.Tokens(d.Text)
 			Expect([]any{opening, closing, ok}).To(Equal([]any{d.Token, d.Token, true}), "iteration %d", iteration)
 		}
+		Expect(issues).To(BeNumerically(">", 0), "no issue's block was built")
 	})
 
 	It("emits only template lines in the unconfigured words for a host not in the table", func() {

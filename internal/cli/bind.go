@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -47,6 +48,9 @@ var (
 	errAnswerTooLarge = errors.New("the daemon's answer was too large to read")
 	// errRefused reports a request the daemon refused.
 	errRefused = errors.New("daemon refused the request")
+	// errWrongHost marks a refusal of a thread as on another host; it adds
+	// nothing to the refusal's text.
+	errWrongHost = errors.New("the thread is on another host")
 )
 
 // parseRef reads s as a thread reference on one of hosts, as the registry's
@@ -68,8 +72,34 @@ func parseRef(reg *forge.Registry, hosts, off []forge.Host, s string) (forge.Thr
 // The forms a reference on github.com and on a GitLab host takes.
 const (
 	gitHubForms = "https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"
-	gitLabForms = "https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, or PATH!N when one GitLab host is configured"
+	gitLabForms = "https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N, HOST/PATH!N or HOST/PATH#N, " +
+		"or PATH!N when one GitLab host is configured"
 )
+
+// gitLabIssueForms is what a refusal of ref as on another host adds when s,
+// the reference as typed, is PATH#N, a short form naming no host, and ref
+// is on a switched-off host while a GitLab host is on: a "#" with no host
+// is never a GitLab issue, so it names the forms that are; else nothing. A
+// reference that names its host was not meant for another one, and every
+// form GitLab reads with a "#" names its host.
+func gitLabIssueForms(hosts, off []forge.Host, ref forge.ThreadRef, s string) string {
+	gitLab := func(h forge.Host) bool { return h.Provider == gitlab.Declaration().Name }
+	offHost := slices.ContainsFunc(off, func(h forge.Host) bool { return strings.EqualFold(h.Name, ref.Host) })
+	if !offHost || !slices.ContainsFunc(hosts, gitLab) || !hostlessIssueForm(s, ref.Host) {
+		return ""
+	}
+	return "; for an issue on a GitLab host, use HOST/PATH#N or https://HOST/PATH/-/issues/N"
+}
+
+// hostlessIssueForm reports whether s is a short form with a "#" whose
+// first segment is not host: no URL, and no HOST/PATH#N.
+func hostlessIssueForm(s, host string) bool {
+	if strings.Contains(s, "://") || !strings.Contains(s, "#") {
+		return false
+	}
+	first, _, _ := strings.Cut(s, "/")
+	return !strings.EqualFold(first, host)
+}
 
 // badRef is errBadRef naming the forms of github.com and of a GitLab host,
 // each only when known, the hosts the configuration has entries for, holds
@@ -108,8 +138,8 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			Use:   t.use + " REF",
 			Short: t.short,
 			Long: t.short + ". On github.com, when the hosts block has an entry for it, REF is a pull request or " +
-				"issue URL, or OWNER/REPO#N. On a GitLab host that is on, it is a merge request URL, HOST/PATH!N, " +
-				"or PATH!N when one GitLab host is configured; on one switched off, its URL. " +
+				"issue URL, or OWNER/REPO#N. On a GitLab host that is on, it is a merge request or issue URL, " +
+				"HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured; on one switched off, its URL. " +
 				"The session is the calling one, $" + envSessionID + ", unless --session names another.",
 			Args: cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
@@ -130,6 +160,11 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 					return err
 				}
 				res, err := callThread(cmd.Context(), v, t.op, session, ref, "", declarationOf(reg, known, ref.Host).Title)
+				if errors.Is(err, errWrongHost) {
+					if hint := gitLabIssueForms(hosts, off, ref, args[0]); hint != "" {
+						err = fmt.Errorf("%w%s", err, hint)
+					}
+				}
 				if err != nil {
 					return err
 				}
@@ -171,6 +206,11 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 				return errNoTarget
 			}
 			res, err := callThread(cmd.Context(), v, control.OpAssign, "", ref, target, declarationOf(reg, known, ref.Host).Title)
+			if errors.Is(err, errWrongHost) {
+				if hint := gitLabIssueForms(hosts, off, ref, args[0]); hint != "" {
+					err = fmt.Errorf("%w%s", err, hint)
+				}
+			}
 			switch {
 			case errors.Is(err, errNoticeFailed):
 				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s; the former owner could not be told\n",
@@ -237,15 +277,27 @@ func callThread(ctx context.Context, v *viper.Viper, op, session string, ref for
 
 // refusal is the error for a refused binding request on a host of the forge
 // title names: the outcome in words, and for an owned thread the owning
-// session and the way to move it.
+// session and the way to move it. A refusal of a thread as on another host
+// is also errWrongHost.
 func refusal(resp control.Response, title string) error {
 	var owned daemon.OwnedResult
 	if resp.Outcome == daemon.OutcomeOwned && json.Unmarshal(resp.Body, &owned) == nil && owned.Owner != "" {
 		return fmt.Errorf("%w: session %s owns the thread (%s); a person can move it with "+
 			"`claude-notify assign REF SESSION`", errRefused, digest.Reduce(owned.Owner, maxName), daemon.OutcomeOwned)
 	}
-	return fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome, title))
+	err := fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome, title))
+	if resp.Outcome == daemon.OutcomeWrongHost {
+		return wrongHost{err}
+	}
+	return err
 }
+
+// wrongHost is a refusal as on another host: its text is the refusal's, and
+// errors.Is finds errWrongHost in it beside what the refusal wraps.
+type wrongHost struct{ refusal error }
+
+func (w wrongHost) Error() string   { return w.refusal.Error() }
+func (w wrongHost) Unwrap() []error { return []error{w.refusal, errWrongHost} }
 
 // noteUnregistered prints a line when session is not registered with the
 // daemon: the binding stands and takes effect once the session runs a hook

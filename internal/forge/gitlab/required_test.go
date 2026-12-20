@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -165,6 +166,66 @@ func contentOneOf(ctx SpecContext, c *gitlab.Client) (any, error) {
 
 func eventsOf1(res any) []forge.Event { return as[forge.Content](res).Events }
 
+// The healthy issue every issue read walks.
+func healthyIssue() *issue {
+	return &issue{Project: 1, IID: 1, Author: "notify", Labels: []string{"bug"}}
+}
+
+const issuePath = "nodes[].issues.nodes[]"
+
+// healthyIssueDetection is healthyIssue's detection from a walk's answer,
+// whose path and label carry the marker.
+func healthyIssueDetection() forge.Detection {
+	return forge.Detection{
+		Ref:    forge.ThreadRef{Host: "gitlab.example.test", Repo: "grp/app " + injected, Space: gitlab.IssueSpace, Number: 1},
+		NodeID: issueID(1, 1), RepoID: gid(1), Kind: forge.Issue, State: "opened",
+		UpdatedAt: time.Date(2026, 12, 15, 16, 0, 0, 0, time.UTC), ViewerIsAuthor: true, Labels: []string{"bug " + injected},
+		Fingerprint: "4a5ec825cddc225cccc91ed5f41d8340ac7eda426500fa5b8e67724e164a0a10",
+	}
+}
+
+// issueNullable are the meanings of an issue snapshot's nullable values
+// under the issue at at.
+func issueNullable(at string, out map[string]func(res any, err error)) map[string]func(res any, err error) {
+	out[at+".author"] = succeeds(func(res any) {
+		want := healthyIssueDetection()
+		want.ViewerIsAuthor = false
+		Expect(as[forge.Detection](res)).To(Equal(want))
+	})
+	out[at+".labels.pageInfo.endCursor"] = succeeds(nil)
+	return out
+}
+
+var _ = Describe("the healthy issue every issue read walks", func() {
+	It("is read, from the walk's marked answer, as healthyIssueDetection", func(ctx SpecContext) {
+		w := newWorld()
+		w.addIssue("grp/app", healthyIssue())
+		w.onRequest(func(c call, _ int) *answer {
+			w.mu.Lock()
+			a := w.answer(c)
+			w.mu.Unlock()
+			return tainted(a, c)
+		})
+
+		d, err := detectOneIssueOf(ctx, w.client())
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(d).To(Equal(healthyIssueDetection()))
+	})
+})
+
+func detectOneIssueOf(ctx SpecContext, c *gitlab.Client) (any, error) {
+	ds, _, err := c.Detect(ctx, []string{issueID(1, 1)})
+	if err != nil {
+		return nil, err
+	}
+	return ds[0], ds[0].Err
+}
+
+func contentOneIssueOf(ctx SpecContext, c *gitlab.Client) (any, error) {
+	return c.Content(ctx, issueDetectionOf(issueID(1, 1), "opened"), 50)
+}
+
 var requiredCases = map[string]requiredCase{
 	"a snapshot": {
 		setup:    func(w *world) { w.add("grp/app", healthyMR()) },
@@ -261,6 +322,95 @@ var requiredCases = map[string]requiredCase{
 		},
 		matches: func(c call) bool { return strings.HasSuffix(c.Kind, "/resource_label_events") },
 		read:    contentOneOf,
+		nullable: map[string]func(any, error){
+			"[].user": succeeds(func(res any) {
+				Expect(eventsOf1(res)).To(HaveExactElements(And(
+					HaveField("Kind", forge.Labeled), HaveField("Actor", forge.Actor{BotUnknown: true}))))
+			}),
+			"[].label": succeeds(func(res any) { Expect(eventsOf1(res)).To(BeEmpty()) }),
+		},
+	},
+	"an issue snapshot": {
+		setup:    func(w *world) { w.addIssue("grp/app", healthyIssue()) },
+		matches:  kindIs("snapshot"),
+		read:     detectOneIssueOf,
+		nullable: issueNullable("a0."+issuePath, map[string]func(any, error){"currentUser": noUser}),
+	},
+	"an issue resolve": {
+		setup:   func(w *world) { w.addIssue("grp/app", healthyIssue()) },
+		matches: kindIs("resolve"),
+		read: func(ctx SpecContext, c *gitlab.Client) (any, error) {
+			return c.Resolve(ctx, forge.ThreadRef{Repo: "grp/app", Space: gitlab.IssueSpace, Number: 1})
+		},
+		nullable: issueNullable("project.issues.nodes[]", map[string]func(any, error){
+			"currentUser": noUser, "project": notFound,
+		}),
+	},
+	"a page of an issue's labels": {
+		setup: func(w *world) {
+			is := healthyIssue()
+			is.Labels = labelsOf(101)
+			w.addIssue("grp/app", is)
+		},
+		matches:  kindIs("labels"),
+		read:     detectOneIssueOf,
+		nullable: map[string]func(any, error){"projects." + issuePath + ".labels.pageInfo.endCursor": succeeds(nil)},
+	},
+	"an issue content read": {
+		setup: func(w *world) {
+			is := healthyIssue()
+			n := note("gid://gitlab/Note/5", "bob", "2026-12-15T16:00:00Z")
+			n["lastEditedAt"], n["lastEditedBy"] = "2026-12-15T16:05:00Z", map[string]any{"username": "bob"}
+			n["position"] = map[string]any{"positionType": "text"}
+			is.Comments = []map[string]any{n}
+			w.addIssue("grp/app", is)
+		},
+		matches: kindIs("content"),
+		read:    contentOneIssueOf,
+		nullable: func() map[string]func(any, error) {
+			at := "projects." + issuePath + ".notes.nodes[]"
+			comment := func(check func(it forge.Item)) func(any, error) {
+				return succeeds(func(res any) {
+					items := as[forge.Content](res).Items
+					Expect(items).To(HaveLen(1))
+					check(items[0])
+				})
+			}
+			return map[string]func(any, error){
+				"currentUser":                  noUser,
+				at + ".position":               comment(func(it forge.Item) { Expect(it.Kind).To(Equal(forge.Comment)) }),
+				at + ".lastEditedBy":           comment(func(it forge.Item) { Expect(it.EditedAt).To(BeZero()) }),
+				at + ".maxAccessLevelOfAuthor": comment(func(it forge.Item) { Expect(it.Actor.Standing).To(Equal("NONE")) }),
+			}
+		}(),
+	},
+	"the issue's state events": {
+		setup: func(w *world) {
+			is := healthyIssue()
+			is.StateEvents = []map[string]any{{
+				"user": map[string]any{"username": "bob"}, "created_at": "2026-12-15T16:00:00Z", "state": "closed",
+			}}
+			w.addIssue("grp/app", is)
+		},
+		matches: func(c call) bool { return strings.HasSuffix(c.Kind, "/issues/1/resource_state_events") },
+		read:    contentOneIssueOf,
+		nullable: map[string]func(any, error){
+			"[].user": succeeds(func(res any) {
+				Expect(eventsOf1(res)).To(Equal([]forge.Event{{Kind: forge.Closed, Actor: forge.Actor{BotUnknown: true}}}))
+			}),
+		},
+	},
+	"the issue's label events": {
+		setup: func(w *world) {
+			is := healthyIssue()
+			is.LabelEvents = []map[string]any{{
+				"user": map[string]any{"username": "bob"}, "created_at": "2026-12-15T16:00:00Z",
+				"action": "add", "label": map[string]any{"name": "bug"},
+			}}
+			w.addIssue("grp/app", is)
+		},
+		matches: func(c call) bool { return strings.HasSuffix(c.Kind, "/issues/1/resource_label_events") },
+		read:    contentOneIssueOf,
 		nullable: map[string]func(any, error){
 			"[].user": succeeds(func(res any) {
 				Expect(eventsOf1(res)).To(HaveExactElements(And(

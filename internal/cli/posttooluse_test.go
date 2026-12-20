@@ -342,6 +342,47 @@ var _ = Describe("hook post-tool-use", func() {
 		Expect(stderr.String()).NotTo(ContainSubstring(toolText))
 	})
 
+	Describe("on a host whose provider numbers its issues in a space of their own", func() {
+		runToy := func(ctx context.Context, stdout string) {
+			GinkgoHelper()
+			edges := cli.TestEdges{HookDeadline: unhurried, Providers: func() (*forge.Registry, []forge.Host) {
+				reg, err := forge.NewRegistry(github.New(), toy.New())
+				Expect(err).NotTo(HaveOccurred())
+				return reg, []forge.Host{
+					{Name: "github.com", Provider: "github", Web: "https://github.com"},
+					{Name: "toy.test", Provider: "toy", Web: "https://toy.test"},
+				}
+			}}
+			Expect(cli.RunWith(ctx, edges, []string{"hook", "post-tool-use"},
+				strings.NewReader(toolEvent(nil, map[string]any{}, map[string]any{"stdout": stdout})), io.Discard, io.Discard)).
+				To(Succeed())
+		}
+
+		It("nominates the proposal after ten tickets, which count toward no bound", func(ctx SpecContext) {
+			got := okDaemon()
+			var b strings.Builder
+			for n := 1; n <= 10; n++ {
+				fmt.Fprintf(&b, "https://toy.test/fleet/east/-/tickets/%d\n", n)
+			}
+			b.WriteString("https://toy.test/fleet/east/-/proposals/11\n")
+
+			runToy(ctx, b.String())
+
+			Expect(got()).To(HaveLen(1))
+			Expect(nominateBody(got()[0]).Threads).To(Equal([]daemon.ThreadBody{
+				{Host: "toy.test", Repo: "fleet/east", Space: "change", Number: 11},
+			}))
+		})
+
+		It("sends nothing when the response links only tickets", func(ctx SpecContext) {
+			got := okDaemon()
+
+			runToy(ctx, "https://toy.test/fleet/east/-/tickets/1 https://toy.test/fleet/west/-/tickets/2")
+
+			Expect(got()).To(BeEmpty())
+		})
+	})
+
 	It("says that it panicked, with the stack at debug level, when something other than a provider panics",
 		func(ctx SpecContext) {
 			got := okDaemon()

@@ -1,0 +1,4991 @@
+{
+  "enums": {
+    "IssuableState": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name kind enumValues { name } fields { name type { name kind ofType { name kind } } } } }",
+      "variables": {
+        "n": "IssuableState"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82967DW2Y2937J7M4YXF30\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "IssuableState",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "opened"
+              },
+              {
+                "name": "closed"
+              },
+              {
+                "name": "locked"
+              },
+              {
+                "name": "all"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-19T21:10:47.344782302Z"
+    },
+    "IssueState": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name kind enumValues { name } fields { name type { name kind ofType { name kind } } } } }",
+      "variables": {
+        "n": "IssueState"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82963AQWR2FDJEGBATMJ7J\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "IssueState",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "opened"
+              },
+              {
+                "name": "closed"
+              },
+              {
+                "name": "locked"
+              },
+              {
+                "name": "all"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-19T21:10:47.212256132Z"
+    },
+    "IssueType": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name kind enumValues { name } fields { name type { name kind ofType { name kind } } } } }",
+      "variables": {
+        "n": "IssueType"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82965C9SP8S99E3ZX9BK3A\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "IssueType",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "ISSUE"
+              },
+              {
+                "name": "INCIDENT"
+              },
+              {
+                "name": "TEST_CASE"
+              },
+              {
+                "name": "REQUIREMENT"
+              },
+              {
+                "name": "TASK"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-19T21:10:47.277693467Z"
+    },
+    "NotesFilterType": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name kind enumValues { name } fields { name type { name kind ofType { name kind } } } } }",
+      "variables": {
+        "n": "NotesFilterType"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82969HD08Y60JCRCMACTC7\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "NotesFilterType",
+            "kind": "ENUM",
+            "enumValues": [
+              {
+                "name": "ALL_NOTES"
+              },
+              {
+                "name": "ONLY_COMMENTS"
+              },
+              {
+                "name": "ONLY_ACTIVITY"
+              }
+            ],
+            "fields": null
+          }
+        }
+      },
+      "at": "2026-12-19T21:10:47.441671996Z"
+    }
+  },
+  "fields": {
+    "Issue": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name kind fields { name args { name defaultValue type { name kind ofType { name kind ofType { name kind ofType { name kind } } } } } type { name kind ofType { name kind ofType { name kind ofType { name kind } } } } } } }",
+      "variables": {
+        "n": "Issue"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA8295RDQQ2N704QD70Z8F8M\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "Issue",
+            "kind": "OBJECT",
+            "fields": [
+              {
+                "name": "alertManagementAlerts",
+                "args": [
+                  {
+                    "name": "iid",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "statuses",
+                    "defaultValue": null,
+                    "type": {
+                      "name": null,
+                      "kind": "LIST",
+                      "ofType": {
+                        "name": null,
+                        "kind": "NON_NULL",
+                        "ofType": {
+                          "name": "AlertManagementStatus",
+                          "kind": "ENUM",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "name": "sort",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "AlertManagementAlertSort",
+                      "kind": "ENUM",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "domain",
+                    "defaultValue": "operations",
+                    "type": {
+                      "name": null,
+                      "kind": "NON_NULL",
+                      "ofType": {
+                        "name": "AlertManagementDomainFilter",
+                        "kind": "ENUM",
+                        "ofType": null
+                      }
+                    }
+                  },
+                  {
+                    "name": "search",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "assigneeUsername",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "AlertManagementAlertConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "assignees",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "UserCoreConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "author",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "UserCore",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "blocked",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Boolean",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "blockedByCount",
+                "args": [],
+                "type": {
+                  "name": "Int",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "blockedByIssues",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "IssueConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "blockingCount",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Int",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "closedAsDuplicateOf",
+                "args": [],
+                "type": {
+                  "name": "Issue",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "closedAt",
+                "args": [],
+                "type": {
+                  "name": "Time",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "commenters",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "UserCoreConnection",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "confidential",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Boolean",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "createNoteEmail",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "createdAt",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Time",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "currentUserTodos",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "state",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "TodoStateEnum",
+                      "kind": "ENUM",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "TodoConnection",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "customerRelationsContacts",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "CustomerRelationsContactConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "description",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "descriptionHtml",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "designCollection",
+                "args": [],
+                "type": {
+                  "name": "DesignCollection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "discussionLocked",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Boolean",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "discussions",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "DiscussionConnection",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "downvotes",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Int",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "dueDate",
+                "args": [],
+                "type": {
+                  "name": "Time",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "emailsEnabled",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Boolean",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "epic",
+                "args": [],
+                "type": {
+                  "name": "Epic",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "escalationPolicy",
+                "args": [],
+                "type": {
+                  "name": "EscalationPolicyType",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "escalationStatus",
+                "args": [],
+                "type": {
+                  "name": "IssueEscalationStatus",
+                  "kind": "ENUM",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "externalAuthor",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "hasEpic",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Boolean",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "healthStatus",
+                "args": [],
+                "type": {
+                  "name": "HealthStatus",
+                  "kind": "ENUM",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "hidden",
+                "args": [],
+                "type": {
+                  "name": "Boolean",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "humanTimeEstimate",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "humanTotalTimeSpent",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "id",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "ID",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "iid",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "ID",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "issuableResourceLinks",
+                "args": [
+                  {
+                    "name": "incidentId",
+                    "defaultValue": null,
+                    "type": {
+                      "name": null,
+                      "kind": "NON_NULL",
+                      "ofType": {
+                        "name": "IssueID",
+                        "kind": "SCALAR",
+                        "ofType": null
+                      }
+                    }
+                  },
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "IssuableResourceLinkConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "iteration",
+                "args": [],
+                "type": {
+                  "name": "Iteration",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "labels",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "LabelConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "mergeRequestsCount",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Int",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "metricImages",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "LIST",
+                  "ofType": {
+                    "name": null,
+                    "kind": "NON_NULL",
+                    "ofType": {
+                      "name": "MetricImage",
+                      "kind": "OBJECT",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              {
+                "name": "milestone",
+                "args": [],
+                "type": {
+                  "name": "Milestone",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "moved",
+                "args": [],
+                "type": {
+                  "name": "Boolean",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "movedTo",
+                "args": [],
+                "type": {
+                  "name": "Issue",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "notes",
+                "args": [
+                  {
+                    "name": "filter",
+                    "defaultValue": "ALL_NOTES",
+                    "type": {
+                      "name": "NotesFilterType",
+                      "kind": "ENUM",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "NoteConnection",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "participants",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "UserCoreConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "projectId",
+                "args": [],
+                "type": {
+                  "name": "Int",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "reference",
+                "args": [
+                  {
+                    "name": "full",
+                    "defaultValue": "false",
+                    "type": {
+                      "name": "Boolean",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "String",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "relatedMergeRequests",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "MergeRequestConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "relatedVulnerabilities",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "VulnerabilityConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "relativePosition",
+                "args": [],
+                "type": {
+                  "name": "Int",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "severity",
+                "args": [],
+                "type": {
+                  "name": "IssuableSeverity",
+                  "kind": "ENUM",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "slaDueAt",
+                "args": [],
+                "type": {
+                  "name": "Time",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "state",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "IssueState",
+                    "kind": "ENUM",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "statusPagePublishedIncident",
+                "args": [],
+                "type": {
+                  "name": "Boolean",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "subscribed",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Boolean",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "taskCompletionStatus",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "TaskCompletionStatus",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "timeEstimate",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Int",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "timelogs",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "TimelogConnection",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "title",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "String",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "titleHtml",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "totalTimeSpent",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Int",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "type",
+                "args": [],
+                "type": {
+                  "name": "IssueType",
+                  "kind": "ENUM",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "updatedAt",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Time",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "updatedBy",
+                "args": [],
+                "type": {
+                  "name": "UserCore",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "upvotes",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Int",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "userDiscussionsCount",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Int",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "userNotesCount",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Int",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "userPermissions",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "IssuePermissions",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "webPath",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "String",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "webUrl",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "String",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "weight",
+                "args": [],
+                "type": {
+                  "name": "Int",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:10:46.875561423Z"
+    },
+    "Note": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name kind fields { name args { name defaultValue type { name kind ofType { name kind ofType { name kind ofType { name kind } } } } } type { name kind ofType { name kind ofType { name kind ofType { name kind } } } } } } }",
+      "variables": {
+        "n": "Note"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA8295YHEGPGXCWV6NW1RJT8\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "Note",
+            "kind": "OBJECT",
+            "fields": [
+              {
+                "name": "author",
+                "args": [],
+                "type": {
+                  "name": "UserCore",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "authorIsContributor",
+                "args": [],
+                "type": {
+                  "name": "Boolean",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "awardEmoji",
+                "args": [
+                  {
+                    "name": "after",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "before",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "String",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "first",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "name": "last",
+                    "defaultValue": null,
+                    "type": {
+                      "name": "Int",
+                      "kind": "SCALAR",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "type": {
+                  "name": "AwardEmojiConnection",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "body",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "String",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "bodyHtml",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "createdAt",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Time",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "discussion",
+                "args": [],
+                "type": {
+                  "name": "Discussion",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "id",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "NoteID",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "internal",
+                "args": [],
+                "type": {
+                  "name": "Boolean",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "lastEditedAt",
+                "args": [],
+                "type": {
+                  "name": "Time",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "lastEditedBy",
+                "args": [],
+                "type": {
+                  "name": "UserCore",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "maxAccessLevelOfAuthor",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "position",
+                "args": [],
+                "type": {
+                  "name": "DiffPosition",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "project",
+                "args": [],
+                "type": {
+                  "name": "Project",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "resolvable",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Boolean",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "resolved",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Boolean",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "resolvedAt",
+                "args": [],
+                "type": {
+                  "name": "Time",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "resolvedBy",
+                "args": [],
+                "type": {
+                  "name": "UserCore",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "system",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Boolean",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "systemNoteIconName",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "systemNoteMetadata",
+                "args": [],
+                "type": {
+                  "name": "SystemNoteMetadata",
+                  "kind": "OBJECT",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "updatedAt",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "Time",
+                    "kind": "SCALAR",
+                    "ofType": null
+                  }
+                }
+              },
+              {
+                "name": "url",
+                "args": [],
+                "type": {
+                  "name": "String",
+                  "kind": "SCALAR",
+                  "ofType": null
+                }
+              },
+              {
+                "name": "userPermissions",
+                "args": [],
+                "type": {
+                  "name": null,
+                  "kind": "NON_NULL",
+                  "ofType": {
+                    "name": "NotePermissions",
+                    "kind": "OBJECT",
+                    "ofType": null
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:10:47.061918178Z"
+    },
+    "Project": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name kind fields { name args { name defaultValue type { name kind ofType { name kind ofType { name kind ofType { name kind } } } } } type { name kind ofType { name kind ofType { name kind ofType { name kind } } } } } } }",
+      "variables": {
+        "n": "Project"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA8295TVMQV2V4QSMJ0NB1XX\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "fields": [
+              {
+                "args": [
+                  {
+                    "defaultValue": null,
+                    "name": "search",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "in",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "ENUM",
+                          "name": "IssuableSearchableField",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "assigneeId",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "assigneeUsernames",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "assigneeWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "AssigneeWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "authorUsername",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "closedAfter",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "closedBefore",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "confidential",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "createdAfter",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "createdBefore",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "crmContactId",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "crmOrganizationId",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iid",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iids",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "labelName",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "String",
+                        "ofType": null
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "milestoneTitle",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "String",
+                        "ofType": null
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "milestoneWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "MilestoneWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "myReactionEmoji",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "not",
+                    "type": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "NegatedIssueFilterInput",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "or",
+                    "type": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "UnionedIssueFilterInput",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "types",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "ENUM",
+                          "name": "IssueType",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "updatedAfter",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "updatedBefore",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "epicId",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "epicWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "EpicWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "includeSubepics",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iterationId",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "ID",
+                        "ofType": null
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iterationTitle",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iterationWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "IterationWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iterationCadenceId",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "IterationsCadenceID",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "weight",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "weightWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "WeightWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "healthStatusFilter",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "HealthStatusFilter",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": "created_desc",
+                    "name": "sort",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "IssueSort",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "state",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "IssuableState",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "releaseTag",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "releaseTagWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "ReleaseTagWildcardId",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "name": "issue",
+                "type": {
+                  "kind": "OBJECT",
+                  "name": "Issue",
+                  "ofType": null
+                }
+              },
+              {
+                "args": [
+                  {
+                    "defaultValue": null,
+                    "name": "search",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "in",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "ENUM",
+                          "name": "IssuableSearchableField",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "assigneeId",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "assigneeUsernames",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "assigneeWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "AssigneeWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "authorUsername",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "closedAfter",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "closedBefore",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "confidential",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "createdAfter",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "createdBefore",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "crmContactId",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "crmOrganizationId",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iid",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iids",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "labelName",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "String",
+                        "ofType": null
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "milestoneTitle",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "String",
+                        "ofType": null
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "milestoneWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "MilestoneWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "myReactionEmoji",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "not",
+                    "type": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "NegatedIssueFilterInput",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "or",
+                    "type": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "UnionedIssueFilterInput",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "types",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "ENUM",
+                          "name": "IssueType",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "updatedAfter",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "updatedBefore",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "epicId",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "epicWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "EpicWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "includeSubepics",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iterationId",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "ID",
+                        "ofType": null
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iterationTitle",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iterationWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "IterationWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "iterationCadenceId",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "IterationsCadenceID",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "weight",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "weightWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "WeightWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "healthStatusFilter",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "HealthStatusFilter",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": "created_desc",
+                    "name": "sort",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "IssueSort",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "state",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "IssuableState",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "releaseTag",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "releaseTagWildcardId",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "ReleaseTagWildcardId",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "after",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "before",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "first",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Int",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "last",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Int",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "name": "issues",
+                "type": {
+                  "kind": "OBJECT",
+                  "name": "IssueConnection",
+                  "ofType": null
+                }
+              },
+              {
+                "args": [
+                  {
+                    "defaultValue": null,
+                    "name": "iid",
+                    "type": {
+                      "kind": "NON_NULL",
+                      "name": null,
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "String",
+                        "ofType": null
+                      }
+                    }
+                  }
+                ],
+                "name": "mergeRequest",
+                "type": {
+                  "kind": "OBJECT",
+                  "name": "MergeRequest",
+                  "ofType": null
+                }
+              },
+              {
+                "args": [
+                  {
+                    "defaultValue": null,
+                    "name": "iids",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "sourceBranches",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "targetBranches",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "state",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "MergeRequestState",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "draft",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "approved",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "createdAfter",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "createdBefore",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "updatedAfter",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "updatedBefore",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "labels",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "mergedAfter",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "mergedBefore",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Time",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "milestoneTitle",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": "created_desc",
+                    "name": "sort",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "MergeRequestSort",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "not",
+                    "type": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "MergeRequestsResolverNegatedParams",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "assigneeUsername",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "authorUsername",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "reviewerUsername",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "after",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "before",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "first",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Int",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "last",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Int",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "name": "mergeRequests",
+                "type": {
+                  "kind": "OBJECT",
+                  "name": "MergeRequestConnection",
+                  "ofType": null
+                }
+              },
+              {
+                "args": [
+                  {
+                    "defaultValue": null,
+                    "name": "name",
+                    "type": {
+                      "kind": "ENUM",
+                      "name": "IssueType",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "after",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "before",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "first",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Int",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "last",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Int",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "name": "workItemTypes",
+                "type": {
+                  "kind": "OBJECT",
+                  "name": "WorkItemTypeConnection",
+                  "ofType": null
+                }
+              }
+            ],
+            "kind": "OBJECT",
+            "name": "Project"
+          }
+        }
+      },
+      "note": "the answer listed 175 fields; only those named [issue issues workItems workItemTypes mergeRequest mergeRequests] are kept here, whole; the body was decoded and re-encoded to drop the other fields, so its keys are in sorted order, not as sent",
+      "at": "2026-12-19T21:10:46.993171412Z"
+    },
+    "Query": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name kind fields { name args { name defaultValue type { name kind ofType { name kind ofType { name kind ofType { name kind } } } } } type { name kind ofType { name kind ofType { name kind ofType { name kind } } } } } } }",
+      "variables": {
+        "n": "Query"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA82960PPTZE0AQF3PM6YAHR\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "fields": [
+              {
+                "args": [
+                  {
+                    "defaultValue": null,
+                    "name": "id",
+                    "type": {
+                      "kind": "NON_NULL",
+                      "name": null,
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "IssueID",
+                        "ofType": null
+                      }
+                    }
+                  }
+                ],
+                "name": "issue",
+                "type": {
+                  "kind": "OBJECT",
+                  "name": "Issue",
+                  "ofType": null
+                }
+              },
+              {
+                "args": [
+                  {
+                    "defaultValue": null,
+                    "name": "fullPath",
+                    "type": {
+                      "kind": "NON_NULL",
+                      "name": null,
+                      "ofType": {
+                        "kind": "SCALAR",
+                        "name": "ID",
+                        "ofType": null
+                      }
+                    }
+                  }
+                ],
+                "name": "project",
+                "type": {
+                  "kind": "OBJECT",
+                  "name": "Project",
+                  "ofType": null
+                }
+              },
+              {
+                "args": [
+                  {
+                    "defaultValue": null,
+                    "name": "membership",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "search",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "searchNamespaces",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "topics",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "personal",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "ids",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "ID",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "fullPaths",
+                    "type": {
+                      "kind": "LIST",
+                      "name": null,
+                      "ofType": {
+                        "kind": "NON_NULL",
+                        "name": null,
+                        "ofType": {
+                          "kind": "SCALAR",
+                          "name": "String",
+                          "ofType": null
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "sort",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "withIssuesEnabled",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "withMergeRequestsEnabled",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Boolean",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "after",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "before",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "first",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Int",
+                      "ofType": null
+                    }
+                  },
+                  {
+                    "defaultValue": null,
+                    "name": "last",
+                    "type": {
+                      "kind": "SCALAR",
+                      "name": "Int",
+                      "ofType": null
+                    }
+                  }
+                ],
+                "name": "projects",
+                "type": {
+                  "kind": "OBJECT",
+                  "name": "ProjectConnection",
+                  "ofType": null
+                }
+              }
+            ],
+            "kind": "OBJECT",
+            "name": "Query"
+          }
+        }
+      },
+      "note": "the answer listed 51 fields; only those named [issue project projects workItem workItemsByReference] are kept here, whole; the body was decoded and re-encoded to drop the other fields, so its keys are in sorted order, not as sent",
+      "at": "2026-12-19T21:10:47.143469773Z"
+    }
+  },
+  "hidden_from_introspection": {
+    "Mutation_field_names": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name fields { name } } }",
+      "variables": {
+        "n": "Mutation"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83XZ7ZWA38ZCRFJ5E8Z45E\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "Mutation",
+            "fields": [
+              {
+                "name": "addProjectToSecurityDashboard"
+              },
+              {
+                "name": "adminSidekiqQueuesDeleteJobs"
+              },
+              {
+                "name": "alertSetAssignees"
+              },
+              {
+                "name": "alertTodoCreate"
+              },
+              {
+                "name": "approveDeployment"
+              },
+              {
+                "name": "artifactDestroy"
+              },
+              {
+                "name": "auditEventsAmazonS3ConfigurationCreate"
+              },
+              {
+                "name": "auditEventsAmazonS3ConfigurationDelete"
+              },
+              {
+                "name": "auditEventsAmazonS3ConfigurationUpdate"
+              },
+              {
+                "name": "auditEventsInstanceAmazonS3ConfigurationCreate"
+              },
+              {
+                "name": "auditEventsInstanceAmazonS3ConfigurationDelete"
+              },
+              {
+                "name": "auditEventsInstanceAmazonS3ConfigurationUpdate"
+              },
+              {
+                "name": "auditEventsStreamingDestinationEventsAdd"
+              },
+              {
+                "name": "auditEventsStreamingDestinationEventsRemove"
+              },
+              {
+                "name": "auditEventsStreamingDestinationInstanceEventsAdd"
+              },
+              {
+                "name": "auditEventsStreamingDestinationInstanceEventsRemove"
+              },
+              {
+                "name": "auditEventsStreamingHeadersCreate"
+              },
+              {
+                "name": "auditEventsStreamingHeadersDestroy"
+              },
+              {
+                "name": "auditEventsStreamingHeadersUpdate"
+              },
+              {
+                "name": "auditEventsStreamingHttpNamespaceFiltersAdd"
+              },
+              {
+                "name": "auditEventsStreamingHttpNamespaceFiltersDelete"
+              },
+              {
+                "name": "auditEventsStreamingInstanceHeadersCreate"
+              },
+              {
+                "name": "auditEventsStreamingInstanceHeadersDestroy"
+              },
+              {
+                "name": "auditEventsStreamingInstanceHeadersUpdate"
+              },
+              {
+                "name": "awardEmojiAdd"
+              },
+              {
+                "name": "awardEmojiRemove"
+              },
+              {
+                "name": "awardEmojiToggle"
+              },
+              {
+                "name": "boardEpicCreate"
+              },
+              {
+                "name": "boardListCreate"
+              },
+              {
+                "name": "boardListUpdateLimitMetrics"
+              },
+              {
+                "name": "bulkEnableDevopsAdoptionNamespaces"
+              },
+              {
+                "name": "ciJobTokenScopeAddGroupOrProject"
+              },
+              {
+                "name": "ciJobTokenScopeAddProject"
+              },
+              {
+                "name": "ciJobTokenScopeRemoveGroup"
+              },
+              {
+                "name": "ciJobTokenScopeRemoveProject"
+              },
+              {
+                "name": "clusterAgentDelete"
+              },
+              {
+                "name": "clusterAgentTokenCreate"
+              },
+              {
+                "name": "clusterAgentTokenRevoke"
+              },
+              {
+                "name": "commitCreate"
+              },
+              {
+                "name": "configureContainerScanning"
+              },
+              {
+                "name": "configureDependencyScanning"
+              },
+              {
+                "name": "configureSast"
+              },
+              {
+                "name": "configureSastIac"
+              },
+              {
+                "name": "configureSecretDetection"
+              },
+              {
+                "name": "corpusCreate"
+              },
+              {
+                "name": "createAlertIssue"
+              },
+              {
+                "name": "createBoard"
+              },
+              {
+                "name": "createBranch"
+              },
+              {
+                "name": "createClusterAgent"
+              },
+              {
+                "name": "createComplianceFramework"
+              },
+              {
+                "name": "createCustomEmoji"
+              },
+              {
+                "name": "createDiffNote"
+              },
+              {
+                "name": "createDiscussion"
+              },
+              {
+                "name": "createEpic"
+              },
+              {
+                "name": "createImageDiffNote"
+              },
+              {
+                "name": "createIssue"
+              },
+              {
+                "name": "createNote"
+              },
+              {
+                "name": "createRequirement"
+              },
+              {
+                "name": "createSnippet"
+              },
+              {
+                "name": "createTestCase"
+              },
+              {
+                "name": "customerRelationsContactCreate"
+              },
+              {
+                "name": "customerRelationsContactUpdate"
+              },
+              {
+                "name": "customerRelationsOrganizationCreate"
+              },
+              {
+                "name": "customerRelationsOrganizationUpdate"
+              },
+              {
+                "name": "dastOnDemandScanCreate"
+              },
+              {
+                "name": "dastProfileCreate"
+              },
+              {
+                "name": "dastProfileDelete"
+              },
+              {
+                "name": "dastProfileRun"
+              },
+              {
+                "name": "dastProfileUpdate"
+              },
+              {
+                "name": "dastScannerProfileCreate"
+              },
+              {
+                "name": "dastScannerProfileDelete"
+              },
+              {
+                "name": "dastScannerProfileUpdate"
+              },
+              {
+                "name": "dastSiteProfileCreate"
+              },
+              {
+                "name": "dastSiteProfileDelete"
+              },
+              {
+                "name": "dastSiteProfileUpdate"
+              },
+              {
+                "name": "dastSiteTokenCreate"
+              },
+              {
+                "name": "dastSiteValidationCreate"
+              },
+              {
+                "name": "dastSiteValidationRevoke"
+              },
+              {
+                "name": "designManagementDelete"
+              },
+              {
+                "name": "designManagementMove"
+              },
+              {
+                "name": "designManagementUpdate"
+              },
+              {
+                "name": "designManagementUpload"
+              },
+              {
+                "name": "destroyBoard"
+              },
+              {
+                "name": "destroyBoardList"
+              },
+              {
+                "name": "destroyComplianceFramework"
+              },
+              {
+                "name": "destroyContainerRepository"
+              },
+              {
+                "name": "destroyContainerRepositoryTags"
+              },
+              {
+                "name": "destroyCustomEmoji"
+              },
+              {
+                "name": "destroyEpicBoard"
+              },
+              {
+                "name": "destroyNote"
+              },
+              {
+                "name": "destroyPackage"
+              },
+              {
+                "name": "destroyPackageFile"
+              },
+              {
+                "name": "destroyPackageFiles"
+              },
+              {
+                "name": "destroyPackages"
+              },
+              {
+                "name": "destroySnippet"
+              },
+              {
+                "name": "disableDevopsAdoptionNamespace"
+              },
+              {
+                "name": "discussionToggleResolve"
+              },
+              {
+                "name": "echoCreate"
+              },
+              {
+                "name": "enableDevopsAdoptionNamespace"
+              },
+              {
+                "name": "environmentCreate"
+              },
+              {
+                "name": "environmentDelete"
+              },
+              {
+                "name": "environmentStop"
+              },
+              {
+                "name": "environmentUpdate"
+              },
+              {
+                "name": "environmentsCanaryIngressUpdate"
+              },
+              {
+                "name": "epicAddIssue"
+              },
+              {
+                "name": "epicBoardCreate"
+              },
+              {
+                "name": "epicBoardListCreate"
+              },
+              {
+                "name": "epicBoardListDestroy"
+              },
+              {
+                "name": "epicBoardUpdate"
+              },
+              {
+                "name": "epicMoveList"
+              },
+              {
+                "name": "epicSetSubscription"
+              },
+              {
+                "name": "epicTreeReorder"
+              },
+              {
+                "name": "escalationPolicyCreate"
+              },
+              {
+                "name": "escalationPolicyDestroy"
+              },
+              {
+                "name": "escalationPolicyUpdate"
+              },
+              {
+                "name": "exportRequirements"
+              },
+              {
+                "name": "externalAuditEventDestinationCreate"
+              },
+              {
+                "name": "externalAuditEventDestinationDestroy"
+              },
+              {
+                "name": "externalAuditEventDestinationUpdate"
+              },
+              {
+                "name": "gitlabSubscriptionActivate"
+              },
+              {
+                "name": "googleCloudLoggingConfigurationCreate"
+              },
+              {
+                "name": "googleCloudLoggingConfigurationDestroy"
+              },
+              {
+                "name": "googleCloudLoggingConfigurationUpdate"
+              },
+              {
+                "name": "groupMemberBulkUpdate"
+              },
+              {
+                "name": "groupUpdate"
+              },
+              {
+                "name": "httpIntegrationCreate"
+              },
+              {
+                "name": "httpIntegrationDestroy"
+              },
+              {
+                "name": "httpIntegrationResetToken"
+              },
+              {
+                "name": "httpIntegrationUpdate"
+              },
+              {
+                "name": "instanceExternalAuditEventDestinationCreate"
+              },
+              {
+                "name": "instanceExternalAuditEventDestinationDestroy"
+              },
+              {
+                "name": "instanceExternalAuditEventDestinationUpdate"
+              },
+              {
+                "name": "instanceGoogleCloudLoggingConfigurationCreate"
+              },
+              {
+                "name": "instanceGoogleCloudLoggingConfigurationDestroy"
+              },
+              {
+                "name": "instanceGoogleCloudLoggingConfigurationUpdate"
+              },
+              {
+                "name": "issuableResourceLinkCreate"
+              },
+              {
+                "name": "issuableResourceLinkDestroy"
+              },
+              {
+                "name": "issueLinkAlerts"
+              },
+              {
+                "name": "issueMove"
+              },
+              {
+                "name": "issueMoveList"
+              },
+              {
+                "name": "issueSetAssignees"
+              },
+              {
+                "name": "issueSetConfidential"
+              },
+              {
+                "name": "issueSetCrmContacts"
+              },
+              {
+                "name": "issueSetDueDate"
+              },
+              {
+                "name": "issueSetEpic"
+              },
+              {
+                "name": "issueSetEscalationPolicy"
+              },
+              {
+                "name": "issueSetEscalationStatus"
+              },
+              {
+                "name": "issueSetIteration"
+              },
+              {
+                "name": "issueSetLocked"
+              },
+              {
+                "name": "issueSetSeverity"
+              },
+              {
+                "name": "issueSetSubscription"
+              },
+              {
+                "name": "issueSetWeight"
+              },
+              {
+                "name": "issueUnlinkAlert"
+              },
+              {
+                "name": "iterationCadenceCreate"
+              },
+              {
+                "name": "iterationCadenceDestroy"
+              },
+              {
+                "name": "iterationCadenceUpdate"
+              },
+              {
+                "name": "iterationCreate"
+              },
+              {
+                "name": "iterationDelete"
+              },
+              {
+                "name": "jiraImportStart"
+              },
+              {
+                "name": "jiraImportUsers"
+              },
+              {
+                "name": "jobArtifactsDestroy"
+              },
+              {
+                "name": "jobCancel"
+              },
+              {
+                "name": "jobPlay"
+              },
+              {
+                "name": "jobRetry"
+              },
+              {
+                "name": "jobUnschedule"
+              },
+              {
+                "name": "labelCreate"
+              },
+              {
+                "name": "markAsSpamSnippet"
+              },
+              {
+                "name": "memberRoleUpdate"
+              },
+              {
+                "name": "mergeRequestAccept"
+              },
+              {
+                "name": "mergeRequestCreate"
+              },
+              {
+                "name": "mergeRequestReviewerRereview"
+              },
+              {
+                "name": "mergeRequestSetAssignees"
+              },
+              {
+                "name": "mergeRequestSetDraft"
+              },
+              {
+                "name": "mergeRequestSetLabels"
+              },
+              {
+                "name": "mergeRequestSetLocked"
+              },
+              {
+                "name": "mergeRequestSetMilestone"
+              },
+              {
+                "name": "mergeRequestSetReviewers"
+              },
+              {
+                "name": "mergeRequestSetSubscription"
+              },
+              {
+                "name": "mergeRequestUpdate"
+              },
+              {
+                "name": "mergeRequestUpdateApprovalRule"
+              },
+              {
+                "name": "namespaceBanDestroy"
+              },
+              {
+                "name": "namespaceCiCdSettingsUpdate"
+              },
+              {
+                "name": "namespaceCreateRemoteDevelopmentClusterAgentMapping"
+              },
+              {
+                "name": "namespaceDeleteRemoteDevelopmentClusterAgentMapping"
+              },
+              {
+                "name": "namespaceIncreaseStorageTemporarily"
+              },
+              {
+                "name": "oncallRotationCreate"
+              },
+              {
+                "name": "oncallRotationDestroy"
+              },
+              {
+                "name": "oncallRotationUpdate"
+              },
+              {
+                "name": "oncallScheduleCreate"
+              },
+              {
+                "name": "oncallScheduleDestroy"
+              },
+              {
+                "name": "oncallScheduleUpdate"
+              },
+              {
+                "name": "pagesMarkOnboardingComplete"
+              },
+              {
+                "name": "pipelineCancel"
+              },
+              {
+                "name": "pipelineDestroy"
+              },
+              {
+                "name": "pipelineRetry"
+              },
+              {
+                "name": "pipelineScheduleCreate"
+              },
+              {
+                "name": "pipelineScheduleDelete"
+              },
+              {
+                "name": "pipelineSchedulePlay"
+              },
+              {
+                "name": "pipelineScheduleTakeOwnership"
+              },
+              {
+                "name": "pipelineScheduleUpdate"
+              },
+              {
+                "name": "projectCiCdSettingsUpdate"
+              },
+              {
+                "name": "projectInitializeProductAnalytics"
+              },
+              {
+                "name": "projectMemberBulkUpdate"
+              },
+              {
+                "name": "projectSetComplianceFramework"
+              },
+              {
+                "name": "projectSetContinuousVulnerabilityScanning"
+              },
+              {
+                "name": "projectSetLocked"
+              },
+              {
+                "name": "projectSubscriptionCreate"
+              },
+              {
+                "name": "projectSubscriptionDelete"
+              },
+              {
+                "name": "prometheusIntegrationCreate"
+              },
+              {
+                "name": "prometheusIntegrationResetToken"
+              },
+              {
+                "name": "prometheusIntegrationUpdate"
+              },
+              {
+                "name": "promoteToEpic"
+              },
+              {
+                "name": "refreshStandardsAdherenceChecks"
+              },
+              {
+                "name": "releaseAssetLinkCreate"
+              },
+              {
+                "name": "releaseAssetLinkDelete"
+              },
+              {
+                "name": "releaseAssetLinkUpdate"
+              },
+              {
+                "name": "releaseCreate"
+              },
+              {
+                "name": "releaseDelete"
+              },
+              {
+                "name": "releaseUpdate"
+              },
+              {
+                "name": "removeProjectFromSecurityDashboard"
+              },
+              {
+                "name": "repositionImageDiffNote"
+              },
+              {
+                "name": "runnerDelete"
+              },
+              {
+                "name": "runnerUpdate"
+              },
+              {
+                "name": "runnersRegistrationTokenReset"
+              },
+              {
+                "name": "savedReplyCreate"
+              },
+              {
+                "name": "savedReplyDestroy"
+              },
+              {
+                "name": "savedReplyUpdate"
+              },
+              {
+                "name": "scanExecutionPolicyCommit"
+              },
+              {
+                "name": "securityFindingCreateIssue"
+              },
+              {
+                "name": "securityFindingCreateMergeRequest"
+              },
+              {
+                "name": "securityFindingDismiss"
+              },
+              {
+                "name": "securityFindingRevertToDetected"
+              },
+              {
+                "name": "securityPolicyProjectAssign"
+              },
+              {
+                "name": "securityPolicyProjectCreate"
+              },
+              {
+                "name": "securityPolicyProjectUnassign"
+              },
+              {
+                "name": "securityTrainingUpdate"
+              },
+              {
+                "name": "setPreReceiveSecretDetection"
+              },
+              {
+                "name": "terraformStateDelete"
+              },
+              {
+                "name": "terraformStateLock"
+              },
+              {
+                "name": "terraformStateUnlock"
+              },
+              {
+                "name": "timelineEventDestroy"
+              },
+              {
+                "name": "timelineEventPromoteFromNote"
+              },
+              {
+                "name": "timelineEventTagCreate"
+              },
+              {
+                "name": "timelineEventUpdate"
+              },
+              {
+                "name": "timelogCreate"
+              },
+              {
+                "name": "timelogDelete"
+              },
+              {
+                "name": "todoCreate"
+              },
+              {
+                "name": "todoMarkDone"
+              },
+              {
+                "name": "todoRestore"
+              },
+              {
+                "name": "todoRestoreMany"
+              },
+              {
+                "name": "todosMarkAllDone"
+              },
+              {
+                "name": "updateAlertStatus"
+              },
+              {
+                "name": "updateBoard"
+              },
+              {
+                "name": "updateBoardEpicUserPreferences"
+              },
+              {
+                "name": "updateBoardList"
+              },
+              {
+                "name": "updateComplianceFramework"
+              },
+              {
+                "name": "updateContainerExpirationPolicy"
+              },
+              {
+                "name": "updateDependencyProxyImageTtlGroupPolicy"
+              },
+              {
+                "name": "updateDependencyProxyPackagesSettings"
+              },
+              {
+                "name": "updateDependencyProxySettings"
+              },
+              {
+                "name": "updateEpic"
+              },
+              {
+                "name": "updateEpicBoardList"
+              },
+              {
+                "name": "updateImageDiffNote"
+              },
+              {
+                "name": "updateIssue"
+              },
+              {
+                "name": "updateIteration"
+              },
+              {
+                "name": "updateNamespacePackageSettings"
+              },
+              {
+                "name": "updateNote"
+              },
+              {
+                "name": "updatePackagesCleanupPolicy"
+              },
+              {
+                "name": "updateRequirement"
+              },
+              {
+                "name": "updateSnippet"
+              },
+              {
+                "name": "uploadDelete"
+              },
+              {
+                "name": "userCalloutCreate"
+              },
+              {
+                "name": "userPreferencesUpdate"
+              },
+              {
+                "name": "userSetNamespaceCommitEmail"
+              },
+              {
+                "name": "vulnerabilitiesDismiss"
+              },
+              {
+                "name": "vulnerabilitiesRemoveAllFromProject"
+              },
+              {
+                "name": "vulnerabilityConfirm"
+              },
+              {
+                "name": "vulnerabilityCreate"
+              },
+              {
+                "name": "vulnerabilityDismiss"
+              },
+              {
+                "name": "vulnerabilityExternalIssueLinkCreate"
+              },
+              {
+                "name": "vulnerabilityExternalIssueLinkDestroy"
+              },
+              {
+                "name": "vulnerabilityIssueLinkCreate"
+              },
+              {
+                "name": "vulnerabilityResolve"
+              },
+              {
+                "name": "vulnerabilityRevertToDetected"
+              },
+              {
+                "name": "workspaceCreate"
+              },
+              {
+                "name": "workspaceUpdate"
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:39:36.900213042Z"
+    },
+    "Project_field_names": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name fields { name } } }",
+      "variables": {
+        "n": "Project"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83XZ2DRY07EPYYWPWB4QXT\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "Project",
+            "fields": [
+              {
+                "name": "actualRepositorySizeLimit"
+              },
+              {
+                "name": "agentConfigurations"
+              },
+              {
+                "name": "alertManagementAlert"
+              },
+              {
+                "name": "alertManagementAlertStatusCounts"
+              },
+              {
+                "name": "alertManagementAlerts"
+              },
+              {
+                "name": "alertManagementHttpIntegrations"
+              },
+              {
+                "name": "alertManagementIntegrations"
+              },
+              {
+                "name": "alertManagementPayloadFields"
+              },
+              {
+                "name": "allowMergeOnSkippedPipeline"
+              },
+              {
+                "name": "allowsMultipleMergeRequestAssignees"
+              },
+              {
+                "name": "allowsMultipleMergeRequestReviewers"
+              },
+              {
+                "name": "apiFuzzingCiConfiguration"
+              },
+              {
+                "name": "approvalPolicies"
+              },
+              {
+                "name": "archived"
+              },
+              {
+                "name": "autocloseReferencedIssues"
+              },
+              {
+                "name": "autocompleteUsers"
+              },
+              {
+                "name": "availableDeployKeys"
+              },
+              {
+                "name": "avatarUrl"
+              },
+              {
+                "name": "board"
+              },
+              {
+                "name": "boards"
+              },
+              {
+                "name": "branchRules"
+              },
+              {
+                "name": "ciAccessAuthorizedAgents"
+              },
+              {
+                "name": "ciCdSettings"
+              },
+              {
+                "name": "ciConfigPathOrDefault"
+              },
+              {
+                "name": "ciJobTokenScope"
+              },
+              {
+                "name": "ciSubscribedProjects"
+              },
+              {
+                "name": "ciSubscriptionsProjects"
+              },
+              {
+                "name": "ciTemplate"
+              },
+              {
+                "name": "ciVariables"
+              },
+              {
+                "name": "clusterAgent"
+              },
+              {
+                "name": "clusterAgents"
+              },
+              {
+                "name": "codeCoverageSummary"
+              },
+              {
+                "name": "complianceFrameworks"
+              },
+              {
+                "name": "containerExpirationPolicy"
+              },
+              {
+                "name": "containerRegistryEnabled"
+              },
+              {
+                "name": "containerRepositories"
+              },
+              {
+                "name": "containerRepositoriesCount"
+              },
+              {
+                "name": "corpuses"
+              },
+              {
+                "name": "createdAt"
+              },
+              {
+                "name": "dastProfile"
+              },
+              {
+                "name": "dastProfiles"
+              },
+              {
+                "name": "dastScannerProfiles"
+              },
+              {
+                "name": "dastSiteProfile"
+              },
+              {
+                "name": "dastSiteProfiles"
+              },
+              {
+                "name": "dastSiteValidations"
+              },
+              {
+                "name": "dataTransfer"
+              },
+              {
+                "name": "dependencyProxyPackagesSetting"
+              },
+              {
+                "name": "deployment"
+              },
+              {
+                "name": "description"
+              },
+              {
+                "name": "descriptionHtml"
+              },
+              {
+                "name": "detailedImportStatus"
+              },
+              {
+                "name": "dora"
+              },
+              {
+                "name": "environment"
+              },
+              {
+                "name": "environments"
+              },
+              {
+                "name": "forkTargets"
+              },
+              {
+                "name": "forkingAccessLevel"
+              },
+              {
+                "name": "forksCount"
+              },
+              {
+                "name": "fullPath"
+              },
+              {
+                "name": "gitlabSubscriptionsPreviewBillableUserChange"
+              },
+              {
+                "name": "grafanaIntegration"
+              },
+              {
+                "name": "group"
+              },
+              {
+                "name": "hasJiraVulnerabilityIssueCreationEnabled"
+              },
+              {
+                "name": "httpUrlToRepo"
+              },
+              {
+                "name": "id"
+              },
+              {
+                "name": "importStatus"
+              },
+              {
+                "name": "incidentManagementEscalationPolicies"
+              },
+              {
+                "name": "incidentManagementEscalationPolicy"
+              },
+              {
+                "name": "incidentManagementOncallSchedules"
+              },
+              {
+                "name": "incidentManagementTimelineEvent"
+              },
+              {
+                "name": "incidentManagementTimelineEventTags"
+              },
+              {
+                "name": "incidentManagementTimelineEvents"
+              },
+              {
+                "name": "inheritedCiVariables"
+              },
+              {
+                "name": "isForked"
+              },
+              {
+                "name": "issue"
+              },
+              {
+                "name": "issueStatusCounts"
+              },
+              {
+                "name": "issues"
+              },
+              {
+                "name": "issuesAccessLevel"
+              },
+              {
+                "name": "issuesEnabled"
+              },
+              {
+                "name": "iterationCadences"
+              },
+              {
+                "name": "iterations"
+              },
+              {
+                "name": "jiraImportStatus"
+              },
+              {
+                "name": "jiraImports"
+              },
+              {
+                "name": "job"
+              },
+              {
+                "name": "jobs"
+              },
+              {
+                "name": "jobsEnabled"
+              },
+              {
+                "name": "label"
+              },
+              {
+                "name": "labels"
+              },
+              {
+                "name": "languages"
+              },
+              {
+                "name": "lastActivityAt"
+              },
+              {
+                "name": "lfsEnabled"
+              },
+              {
+                "name": "maxAccessLevel"
+              },
+              {
+                "name": "mergeCommitTemplate"
+              },
+              {
+                "name": "mergeRequest"
+              },
+              {
+                "name": "mergeRequests"
+              },
+              {
+                "name": "mergeRequestsAccessLevel"
+              },
+              {
+                "name": "mergeRequestsDisableCommittersApproval"
+              },
+              {
+                "name": "mergeRequestsEnabled"
+              },
+              {
+                "name": "mergeRequestsFfOnlyEnabled"
+              },
+              {
+                "name": "milestones"
+              },
+              {
+                "name": "name"
+              },
+              {
+                "name": "nameWithNamespace"
+              },
+              {
+                "name": "namespace"
+              },
+              {
+                "name": "nestedEnvironments"
+              },
+              {
+                "name": "onlyAllowMergeIfAllDiscussionsAreResolved"
+              },
+              {
+                "name": "onlyAllowMergeIfAllStatusChecksPassed"
+              },
+              {
+                "name": "onlyAllowMergeIfPipelineSucceeds"
+              },
+              {
+                "name": "openIssuesCount"
+              },
+              {
+                "name": "openMergeRequestsCount"
+              },
+              {
+                "name": "packages"
+              },
+              {
+                "name": "packagesCleanupPolicy"
+              },
+              {
+                "name": "packagesProtectionRules"
+              },
+              {
+                "name": "path"
+              },
+              {
+                "name": "pathLocks"
+              },
+              {
+                "name": "pipeline"
+              },
+              {
+                "name": "pipelineAnalytics"
+              },
+              {
+                "name": "pipelineCounts"
+              },
+              {
+                "name": "pipelineSchedules"
+              },
+              {
+                "name": "pipelines"
+              },
+              {
+                "name": "preventMergeWithoutJiraIssueEnabled"
+              },
+              {
+                "name": "printingMergeRequestLinkEnabled"
+              },
+              {
+                "name": "projectMembers"
+              },
+              {
+                "name": "publicJobs"
+              },
+              {
+                "name": "pushRules"
+              },
+              {
+                "name": "recentIssueBoards"
+              },
+              {
+                "name": "release"
+              },
+              {
+                "name": "releases"
+              },
+              {
+                "name": "removeSourceBranchAfterMerge"
+              },
+              {
+                "name": "repository"
+              },
+              {
+                "name": "repositorySizeExcess"
+              },
+              {
+                "name": "requestAccessEnabled"
+              },
+              {
+                "name": "requirement"
+              },
+              {
+                "name": "requirementStatesCount"
+              },
+              {
+                "name": "requirements"
+              },
+              {
+                "name": "runners"
+              },
+              {
+                "name": "sastCiConfiguration"
+              },
+              {
+                "name": "scanExecutionPolicies"
+              },
+              {
+                "name": "securityDashboardPath"
+              },
+              {
+                "name": "securityPolicyProject"
+              },
+              {
+                "name": "securityPolicyProjectLinkedNamespaces"
+              },
+              {
+                "name": "securityPolicyProjectLinkedProjects"
+              },
+              {
+                "name": "securityPolicyProjectSuggestions"
+              },
+              {
+                "name": "securityScanners"
+              },
+              {
+                "name": "securityTrainingProviders"
+              },
+              {
+                "name": "securityTrainingUrls"
+              },
+              {
+                "name": "sentryDetailedError"
+              },
+              {
+                "name": "sentryErrors"
+              },
+              {
+                "name": "serviceDeskAddress"
+              },
+              {
+                "name": "serviceDeskEnabled"
+              },
+              {
+                "name": "sharedRunnersEnabled"
+              },
+              {
+                "name": "snippets"
+              },
+              {
+                "name": "snippetsEnabled"
+              },
+              {
+                "name": "squashCommitTemplate"
+              },
+              {
+                "name": "squashReadOnly"
+              },
+              {
+                "name": "sshUrlToRepo"
+              },
+              {
+                "name": "starCount"
+              },
+              {
+                "name": "statistics"
+              },
+              {
+                "name": "statisticsDetailsPaths"
+              },
+              {
+                "name": "suggestionCommitMessage"
+              },
+              {
+                "name": "terraformState"
+              },
+              {
+                "name": "terraformStates"
+              },
+              {
+                "name": "timelogs"
+              },
+              {
+                "name": "topics"
+              },
+              {
+                "name": "userAccessAuthorizedAgents"
+              },
+              {
+                "name": "userPermissions"
+              },
+              {
+                "name": "valueStreamAnalytics"
+              },
+              {
+                "name": "valueStreams"
+              },
+              {
+                "name": "visibility"
+              },
+              {
+                "name": "vulnerabilities"
+              },
+              {
+                "name": "vulnerabilitiesCountByDay"
+              },
+              {
+                "name": "vulnerabilityImages"
+              },
+              {
+                "name": "vulnerabilityScanners"
+              },
+              {
+                "name": "vulnerabilitySeveritiesCount"
+              },
+              {
+                "name": "webUrl"
+              },
+              {
+                "name": "wikiEnabled"
+              },
+              {
+                "name": "workItemTypes"
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:39:36.756164052Z"
+    },
+    "Query_field_names": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "root",
+      "query": "query($n: String!) { __type(name: $n) { name fields { name } } }",
+      "variables": {
+        "n": "Query"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83XZ5MKF4SNPM3JAA8F39P\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "__type": {
+            "name": "Query",
+            "fields": [
+              {
+                "name": "auditEventDefinitions"
+              },
+              {
+                "name": "auditEventsInstanceAmazonS3Configurations"
+              },
+              {
+                "name": "boardList"
+              },
+              {
+                "name": "ciApplicationSettings"
+              },
+              {
+                "name": "ciConfig"
+              },
+              {
+                "name": "ciMinutesUsage"
+              },
+              {
+                "name": "ciPipelineStage"
+              },
+              {
+                "name": "ciVariables"
+              },
+              {
+                "name": "containerRepository"
+              },
+              {
+                "name": "currentLicense"
+              },
+              {
+                "name": "currentUser"
+              },
+              {
+                "name": "designManagement"
+              },
+              {
+                "name": "devopsAdoptionEnabledNamespaces"
+              },
+              {
+                "name": "echo"
+              },
+              {
+                "name": "epicBoardList"
+              },
+              {
+                "name": "frecentGroups"
+              },
+              {
+                "name": "frecentProjects"
+              },
+              {
+                "name": "geoNode"
+              },
+              {
+                "name": "gitpodEnabled"
+              },
+              {
+                "name": "group"
+              },
+              {
+                "name": "groups"
+              },
+              {
+                "name": "instanceExternalAuditEventDestinations"
+              },
+              {
+                "name": "instanceGoogleCloudLoggingConfigurations"
+              },
+              {
+                "name": "instanceSecurityDashboard"
+              },
+              {
+                "name": "issue"
+              },
+              {
+                "name": "iteration"
+              },
+              {
+                "name": "jobs"
+              },
+              {
+                "name": "licenseHistoryEntries"
+              },
+              {
+                "name": "mergeRequest"
+              },
+              {
+                "name": "metadata"
+              },
+              {
+                "name": "milestone"
+              },
+              {
+                "name": "namespace"
+              },
+              {
+                "name": "package"
+              },
+              {
+                "name": "project"
+              },
+              {
+                "name": "projects"
+              },
+              {
+                "name": "queryComplexity"
+              },
+              {
+                "name": "runner"
+              },
+              {
+                "name": "runners"
+              },
+              {
+                "name": "snippets"
+              },
+              {
+                "name": "subscriptionFutureEntries"
+              },
+              {
+                "name": "timelogs"
+              },
+              {
+                "name": "todo"
+              },
+              {
+                "name": "topics"
+              },
+              {
+                "name": "usageTrendsMeasurements"
+              },
+              {
+                "name": "user"
+              },
+              {
+                "name": "users"
+              },
+              {
+                "name": "vulnerabilities"
+              },
+              {
+                "name": "vulnerabilitiesCountByDay"
+              },
+              {
+                "name": "vulnerability"
+              },
+              {
+                "name": "workspace"
+              },
+              {
+                "name": "workspaces"
+              }
+            ]
+          }
+        }
+      },
+      "at": "2026-12-19T21:39:36.830832833Z"
+    },
+    "note": "made on the second instance of 2026-12-19, beside i2b-url-forms.json: the whole field name lists, in which workItems, workItem and workItemCreate do not appear, and a call of Project.workItems that answers; workItemCreate's call is in i2b-url-forms.json's made",
+    "project_work_items_call": {
+      "method": "POST",
+      "path": "/api/graphql",
+      "as": "notify",
+      "query": "query($p: ID!, $i: String!) { project(fullPath: $p) { workItems(iid: $i) { nodes { id iid workItemType { name } } } } }",
+      "variables": {
+        "i": "3",
+        "p": "grp/sub/app"
+      },
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Gitlab-Meta": "{\"correlation_id\":\"01MA83XZA4CMV9707ZHEJPFMXP\",\"version\":\"1\"}"
+      },
+      "body": {
+        "data": {
+          "project": {
+            "workItems": {
+              "nodes": [
+                {
+                  "id": "gid://gitlab/WorkItem/53",
+                  "iid": "3",
+                  "workItemType": {
+                    "name": "Task"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "at": "2026-12-19T21:39:36.938702703Z"
+    }
+  },
+  "item": "I1",
+  "version": {
+    "method": "GET",
+    "path": "/api/v4/version",
+    "as": "root",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "X-Gitlab-Meta": "{\"correlation_id\":\"01MA8295QW5XH2K6XHZZEM28SY\",\"version\":\"1\"}"
+    },
+    "body": {
+      "version": "16.11.10-ee",
+      "revision": "f6896a3182a",
+      "kas": {
+        "enabled": false,
+        "externalUrl": null,
+        "version": null
+      },
+      "enterprise": true
+    },
+    "at": "2026-12-19T21:10:46.797225772Z"
+  }
+}

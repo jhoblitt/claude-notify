@@ -21,6 +21,13 @@ func (d *Daemon) ReadTimesHeld() []string {
 	return slices.Sorted(maps.Keys(d.noms.reads))
 }
 
+// Queued returns how many nominations wait to be judged.
+func (d *Daemon) Queued() int {
+	d.noms.mu.Lock()
+	defer d.noms.mu.Unlock()
+	return len(d.noms.queue)
+}
+
 // LimitJudged lowers how many judged references are remembered, so the
 // specs can reach the bound.
 func (d *Daemon) LimitJudged(n int) { d.noms.maxJudged = n }

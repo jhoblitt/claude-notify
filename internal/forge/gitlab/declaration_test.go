@@ -22,13 +22,17 @@ var _ = Describe("the declaration", func() {
 
 	It("is GitLab's vocabulary and words", func() {
 		Expect([]string{d.Name, d.Title}).To(Equal([]string{"gitlab", "GitLab"}))
-		Expect(d.Spaces).To(Equal([]forge.Space{{Name: "merge_request", Sigil: "!"}}))
+		Expect(d.Spaces).To(Equal([]forge.Space{{Name: "merge_request", Sigil: "!"}, {Name: "issue", Sigil: "#"}}))
 		Expect(gitlab.Space).To(Equal("merge_request"))
+		Expect(gitlab.IssueSpace).To(Equal("issue"))
 
-		Expect(d.Kinds).To(Equal([]forge.Kind{{
-			Kind: forge.Change, Space: "merge_request", Noun: "merge request", LinkPath: "-/merge_requests",
-			Head: true, Reviews: true, Change: true,
-		}}))
+		Expect(d.Kinds).To(Equal([]forge.Kind{
+			{
+				Kind: forge.Change, Space: "merge_request", Noun: "merge request", LinkPath: "-/merge_requests",
+				Head: true, Reviews: true, Change: true,
+			},
+			{Kind: forge.Issue, Space: "issue", Noun: "issue", LinkPath: "-/issues"},
+		}))
 		Expect(d.OtherKind).To(Equal(forge.Kind{Noun: "thread", LinkPath: "-/merge_requests"}))
 
 		Expect(d.States).To(Equal([]forge.State{

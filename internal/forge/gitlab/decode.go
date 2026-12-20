@@ -38,8 +38,9 @@ var nullable = map[string]string{
 	"snapshotNode.diffHeadSha": "no head",
 	"checksNode.diffHeadSha":   "no head: no checks",
 	// GitLab shows a deleted author as its ghost user; whoever it is, it is
-	// not the account, so the merge request stays readable.
+	// not the account, so the merge request or issue stays readable.
 	"snapshotNode.author": "not the viewer's",
+	"issueNode.author":    "not the viewer's",
 	// A note's position is null for a comment (findings, item 4), and its
 	// editor for a note never edited; its lastEditedAt is then its creation
 	// time, never null (seen on 16.11).
@@ -60,11 +61,13 @@ var nullable = map[string]string{
 	"nextPage.endCursor": "no cursor: valid only on a last page",
 	// A query made with no accepted token: the read fails as unauthorized
 	// (findings, item 14).
-	"resolveAnswer.currentUser": "no user: the read fails as unauthorized",
-	"contentAnswer.currentUser": "no user: the read fails as unauthorized",
-	"viewerAnswer.currentUser":  "no user: the read fails as unauthorized",
-	// What GitLab does not show (findings, items 9 and 10).
+	"resolveAnswer.currentUser":      "no user: the read fails as unauthorized",
+	"issueResolveAnswer.currentUser": "no user: the read fails as unauthorized",
+	"contentAnswer.currentUser":      "no user: the read fails as unauthorized",
+	"viewerAnswer.currentUser":       "no user: the read fails as unauthorized",
+	// What GitLab does not show (findings, items 9, 10 and I8).
 	"resolveAnswer.project":       "no project shown: not found",
+	"issueResolveAnswer.project":  "no project shown: not found",
 	"resolveProject.mergeRequest": "no merge request shown: not found",
 	"memberAnswer.project":        "no project shown: not found",
 	"memberAnswer.user":           "no such user: not found",

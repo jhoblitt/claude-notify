@@ -10,6 +10,9 @@ import (
 // Space is the number space of merge requests, written with "!".
 const Space = "merge_request"
 
+// IssueSpace is the number space of issues, written with "#".
+const IssueSpace = "issue"
+
 // statuses are GitLab's pipeline and job statuses, the 13 values of
 // PipelineStatusEnum and CiJobStatus alike.
 var statuses = []string{
@@ -24,11 +27,14 @@ func Declaration() forge.Declaration {
 	return forge.Declaration{
 		Name:   "gitlab",
 		Title:  "GitLab",
-		Spaces: []forge.Space{{Name: Space, Sigil: "!"}},
-		Kinds: []forge.Kind{{
-			Kind: forge.Change, Space: Space, Noun: "merge request", LinkPath: "-/merge_requests",
-			Head: true, Reviews: true, Change: true,
-		}},
+		Spaces: []forge.Space{{Name: Space, Sigil: "!"}, {Name: IssueSpace, Sigil: "#"}},
+		Kinds: []forge.Kind{
+			{
+				Kind: forge.Change, Space: Space, Noun: "merge request", LinkPath: "-/merge_requests",
+				Head: true, Reviews: true, Change: true,
+			},
+			{Kind: forge.Issue, Space: IssueSpace, Noun: "issue", LinkPath: "-/issues"},
+		},
 		OtherKind: forge.Kind{Noun: "thread", LinkPath: "-/merge_requests"},
 		States: []forge.State{
 			{Value: "opened", Level: "OPEN", Change: "Reopened", Event: forge.Reopened, Open: true},

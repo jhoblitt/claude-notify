@@ -306,8 +306,8 @@ The state directory holds `bindings.yaml`, the bindings and opt-outs;
 `bindings.yaml.bak`, its previous version; `state.yaml`, what each session
 was last told about each thread, the facts waiting to be told, and what the
 daemon learned while it ran (below); `events.yaml`, once a GitLab host is
-read, what its merge requests' events were (below); and `lock`. Only you
-can read them.
+read, what its merge requests' and issues' events were (below); and
+`lock`. Only you can read them.
 Each file is written whole beside itself and
 renamed into place, the bindings before the state (the conversion from JSON,
 below, is the one exception: it writes the state first, so that writing the
@@ -411,8 +411,8 @@ hold ends at most an hour after the start. A digest in flight dated after
 the start is not opened again, so its facts are sent again.
 
 `events.yaml` is a cache, kept apart from `state.yaml` and outside its
-rules. For each bound merge request on a GitLab host it holds what the last
-content read saw (the merge request's `updated_at`, state and labels) and
+rules. For each bound merge request and issue on a GitLab host it holds what
+the last content read saw (the thread's `updated_at`, state and labels) and
 the state and label events read for them, each its kind, who acted and the
 label's name, so that the first read after a start need not read the events
 again (see [What is read](#what-is-read)). Its comment line says what it
@@ -421,20 +421,20 @@ holds, not to edit it, and that deleting it is safe; its format version is
 only you able to read it, with the same quoting. The daemon writes it
 itself, after the end of a sweep and when the daemon stops, each only when
 what it holds changed since its last write, never for a hook, a command or a
-turn of the delivery clock; a sweep that read no events and found no merge
-request moved writes nothing. A write that fails changes nothing else: no
+turn of the delivery clock; a sweep that read no events and found no thread
+moved writes nothing. A write that fails changes nothing else: no
 sweep's outcome, no answer and no write of `state.yaml`. The daemon logs
 `storing the event memory failed; it is tried again at each sweep, and until
 it succeeds a restart may read events again` once as writes start to fail,
 and `storing the event memory succeeded again` once one works, trying again
 at each sweep.
 
-At start the daemon uses no entry of a merge request no longer bound or of a
-host not configured (the next write leaves them out), and none that no
+At start the daemon uses no entry of a thread no longer bound or of a host
+not configured (the next write leaves them out), and none that no
 client could have made: more than 200 events or 1,000 labels, or a login, a
 label or another text longer than 255 characters. An entry answers a read
-only for a merge request whose `updated_at`, state and labels are still what
-it holds; any other is read afresh. A file that does not load is not used
+only for a thread whose `updated_at`, state and labels are still what it
+holds; any other is read afresh. A file that does not load is not used
 and is removed, and the daemon logs `events.yaml in the state directory did
 not load and was removed; reads start without it`. It does not load for the
 reasons given below for the other files, those about their versions and
@@ -448,8 +448,8 @@ as it is`. Remove what is there yourself if it should not be: once the path
 is free, the next write makes the file anew. Neither warning quotes the
 file, and the daemon starts. Losing the file, by deleting it, by a crash
 that leaves it as of its last write, or by a file that does not load, costs
-only reads: each merge request it does not describe is read as one the
-daemon never read (see [Pace](#pace)). A file deleted while the daemon runs
+only reads: each thread it does not describe is read as one the daemon
+never read (see [Pace](#pace)). A file deleted while the daemon runs
 is written again from memory at the next write; to have the events read
 afresh, delete it while the daemon is stopped. An older release never reads
 it, so going back to one needs nothing for it.
@@ -523,6 +523,17 @@ dropped; an earlier release took the id as given`, with their count as
 next change to a binding, no longer holds them; `bindings.yaml.bak` then
 keeps the file as it was read, and a converted `bindings.json` is kept as
 `bindings.json.migrated`.
+
+An earlier release that starts on this state directory but reads no GitLab
+issue, such as v0.16.1, cannot read a bound issue: its sessions are told
+`The thread could not be read.`, and the issue is read again once this
+release runs again. While the earlier release runs, its own commands cannot
+name an issue, and so cannot remove an issue's binding. After an upgrade,
+until the daemon is restarted on the new release, the old daemon refuses a
+new command binding an issue, `subscribe` or `watch`, with `daemon refused
+the request: the daemon could not read the request (bad_body)`, while
+`unsubscribe`, `mute`, `unmute` and `assign` act on an issue binding it
+already holds.
 
 The releases that write YAML format version 3 (v0.13.0 to v0.14.0) refuse
 to start on a `state.yaml` at version 4, with `format version 4, this build
@@ -754,7 +765,7 @@ there.
 | `wake` | GitHub: `[OWNER, MEMBER, COLLABORATOR]`; GitLab: `[OWNER, MAINTAINER, DEVELOPER]` | who besides `wake-logins` may wake a session; see [github.com's wake list](#githubcoms-wake-list) and [GitLab](#gitlab) |
 | `wake-logins` | none | logins that may wake a session on any path of this host |
 | `bot-logins` | none | automation the host does not mark as a bot |
-| `trusted` | none | on github.com, owners or owner/name repositories whose threads are trusted; on GitLab, groups or projects whose merge requests are |
+| `trusted` | none | on github.com, owners or owner/name repositories whose threads are trusted; on GitLab, groups or projects whose threads are |
 
 github.com's entry, `provider: github`, takes `provider`, `enabled`, `wake`,
 `trusted`, `wake-logins` and `bot-logins`. The other keys do not apply to
@@ -784,11 +795,14 @@ read: the daemon logs `bound threads on a host that is not configured are
 not read` once a run for the host. A host switched off is not read either,
 but its references are still recognised, after those of the hosts that are
 on: the daemon refuses `subscribe` and `watch` to one with `daemon refused
-the request: the thread is on another host (wrong_host)`, and `unsubscribe`,
-`mute`, `unmute` and `assign` still act on a binding already stored for it.
-While exactly one GitLab host is on, a switched-off GitLab host's thread is
+the request: the thread is on another host (wrong_host)`, followed by an
+issue's forms for the hostless `PATH#N` that
+[Naming an issue](#naming-an-issue) describes, and `unsubscribe`, `mute`,
+`unmute` and `assign` still act on a binding already stored for it. While
+exactly one GitLab host is on, a switched-off GitLab host's merge request is
 named by its URL: its `HOST/PATH!N` form is read as a path on the host that
-is on.
+is on. Its issue is named by its URL or `HOST/PATH#N`, as on a host that is
+on, since a `#` never names a GitLab issue without its host.
 
 Each error in the block is `invalid configuration: hosts: ` followed by the
 host's name, reduced as names are, a colon and one of these:
@@ -981,7 +995,8 @@ set hosts.github.com.wake-logins in the configuration file`.
 When the `hosts` block has an entry for github.com (see [hosts](#hosts)),
 a thread there is named by its URL, `https://github.com/OWNER/REPO/pull/N`
 or `https://github.com/OWNER/REPO/issues/N`, or as `OWNER/REPO#N`; a GitLab
-merge request as [Naming a merge request](#naming-a-merge-request) says.
+merge request as [Naming a merge request](#naming-a-merge-request) says, and
+a GitLab issue as [Naming an issue](#naming-an-issue) says.
 
 ```sh
 claude-notify subscribe OWNER/REPO#N     # this session owns the thread
@@ -1045,9 +1060,12 @@ created it, when the tool returns, however it was made: `gh pr create`,
 on GitHub or on a GitLab host. The `PostToolUse` hook reads each tool's
 result, never its input, and names to the daemon the threads on a
 configured host whose URLs it finds there: the first 10 distinct ones in the
-first MiB of the result. The daemon answers at once, then asks each
-thread's host about it, one thread at a time, and binds it, as owner and
-inferred, only when all of these hold:
+first MiB of the result. A GitLab issue's URL is passed over, neither named
+nor counted toward the 10, and the daemon reads no GitLab issue for a
+nomination: a GitLab issue, like a GitHub issue, is bound only by a command.
+The daemon answers at once, then asks each thread's host about it, one
+thread at a time, and binds it, as owner and inferred, only when all of
+these hold:
 
 - `infer` is not `false`;
 - the session is one the daemon knows, registered through its hooks (a
@@ -1270,8 +1288,8 @@ and how to go back to one) reads no state directory this version wrote.
 
 ## GitLab
 
-claude-notify reads GitLab merge requests on each GitLab host the
-[`hosts`](#hosts) block configures, alongside github.com when the block
+claude-notify reads GitLab merge requests and issues on each GitLab host
+the [`hosts`](#hosts) block configures, alongside github.com when the block
 has its entry, or alone. It was built and checked against GitLab
 16.11. On a GitLab host it only issues GraphQL queries and REST GETs, all to
 the host's API root.
@@ -1299,16 +1317,67 @@ refused with an error that names the forms of the hosts the configuration
 has entries for, switched off or not. With github.com and a GitLab host:
 
 ```text
-not a thread reference: use https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N; for a GitLab host, https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, or PATH!N when one GitLab host is configured
+not a thread reference: use https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N; for a GitLab host, https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N, HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured
 ```
 
 With github.com alone it ends after `OWNER/REPO#N`, and with GitLab hosts
 alone it is `not a thread reference: for a GitLab host, use
-https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, or PATH!N when one GitLab
-host is configured`.
+https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N,
+HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured`.
 
 A JSON release ([The state files](#the-state-files) says which they are)
 reads no state directory this version wrote, merge requests or not.
+
+### Naming an issue
+
+An issue is named by:
+
+- its URL, `https://HOST/PATH/-/issues/N` under the host's web base, with or
+  without a page, query or fragment after the number. An incident's page,
+  `https://HOST/PATH/-/issues/incident/N`, and a task's,
+  `https://HOST/PATH/-/work_items/N`, name issue N too: N is read as the
+  issue's number, as GitLab 16.11 writes it there;
+- `HOST/PATH#N`, HOST being the host's name in the `hosts` block, in any
+  case.
+
+There is no `PATH#N` on a GitLab host, even with one GitLab host
+configured: a `#` with no host before it is github.com's `OWNER/REPO#N`, so
+that a short form has one meaning. With github.com on, `grp/app#9` is
+github.com's; with no github.com entry, it is not a thread reference; with
+github.com switched off and a GitLab host on, the daemon refuses it as on
+another host, and the command adds the forms that work:
+
+```text
+daemon refused the request: the thread is on another host (wrong_host); for an issue on a GitLab host, use HOST/PATH#N or https://HOST/PATH/-/issues/N
+```
+
+The addition follows only a hostless `PATH#N` that was read only on a
+switched-off host whose provider is not GitLab, while a GitLab host is on; a
+URL, or a reference that names its host, is refused with the first part
+alone.
+
+In every form, merge requests' included, a path with a segment that is
+exactly `-`, the marker that ends a project's path in GitLab's URLs, is
+refused, so a URL holding both `/-/issues/` and `/-/merge_requests/` names
+nothing. GitLab 16.11 refuses to make a group, a subgroup or a project whose
+path is `-`, so the rule refuses none of those that exists; a user's
+namespace was not tried.
+
+`status` and the commands print an issue as `HOST/PATH#N`, as in
+`subscribed gitlab.example.com/grp/app#9 for session S`, and a digest heads
+its block `PATH#N (issue you opened)` or `(issue you did not open)` under a
+link to `https://HOST/PATH/-/issues/N`. The error for a reference in none of
+the forms, in [Naming a merge request](#naming-a-merge-request), names
+`https://HOST/PATH/-/issues/N` and `HOST/PATH#N` among a GitLab host's
+forms.
+
+An issue and a merge request of one number, `grp/app#7` and `grp/app!7`, are
+two threads, bound, read and reported apart, each with its own link. A
+number for which GitLab shows no issue, such as one only a merge request
+has, is refused: `daemon refused the request: GitLab does not show that
+thread (not_found)`. A github.com issue and a GitLab issue of one `PATH#N`
+are two threads too: a digest heads both blocks alike and tells them apart
+by their links, `status` by their hosts, and they are never merged.
 
 ### The token
 
@@ -1370,6 +1439,41 @@ A merge request's facts read as on GitHub, in GitLab's words:
 - `Closed by ...`, `Reopened by ...` and `Merged by ...` name the actor of
   the latest such event.
 
+An issue is read the same way, less what it lacks. Its snapshot holds its
+state (`opened` or `closed`; any other, such as `locked`, reads `UNKNOWN`),
+its comment count and its labels; an issue has no draft flag, head,
+approvers or pipeline, so none is read and its CI never is. Its `updatedAt`,
+and so when its comments are read again, follow the merge request's rules
+above, over its comment count, labels and state; a close, a reopen or a
+change of confidentiality always moves its `updatedAt`. Every note on an
+issue but a system note, which is never read, is read as a comment, never
+an inline one; and who closed, reopened or labelled it comes from its state
+and label events, as for a merge request. A close by a merge request that
+closes the issue, or by marking it a duplicate, reads as a close by whoever
+merged or marked it.
+
+An issue, an incident and a task share one set of numbers, apart from the
+merge requests', and GitLab 16.11 answers all three to the read the daemon
+makes, so each is bound and read alike and its type is never reported.
+Those three types were checked; no other was. The link a digest writes,
+`-/issues/N`, shows an issue or an incident and leads on to a task's page.
+A number that read does not answer cannot be bound, so an issue is never
+bound and then found unreadable for its type.
+
+A confidential issue is read like any other, and an internal note is read
+when your account may see it and is absent when it may not: the daemon
+reads with your account's own token, and asks for no text of a note, an
+issue's title or its description, so none can reach a session.
+An issue your account can no longer see, or that was deleted, answers as not
+there: its sessions are told `The thread could not be read.`, never that it
+closed.
+
+An issue's facts are a GitHub issue's, in GitLab's words: the level line,
+`- Current level: OPEN.`, with no review decision and no CI; `Closed by
+...` and `Reopened by ...`; comments added, edited and deleted; and labels
+added and removed. No approval, draft, head or CI line is ever reported for
+an issue.
+
 ### CI
 
 The checks of a merge request are the jobs of its head pipeline, and only
@@ -1411,14 +1515,14 @@ A comment's author is placed by the highest role GitLab reports for them in
 the project: roles inherited from its groups and given through a group the
 project is shared with count, and being an administrator adds nothing.
 GitLab reports no role for an approver or for whoever closed, reopened,
-merged or labelled a merge request, so the daemon looks them up among the
-project's members, and reads whether they are a bot. A lookup costs 1 to 3
-requests and its answer is kept ten minutes; a host makes at most 30 in a
-sweep, and a merge request whose lookups are not made is decided at a later
-sweep, not on a guess. A lookup that fails counts as `NONE` for that sweep
-and is not kept; whether such an actor is a bot is then unknown, and an
-actor of unknown bot-ness wakes through `ANY` or a role only when the list
-also has `BOT`. GitLab marks a project access token's user as a bot; list
+merged or labelled a merge request or an issue, so the daemon looks them up
+among the project's members, and reads whether they are a bot. A lookup
+costs 1 to 3 requests and its answer is kept ten minutes; a host makes at
+most 30 in a sweep, and a thread whose lookups are not made is decided at a
+later sweep, not on a guess. A lookup that fails counts as `NONE` for that
+sweep and is not kept; whether such an actor is a bot is then unknown, and
+an actor of unknown bot-ness wakes through `ANY` or a role only when the
+list also has `BOT`. GitLab marks a project access token's user as a bot; list
 any automation it does not mark in `bot-logins`.
 
 What wakes and what is held follows
@@ -1446,18 +1550,24 @@ slot. When GitLab answers 429, every request to the host stops for the
 read, at most an hour; `status` shows `held back until` and `doctor` warns.
 What the reads cost:
 
-- a sweep's snapshot: one request per two bound projects, whatever the
-  number of their merge requests, up to 50 of a project in each, and one
-  more per hundred labels or approvers of a merge request beyond its first
-  hundred;
-- its CI, when it is read: one request per three projects;
-- a merge request's comments: 1 request, or 3 to 7 when its state and label
-  events are read too;
-- a merge request whose events the daemon does not remember (see [What is
+- a sweep's snapshot: one request per two projects with bound merge
+  requests, whatever the number of their merge requests, up to 50 of a
+  project in each; one per three projects with bound issues, up to 50 of a
+  project in each; and one more per hundred labels of a thread, or
+  approvers of a merge request, beyond its first hundred. Issues are read in
+  requests of their own, so a project with both takes a place in each; set
+  against sharing the merge requests' requests, that costs at most one more
+  request a sweep for every three projects with bound issues;
+- its CI, when it is read: one request per three projects with bound merge
+  requests; an issue has none;
+- a thread's comments: 1 request, or 3 to 7 when its state and label events
+  are read too;
+- a thread whose events the daemon does not remember (see [What is
   read](#what-is-read)): its events are 2 to 6 of those requests, read for
-  at most 4 such merge requests a minute;
+  at most 4 such threads a minute, merge requests and issues together;
 - a member lookup: 1 to 3 requests, its answer kept ten minutes;
-- at most 1,000 labels and 1,000 approvers of a merge request are read.
+- at most 1,000 labels of a thread and 1,000 approvers of a merge request
+  are read.
 
 A read the pace, a hold or the host's share of the sweep refuses is skipped:
 it is made again at the next sweep, and on a paced host the threads read
@@ -1953,11 +2063,14 @@ collapsed to one and `-` trimmed from both ends. At most 5 check names and
     so a draft change names nobody;
   - approval resets: on a project whose settings reset approvals on a push,
     each reset reads as each approver withdrawing their approval;
-  - more than 1,000 labels or 1,000 approvers on a merge request: at most
-    1,000 of each are read; while it has more labels no label change is
-    reported, and while it has more approvers no approval is reported
-    withdrawn;
-  - issues: only merge requests are read;
+  - more than 1,000 labels on a merge request or an issue, or 1,000
+    approvers on a merge request: at most 1,000 of each are read; while it
+    has more labels no label change is reported, and while it has more
+    approvers no approval is reported withdrawn;
+  - a moved issue: its binding stays with the old issue, which reads as
+    closed by whoever moved it, and the new issue is not followed;
+  - an issue's type: an incident or a task is read as any issue, and its
+    type is never reported;
   - owner inference from the transcripts: a merge request a session
     creates is bound to it by itself only through the `PostToolUse` hook;
   - two instances on one DNS name: only one instance per name can be

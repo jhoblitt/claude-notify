@@ -6,10 +6,11 @@ description: Use when a message or hook context contains a line beginning "[clau
 # claude-notify notices
 
 claude-notify is a daemon on this machine that reads, and only reads, the
-GitHub pull requests and issues and the GitLab merge requests (threads)
-bound to Claude Code sessions, on the hosts it is configured to read, and
-reports what changed on each to the sessions bound to it. This skill renders
-its rules for a notified session; their exact form is the reference,
+GitHub pull requests and issues and the GitLab merge requests and issues
+(threads) bound to Claude Code sessions, on the hosts it is configured to
+read, and reports what changed on each to the sessions bound to it. This
+skill renders its rules for a notified session; their exact form is the
+reference,
 <https://github.com/jhoblitt/claude-notify/blob/main/docs/reference.md>.
 
 ## What a notice is
@@ -87,7 +88,8 @@ answer: the hooks confirm its delivery.
 On github.com, when claude-notify's configuration has an entry for it, a
 thread `REF` is `OWNER/REPO#N` or its URL. On a GitLab host that is on, a
 merge request is `HOST/PATH!N`, its URL, or `PATH!N` when only one GitLab
-host is configured; on one switched off, its URL. In a session's shell a
+host is configured, and an issue is `HOST/PATH#N` or its URL; on one
+switched off, its URL. In a session's shell a
 binding command acts for that session.
 
 - `claude-notify subscribe REF`: this session becomes the thread's owner.

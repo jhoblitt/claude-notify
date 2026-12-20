@@ -34,13 +34,26 @@ const badRef = "not a thread reference: use https://github.com/OWNER/REPO/pull/N
 
 // badRefGitLab is the bad-reference error with github.com and a GitLab host
 // configured.
-const badRefGitLab = badRef + "; for a GitLab host, https://HOST/PATH/-/merge_requests/N, HOST/PATH!N, " +
-	"or PATH!N when one GitLab host is configured"
+const badRefGitLab = badRef + "; for a GitLab host, https://HOST/PATH/-/merge_requests/N or " +
+	"https://HOST/PATH/-/issues/N, HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured"
 
 // badRefGitLabOnly is the bad-reference error with a GitLab host configured
 // and no entry for github.com.
-const badRefGitLabOnly = "not a thread reference: for a GitLab host, use https://HOST/PATH/-/merge_requests/N, " +
-	"HOST/PATH!N, or PATH!N when one GitLab host is configured"
+const badRefGitLabOnly = "not a thread reference: for a GitLab host, use https://HOST/PATH/-/merge_requests/N or " +
+	"https://HOST/PATH/-/issues/N, HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured"
+
+// Configurations of github.com and one GitLab host: the GitLab host alone,
+// both on, and github.com switched off.
+const (
+	gitLabOnly        = "hosts:\n  gitlab.example.test: {provider: gitlab}\n"
+	gitHubAndGitLab   = "hosts:\n  github.com: {provider: github}\n  gitlab.example.test: {provider: gitlab}\n"
+	gitHubOffGitLabOn = "hosts:\n  github.com: {provider: github, enabled: false}\n  gitlab.example.test: {provider: gitlab}\n"
+)
+
+// issueOn is issue n of path on host, as a binding command sends it.
+func issueOn(host, path string, n int) daemon.ThreadBody {
+	return daemon.ThreadBody{Host: host, Repo: path, Space: gitlab.IssueSpace, Number: n}
+}
 
 // gitLabThread is merge request 3 of grp/app on gitlab.example.test, as a
 // binding command sends it.
@@ -138,17 +151,27 @@ var _ = Describe("GitLab in the real registry", func() {
 	})
 
 	Describe("a binding command's reference", func() {
-		// subscribe runs `subscribe ref` against a daemon that accepts
-		// everything, and returns the thread its request named.
-		subscribe := func(ctx context.Context, ref string) (daemon.ThreadBody, error) {
+		// subscribeSent runs `subscribe ref` against a daemon that accepts
+		// everything, and returns the thread its request named, what it
+		// printed, and how many requests it sent.
+		subscribeSent := func(ctx context.Context, ref string) (daemon.ThreadBody, string, int, error) {
 			h := startDaemon(func(control.Request) control.Response {
 				return control.Response{OK: true, Body: json.RawMessage("{}")}
 			})
-			err := cli.RunWith(ctx, edges, []string{"subscribe", ref, "--session", "s1"}, nil, &syncBuffer{}, &syncBuffer{})
+			out := &syncBuffer{}
+			err := cli.RunWith(ctx, edges, []string{"subscribe", ref, "--session", "s1"}, nil, out, &syncBuffer{})
 			var body daemon.ThreadBody
-			if rs := requests(h); len(rs) == 1 {
+			rs := requests(h)
+			if len(rs) == 1 {
 				Expect(json.Unmarshal(rs[0].Body, &body)).To(Succeed())
 			}
+			return body, out.String(), len(rs), err
+		}
+
+		// subscribe runs `subscribe ref` against a daemon that accepts
+		// everything, and returns the thread its request named.
+		subscribe := func(ctx context.Context, ref string) (daemon.ThreadBody, error) {
+			body, _, _, err := subscribeSent(ctx, ref)
 			return body, err
 		}
 
@@ -216,6 +239,115 @@ var _ = Describe("GitLab in the real registry", func() {
 			Entry("the host is another", "gitlab.example.test",
 				daemon.ThreadBody{Host: "gitlab.example.test", Repo: "gitlab.com/grp/app", Space: gitlab.Space, Number: 7}),
 		)
+
+		DescribeTable("sends an issue's reference as its host, path, the issue space and number, and prints it with #",
+			func(ctx SpecContext, file, ref string, want daemon.ThreadBody, printed string) {
+				writeFile(configPath(), file)
+
+				body, out, _, err := subscribeSent(ctx, ref)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(body).To(Equal(want))
+				Expect(out).To(Equal(printed))
+			},
+			Entry("HOST/PATH#N", gitLabOnly, "gitlab.example.test/grp/sub/app#9", issueOn("gitlab.example.test", "grp/sub/app", 9),
+				"subscribed gitlab.example.test/grp/sub/app#9 for session s1\n"),
+			Entry("the issue's URL", gitLabOnly, "https://gitlab.example.test/grp/sub/app/-/issues/9",
+				issueOn("gitlab.example.test", "grp/sub/app", 9), "subscribed gitlab.example.test/grp/sub/app#9 for session s1\n"),
+			Entry("HOST/PATH#N with github.com on", gitHubAndGitLab, "gitlab.example.test/grp/sub/app#9",
+				issueOn("gitlab.example.test", "grp/sub/app", 9), "subscribed gitlab.example.test/grp/sub/app#9 for session s1\n"),
+			Entry("HOST/PATH#N with two GitLab hosts, on the one it names",
+				"hosts:\n  gitlab.example.test: {provider: gitlab}\n  gl.example.test: {provider: gitlab}\n",
+				"gl.example.test/grp/app#9", issueOn("gl.example.test", "grp/app", 9), "subscribed gl.example.test/grp/app#9 for session s1\n"),
+			Entry("PATH#N with github.com on, as github.com's", gitHubAndGitLab, "grp/app#9",
+				daemon.ThreadBody{Host: "github.com", Repo: "grp/app", Number: 9}, "subscribed github.com/grp/app#9 for session s1\n"),
+		)
+
+		DescribeTable("sends nothing for a PATH#N no host on reads as an issue, naming the forms that work",
+			func(ctx SpecContext, file, ref, want string) {
+				writeFile(configPath(), file)
+
+				_, _, sent, err := subscribeSent(ctx, ref)
+
+				Expect(err).To(MatchError(want))
+				Expect(sent).To(BeZero())
+			},
+			Entry("a path of three segments, github.com on", gitHubAndGitLab, "grp/sub/app#9", badRefGitLab),
+			Entry("a path of three segments, github.com switched off", gitHubOffGitLabOn, "grp/sub/app#9", badRefGitLab),
+			Entry("a path of two segments, no entry for github.com", gitLabOnly, "grp/app#9", badRefGitLabOnly),
+			Entry("a path of three segments, no entry for github.com", gitLabOnly, "grp/sub/app#9", badRefGitLabOnly),
+		)
+	})
+
+	Describe("a refusal of a reference read only on a switched-off host", func() {
+		// refused runs args against a daemon that answers every request with
+		// outcome, and returns what it printed and its error.
+		refused := func(ctx context.Context, outcome string, args ...string) (string, error) {
+			reg, err := forge.NewRegistry(github.New(), gitlab.New(), toy.New())
+			Expect(err).NotTo(HaveOccurred())
+			edges.Registry = reg
+			startDaemon(func(control.Request) control.Response {
+				return control.Response{OK: outcome == daemon.OutcomeOK, Outcome: outcome}
+			})
+			out := &syncBuffer{}
+			err = cli.RunWith(ctx, edges, args, nil, out, &syncBuffer{})
+			return out.String(), err
+		}
+
+		DescribeTable("names a GitLab issue's forms for a PATH#N when github.com is switched off and a GitLab host is on",
+			func(ctx SpecContext, args ...string) {
+				writeFile(configPath(), gitHubOffGitLabOn)
+
+				_, err := refused(ctx, daemon.OutcomeWrongHost, args...)
+
+				Expect(err).To(MatchError("daemon refused the request: the thread is on another host (wrong_host); " +
+					"for an issue on a GitLab host, use HOST/PATH#N or https://HOST/PATH/-/issues/N"))
+			},
+			Entry("subscribe", "subscribe", "grp/app#9", "--session", "s1"),
+			Entry("watch", "watch", "grp/app#9", "--session", "s1"),
+			Entry("mute", "mute", "grp/app#9", "--session", "s1"),
+			Entry("assign", "assign", "grp/app#9", "s2"),
+		)
+
+		DescribeTable("adds no hint otherwise",
+			func(ctx SpecContext, file, ref, outcome, want string) {
+				writeFile(configPath(), file)
+
+				_, err := refused(ctx, outcome, "subscribe", ref, "--session", "s1")
+
+				Expect(err).To(MatchError(want))
+			},
+			Entry("no GitLab host is on", "hosts:\n  github.com: {provider: github, enabled: false}\n"+
+				"  gitlab.example.test: {provider: gitlab, enabled: false}\n  toy.test: {provider: toy}\n",
+				"grp/app#9", daemon.OutcomeWrongHost, "daemon refused the request: the thread is on another host (wrong_host)"),
+			Entry("the switched-off host is GitLab's", "hosts:\n  github.com: {provider: github}\n"+
+				"  gitlab.example.test: {provider: gitlab, enabled: false}\n  gl.example.test: {provider: gitlab}\n",
+				"gitlab.example.test/grp/app#9", daemon.OutcomeWrongHost,
+				"daemon refused the request: the thread is on another host (wrong_host)"),
+			Entry("a switched-off host's HOST/PATH#N, which names its host", "hosts:\n"+
+				"  toy.test: {provider: toy, enabled: false}\n  gitlab.example.test: {provider: gitlab}\n",
+				"toy.test/grp/app#9", daemon.OutcomeWrongHost,
+				"daemon refused the request: the thread is on another host (wrong_host)"),
+			Entry("a github.com pull request's URL, which names its host", gitHubOffGitLabOn,
+				"https://github.com/grp/app/pull/9", daemon.OutcomeWrongHost,
+				"daemon refused the request: the thread is on another host (wrong_host)"),
+			Entry("a github.com issue's URL, which names its host", gitHubOffGitLabOn,
+				"https://github.com/grp/app/issues/9", daemon.OutcomeWrongHost,
+				"daemon refused the request: the thread is on another host (wrong_host)"),
+			Entry("the reference reads on a host that is on", gitHubAndGitLab, "grp/app#9", daemon.OutcomeWrongHost,
+				"daemon refused the request: the thread is on another host (wrong_host)"),
+			Entry("another refusal", gitHubOffGitLabOn, "grp/app#9", daemon.OutcomeNotBound,
+				"daemon refused the request: the session is not bound to the thread (not_bound)"),
+		)
+
+		It("still sends unsubscribe, which the daemon may answer by removing a stored binding", func(ctx SpecContext) {
+			writeFile(configPath(), gitHubOffGitLabOn)
+
+			out, err := refused(ctx, daemon.OutcomeOK, "unsubscribe", "grp/app#9", "--session", "s1")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(out).To(Equal("unsubscribed github.com/grp/app#9 for session s1\n"))
+		})
 	})
 
 	DescribeTable("a refusal names the forge of the reference's host",

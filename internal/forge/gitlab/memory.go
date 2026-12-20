@@ -18,7 +18,7 @@ func (m *memory) Changes() uint64 {
 	return m.changes
 }
 
-// Export returns the entries of the merge requests keep accepts, by node id.
+// Export returns the entries of the subjects keep accepts, by node id.
 // Of each event it keeps what forge.Remembered says: the kind, the actor's
 // login, the name and the after.
 func (m *memory) Export(keep func(nodeID string) bool) []forge.Remembered {
@@ -42,8 +42,8 @@ func (m *memory) Export(keep func(nodeID string) bool) []forge.Remembered {
 }
 
 // Import takes the entries a previous run exported, each of which answers a
-// read only while its merge request has not moved (recall). An entry of a
-// merge request the memory holds is ignored, and the cap holds. Their
+// read only while its subject has not moved (recall). An entry of a
+// subject the memory holds is ignored, and the cap holds. Their
 // actors' bot-ness is unknown, as that of every event read is.
 func (m *memory) Import(entries []forge.Remembered) {
 	m.mu.Lock()
