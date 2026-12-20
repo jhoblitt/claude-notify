@@ -12,6 +12,9 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/session"
 )
 
+// daemonReference is the reference's file that holds its log section.
+const daemonReference = "../../docs/reference/daemon.md"
+
 // tableWords returns the first column's words of the table in section that
 // follows the line header, each a code span, up to the table's end.
 func tableWords(section, header string) []string {
@@ -33,7 +36,7 @@ var _ = Describe("the reference's log section", func() {
 	var section string
 
 	BeforeEach(func() {
-		raw, err := os.ReadFile(referenceFile)
+		raw, err := os.ReadFile(daemonReference)
 		Expect(err).NotTo(HaveOccurred())
 		var found bool
 		_, section, found = strings.Cut(string(raw), "\n### The log\n")

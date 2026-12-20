@@ -2,8 +2,9 @@
 
 A per-user daemon that tells Claude Code sessions what changed on the GitHub
 and GitLab threads bound to them. [README](README.md) is for users and
-[docs/reference.md](docs/reference.md) holds the exact rules; a change in
-behaviour updates them in the same commit. Go style: [CLAUDE.md](CLAUDE.md).
+[docs/reference.md](docs/reference.md) and the files under `docs/reference/`
+it indexes hold the exact rules; a change in behaviour updates them in the
+same commit. Go style: [CLAUDE.md](CLAUDE.md).
 
 ## The rule that must hold
 
@@ -19,7 +20,7 @@ carry instructions aimed at the session that reads it.
   or when it quotes a name a hook, a request or the bindings file supplied.
   A log line at info level or above, or a command's output, names such an
   error only by its `forge.Classify` reason (the list is in
-  [The log](docs/reference.md#the-log)); only a debug log line, which only
+  [The log](docs/reference/daemon.md#the-log)); only a debug log line, which only
   `--log-level debug` emits, carries its text.
 - A login is shown only when the policy names the author; everyone else is
   described by their association ("a contributor", "another account").
@@ -43,7 +44,7 @@ A session's messaging token lets whoever holds it write to that session.
 It reaches the daemon in a hook's request and leaves it only in a frame
 written to that session's own socket; on disk it is only in the runtime
 directory's `sessions.json` and the temporary file each write of that file
-goes through ("The daemon" in `docs/reference.md`). No log line at any
+goes through ("The daemon" in `docs/reference/daemon.md`). No log line at any
 level, no error and no command's output may carry it; a type that holds it
 renders without it (`session.Registration`'s String, GoString and
 LogValue); and a spec uses a made-up token, never a live one.
@@ -81,7 +82,7 @@ pin parts of this; extend them with each new output.
 - `internal/monitor`: the daemon's bounded log of recent events, in memory
   only, and the monitors attached to it.
 - `internal/policy`: wake, hold or drop for each fact; wake budgets; who is named.
-- `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, `state.yaml` also keeping what the daemon learned while it ran (read memory, wake budgets, push memory, holds, digests in flight at a clean stop), and their conversion from the JSON files of earlier releases; and `events.yaml`, the hosts' memories of their merge requests' and issues' events, a cache whose rules are in "The state files" in `docs/reference.md`.
+- `internal/registry`: `bindings.yaml` and `state.yaml` in the state directory, `state.yaml` also keeping what the daemon learned while it ran (read memory, wake budgets, push memory, holds, digests in flight at a clean stop), and their conversion from the JSON files of earlier releases; and `events.yaml`, the hosts' memories of their merge requests' and issues' events, a cache whose rules are in "The state files" in `docs/reference/daemon.md`.
 - `internal/session`: registered sessions and the runtime directory's
   `sessions.json` that keeps them, socket tokens included, across a
   restart; the live listing from `claude agents --json`; the socket writer;
