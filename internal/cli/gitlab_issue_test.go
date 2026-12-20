@@ -327,16 +327,10 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 			// Each one's state and label events are answered; the content
 			// reads that asked for them have ended, and their memory is
 			// kept, once the next sweep's detection begins.
-			Eventually(func(g2 Gomega) {
+			g.awaitEventsKept(state, func(g2 Gomega) {
 				g2.Expect(g.eventsAnswered("issues")).To(BeNumerically(">=", 2), "the issue's events")
 				g2.Expect(g.eventsAnswered("merge_requests")).To(BeNumerically(">=", 2), "the merge request's events")
-			}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
-			sweeps := g.sweepsSeen()
-			Eventually(g.sweepsSeen).WithTimeout(timeout).WithPolling(polling).Should(BeNumerically(">", sweeps))
-			Eventually(func() error {
-				_, statErr := os.Stat(filepath.Join(state, "events.yaml"))
-				return statErr
-			}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+			})
 			stop()
 
 			store, _, err := registry.Open(state)

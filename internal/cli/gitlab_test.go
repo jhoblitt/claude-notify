@@ -309,6 +309,26 @@ var _ = Describe("GitLab in the real registry", func() {
 			Entry("assign", "assign", "grp/app#9", "s2"),
 		)
 
+		DescribeTable("keeps a wrong_host refusal, hinted or not, a refusal of a thread on another host",
+			func(ctx SpecContext, file string, args []string, want string) {
+				writeFile(configPath(), file)
+
+				_, err := refused(ctx, daemon.OutcomeWrongHost, args...)
+
+				Expect(err).To(MatchError(cli.ErrRefused))
+				Expect(err).To(MatchError(cli.ErrWrongHost))
+				Expect(err).To(MatchError(want))
+			},
+			Entry("hinted by subscribe", gitHubOffGitLabOn, []string{"subscribe", "grp/app#9", "--session", "s1"},
+				"daemon refused the request: the thread is on another host (wrong_host); "+
+					"for an issue on a GitLab host, use HOST/PATH#N or https://HOST/PATH/-/issues/N"),
+			Entry("hinted by assign", gitHubOffGitLabOn, []string{"assign", "grp/app#9", "s2"},
+				"daemon refused the request: the thread is on another host (wrong_host); "+
+					"for an issue on a GitLab host, use HOST/PATH#N or https://HOST/PATH/-/issues/N"),
+			Entry("plain", gitHubAndGitLab, []string{"subscribe", "grp/app#9", "--session", "s1"},
+				"daemon refused the request: the thread is on another host (wrong_host)"),
+		)
+
 		DescribeTable("adds no hint otherwise",
 			func(ctx SpecContext, file, ref, outcome, want string) {
 				writeFile(configPath(), file)

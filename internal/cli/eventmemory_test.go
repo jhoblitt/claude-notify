@@ -51,6 +51,22 @@ func (g *mrGitLab) sweepsSeen() int {
 	return g.snapshots
 }
 
+// awaitEventsKept waits until answered holds, then until the next sweep's
+// detection begins, which a sweep's reads and its write of the event memory
+// come before, and then for events.yaml in state: a daemon stopped after it
+// cuts none of the reads answered counted.
+func (g *mrGitLab) awaitEventsKept(state string, answered func(Gomega)) {
+	GinkgoHelper()
+	Eventually(answered).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+	sweeps := g.sweepsSeen()
+	Eventually(g.sweepsSeen).WithTimeout(timeout).WithPolling(polling).
+		Should(BeNumerically(">", sweeps), "the sweep after those reads")
+	Eventually(func() error {
+		_, err := os.Stat(filepath.Join(state, "events.yaml"))
+		return err
+	}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+}
+
 var eventsRoute = regexp.MustCompile(`^/api/v4/projects/7/merge_requests/(\d+)/resource_(state|label)_events$`)
 
 func newMRGitLab() *mrGitLab {
@@ -93,7 +109,6 @@ func (g *mrGitLab) serve(w http.ResponseWriter, r *http.Request) {
 	if m := eventsRoute.FindStringSubmatch(r.URL.Path); m != nil {
 		iid, err := strconv.Atoi(m[1])
 		Expect(err).NotTo(HaveOccurred())
-		g.events[iid]++
 		w.Header().Set("X-Total-Pages", "1")
 		list := []any{}
 		if mr := g.mrs[iid]; m[2] == "state" && mr != nil && mr.closedBy != "" {
@@ -102,6 +117,7 @@ func (g *mrGitLab) serve(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		reply(list)
+		g.events[iid]++
 		return
 	}
 	switch r.URL.Path {
@@ -253,15 +269,11 @@ var _ = Describe("the GitLab event memory across a restart of the daemon command
 			Expect(err).NotTo(HaveOccurred())
 			Expect(resp.OK).To(BeTrue(), "%s", resp.Outcome)
 		}
-		Eventually(func() []int {
+		g.awaitEventsKept(state, func(g2 Gomega) {
 			_, one := g.counts(1)
 			_, two := g.counts(2)
-			return []int{one, two}
-		}).WithTimeout(timeout).WithPolling(polling).Should(Equal([]int{2, 2}), "each read once, as a backfill")
-		Eventually(func() error {
-			_, err := os.Stat(filepath.Join(state, "events.yaml"))
-			return err
-		}).WithTimeout(timeout).WithPolling(polling).Should(Succeed())
+			g2.Expect([]int{one, two}).To(Equal([]int{2, 2}), "each read once, as a backfill")
+		})
 		stop()
 	}
 

@@ -145,8 +145,10 @@ func (c Conn) Source() string { return c.c.source }
 func (c Conn) Prepare(ctx context.Context) error { return c.c.prepare(ctx) }
 
 var (
-	RefName   = refName
-	Providers = providers
+	RefName      = refName
+	Providers    = providers
+	ErrRefused   = errRefused
+	ErrWrongHost = errWrongHost
 )
 
 const (
