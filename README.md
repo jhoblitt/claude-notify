@@ -43,7 +43,7 @@ How it works:
 - A daemon reads the bound threads every minute from each host its
   configuration names and does not switch off: github.com, and any GitLab
   host (see
-  [GitLab](docs/reference.md#gitlab)). It only reads.
+  [GitLab](docs/reference/gitlab.md#gitlab)). It only reads.
 - Three Claude Code hooks tell it which sessions exist and when each one
   starts and ends a turn; a fourth, after each tool, names the pull requests
   and merge requests the tool's result links, so one a session creates is
@@ -64,7 +64,7 @@ go install github.com/jhoblitt/claude-notify/cmd/claude-notify@latest
 
 Or from a [release](https://github.com/jhoblitt/claude-notify/releases)
 archive for linux/amd64 or linux/arm64, whose `checksums.txt` is
-[signed](docs/reference.md#install-details):
+[signed](docs/reference/install.md#install-details):
 
 ```sh
 latest=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/jhoblitt/claude-notify/releases/latest)
@@ -192,8 +192,8 @@ claude-notify doctor
 
 Each check prints `ok`, `warn` or `fail`. The hooks check looks in the
 settings file for the hooks and for the thread-notify plugin;
-[doctor](docs/reference.md#doctor) lists what it reports for each. See
-[The daemon](docs/reference.md#the-daemon) for the rest.
+[doctor](docs/reference/commands.md#doctor) lists what it reports for each. See
+[The daemon](docs/reference/daemon.md#the-daemon) for the rest.
 
 ### A second account
 
@@ -290,7 +290,7 @@ A thread can also be named by its URL. In a session's shell, a command acts
 for that session; anywhere else, add `--session ID`. `assign`, and naming
 another session, are refused inside a session. A sandboxed session cannot
 reach the daemon, so run these outside the sandbox. The full rules are in
-[Binding threads](docs/reference.md#binding-threads).
+[Binding threads](docs/reference/binding.md#binding-threads).
 
 ### Checking status
 
@@ -315,9 +315,9 @@ orphaned: session gone holds 4 facts and no binding
 `own` marks a thread your account opened. `status --pending` also shows the
 text of what waits, and changes nothing. `status --session ID` shows one
 session; a unique start of its id is enough. See
-[status](docs/reference.md#status). `claude-notify monitor` follows, live,
+[status](docs/reference/commands.md#status). `claude-notify monitor` follows, live,
 what the daemon generates, decides, queues and delivers; see
-[monitor](docs/reference.md#monitor).
+[monitor](docs/reference/commands.md#monitor).
 
 ### Configuration
 
@@ -336,9 +336,9 @@ hosts:
 ```
 
 A host with no entry is not read; a GitLab host gets an entry of its own
-(see [hosts](docs/reference.md#hosts)). The `hosts` block is read only from
+(see [hosts](docs/reference/configuration.md#hosts)). The `hosts` block is read only from
 a YAML file. Every other key and default is in
-[Configuration](docs/reference.md#configuration).
+[Configuration](docs/reference/configuration.md#configuration).
 
 Upgrading from a release that read github.com with no configuration: the
 top-level `trusted-repos`, `wake-logins`, `wake-associations` and
@@ -346,7 +346,7 @@ top-level `trusted-repos`, `wake-logins`, `wake-associations` and
 `wake` and `bot-logins`. A file that still holds them is refused with an
 error that prints the block to write in their place, and no file suits both
 releases; the order to upgrade in is in
-[Moving from the top-level keys](docs/reference.md#moving-from-the-top-level-keys).
+[Moving from the top-level keys](docs/reference/configuration.md#moving-from-the-top-level-keys).
 
 ### Who can wake a session
 
@@ -378,11 +378,11 @@ wakes the session by closing, merging or reopening it, and in a trusted
 repository by a review that changes the review decision. Everything else
 waits for the session's next turn or next wake, except the session's own
 pushes and your own label and draft changes, which are dropped. The exact
-lists are in [Who can wake a session](docs/reference.md#who-can-wake-a-session)
-and [What wakes and what is held](docs/reference.md#what-wakes-and-what-is-held).
+lists are in [Who can wake a session](docs/reference/waking.md#who-can-wake-a-session)
+and [What wakes and what is held](docs/reference/waking.md#what-wakes-and-what-is-held).
 
 A GitLab host has its own `wake` list, of GitLab roles; see
-[Who can wake a session on GitLab](docs/reference.md#who-can-wake-a-session-on-gitlab).
+[Who can wake a session on GitLab](docs/reference/gitlab.md#who-can-wake-a-session-on-gitlab).
 
 `ANY` means that anyone on GitHub who can comment on a thread a session is
 bound to can wake that session, within the budgets, by commenting or
@@ -397,16 +397,16 @@ tools, so their text reaches the session that way.
   GitHub or GitLab it carries only fixed values, such as a CI state, and
   names in which any character outside `[A-Za-z0-9._/-]` becomes `-`, each
   cut to a length. See
-  [Who is named in a digest](docs/reference.md#who-is-named-in-a-digest).
+  [Who is named in a digest](docs/reference/waking.md#who-is-named-in-a-digest).
 - **It only reads.** It never comments, pushes or changes a thread on GitHub
   or GitLab.
 - **Wakes are budgeted**, by default 4 per thread per hour, 12 per session
   per hour and 60 per session per day. See
-  [Budgets](docs/reference.md#budgets).
+  [Budgets](docs/reference/waking.md#budgets).
 - **Names are shown only for authors you trust**: logins in `wake-logins`
   or `bot-logins`, and maintainers of a trusted repository. Others are "a
   contributor", "another account" and so on. See
-  [Who is named in a digest](docs/reference.md#who-is-named-in-a-digest).
+  [Who is named in a digest](docs/reference/waking.md#who-is-named-in-a-digest).
 
 ### Limits
 
@@ -414,10 +414,10 @@ tools, so their text reaches the session that way.
   as the systemd unit above, or start it again by hand.
 - After the daemon restarts, a session may get nothing on its socket
   until its next prompt or the end of its turn. See
-  [The daemon](docs/reference.md#the-daemon).
+  [The daemon](docs/reference/daemon.md#the-daemon).
 - A session in bypass-permissions mode is never sent a digest on its
   socket; it gets each one at its next turn. See
-  [The daemon](docs/reference.md#the-daemon).
+  [The daemon](docs/reference/daemon.md#the-daemon).
 - Only the 50 most recent items of each kind on a thread are compared.
 - Below `budget-floor` (2000 GraphQL points left), content and CI reads
   stop. No digest says so; `status` shows the last sweep as `budget_floor`
@@ -425,7 +425,7 @@ tools, so their text reaches the session that way.
 - No health notifications: a failing wake path or failing sweeps are not
   reported to you.
 
-The full list is in [Not yet](docs/reference.md#not-yet).
+The full list is in [Not yet](docs/reference/not-yet.md#not-yet).
 
 ## Development
 

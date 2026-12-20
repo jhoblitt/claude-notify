@@ -1,0 +1,297 @@
+# Reference: binding threads
+
+## Binding threads
+
+When the `hosts` block has an entry for github.com (see [hosts](configuration.md#hosts)),
+a thread there is named by its URL, `https://github.com/OWNER/REPO/pull/N`
+or `https://github.com/OWNER/REPO/issues/N`, or as `OWNER/REPO#N`; a GitLab
+merge request as [Naming a merge request](gitlab.md#naming-a-merge-request) says, and
+a GitLab issue as [Naming an issue](gitlab.md#naming-an-issue) says.
+
+```sh
+claude-notify subscribe OWNER/REPO#N     # this session owns the thread
+claude-notify watch OWNER/REPO#N         # this session watches it; watchers never wake
+claude-notify unsubscribe OWNER/REPO#N
+claude-notify mute OWNER/REPO#N          # the thread no longer wakes; its facts wait for the next turn
+claude-notify unmute OWNER/REPO#N        # let it wake again
+claude-notify assign OWNER/REPO#N SESSION   # move ownership to SESSION
+```
+
+These run in any shell that can reach the control socket, which a sandboxed
+session's shell cannot. In a session's own shell they act for that session;
+anywhere else, name the session with `--session`. `subscribe` is refused
+when another session owns the thread; the error names that session and
+says a person can move the thread with `claude-notify assign`.
+`claude-notify status`
+lists the ids of the sessions with bindings or facts, and of up to 20
+sessions without bindings, most recently registered first, each with its
+session's name when the daemon's live listing gives one. `assign`, and
+naming any other session, are refused inside a session: they are for a
+person to run. That refusal is a guard against accidents, not a security
+control: any process running as you outside the sandbox can reach the
+control socket and the state files.
+
+A binding for a session id that is not registered with the daemon is
+made, with a note: it takes effect when that session next runs a hook or
+its kept registration is confirmed (see [The daemon](daemon.md#the-daemon)), or
+never, if the id is wrong. An id that is not 1 to 128 letters, digits, `.`,
+`_` and `-`, which a Claude Code session's id always is, is refused as not
+valid whether a hook, one of these commands or `assign` sends it, and the
+daemon logs the refusal without the id. A binding change that the
+bindings' own rules refuse is refused as not valid too, and the daemon logs
+`binding change refused as not valid` with its error, which names no
+session and no thread. An earlier release kept any id: a binding under such
+an id is dropped at start (see [The state files](daemon.md#the-state-files)), a
+registration in `sessions.json` under one is dropped too, a wake budget
+kept under one is forgotten, and the sessions holding pending facts under
+such ids are reported together, naming none of them: at start the daemon
+logs `sessions whose ids are not session ids hold pending facts and no
+binding` with their number as `sessions` and their facts as `facts`, and
+`status` prints `orphaned: N sessions whose ids are not session ids hold M
+facts and no binding`.
+
+### Owner inference
+
+When the daemon reads github.com, a session is also bound, as owner and
+with no command, to the pull requests it creates with `gh pr create`. Every
+`infer-every`, and at the next sweep after a session first registers or
+starts, or after a listing confirms registrations kept from before a
+restart, the daemon reads which pull
+requests the running sessions created and binds each one that is open, that
+GitHub reports your account authored, that no session owns, and that no
+`unsubscribe` opted out, to the session that created it, once that session
+has registered through its hooks; when several did, the one that registered
+most recently gets it. Only running sessions claim: a session that created a
+pull request and exited is bound to it when it is resumed.
+
+A pull request or merge request is also bound to the session whose tool
+created it, when the tool returns, however it was made: `gh pr create`,
+`glab mr create`, a wrapper script, an MCP tool, or a tool a subagent ran,
+on GitHub or on a GitLab host. The `PostToolUse` hook reads each tool's
+result, never its input, and names to the daemon the threads on a
+configured host whose URLs it finds there: the first 10 distinct ones in the
+first MiB of the result. A GitLab issue's URL is passed over, neither named
+nor counted toward the 10, and the daemon reads no GitLab issue for a
+nomination: a GitLab issue, like a GitHub issue, is bound only by a command.
+The daemon answers at once, then asks each thread's host about it, one
+thread at a time, and binds it, as owner and inferred, only when all of
+these hold:
+
+- `infer` is not `false`;
+- the session is one the daemon knows, registered through its hooks (a
+  subagent's tool binds to the session that ran the subagent);
+- the reference is valid on a configured host, and that host is available;
+- no session owns the thread and no `unsubscribe` opted out of it;
+- the host reports that your account opened it, that it is an open pull
+  request or merge request, and that it was created at most 10 minutes
+  before the daemon received the nomination, however long the nomination
+  then waited (a creation time up to 10 minutes after it also counts, for a
+  clock behind the host's).
+
+It is the ten minutes that keep a tool which lists your account's older open
+pull requests from binding them; a thread whose creation time the host does
+not report is not bound either. They are also its limit: a session whose
+tool merely prints the URL of a pull request or merge request your account
+opened in the last ten minutes, one you opened by hand in a terminal
+included, is bound to it. The first session to name a thread gets it, and
+whichever path binds a thread first owns it: the other finds it owned. At
+most 10 references are taken from one tool's result, so a single call that
+creates more binds the first 10.
+
+The daemon asks a thread's host about a nominated thread once a daemon run;
+a read that fails, or that finds no thread (one read just after its
+creation can be missing for a moment), is made once more 30 seconds later.
+It remembers the 10,000 threads it judged most recently; one it has
+forgotten is asked about again if named again. A thread its host still
+does not show at the second read is not remembered, so one a tool named
+before it existed is read again when named again. It reads nothing for a
+nomination, which can be named again later, while the session holds
+`max-inferred-per-session` inferred bindings, while its host is unavailable,
+while the session has had 60 nominated reads in the last hour, or while the
+host's budget, less the reads made for nominations since the last sweep
+observed it, is below `budget-floor`. A GitLab host reports no budget, so
+`budget-floor` never holds back its nominated reads; they go through its
+[pace](gitlab.md#pace) instead. A read the pace refuses because no request slot
+comes before the read's deadline counts as a read that failed, and toward
+the session's 60 nominated reads an hour: it is made once more 30 seconds
+later, and then not again unless a 429's hold refuses that second read. A
+read refused while a 429 holds the host neither fails nor counts toward the
+60: the nomination waits, keeping its place among the 100 below and the
+session's 20, and is read when the hold ends, its 10 minutes still counted
+from when the daemon received it. It waits for one hold only, and not for
+one that ends more than an hour after the daemon received it; a read refused
+then counts as a read that failed. At most 100 nominations wait to be asked
+about, at most 20 of them one session's; past either, a nomination is
+dropped and can be named again. Reading the transcripts, as the rest of this
+section describes, remains how a session without the hook, or a pull request
+created before the hook ran, is bound.
+
+Inference never moves or removes a binding: `unsubscribe` and `assign` treat
+an inferred binding like any other. After an `unsubscribe`, the pull request
+is not inferred again while the session's transcript or GitHub still names
+it as it was named then; after a rename of its repository it can be. Like
+any new binding, an inferred one starts at the pull request's current state.
+Closed and merged pull requests and issues are not inferred, a pull request
+a session's transcript only links is inferred only by the rule below (but
+see the ten-minute limit above for one a tool's result prints), and `status`
+marks an inferred binding `inferred`.
+
+The daemon asks GitHub about each pull request once a run; a pull request
+that was closed when it first asked is not looked at again until the daemon
+restarts, so `subscribe` binds one that was reopened. A read that fails is
+tried again after 1, 2, 4 and 8 rounds, then not until the daemon restarts.
+A round makes at most 20 reads, shared in turn among the sessions, and none
+below `budget-floor`; one session's pull requests take at most four times
+`max-inferred-per-session` reads a run. A session is given at most
+`max-inferred-per-session` inferred bindings (explicit ones do not count);
+at that cap it is given no more, and a pull request it is the most recent
+claimant of is not offered to another session; inferred bindings made at
+creation count toward that cap. `infer: false` turns inference off, at
+creation as well.
+
+When the daemon reads github.com, inference also binds a pull request
+someone else opened that you committed to from a session. It is bound, as
+owner and inferred, to a running, registered session when all of these hold:
+the session's transcript links it, whether or not the session created it; it
+is open, and your account did not open it; GitHub lists, among its 30 most
+recent commits, one whose committer is your account; and that commit was
+made in the session's own working directory. Made there means that the
+directory's HEAD reflog, among its newest 5000 entries, has an entry for the
+commit whose message git wrote as one of these:
+
+- `commit: `, `commit (initial): `, `commit (amend): ` or `commit (merge): `
+  and a subject: a commit, an amend, or a commit concluding a merge;
+- `am: ` and a subject: an applied patch;
+- `cherry-pick: ` and a subject, except `cherry-pick: fast-forward`;
+- `<action> (pick): `, `(reword)`, `(edit)`, `(squash)` or `(fixup)` and a
+  subject, where the action is `rebase`, `rebase -i`, `pull`, or `pull`
+  followed by its arguments: a rebase step, including those of a `git pull`
+  that rebases;
+- exactly `<action>: Merge made by the '<strategy>' strategy.`, where the
+  action is `merge` followed by what was merged, `pull`, or `pull` followed
+  by its arguments: a merge or pull that made a merge commit.
+
+Any other entry does not count: a checkout, a reset, a clone, a merge or
+pull that fast-forwarded, a cherry-pick of a commit whose own subject is
+`fast-forward`, a revert, the start or end of a rebase, and a cherry-pick or
+rebase step that fast-forwarded; nor does a commit that is only present or
+fetched, nor a check git cannot make. Git is run so that it does not read a
+bare repository a checkout carries as files. This matters because git lets
+anyone write any committer into a commit and GitHub credits a commit to an
+account by its email address, so a contributor can make commits GitHub
+shows as yours, and a session that checks out someone's pull request to
+review it has every one of its commits.
+
+What this proves is that a commit made in the session's working directory
+is listed on the pull request with your account as committer; it does not
+prove that you pushed it there. A commit made for one pull request that is
+later merged or stacked into a contributor's branch binds that pull request
+too. The working directory is the one the session last reported through its
+hooks, and each git worktree has its own HEAD reflog, so a commit made in
+another worktree, in a directory the session has since moved away from, or
+by a subagent working in its own worktree does not count. A binding made
+this way is not looked at again: it stays if the commit is later
+force-pushed away.
+
+When several sessions qualify, the one that registered most recently gets
+it. Such a binding counts toward `max-inferred-per-session`, is refused by
+an owner, a binding the session already has, and an `unsubscribe` as above,
+counts as a thread you opened wherever that is asked (see
+[What wakes and what is held](waking.md#what-wakes-and-what-is-held)), and `status`
+marks it `committed to`. Each round reads the linked pull requests no
+session owns, up to 20 in one request, at most two requests a round and
+none below `budget-floor`, those read longest ago first, and makes at most
+10 reflog checks, each within 5 seconds, and at most three for one pull
+request. The sessions linking a pull request are checked most recently
+registered first; a pull request whose sessions were not all checked keeps
+its place among those read longest ago and resumes after the last session
+checked, so one linked by N sessions has them all checked after N / 3
+rounds, rounded up, that give it checks; a round whose 10 checks go to pull
+requests ahead of it gives it none. One that stays open, someone else's and
+unbound is read again on later rounds, as a session links a pull request
+before it pushes to it; one found closed, merged, yours, an issue or missing
+is not read again until the daemon restarts. The daemon remembers at most
+10,000 linked pull requests a run; past that, new ones are not looked at
+until it restarts, and it logs a warning once. The commit ids and the logins
+GitHub gives their committers are only compared, never shown or logged.
+
+When the daemon reads github.com, inference also binds the backports the
+Mergify app opens. Each round, once
+and none below `budget-floor`, it searches every repository for the Mergify
+app's open pull requests assigned to your account, when a session has a
+binding or links a pull request, and then the github.com repositories where
+a session owns a pull request you opened or committed to, taken in order
+into searches each holding as many as GitHub's query length allows; the
+two share at most five requests a round. An open pull request found is a
+backport of pull request N when GitHub types its author as the bot
+`mergify`, its branch is in the same repository, and that branch is named
+`mergify/bp/<base>/pr-<N>`, `<base>` being its own base branch and N not
+its own number; its title, text and labels play no part. It is assigned to
+you when GitHub lists your account among its assignees, compared without
+case as GitHub compares logins; GitHub allows ten and all ten are read. A
+hit of the first search that GitHub does not list as assigned to you is
+left out, whatever the search matched. N is always taken in the backport's
+own repository, the same by GitHub's id as well as its name.
+
+A backport goes, as owner and inferred, to:
+
+1. the session that owns N, when you opened N or N is bound as one you
+   committed to, whether or not the backport is assigned to you; else, when
+   it is assigned to you,
+2. the session that owns a binding to pull request N of any kind; else
+3. the running, registered session whose transcript links N, the most
+   recently registered when there are several, when GitHub records that
+   your account opened N, merged it, or submitted an approving review on
+   it; else
+4. nobody: it is left unbound and looked at again on later rounds while it
+   stays open.
+
+For the third way, N is read from GitHub with your account's login, as one
+of the round's reads, and it must come back as pull request N itself, on
+github.com, in the backport's repository by GitHub's id. A link alone is
+not enough, because it can be stale or arise without the session doing
+anything, and the owner of a repository must not be able to have a backport
+bound to a session that only linked their pull request. Having opened N
+counts, since GitHub lets nobody approve their own pull request; such a
+backport is called `backport of your pull request #N`. So a backport is not
+bound this way when someone else opened N and it was merged by a merge
+queue or by someone else and you did not approve it, or when you only
+commented on it or reviewed it without approving. The read is remembered
+for the daemon's run when N is missing, is not open, or shows you opened,
+merged or approved it; an open N you have not acted on is read again on
+later rounds, so a later approval or merge is seen. A merged or closed N
+you did not act on is not read again until the daemon restarts, since
+nothing you do to it later makes you the one who merged it. At most 10,000
+such reads are remembered in a run; past that, no new one is made until the
+daemon restarts, and a warning says so once. A backport another session
+owns, the session watches, or you unsubscribed costs no read, and on this
+way such a refusal is not remembered: it is looked at again each round, as
+each can change.
+
+It is not bound when another session owns it, the session watches it, you
+unsubscribed it, or it is N's own node; if the session already owns it, its
+binding is marked as a backport and otherwise kept as it is. Backports do
+not count toward `max-inferred-per-session`, and one pull request is given
+at most ten. A bound backport stays where it is when its original is
+unbound or moved; later ones go to the original's owner. A digest calls it
+`backport of your pull request #N` when you opened N, `backport of pull
+request #N, which you committed to` when N is bound as one you committed
+to, and `backport of pull request #N, assigned to you` otherwise; `status`
+marks it `backport of #N`. The second way means that when a session
+subscribed to someone else's pull request, a backport of it that Mergify
+assigns to you is bound to that session and counts as one of its own
+threads; so does the third, when you merged or approved a pull request a
+session links. What such a backport reports is still only fixed words and
+reduced names, at most ten backports of one pull request are bound, and
+the wake budgets apply as to any thread. A search request that fails is
+made again the next round. Each request returns at most 100 pull requests,
+so a round reads at most 500; open Mergify pull requests beyond what a
+round reads may not be found.
+
+A round of inference makes at most 27 requests: 20 reads, shared by the
+pull requests sessions created and the originals of assigned backports, two
+reads of linked pull requests' commits, and five search requests. None is
+made below `budget-floor`.
+
+A JSON release ([The state files](daemon.md#the-state-files) says which they are,
+and how to go back to one) reads no state directory this version wrote.

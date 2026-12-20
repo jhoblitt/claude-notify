@@ -11,15 +11,15 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
-// referenceFile is the reference, whose monitor section lists the words a
-// monitor's lines carry.
-const referenceFile = "../../docs/reference.md"
+// commandsReference is the reference's file whose monitor section lists the
+// words a monitor's lines carry.
+const commandsReference = "../../docs/reference/commands.md"
 
 // monitorSection is the reference's monitor section, from its heading to
 // the next.
 func monitorSection() string {
 	GinkgoHelper()
-	raw, err := os.ReadFile(referenceFile)
+	raw, err := os.ReadFile(commandsReference)
 	Expect(err).NotTo(HaveOccurred())
 	_, section, found := strings.Cut(string(raw), "\n## monitor\n")
 	Expect(found).To(BeTrue(), "the reference has a monitor section")

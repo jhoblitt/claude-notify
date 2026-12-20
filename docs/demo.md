@@ -108,7 +108,7 @@ binding and the waiting fact, but the session as `not registered (bindings
 can be moved with assign)`, so the daemon writes nothing to the session's
 socket until one of the session's hooks runs. Had the file been kept, the
 daemon would have used the registration again once confirmed (see
-[The daemon](reference.md#the-daemon)), and the failure below would have
+[The daemon](reference/daemon.md#the-daemon)), and the failure below would have
 woken the session at once, as in step 7.
 
 ## 5. Act on the pull request as a bot
