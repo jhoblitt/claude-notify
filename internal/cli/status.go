@@ -310,7 +310,7 @@ func printSession(w io.Writer, s *daemon.SessionStatus, reg *forge.Registry, hos
 			{b.Own && derived == "", "own"},
 			{b.Committed && !b.Own && derived == "", "committed to"},
 			{b.Explicit, "explicit"},
-			{b.Role == daemon.RoleSubscriber && !b.Explicit, "inferred"},
+			{b.Role == daemon.RoleSubscriber && !b.Explicit, daemon.InferredMark(b.Origin)},
 			{b.Muted, "muted"},
 		} {
 			if f.on {

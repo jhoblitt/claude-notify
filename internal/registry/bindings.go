@@ -56,7 +56,8 @@ const (
 	OriginCommand
 	// OriginCreation: a session's tool created the thread.
 	OriginCreation
-	// OriginTranscript: the session's transcript linked it.
+	// OriginTranscript: the session's transcript shows it created the pull
+	// request.
 	OriginTranscript
 	// OriginCommitted: the account committed to it from the session's
 	// working directory.

@@ -163,7 +163,8 @@ var _ = Describe("automatic binding from the transcripts", func() {
 			"inference runs before the sweep: %v", calls)
 		_, baselined := h.records[recordKey{s1, ref(1)}]
 		Expect(baselined).To(BeTrue(), "the new binding has a baseline record")
-		Expect(h.logs.String()).To(ContainSubstring(`"msg":"session subscribed automatically"`))
+		Expect(h.logs.String()).To(ContainSubstring(`"msg":"session subscribed automatically","session":"s1",` +
+			`"thread":"github.com/octo/repo#1","origin":"transcript"}`))
 	})
 
 	It("binds from the transcripts it read when some could not be read, and warns of that once", func(ctx SpecContext) {

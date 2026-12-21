@@ -647,7 +647,7 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, det forge.Detec
 			return false
 		}
 		attrs := []any{slog.String("session", cl.session), slog.String("thread", d.threadName(det.Ref))}
-		stored, holds := d.storeInferred(ctx, registry.Binding{
+		b := registry.Binding{
 			Thread:  det.Ref,
 			NodeID:  det.NodeID,
 			RepoID:  det.RepoID,
@@ -656,7 +656,8 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, det forge.Detec
 			Session: cl.session,
 			Role:    registry.Subscriber,
 			Origin:  registry.OriginTranscript,
-		}, attrs)
+		}
+		stored, holds := d.storeInferred(ctx, b, attrs)
 		switch holds {
 		case scopeThread:
 			d.settle(c.key)
@@ -665,7 +666,8 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, det forge.Detec
 			continue
 		}
 		if stored {
-			d.log.InfoContext(ctx, "session subscribed automatically", attrs...)
+			d.log.InfoContext(ctx, "session subscribed automatically",
+				append(attrs, slog.String("origin", b.Origin.String()))...)
 		}
 		return stored
 	}

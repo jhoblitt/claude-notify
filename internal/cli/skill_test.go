@@ -82,12 +82,13 @@ func digestLines(token string) []string {
 	return strings.Split(text, "\n")
 }
 
-// inferredMark is the mark `status` prints, in parentheses after the
-// thread, for a subscriber binding no command made, as a daemon reports it.
-func inferredMark() string {
+// creationMark is the mark `status` prints, in parentheses after the
+// thread, for a subscriber binding made because a session's tool created
+// the thread, as a daemon reports it.
+func creationMark() string {
 	raw, err := json.Marshal(daemon.StatusResult{Sessions: []daemon.SessionStatus{{
 		Session:  "s",
-		Bindings: []daemon.BindingStatus{{Thread: "github.com/o/r#7", Role: daemon.RoleSubscriber}},
+		Bindings: []daemon.BindingStatus{{Thread: "github.com/o/r#7", Role: daemon.RoleSubscriber, Origin: "creation"}},
 	}}})
 	Expect(err).NotTo(HaveOccurred())
 	startDaemon(func(control.Request) control.Response {
@@ -178,8 +179,8 @@ var _ = Describe("the plugin's skill", func() {
 		Entry("the sender a socket digest names", func() string {
 			return "(the sender it names is `" + deliver.From + "`)"
 		}),
-		Entry("the mark status gives an inferred binding", func() string {
-			return "`status` marks such a binding `" + inferredMark() + "`"
+		Entry("the mark status gives a binding made at creation", func() string {
+			return "`status` marks such a binding `" + creationMark() + "`"
 		}),
 	)
 

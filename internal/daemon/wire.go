@@ -293,13 +293,17 @@ type SessionStatus struct {
 // same host, path and space, that a recorded backport derives from; zero
 // for any other binding. Committed marks a subject of the Change kind bound
 // as one the account committed to; a command that predates it shows such a
-// binding as one the account did not open.
+// binding as one the account did not open. Origin is the stored word for
+// how the binding was made, empty when that was not recorded; Explicit, true
+// for a binding a command made, stays beside it for a command that predates
+// it.
 type BindingStatus struct {
 	Host       string `json:"host,omitzero"`
 	Thread     string `json:"thread"`
 	Role       string `json:"role"`
 	Own        bool   `json:"own"`
 	Explicit   bool   `json:"explicit"`
+	Origin     string `json:"origin,omitzero"`
 	Muted      bool   `json:"muted"`
 	BackportOf int    `json:"backport_of,omitzero"`
 	Committed  bool   `json:"committed,omitzero"`

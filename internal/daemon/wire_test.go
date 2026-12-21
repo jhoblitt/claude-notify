@@ -94,4 +94,14 @@ var _ = Describe("StatusResult", func() {
 		Expect(string(raw)).To(ContainSubstring(
 			`"bindings":[{"thread":"github.com/octo/repo#1","role":"subscriber","own":false,"explicit":false,"muted":false}]`))
 	})
+
+	It("encodes a binding's origin after explicit, which stays for a command that predates the origin", func() {
+		raw, err := json.Marshal(daemon.BindingStatus{
+			Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber, Own: true, Origin: "creation",
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(string(raw)).To(Equal(
+			`{"thread":"github.com/octo/repo#1","role":"subscriber","own":true,"explicit":false,"origin":"creation","muted":false}`))
+	})
 })

@@ -118,11 +118,11 @@ binding command acts for that session.
   session, by its id or a unique start of it.
 
 A pull request or merge request this session's tools create is usually
-bound to it as a subscriber with no command, whatever created it, once the forge
-confirms the account just created it; `status` marks such a binding
-`inferred`.
-Inside a session, `assign` is refused, and so is a binding command whose
-`--session` names another session: they are for a person.
+bound to it as a subscriber with no command, whatever created it, once the
+forge confirms the account just created it; `status` marks such a binding
+`inferred at creation`. Inside a session, `assign` is refused, and so is a
+binding command whose `--session` names another session: they are for a
+person.
 
 The commands reach the daemon through its control socket, which a sandboxed
 shell cannot reach: there they fail, usually saying the daemon is

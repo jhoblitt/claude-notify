@@ -725,7 +725,7 @@ var _ = Describe("Handle", func() {
 				{
 					Session: s1, Registered: true, PID: 4242, Mode: "acceptEdits",
 					Bindings: []daemon.BindingStatus{{
-						Thread: "github.com/octo/re-po#1", Role: daemon.RoleSubscriber, Own: true, Explicit: true,
+						Thread: "github.com/octo/re-po#1", Role: daemon.RoleSubscriber, Own: true, Explicit: true, Origin: "command",
 					}},
 					Delivery: daemon.DeliveryStatus{
 						Waiting: 2, WaitingWake: 1,
@@ -751,8 +751,8 @@ var _ = Describe("Handle", func() {
 			got := statusOf(ctx, h.d)
 
 			Expect(got.Sessions).To(HaveExactElements(HaveField("Bindings", []daemon.BindingStatus{
-				{Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber, Explicit: true, BackportOf: 19026},
-				{Thread: "github.com/octo/repo#2", Role: daemon.RoleSubscriber, Own: true, Explicit: true},
+				{Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber, Explicit: true, Origin: "command", BackportOf: 19026},
+				{Thread: "github.com/octo/repo#2", Role: daemon.RoleSubscriber, Own: true, Explicit: true, Origin: "command"},
 			})))
 		})
 
@@ -768,10 +768,34 @@ var _ = Describe("Handle", func() {
 				got := statusOf(ctx, h.d)
 
 				Expect(got.Sessions).To(HaveExactElements(HaveField("Bindings", []daemon.BindingStatus{
-					{Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber, Committed: true},
-					{Thread: "github.com/octo/repo#2", Role: daemon.RoleSubscriber, Explicit: true},
-					{Thread: "github.com/octo/repo#3", Role: daemon.RoleSubscriber, Own: true, Explicit: true},
+					{Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber, Origin: "committed", Committed: true},
+					{Thread: "github.com/octo/repo#2", Role: daemon.RoleSubscriber, Explicit: true, Origin: "command"},
+					{Thread: "github.com/octo/repo#3", Role: daemon.RoleSubscriber, Own: true, Explicit: true, Origin: "command"},
 				})))
+			})
+
+		It("carries how each binding was made in its stored word, none when that was not recorded, beside explicit",
+			func(ctx SpecContext) {
+				origins := []registry.Origin{
+					registry.OriginUnknown, registry.OriginCommand, registry.OriginCreation, registry.OriginTranscript,
+					registry.OriginCommitted, registry.OriginBackport, registry.OriginFork,
+				}
+				for i, o := range origins {
+					h.bind(s1, i+1, registry.Subscriber)
+					h.bindings[i].Origin = o
+				}
+
+				got := statusOf(ctx, h.d)
+
+				Expect(got.Sessions).To(HaveExactElements(HaveField("Bindings", HaveExactElements(
+					SatisfyAll(HaveField("Origin", ""), HaveField("Explicit", false)),
+					SatisfyAll(HaveField("Origin", "command"), HaveField("Explicit", true)),
+					SatisfyAll(HaveField("Origin", "creation"), HaveField("Explicit", false)),
+					SatisfyAll(HaveField("Origin", "transcript"), HaveField("Explicit", false)),
+					SatisfyAll(HaveField("Origin", "committed"), HaveField("Explicit", false)),
+					SatisfyAll(HaveField("Origin", "backport"), HaveField("Explicit", false)),
+					SatisfyAll(HaveField("Origin", "fork"), HaveField("Explicit", false)),
+				))))
 			})
 
 		It("carries the incomplete-turn count and the time of the next attempt", func(ctx SpecContext) {

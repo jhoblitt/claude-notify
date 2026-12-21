@@ -202,10 +202,22 @@ request created before the hook ran, is bound.
 Inference never moves or removes a binding: `unsubscribe` and `assign` treat
 an inferred binding like any other. Like any new binding, an inferred one
 starts at the pull request's current state. Closed and merged pull requests
-and issues are not inferred, a pull request a session's transcript only
+and issues are not inferred, and a pull request a session's transcript only
 links is inferred only by the rule below (but see the ten-minute limit above
-for one a tool's result prints), and `status` marks an inferred binding
-`inferred`.
+for one a tool's result prints).
+
+`status` marks a binding a command made `explicit`, and a subscriber binding
+made automatically by the way that made it: `inferred at creation` for one
+bound from a tool's result (above), `inferred from the transcript` for one
+bound from the transcripts (above), `inferred from commits` for a pull
+request you committed to (below), `inferred as a backport` for a backport
+(below), and `inferred from a private fork` for one made from a private
+fork, which this release keeps when it reads one but never makes. It marks
+one `inferred` alone when the way that made it was not recorded, or is one
+this release has no word for, as a later release's daemon may report. A
+session's binding that a backport is later recorded on keeps its mark, and a
+watcher's binding has no `inferred` mark. A [monitor](commands.md#monitor)'s
+`bound` line gives a binding the same words.
 
 The daemon asks GitHub about each pull request once a run, and again when an
 earlier read did not answer it for every session that claims it, or failed;

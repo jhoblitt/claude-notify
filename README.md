@@ -306,8 +306,8 @@ wake (github.com): OWNER, MEMBER, COLLABORATOR
 live listing: the daemon sees 1 interactive sessions
 session sess-1 registered pid 4242 mode default
   subscriber github.com/o/r#5 (own, explicit)
-  watcher github.com/o/q#6 (muted)
-  subscriber github.com/o/p#7 (own, inferred)
+  watcher github.com/o/q#6 (explicit, muted)
+  subscriber github.com/o/p#7 (own, inferred at creation)
   delivery: 3 waiting (1 wake), 2 in flight, 1 undelivered, retry 2026-12-09T11:00:00Z
   digest written via socket: 2 facts since 2026-12-09T10:00:00Z
 orphaned: session gone holds 4 facts and no binding

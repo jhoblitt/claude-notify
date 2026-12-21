@@ -576,7 +576,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 					"  https://toy.test/fleet/east/harbor/-/proposals/14\n"))
 			Expect(blockOf(frame, "fleet/east/harbor!14 ")).To(HaveSuffix(
 				"\n- CI on head eeeeeee: FAILED. 1 check failing so far."))
-			Expect(status(ctx)).To(ContainSubstring("\n  subscriber toy.test/fleet/east/harbor!14 (follow-up of !5, inferred)\n"))
+			Expect(status(ctx)).To(ContainSubstring("\n  subscriber toy.test/fleet/east/harbor!14 (follow-up of !5, inferred as a backport)\n"))
 		})
 
 		It("A proposal the account committed to, in the toy's own words (D19). The proposal fleet/east/harbor!7, "+
@@ -648,7 +648,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 				Expect(logs.String()).To(ContainSubstring("session holds as many inferred bindings as allowed"))
 
 				Expect(prompt(ctx, sidA, "go on")).To(ContainSubstring("\n\nfleet/east/harbor!7 (proposal you committed to)\n"))
-				Expect(status(ctx)).To(ContainSubstring("\n  subscriber toy.test/fleet/east/harbor!7 (committed to, inferred)\n"))
+				Expect(status(ctx)).To(ContainSubstring("\n  subscriber toy.test/fleet/east/harbor!7 (committed to, inferred from commits)\n"))
 			})
 
 		It("A follow-up assigned to the account, in the toy's own words (D18). The toy reports a follow-up !18 of !9, "+
@@ -656,7 +656,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			"and the toy's OriginalBy reports the account approved it. !18 binds to the session as a subscriber, inferred, "+
 			`with "origin":"backport","backport_of":9,"basis":"assigned" in bindings.yaml; its header reads `+
 			"fleet/east/harbor!18 (follow-up of proposal !9, assigned to you), and status shows (follow-up of !9, "+
-			"inferred). A second session that links github.com's #9 on the same path is never chosen, and the GitHub "+
+			"inferred as a backport). A second session that links github.com's #9 on the same path is never chosen, and the GitHub "+
 			"fake is never asked for the original (Review Focus 6).", func(ctx SpecContext) {
 			nine := detection(proposal(9), false)
 			tr.PutOriginal(proposal(9), forge.Original{Detection: nine, ApprovedByAccount: true})
@@ -689,6 +689,6 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			Expect(gh.OriginalByCallCount()).To(BeZero(), "the GitHub fake is never asked for the original")
 			Expect(prompt(ctx, sidA, "go on")).To(
 				ContainSubstring("\n\nfleet/east/harbor!18 (follow-up of proposal !9, assigned to you)\n"))
-			Expect(status(ctx)).To(ContainSubstring("\n  subscriber toy.test/fleet/east/harbor!18 (follow-up of !9, inferred)\n"))
+			Expect(status(ctx)).To(ContainSubstring("\n  subscriber toy.test/fleet/east/harbor!18 (follow-up of !9, inferred as a backport)\n"))
 		})
 	})

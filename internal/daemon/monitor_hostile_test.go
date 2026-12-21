@@ -102,4 +102,16 @@ var _ = Describe("a monitor's lines from hostile values", func() {
 		Expect(shown).To(HaveKey("id"), "an unnamed session's id shows reduced and cut")
 		Expect(strings.Join(lines, "\n")).To(ContainSubstring("waits for the budget"))
 	})
+
+	It("show an origin no build names as inferred, as they show one not recorded", func(ctx SpecContext) {
+		w := newWatched()
+		w.start()
+		feed := w.open(ctx, daemon.MonitorBody{})
+		for _, o := range []registry.Origin{registry.OriginUnknown, registry.OriginFork + 1, 99, 255} {
+			b := registry.Binding{Thread: proposal(1), Kind: forge.Change, Own: true, Session: sidA, Role: registry.Subscriber, Origin: o}
+			w.events.Emit(monitor.Event{Kind: monitor.Bound, Session: sidA, Thread: b.Thread, Binding: b})
+		}
+
+		Expect(take(feed, 4)).To(HaveEach("bound|0024afcc|fleet/east!1 (own, inferred)"))
+	})
 })

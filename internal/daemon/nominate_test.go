@@ -197,7 +197,8 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		judge(ctx)
 
 		Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
-		Expect(h.logs.String()).To(ContainSubstring(`"level":"INFO","msg":"session subscribed automatically","session":"s1","thread":"github.com/octo/repo#1"`))
+		Expect(h.logs.String()).To(ContainSubstring(`"level":"INFO","msg":"session subscribed automatically","session":"s1",` +
+			`"thread":"github.com/octo/repo#1","origin":"creation"}`))
 		h.mu.Lock()
 		h.dets[node(1)] = detection(1)
 		h.checks[node(1)] = forge.HeadChecks{HeadOID: head1, Checks: green}

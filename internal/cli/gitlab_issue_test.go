@@ -402,7 +402,7 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 
 			Expect(out.String()).To(BeEmpty())
 			Eventually(subscribers).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
-				Should(ConsistOf("gitlab.example.test/grp/app!7 (own, inferred)"))
+				Should(ConsistOf("gitlab.example.test/grp/app!7 (own, inferred at creation)"))
 			Expect(g.resolvedAll()).To(Equal(map[int]int{7: 1}))
 			Expect(g.reads()).To(BeZero(), "no request read an issue")
 		})

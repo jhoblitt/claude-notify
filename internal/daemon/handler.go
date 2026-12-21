@@ -897,7 +897,9 @@ func (d *Daemon) bindingStatus(b registry.Binding) BindingStatus {
 	if b.Role == registry.Subscriber {
 		role = RoleSubscriber
 	}
-	s := BindingStatus{Thread: d.threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit(), Muted: b.Muted}
+	s := BindingStatus{
+		Thread: d.threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit(), Origin: b.Origin.String(), Muted: b.Muted,
+	}
 	if l := d.legacy(); l == nil || !strings.EqualFold(b.Thread.Host, l.Name) {
 		s.Host = digest.Reduce(b.Thread.Host, maxNameLen)
 	}

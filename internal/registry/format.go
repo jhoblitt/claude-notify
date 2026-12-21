@@ -219,6 +219,10 @@ var originWords = map[Origin]string{
 	OriginFork:       "fork",
 }
 
+// String is o's stored word; empty for OriginUnknown and for a value no
+// origin has.
+func (o Origin) String() string { return originWords[o] }
+
 // originFromWord returns the origin w names, OriginUnknown for none, and
 // otherwise an origin no binding may hold, so the file is refused.
 func originFromWord(w string) Origin {

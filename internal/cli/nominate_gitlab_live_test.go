@@ -121,7 +121,7 @@ var _ = Describe("binding at creation on the disposable GitLab", Label("integrat
 		return got
 	}
 
-	inferred := func(iid int) string { return fmt.Sprintf("localhost/%s!%d (own, inferred)", path, iid) }
+	inferred := func(iid int) string { return fmt.Sprintf("localhost/%s!%d (own, inferred at creation)", path, iid) }
 
 	// scanned returns the threads the hook finds in ev on the configured
 	// GitLab host.

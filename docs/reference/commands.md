@@ -113,7 +113,7 @@ daemon composes each of its lines, as the end of this section says.
 16:42:07 waiting  0024afcc               wake facts wait: the session is not registered
 16:42:07 sent     rgw-go                 2 facts, over its socket
 16:42:31 done     rgw-go                 digest completed
-16:44:07 bound    rgw-go                 jhoblitt/rgw-go#744 (own, inferred)
+16:44:07 bound    rgw-go                 jhoblitt/rgw-go#744 (own, inferred at creation)
 16:44:07 cap      rgw-bug-reproduction   holds 1000 inferred bindings; no more are inferred
 ```
 
@@ -140,7 +140,7 @@ first eight characters of its id. A monitor never reads the listing itself.
 | `waiting` | wake facts wait for a session and no frame goes to its socket, and why |
 | `sent` | a digest went to a session over its socket, or through its prompt or session-start hook, and how many facts it carried |
 | `done` | a session completed a digest: its facts leave the queue |
-| `bound` | a thread was bound to a session automatically (see [Automatic binding](binding.md#automatic-binding)), or a backport was recorded on its binding |
+| `bound` | a thread was bound to a session automatically, or a backport was recorded on its binding, with how that binding was made in the words `status` marks it with (both in [Automatic binding](binding.md#automatic-binding)) |
 | `cap` | a session holds as many inferred bindings as allowed, and no more are inferred for it |
 | `host` | a host is unavailable, its account not read, or available again |
 | `monitor` | the command's own lines: the daemon went away or is back, a session it does not know yet, and `missed N events` |

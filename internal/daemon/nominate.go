@@ -576,7 +576,7 @@ func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Det
 		return
 	}
 	attrs := []any{slog.String("session", n.session), thread}
-	stored, holds := d.storeInferred(ctx, registry.Binding{
+	b := registry.Binding{
 		Thread:  det.Ref,
 		NodeID:  det.NodeID,
 		RepoID:  det.RepoID,
@@ -585,13 +585,15 @@ func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Det
 		Session: n.session,
 		Role:    registry.Subscriber,
 		Origin:  registry.OriginCreation,
-	}, attrs)
+	}
+	stored, holds := d.storeInferred(ctx, b, attrs)
 	if holds == scopeNone {
 		d.readAgain(ctx, n, false)
 		return
 	}
 	d.noms.settle(n, holds)
 	if stored {
-		d.log.InfoContext(ctx, "session subscribed automatically", attrs...)
+		d.log.InfoContext(ctx, "session subscribed automatically",
+			append(attrs, slog.String("origin", b.Origin.String()))...)
 	}
 }

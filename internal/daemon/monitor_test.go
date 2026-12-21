@@ -20,6 +20,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/deliver/deliverfakes"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 	"github.com/jhoblitt/claude-notify/internal/lookup"
 	"github.com/jhoblitt/claude-notify/internal/monitor"
@@ -386,7 +387,7 @@ var _ = Describe("what a monitor shows", func() {
 		w.start()
 		w.cycle(ctx)
 		Expect(w.recent(ctx)).To(ContainElements(
-			"bound|0024afcc|fleet/east!9 (own, inferred)",
+			"bound|0024afcc|fleet/east!9 (own, inferred from the transcript)",
 			"cap|0024afcc|holds 1 inferred binding; no more are inferred",
 		))
 	})
@@ -405,7 +406,67 @@ var _ = Describe("what a monitor shows", func() {
 		w.d.JudgeDue(ctx)
 
 		Expect(w.store.Bindings()).To(ContainElement(HaveField("Thread", proposal(9))), "the nomination bound it")
-		Expect(w.recent(ctx)).To(Equal([]string{"bound|0024afcc|fleet/east!9 (own, inferred)"}))
+		Expect(w.recent(ctx)).To(Equal([]string{"bound|0024afcc|fleet/east!9 (own, inferred at creation)"}))
+	})
+
+	It("says how each bound line's binding was made, in the words status marks it with", func(ctx SpecContext) {
+		w.start()
+		feed := w.open(ctx, daemon.MonitorBody{})
+		bound := func(n int, mutate func(*registry.Binding)) monitor.Event {
+			b := registry.Binding{Thread: proposal(n), Kind: forge.Change, Session: sidA, Role: registry.Subscriber}
+			mutate(&b)
+			return monitor.Event{Kind: monitor.Bound, Session: sidA, Thread: b.Thread, Binding: b}
+		}
+		events := []monitor.Event{
+			bound(1, func(b *registry.Binding) { b.Own, b.Origin = true, registry.OriginCreation }),
+			bound(2, func(b *registry.Binding) { b.Own, b.Origin = true, registry.OriginTranscript }),
+			bound(3, func(b *registry.Binding) { b.Committed, b.Origin = true, registry.OriginCommitted }),
+			bound(4, func(b *registry.Binding) { b.BackportOf, b.Origin = 12, registry.OriginBackport }),
+			bound(5, func(b *registry.Binding) { b.Origin = registry.OriginFork }),
+			bound(6, func(b *registry.Binding) { b.Own, b.BackportOf, b.Origin = true, 12, registry.OriginCreation }),
+			bound(7, func(b *registry.Binding) { b.Own = true }),
+			bound(8, func(b *registry.Binding) { b.BackportOf, b.Origin = 12, registry.OriginCommand }),
+		}
+		for _, e := range events {
+			w.events.Emit(e)
+		}
+
+		Expect(take(feed, len(events))).To(Equal([]string{
+			"bound|0024afcc|fleet/east!1 (own, inferred at creation)",
+			"bound|0024afcc|fleet/east!2 (own, inferred from the transcript)",
+			"bound|0024afcc|fleet/east!3 (committed to, inferred from commits)",
+			"bound|0024afcc|fleet/east!4 (backport of !12, inferred as a backport)",
+			"bound|0024afcc|fleet/east!5 (not opened by the account, inferred from a private fork)",
+			"bound|0024afcc|fleet/east!6 (backport of !12, inferred at creation)",
+			"bound|0024afcc|fleet/east!7 (own, inferred)",
+			"bound|0024afcc|fleet/east!8 (backport of !12, explicit)",
+		}))
+	})
+
+	Describe("on github.com", func() {
+		// boundOn has w read github.com as its legacy host, starts it, emits
+		// a bound line for jhoblitt/rgw-go#744 as b and returns that line.
+		boundOn := func(ctx context.Context, b registry.Binding) string {
+			GinkgoHelper()
+			w.host = daemon.Host{Name: "github.com", Provider: github.New(), Reader: &daemonfakes.FakeForge{}, Account: "me", Legacy: true}
+			w.pol = githubPolicy(policy.Config{WakeAssociations: github.Declaration().DefaultWake}, "me", nil)
+			w.start()
+			feed := w.open(ctx, daemon.MonitorBody{})
+			b.Thread = forge.ThreadRef{Host: "github.com", Repo: "jhoblitt/rgw-go", Number: 744}
+			b.Kind, b.Session, b.Role = forge.Change, sidA, registry.Subscriber
+			w.events.Emit(monitor.Event{Kind: monitor.Bound, Session: sidA, Thread: b.Thread, Binding: b})
+			return take(feed, 1)[0]
+		}
+
+		It("renders a binding made at creation", func(ctx SpecContext) {
+			Expect(boundOn(ctx, registry.Binding{Own: true, Origin: registry.OriginCreation})).
+				To(Equal("bound|0024afcc|jhoblitt/rgw-go#744 (own, inferred at creation)"))
+		})
+
+		It("renders a backport as one of #N, marked inferred as a backport", func(ctx SpecContext) {
+			Expect(boundOn(ctx, registry.Binding{BackportOf: 12, Origin: registry.OriginBackport})).
+				To(Equal("bound|0024afcc|jhoblitt/rgw-go#744 (backport of #12, inferred as a backport)"))
+		})
 	})
 
 	It("shows a host unavailable at start, and available again", func(ctx SpecContext) {

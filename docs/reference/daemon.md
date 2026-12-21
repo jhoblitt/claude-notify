@@ -239,24 +239,27 @@ session, and `opt_outs`. A binding holds its `thread`, as below; the
 thread's `node_id` and `repo_id` on its host and its `kind`; `own`, whether
 the account opened it; its `session`; its `role`, `subscriber` for a binding
 a change can wake and `watcher` for one it never wakes, any number of either
-on one thread; `muted`; `origin`, how the binding was made: `command`
-(`subscribe` or `watch`; `assign` keeps the origin of the binding it moves),
-`creation` (a session's tool created the thread), `transcript` (the
-session's transcript links it), `committed` (the account committed to it
-from the session's working directory), `backport`, or `fork` (made from a
-private fork, which no host of this release reports), and left out when the
-binding was made automatically by a path an earlier version did not record;
-and, only when set, `backport_of`, the number of the pull request a backport
-derives from, `committed`, whether the account committed to it, and `basis`,
-what an automatic binding rests on (on a backport, `committed` or
-`assigned`, and none when the account opened the original). A thread, here
-and wherever the files hold one, is its `host`, its `repo`, its `space` when
-it has one, and its `number`, or in its place an `ident` for a subject its
-host names by an identifier, which no host of this release does. An opt-out
-is a thread's keys and the `session` it is for, which one an earlier version
-wrote leaves out; what records an opt-out, whom it holds for, and how a
-rename of the thread's repository ends it, are in
-[Automatic binding](binding.md#automatic-binding).
+on one thread; `muted`; `origin`, how the binding was made, each word here
+beside the mark `status` gives it (a watcher's automatic binding has none):
+`command` (`subscribe` or `watch`; `assign` keeps the origin of the binding
+it moves), marked `explicit`; or, for an automatic binding, the way that
+made it, as [Automatic binding](binding.md#automatic-binding) names them:
+`creation` (`inferred at creation`), `transcript`
+(`inferred from the transcript`), `committed` (`inferred from commits`),
+`backport` (`inferred as a backport`) or `fork`
+(`inferred from a private fork`); left out, and marked `inferred`, when the
+binding was made automatically by a path an
+earlier version did not record; and, only when set, `backport_of`, the
+number of the pull request a backport derives from, `committed`, whether the
+account committed to it, and `basis`, what an automatic binding rests on (on
+a backport, `committed` or `assigned`, and none when the account opened the
+original). A thread, here and wherever the files hold one, is its `host`,
+its `repo`, its `space` when it has one, and its `number`, or in its place
+an `ident` for a subject its host names by an identifier, which no host of
+this release does. An opt-out is a thread's keys and the `session` it is
+for, which one an earlier version wrote leaves out; what records an opt-out,
+whom it holds for, and how a rename of the thread's repository ends it, are
+in [Automatic binding](binding.md#automatic-binding).
 
 `bindings.yaml` is written whenever a binding changes. `state.yaml` is
 written at the end of each sweep when anything in it is unsaved (some
@@ -493,15 +496,16 @@ that daemon's subscriber binding as `subscriber`, marked `explicit` or
 `inferred` as before; `watch`, `unsubscribe`, `mute`, `unmute`, `status
 --pending`, `monitor` and the hooks work as with that release.
 
-An earlier release's `claude-notify` run against this release's daemon
-works as with that release, with these differences: its `subscribe` is
-never refused because another session is subscribed to the thread; its
-`status` shows a subscriber binding as `subscriber THREAD`, marked
-`explicit` when a command made it and, when none did, neither `explicit`
-nor `inferred`; it has no `--from`, and its `assign` of a thread several
-sessions are bound to prints `daemon refused the request: several_bound`,
-and of a thread no session is bound to, `daemon refused the request:
-no_binding`.
+An earlier release's `claude-notify` run against this release's daemon works
+as with that release, with these differences: its `subscribe` is never
+refused because another session is subscribed to the thread; its `status`
+shows a subscriber binding as `subscriber THREAD`, marked `explicit` when a
+command made it and, when none did, neither `explicit` nor `inferred`; its
+`monitor` prints the lines this daemon composes as they are, the marks a
+`bound` line gives included; it has no `--from`, and its `assign` of a
+thread several sessions are bound to prints
+`daemon refused the request: several_bound`, and of a thread no session is
+bound to, `daemon refused the request: no_binding`.
 
 A `bindings.yaml` at version 3, as earlier releases wrote it, is read with
 the keys and rules version 3 had: `role: owner` is the role this version
