@@ -395,13 +395,15 @@ func sameNode(a, b *Binding) bool {
 // Rebind moves session from's binding of t to session to as it is: its
 // role, mute, origin, basis and records. It fails with ErrNotBound unless
 // from is bound to t under that name. Every other binding either session
-// has of the same node, under any name and in either role, is removed
-// without recording an opt-out, so from is left no binding of the node; so
-// is a binding to holds under t of another node, and its delivered record
-// with it. to's delivered record of the node is kept, under t when it was
-// under another name; from's delivered records of the node are dropped. If
-// the bindings are saved but the state is not, the error says so and the
-// move stands.
+// has of the same node, under any name and in either role, is removed, so
+// from is left no binding of the node; so is a binding to holds under t of
+// another node, and its delivered record with it. When a subscriber's
+// binding is moved or removed from from, from's own opt-out of t is
+// recorded, as Unbind records one; a binding removed from to records none.
+// to's delivered record of the node is kept, under t when it was under
+// another name; from's delivered records of the node are dropped. If the
+// bindings are saved but the state is not, the error says so and the move
+// stands.
 func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	if !validSessionID(to) || to == from {
 		return fmt.Errorf("moving a binding: %w", ErrInvalid)
@@ -419,6 +421,7 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	delivered := maps.Clone(s.delivered)
 	kept := deliveredKey{to, t}
 	var replaced []forge.ThreadRef
+	subscribed := false
 	doc.Bindings = slices.DeleteFunc(doc.Bindings, func(b Binding) bool {
 		switch {
 		case b.Session == to && b.Thread == t && !sameNode(&b, &moved):
@@ -427,6 +430,7 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 		case !sameNode(&b, &moved):
 			return false
 		case b.Session == from:
+			subscribed = subscribed || b.Role == Subscriber
 			delete(delivered, deliveredKey{from, b.Thread})
 			return b.Thread != t
 		case b.Session == to:
@@ -446,6 +450,9 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	}
 	moved.Session = to
 	doc.Bindings[doc.find(from, t)] = moved
+	if subscribed && !doc.optedOut(from, t) {
+		doc.OptOuts = append(doc.OptOuts, OptOut{Thread: t, Session: from})
+	}
 	written, err := s.saveBindings(doc)
 	if !written {
 		return err

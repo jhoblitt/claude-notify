@@ -247,7 +247,7 @@ var _ = Describe("automatic binding from the transcripts", func() {
 	It("keeps two references differing only in space apart", func(ctx SpecContext) {
 		h.addToy(h.forge, h.account)
 		spaced := func(space string) forge.ThreadRef { return onToy(ref(1), space) }
-		subscribed := binding("s0", 1, registry.Subscriber)
+		subscribed := inferred("s0", 1)
 		subscribed.Thread, subscribed.NodeID = spaced("issue"), "N_issue"
 		issue, det := detection(1), detection(1)
 		issue.Ref, issue.NodeID = subscribed.Thread, subscribed.NodeID
@@ -379,7 +379,7 @@ var _ = Describe("automatic binding from the transcripts", func() {
 			})
 	})
 
-	DescribeTable("leaves a thread a session is subscribed to alone",
+	DescribeTable("leaves a thread a session is subscribed to automatically alone",
 		func(ctx SpecContext, subscriber registry.Binding, wantReads int) {
 			openPR(1)
 			h.bindings = []registry.Binding{subscriber}
@@ -393,14 +393,143 @@ var _ = Describe("automatic binding from the transcripts", func() {
 			Expect(bindings()).To(ConsistOf(subscriber))
 			Expect(reads()).To(HaveLen(wantReads))
 		},
-		Entry("an explicit subscriber under the same name", binding("s0", 1, registry.Subscriber), 0),
 		Entry("an inferred subscriber under the same name", inferred("s0", 1), 0),
-		Entry("a subscriber under the name the thread had before a rename", func() registry.Binding {
-			b := binding("s0", 1, registry.Subscriber)
+		Entry("a subscriber bound at creation", automatic("s0", 1, registry.OriginCreation), 0),
+		Entry("a subscriber bound from its commits", automatic("s0", 1, registry.OriginCommitted), 0),
+		Entry("a backport's subscriber", func() registry.Binding {
+			b := automatic("s0", 1, registry.OriginBackport)
+			b.BackportOf, b.Basis = 9, registry.BasisCommitted
+			return b
+		}(), 0),
+		Entry("a subscriber an earlier version bound by a path it did not record",
+			automatic("s0", 1, registry.OriginUnknown), 0),
+		Entry("the claimant's own inferred subscriber", inferred(s2, 1), 0),
+		Entry("an inferred subscriber under the name the thread had before a rename", func() registry.Binding {
+			b := inferred("s0", 1)
 			b.Thread.Repo = "octo/old-name"
 			return b
 		}(), 1),
 	)
+
+	It("binds no other claimant, and reads nothing, when the most recent claimant is subscribed to the thread "+
+		"automatically under the transcript's name", func(ctx SpecContext) {
+		openPR(1)
+		own := inferred(s2, 1)
+		h.bindings = []registry.Binding{own}
+		h.observe(s2, 1)
+		register(s2, t0)
+		claim(s1, 1)
+		claim(s2, 1)
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(ConsistOf(own))
+		Expect(reads()).To(BeEmpty())
+	})
+
+	It("reads nothing for a thread bound by command under the transcript's name and automatically under "+
+		"another, and binds no session", func(ctx SpecContext) {
+		openPR(1)
+		explicit := binding("s0", 1, registry.Subscriber)
+		renamed := inferred("s3", 1)
+		renamed.Thread.Repo = "octo/old-name"
+		h.bindings = []registry.Binding{explicit, renamed}
+		h.observe("s0", 1)
+		claim(s1, 1)
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(ConsistOf(explicit, renamed))
+		Expect(reads()).To(BeEmpty())
+	})
+
+	DescribeTable("binds a thread beside another session's binding by command or a watcher's, with one read",
+		func(ctx SpecContext, held registry.Binding) {
+			openPR(1)
+			h.bindings = []registry.Binding{held}
+			h.observe(held.Session, 1)
+			register(s2, t0)
+			claim(s2, 1)
+
+			round(ctx)
+			round(ctx)
+
+			Expect(bindings()).To(ConsistOf(held, inferred(s2, 1)))
+			Expect(reads()).To(HaveLen(1))
+		},
+		Entry("a subscriber by command", binding("s0", 1, registry.Subscriber)),
+		Entry("a subscriber by command under the name the thread had before a rename", func() registry.Binding {
+			b := binding("s0", 1, registry.Subscriber)
+			b.Thread.Repo = "octo/old-name"
+			return b
+		}()),
+		Entry("a watcher by command", binding("s0", 1, registry.Watcher)),
+		Entry("a watcher as a version 3 file's not made by a command reads", func() registry.Binding {
+			b := binding("s0", 1, registry.Watcher)
+			b.Origin = registry.OriginUnknown
+			return b
+		}()),
+	)
+
+	It("binds the most recently registered of two claimants beside a session subscribed by command, "+
+		"and not the other", func(ctx SpecContext) {
+		openPR(1)
+		explicit := binding("s0", 1, registry.Subscriber)
+		h.bindings = []registry.Binding{explicit}
+		h.observe("s0", 1)
+		register(s2, t0)
+		claim(s1, 1)
+		claim(s2, 1)
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(ConsistOf(explicit, inferred(s2, 1)))
+		Expect(reads()).To(HaveLen(1))
+	})
+
+	Describe("beside a claimant's own binding", func() {
+		BeforeEach(func() {
+			openPR(1)
+			register(s2, t0)
+			claim(s1, 1)
+			claim(s2, 1)
+		})
+
+		DescribeTable("passes the most recent claimant over, unread, when it is bound under the transcript's name, "+
+			"and binds the next in the same round",
+			func(ctx SpecContext, own registry.Binding) {
+				h.bindings = []registry.Binding{own}
+				h.observe(s2, 1)
+
+				round(ctx)
+				Expect(bindings()).To(ConsistOf(own, inferred(s1, 1)))
+				round(ctx)
+
+				Expect(reads()).To(Equal([]string{"octo/repo#1"}), "one read, for the claimant bound")
+			},
+			Entry("watching it", binding(s2, 1, registry.Watcher)),
+			Entry("subscribed to it by command", binding(s2, 1, registry.Subscriber)),
+		)
+
+		It("gives the read made for a claimant bound under the name GitHub returns to the next claimant, "+
+			"remembering the refusal for that claimant alone", func(ctx SpecContext) {
+			old := forge.ThreadRef{Host: "github.com", Repo: "octo/old-name", Number: 1}
+			readable[key(old)] = detection(1)
+			created[s1] = []forge.ThreadRef{old}
+			created[s2] = []forge.ThreadRef{old}
+			watch := binding(s2, 1, registry.Watcher)
+			h.bindings = []registry.Binding{watch}
+			h.observe(s2, 1)
+
+			round(ctx)
+
+			Expect(bindings()).To(ConsistOf(watch, inferred(s1, 1)))
+			Expect(reads()).To(Equal([]string{"octo/old-name#1"}), "one read serves both claimants")
+		})
+	})
 
 	It("leaves an explicit watcher binding of the claimant as it is", func(ctx SpecContext) {
 		openPR(1)

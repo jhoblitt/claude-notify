@@ -48,6 +48,11 @@ const (
 	maxAgentID        = 256
 	// maxLoggedID caps an id a nominate request carries in a debug line.
 	maxLoggedID = 128
+
+	// notBoundReason is why a nominated thread is not bound when claim, or
+	// notRead before any read, refuses it: an automatic subscriber binding,
+	// the session's own binding, or an opt-out.
+	notBoundReason = "bound automatically or opted out"
 )
 
 // NominateBody is the body of a nominate request: the threads a tool's
@@ -484,13 +489,14 @@ func (d *Daemon) readAgain(ctx context.Context, n *nomination, notFound bool) {
 }
 
 // notRead returns why n is not read now, "" when it is, and whom that settles
-// it for: its session is no longer known; its host is unavailable; the thread
-// is subscribed to under the nominated name, which settles it, or opted out
-// under that name, which settles it for whom optedOut finds the opt-out
-// holds; the session holds as many inferred subscriber bindings as allowed,
-// or has made its nominated reads for the hour; or the host's budget, less
-// the reads made since the last sweep observed it, is below the floor. A
-// read it lets through is counted.
+// it for: its session is no longer known; its host is unavailable; under the
+// nominated name a session is subscribed to the thread automatically, which
+// settles it, or n's session is bound to it, which settles it for that
+// session, or it is opted out, which settles it for whom optedOut finds the
+// opt-out holds; the session holds as many inferred subscriber bindings as
+// allowed, or has made its nominated reads for the hour; or the host's
+// budget, less the reads made since the last sweep observed it, is below the
+// floor. A read it lets through is counted.
 func (d *Daemon) notRead(n *nomination) (settles scope, reason string) {
 	if _, ok := d.deps.Sessions.Get(n.session); !ok {
 		return scopeNone, "session unknown"
@@ -503,11 +509,14 @@ func (d *Daemon) notRead(n *nomination) (settles scope, reason string) {
 		return scopeNone, "host unavailable"
 	}
 	bs := d.deps.Store.Bindings()
-	if subscribedByName(bs, n.ref) {
-		return scopeThread, "subscribed or opted out"
+	switch {
+	case autoBoundByName(bs, n.ref):
+		return scopeThread, notBoundReason
+	case boundByName(bs, n.ref, n.session):
+		return scopeSession, notBoundReason
 	}
 	if whom := d.optedOut(n.session, n.ref); whom != scopeNone {
-		return whom, "subscribed or opted out"
+		return whom, notBoundReason
 	}
 	switch {
 	case automaticBindings(bs, n.session) >= d.cfg.MaxInferredPerSession:
@@ -558,7 +567,7 @@ func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Det
 	thread := slog.String("thread", d.threadName(det.Ref))
 	if whom := d.claim(bs, det, n.ref, n.session); whom != scopeNone {
 		d.noms.settle(n, whom)
-		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", "subscribed or opted out"))
+		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", notBoundReason))
 		return
 	}
 	if automaticBindings(bs, n.session) >= d.cfg.MaxInferredPerSession {

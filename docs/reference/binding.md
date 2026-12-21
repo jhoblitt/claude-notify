@@ -55,11 +55,14 @@ stay queued; when that binding is muted or a watcher's, they no longer wake
 SESSION and wait for its next turn. Those waiting under another name of the
 thread, one SESSION is no longer bound by, are dropped before its next
 digest. The session it moved from is left no binding of the thread: one it
-held under another name is removed too, recording no opt-out. It is told
-that it is no longer bound to the thread, and the facts waiting for it about
-the thread are dropped. Naming as SESSION the session that holds the binding
-changes nothing. An `assign` ends no opt-out, SESSION's or the moved-from
-session's.
+held under another name is removed too. When the binding moved, or one
+removed from that session, is a subscriber's, the session's opt-out of the
+thread, which [Automatic binding](#automatic-binding) describes, is recorded
+under the moved binding's name; a watcher's records none. The session moved
+from is told that it is no longer bound to the thread, and the facts waiting
+for it about the thread are dropped. Naming as SESSION the session that
+holds the binding changes nothing. An `assign` ends no opt-out, SESSION's or
+the moved-from session's.
 
 A binding for a session id that is not registered with the daemon is
 made, with a note: it takes effect when that session next runs a hook or
@@ -85,15 +88,30 @@ facts and no binding`.
 An automatic binding is one made without a command, by any of the ways this
 section gives; this reference also calls it inferred.
 
+Except a backport, which is bound as the paragraphs on backports below say,
+an automatic binding of a thread to a session is refused for every session
+while a session, this one included, holds a subscriber binding of the thread
+that was made automatically, under any name; one made as a backport counts,
+and so does one an earlier version made without a command by a way it did
+not record. A way that has bound a thread automatically, or found it so
+bound, binds it to no session again until the daemon restarts, or, for a
+tool's result, until it forgets the thread (below), even after that binding
+is removed or made by command; another way that has not judged the thread
+can still bind it, and after a restart each way judges it by the bindings
+then held. It is refused for that session alone when the session already has
+a binding to the thread, of either role, or the session's own opt-out of it
+holds (below): the session is passed over, and the thread goes to the
+session that way would choose next. No other binding refuses it: a binding
+another session made with `subscribe` or `watch`, and a watcher's binding
+however it was made, leave the thread to be bound beside them.
+
 An `unsubscribe` of a subscriber's binding records an opt-out of the thread
 for the session whose binding it removes: that session is not bound to the
 thread again without a command, though another session still can be; a
-watcher's `unsubscribe` records none. Where the transcripts, a tool's result
-or your commits would bind a pull request or merge request to a session that
-opted out of it, that session is passed over, and it goes to the session
-that way would choose next; a backport goes only as the paragraphs on
-backports below say. The session's own `subscribe` of the thread ends its
-opt-out; its `watch` does not, and no other session's command ends it. A
+watcher's `unsubscribe` records none. The session's own `subscribe` of the
+thread ends its opt-out; its `watch` does not, and no other session's
+command ends it. An `assign` records one for the session it moves a
+subscriber's binding from, as [Binding threads](#binding-threads) says. A
 `/clear` carries the session's opt-outs to its new id when it moves the
 session's records (see [The daemon](daemon.md#the-daemon)). An opt-out an
 earlier release recorded names no session and holds for every session: while
@@ -109,12 +127,11 @@ and with no command, to the pull requests it creates with `gh pr create`.
 Every `infer-every`, and at the next sweep after a session first registers
 or starts, or after a listing confirms registrations kept from before a
 restart, the daemon reads which pull requests the running sessions created
-and binds each one that is open, that GitHub reports your account authored,
-and that no session is subscribed to, to the session that created it, once
-that session has registered through its hooks and unless it opted out of it
-(above); when several did, the one that registered most recently gets it.
-Only running sessions claim: a session that created a pull request and
-exited is bound to it when it is resumed.
+and binds each one that is open and that GitHub reports your account
+authored to the session that created it: of the sessions that did and have
+registered through their hooks, the one that registered most recently and is
+not refused it (above). Only running sessions claim: a session that created
+a pull request and exited is bound to it when it is resumed.
 
 A pull request or merge request is also bound to the session whose tool
 created it, when the tool returns, however it was made: `gh pr create`,
@@ -133,8 +150,7 @@ when all of these hold:
 - the session is one the daemon knows, registered through its hooks (a
   subagent's tool binds to the session that ran the subagent);
 - the reference is valid on a configured host, and that host is available;
-- no session is subscribed to the thread, and the session has not opted
-  out of it (above);
+- the binding is not refused (above);
 - the host reports that your account opened it, that it is an open pull
   request or merge request, and that it was created at most 10 minutes
   before the daemon received the nomination, however long the nomination
@@ -146,11 +162,11 @@ pull requests from binding them; a thread whose creation time the host does
 not report is not bound either. They are also its limit: a session whose
 tool merely prints the URL of a pull request or merge request your account
 opened in the last ten minutes, one you opened by hand in a terminal
-included, is bound to it. The first session to name a thread gets it, and
-only the path that binds a thread first binds it: the others find a
-session subscribed to it. At
-most 10 references are taken from one tool's result, so a single call that
-creates more binds the first 10.
+included, is bound to it. The first session to name a thread gets it, unless
+it is refused for that session alone (above), and only the path that binds a
+thread first binds it: the others find it bound automatically. At most 10
+references are taken from one tool's result, so a single call that creates
+more binds the first 10.
 
 The daemon asks a thread's host about a nominated thread once a daemon run,
 and again when an earlier read did not answer it for every session, or
@@ -248,27 +264,27 @@ by a subagent working in its own worktree does not count. A binding made
 this way is not looked at again: it stays if the commit is later
 force-pushed away.
 
-When several sessions qualify, the one that registered most recently gets
-it. Such a binding is refused by a session subscribed to the pull request, a
-binding the session already has, and the session's opt-out (above), counts
-as a thread you opened wherever that is asked (see
+When several sessions qualify, the one that registered most recently and is
+not refused it (above) gets it. Such a binding counts as a thread you opened
+wherever that is asked (see
 [What wakes and what is held](waking.md#what-wakes-and-what-is-held)), and
 `status` marks it `committed to`. Each round reads the linked pull requests
-no session is subscribed to, up to 20 in one request, at most two requests a
-round and none below `budget-floor`, those read longest ago first, and makes
-at most 10 reflog checks, each within 5 seconds, and at most three for one
-pull request. The sessions linking a pull request are checked most recently
-registered first; a pull request whose sessions were not all checked keeps
-its place among those read longest ago and resumes after the last session
-checked, so one linked by N sessions has them all checked after N / 3
-rounds, rounded up, that give it checks; a round whose 10 checks go to pull
-requests ahead of it gives it none. One that stays open, someone else's and
-unbound is read again on later rounds, as a session links a pull request
-before it pushes to it; one found closed, merged, yours, an issue or missing
-is not read again until the daemon restarts. The daemon remembers at most
-10,000 linked pull requests a run; past that, new ones are not looked at
-until it restarts, and it logs a warning once. The commit ids and the logins
-GitHub gives their committers are only compared, never shown or logged.
+a refusal (above) does not rule out by the name a transcript links, up to 20
+in one request, at most two requests a round and none below `budget-floor`,
+those read longest ago first, and makes at most 10 reflog checks, each
+within 5 seconds, and at most three for one pull request. The sessions
+linking a pull request are checked most recently registered first; a pull
+request whose sessions were not all checked keeps its place among those read
+longest ago and resumes after the last session checked, so one linked by N
+sessions has them all checked after N / 3 rounds, rounded up, that give it
+checks; a round whose 10 checks go to pull requests ahead of it gives it
+none. One that stays open, someone else's and not refused (above) is read
+again on later rounds, as a session links a pull request before it pushes to
+it; one found closed, merged, yours, an issue or missing is not read again
+until the daemon restarts. The daemon remembers at most 10,000 linked pull
+requests a run; past that, new ones are not looked at until it restarts, and
+it logs a warning once. The commit ids and the logins GitHub gives their
+committers are only compared, never shown or logged.
 
 When the daemon reads github.com, inference also binds the backports the
 Mergify app opens. Each round, once

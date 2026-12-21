@@ -250,30 +250,58 @@ var _ = Describe("Bindings", func() {
 			Expect(open(dir).Bindings()).To(Equal([]registry.Binding{moved}))
 		})
 
-		It("moves a watcher binding as a watcher", func() {
+		It("moves a watcher binding as a watcher, recording no opt-out for the session moved from", func() {
 			Expect(s.Bind(binding("s3", 1, registry.Watcher))).To(Succeed())
 
 			Expect(s.Rebind(ref(1), "s3", "s2")).To(Succeed())
 
-			Expect(open(dir).Bindings()).To(ConsistOf(binding("s1", 1, registry.Subscriber), binding("s2", 1, registry.Watcher)))
+			for _, st := range []*registry.Store{s, open(dir)} {
+				Expect(st.Bindings()).To(ConsistOf(binding("s1", 1, registry.Subscriber), binding("s2", 1, registry.Watcher)))
+				Expect(st.OptedOut("s3", ref(1))).To(BeFalse())
+			}
+		})
+
+		It("records the opt-out of the session a subscriber's binding moved from, which its subscribe ends", func() {
+			Expect(s.Rebind(ref(1), "s1", "s2")).To(Succeed())
+
+			Expect(s.OptedOut("s1", ref(1))).To(BeTrue())
+			Expect(open(dir).OptedOut("s1", ref(1))).To(BeTrue(), "after reopen")
+			Expect(s.OptedOut("s2", ref(1))).To(BeFalse())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(MatchError(registry.ErrOptedOut))
+
+			explicit := binding("s1", 1, registry.Subscriber)
+			explicit.Origin = registry.OriginCommand
+			Expect(s.Bind(explicit)).To(Succeed())
+			Expect(s.OptedOut("s1", ref(1))).To(BeFalse())
+		})
+
+		It("records it under the moved binding's name when a watcher's binding moves and a subscriber's of the node "+
+			"is removed", func() {
+			also := binding("s1", 1, registry.Watcher)
+			also.Thread = renamed()
+			Expect(s.Bind(also)).To(Succeed())
+
+			Expect(s.Rebind(renamed(), "s1", "s2")).To(Succeed())
+
+			Expect(s.OptedOut("s1", renamed())).To(BeTrue())
+			Expect(s.OptedOut("s1", ref(1))).To(BeFalse())
 		})
 
 		DescribeTable("replaces every binding the session moved to has of the node, recording no opt-out for it",
 			func(name forge.ThreadRef, role registry.Role) {
-				Expect(s.Rebind(ref(1), "s1", "s3")).To(Succeed())
-				b := binding("s1", 1, role)
+				b := binding("s3", 1, role)
 				b.Thread = name
 				Expect(s.Bind(b)).To(Succeed())
-				Expect(s.SetDelivered("s1", name, fullDelivered())).To(Succeed())
+				Expect(s.SetDelivered("s3", name, fullDelivered())).To(Succeed())
 				Expect(s.Bind(elsewhere())).To(Succeed())
 
-				Expect(s.Rebind(ref(1), "s3", "s1")).To(Succeed())
+				Expect(s.Rebind(ref(1), "s1", "s3")).To(Succeed())
 
 				for _, st := range []*registry.Store{s, open(dir)} {
-					Expect(st.Bindings()).To(ConsistOf(binding("s1", 1, registry.Subscriber), elsewhere()))
-					Expect(st.OptedOut("s1", ref(1))).To(BeFalse())
-					Expect(st.OptedOut("s1", name)).To(BeFalse())
-					got, ok := st.Delivered("s1", ref(1))
+					Expect(st.Bindings()).To(ConsistOf(binding("s3", 1, registry.Subscriber), elsewhere()))
+					Expect(st.OptedOut("s3", ref(1))).To(BeFalse())
+					Expect(st.OptedOut("s3", name)).To(BeFalse())
+					got, ok := st.Delivered("s3", ref(1))
 					Expect(ok).To(BeTrue(), "the delivered record of the session moved to is kept")
 					Expect(got).To(Equal(fullDelivered()))
 				}
@@ -283,7 +311,8 @@ var _ = Describe("Bindings", func() {
 			Entry("a subscriber under the name before a rename", renamed(), registry.Subscriber),
 		)
 
-		It("leaves the session moved from no binding of the node, when it held the node under two names", func() {
+		It("leaves the session moved from no binding of the node, when it held the node under two names, and "+
+			"one opt-out, under the moved binding's name", func() {
 			also := binding("s1", 1, registry.Watcher)
 			also.Thread = renamed()
 			Expect(s.Bind(also)).To(Succeed())
@@ -293,7 +322,7 @@ var _ = Describe("Bindings", func() {
 
 			for _, st := range []*registry.Store{s, open(dir)} {
 				Expect(st.Bindings()).To(Equal([]registry.Binding{binding("s2", 1, registry.Subscriber)}))
-				Expect(st.OptedOut("s1", ref(1))).To(BeFalse())
+				Expect(st.OptedOut("s1", ref(1))).To(BeTrue())
 				Expect(st.OptedOut("s1", renamed())).To(BeFalse())
 				for _, name := range []forge.ThreadRef{ref(1), renamed()} {
 					_, ok := st.Delivered("s1", name)

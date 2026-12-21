@@ -29,11 +29,11 @@ var _ = Describe("two references that differ only in the identifier", func() {
 		Expect(daemon.CompareRefs(two, one)).To(Equal(1))
 	})
 
-	It("are told apart when a subscriber binding names one", func() {
-		bs := []registry.Binding{{Thread: one, Session: s1, Role: registry.Subscriber}}
+	It("are told apart when an automatic subscriber binding names one", func() {
+		bs := []registry.Binding{{Thread: one, Session: s1, Role: registry.Subscriber, Origin: registry.OriginTranscript}}
 
-		Expect(daemon.SubscribedByName(bs, one)).To(BeTrue())
-		Expect(daemon.SubscribedByName(bs, two)).To(BeFalse())
+		Expect(daemon.AutoBoundByName(bs, one)).To(BeTrue())
+		Expect(daemon.AutoBoundByName(bs, two)).To(BeFalse())
 	})
 
 	It("have two names in status", func(ctx SpecContext) {

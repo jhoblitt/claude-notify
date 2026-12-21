@@ -387,10 +387,107 @@ var _ = Describe("binding a pull request the account committed to", func() {
 			Expect(bindings()).To(ConsistOf(before))
 			Expect(h.store.BindCallCount()).To(BeZero())
 		},
-		Entry("another session is subscribed to it", func() { h.bindings = append(h.bindings, binding("s0", 1, registry.Subscriber)) }),
+		Entry("another session is subscribed to it automatically", func() { h.bindings = append(h.bindings, inferred("s0", 1)) }),
 		Entry("watched by the session", func() { h.bindings = append(h.bindings, binding(s1, 1, registry.Watcher)) }),
+		Entry("subscribed to by the session by command", func() {
+			h.bindings = append(h.bindings, binding(s1, 1, registry.Subscriber))
+		}),
 		Entry("unsubscribed", func() { optOuts = []forge.ThreadRef{ref(1)} }),
 	)
+
+	It("reads nothing for one a session is subscribed to automatically under the linked name", func(ctx SpecContext) {
+		contributorPR(1, pushed)
+		link(s1, 1)
+		h.bindings = append(h.bindings, automatic("s0", 1, registry.OriginCreation))
+
+		round(ctx)
+		round(ctx)
+
+		Expect(h.forge.CommitsByCallCount()).To(BeZero())
+	})
+
+	It("settles one a session is subscribed to automatically under another name before any reflog check",
+		func(ctx SpecContext) {
+			contributorPR(1, pushed)
+			link(s1, 1)
+			renamed := inferred("s0", 1)
+			renamed.Thread.Repo = "octo/old-name"
+			h.bindings = append(h.bindings, renamed)
+
+			round(ctx)
+			round(ctx)
+
+			Expect(bindings()).To(ConsistOf(renamed))
+			Expect(readRounds()).To(Equal([][]int{{1}}), "read once, then settled")
+			Expect(h.reflog.MadeHereCallCount()).To(BeZero())
+		})
+
+	It("passes over a linking session bound to it under another name before checking its directory, "+
+		"and binds the next linking session", func(ctx SpecContext) {
+		register(s2, t0)
+		madeIn = map[string]bool{"/work/" + s1: true, "/work/" + s2: true}
+		contributorPR(1, pushed)
+		link(s1, 1)
+		link(s2, 1)
+		watch := binding(s2, 1, registry.Watcher)
+		watch.Thread.Repo = "octo/old-name"
+		h.bindings = append(h.bindings, watch)
+
+		h.cycle(ctx)
+
+		Expect(bindings()).To(ConsistOf(watch, committedTo(s1, 1)))
+		Expect(h.reflog.MadeHereCallCount()).To(Equal(1), "the watching session's directory is not checked")
+		_, dir, _ := h.reflog.MadeHereArgsForCall(0)
+		Expect(dir).To(Equal("/work/" + s1))
+	})
+
+	It("reads nothing for one a linking session is subscribed to automatically under the linked name, "+
+		"and binds no other linking session", func(ctx SpecContext) {
+		register(s2, t0)
+		contributorPR(1, pushed)
+		link(s1, 1)
+		link(s2, 1)
+		own := committedTo(s2, 1)
+		h.bindings = append(h.bindings, own)
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(ConsistOf(own))
+		Expect(h.forge.CommitsByCallCount()).To(BeZero())
+	})
+
+	It("binds one a session watches and another subscribes to by command, beside them", func(ctx SpecContext) {
+		contributorPR(1, pushed)
+		link(s1, 1)
+		held := []registry.Binding{binding("s0", 1, registry.Watcher), binding("s3", 1, registry.Subscriber)}
+		h.bindings = append(h.bindings, held...)
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(ConsistOf(append(held, committedTo(s1, 1))))
+		Expect(readRounds()).To(Equal([][]int{{1}}))
+		Expect(h.reflog.MadeHereCallCount()).To(Equal(1))
+	})
+
+	It("passes over the most recently registered linking session when it watches the pull request, checking no "+
+		"directory of it, and gives it to the next in the same round", func(ctx SpecContext) {
+		register(s2, t0)
+		madeIn = map[string]bool{"/work/" + s1: true, "/work/" + s2: true}
+		contributorPR(1, pushed)
+		link(s1, 1)
+		link(s2, 1)
+		watch := binding(s2, 1, registry.Watcher)
+		h.bindings = append(h.bindings, watch)
+
+		h.cycle(ctx)
+
+		Expect(bindings()).To(ConsistOf(watch, committedTo(s1, 1)))
+		_, dir, _ := h.reflog.MadeHereArgsForCall(0)
+		Expect(h.reflog.MadeHereCallCount()).To(Equal(1))
+		Expect(dir).To(Equal("/work/" + s1))
+	})
 
 	It("reads in batches, at most two requests a round, those read longest ago first", func(ctx SpecContext) {
 		for n := 1; n <= 45; n++ {

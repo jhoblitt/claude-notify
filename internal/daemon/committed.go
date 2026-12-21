@@ -41,12 +41,13 @@ const (
 // declaration has commit reports, which was available when the round began
 // and which has an account is read on its own, in host order, through its
 // reader and with its account. It reads the host's linked pull requests no
-// session is subscribed to in batches of the host's declared size, at most
-// maxCommitRequests a round and none below the host's budget floor, those
-// read longest ago first, so a pull request still open and unbound is read
-// again on a later round: a session links a pull request before it pushes
-// to it. Commit ids and logins reach no log line; a pull request is named
-// only by its reduced thread name. d.cycleMu must be held.
+// session is subscribed to automatically in batches of the host's declared
+// size, at most maxCommitRequests a round and none below the host's budget
+// floor, those read longest ago first, so a pull request still open and not
+// bound automatically is read again on a later round: a session links a
+// pull request before it pushes to it. Commit ids and logins reach no log
+// line; a pull request is named only by its reduced thread name. d.cycleMu
+// must be held.
 func (d *Daemon) inferCommitted(ctx context.Context, links map[string][]lookup.Reference, rd *inferRound) {
 	if d.deps.Reflog == nil {
 		return
@@ -87,11 +88,11 @@ func (d *Daemon) inferCommittedOn(ctx context.Context, h *hostState, links map[s
 // linkedCandidates returns the subjects on h, valid by its provider, that
 // the registered sessions' transcripts link and the committed rule has no
 // answer for, with the sessions that link them, those read longest ago
-// first. A session refused the subject for its own reason, or opted out of
-// it under the transcript's name, is not among its sessions. One a
-// subscriber binding names is settled on the way. Once the rule remembers
-// maxTouched subjects, on every host together, one it has not seen is left
-// out until the daemon restarts.
+// first. A session refused the subject for its own reason, that opted out of
+// it under the transcript's name or that boundByName finds bound to it is not
+// among its sessions. One autoBoundByName finds bound automatically is
+// settled on the way. Once the rule remembers maxTouched subjects, on every
+// host together, one it has not seen is left out until the daemon restarts.
 func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[string][]lookup.Reference) []*candidate {
 	bs := d.deps.Store.Bindings()
 	byKey := map[refKey]*candidate{}
@@ -105,7 +106,7 @@ func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[s
 			r := l.Ref
 			k := keyOf(r)
 			if !strings.EqualFold(r.Host, h.Name) || !h.validRef(ctx, r) || d.inf.touched[k].settled ||
-				d.inf.refused[pairKey{k, id}] || d.optedOut(id, r) != scopeNone {
+				d.inf.refused[pairKey{k, id}] || d.optedOut(id, r) != scopeNone || boundByName(bs, r, id) {
 				continue
 			}
 			c := byKey[k]
@@ -117,7 +118,7 @@ func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[s
 					}
 					fresh++
 				}
-				if subscribedByName(bs, r) {
+				if autoBoundByName(bs, r) {
 					d.settleTouched(k)
 					continue
 				}
@@ -180,9 +181,11 @@ func (d *Daemon) readCommits(ctx context.Context, h *hostState, account string, 
 // Otherwise, when the account committed to it, it binds c to the most
 // recently registered of its linking sessions whose working directory's
 // reflog shows one of those commits made there; with none, c is left to be
-// read again. A session that opted out of it under the provider's name is
-// passed over, its directory unchecked, and so is one bindCommitted refuses
-// alone; an opt-out of every session settles c. The sessions are checked in
+// read again. An automatic subscriber binding of it, under any name,
+// settles c before any reflog check. A session bound to it under any name,
+// or that opted out of it under the provider's name, is passed over, its
+// directory unchecked, and so is one bindCommitted refuses alone; an opt-out
+// of every session settles c. The sessions are checked in
 // a pass, most recently registered first, at most maxChecksPerCandidate a
 // round and maxGitChecks in all; a pass cut short resumes the next round
 // after the last session it checked, with c keeping its place in line, so
@@ -216,6 +219,12 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 		d.log.DebugContext(ctx, "linked pull request not bound", thread, slog.String("reason", reason))
 		return
 	}
+	bs, node := d.deps.Store.Bindings(), keyNode(det.Ref.Host, det.NodeID)
+	if autoBound(bs, node) {
+		d.settleTouched(c.key)
+		d.log.DebugContext(ctx, "linked pull request not bound", thread, slog.String("reason", "bound automatically"))
+		return
+	}
 	if len(r.OIDs) == 0 {
 		d.log.DebugContext(ctx, "linked pull request not bound", thread, slog.String("reason", "no commit by the account"))
 		return
@@ -224,6 +233,10 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 	checks := 0
 	for _, cl := range c.byRecency() {
 		if t.resuming && moreRecent(cl, t.resume) >= 0 || d.inf.refused[pairKey{c.key, cl.session}] {
+			continue
+		}
+		if boundTo(bs, node, cl.session) {
+			d.inf.refused[pairKey{c.key, cl.session}] = true
 			continue
 		}
 		switch d.optedOut(cl.session, det.Ref) {

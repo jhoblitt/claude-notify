@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +29,23 @@ func nominated(session string, n int) registry.Binding {
 	b := binding(session, n, registry.Subscriber)
 	b.Origin = registry.OriginCreation
 	return b
+}
+
+// automatic is a subscriber binding of session to thread n as detection(n)
+// names it, made without a command, by origin.
+func automatic(session string, n int, origin registry.Origin) registry.Binding {
+	b := binding(session, n, registry.Subscriber)
+	b.Origin = origin
+	return b
+}
+
+// v3Binding is a version 3 bindings file holding one binding of session s0
+// to thread 1, in role, not made by a command.
+func v3Binding(role string) string {
+	return "version: 3\nbindings:\n" +
+		"  - thread:\n      host: github.com\n      repo: octo/repo\n      number: 1\n" +
+		"    node_id: PR_1\n    repo_id: R_repo\n    kind: 1\n    own: true\n    session: s0\n" +
+		"    role: " + role + "\n    explicit: false\n    muted: false\n"
 }
 
 // createdAgo is detection(n), the account's open pull request, created age
@@ -130,6 +149,8 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			}
 			return forge.Detection{}, fmt.Errorf("resolving: %s: %w", secretText, forge.ErrNotFound)
 		}
+		// Bind keeps the registry's rules: no inferred binding over an
+		// opt-out, and a session's binding to a thread replaced, not doubled.
 		h.store.BindStub = func(b registry.Binding) error {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
@@ -137,11 +158,35 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			if !b.Explicit() && optedOut(optOuts, ownOptOuts, b.Session, b.Thread) {
 				return registry.ErrOptedOut
 			}
+			if i := slices.IndexFunc(h.bindings, func(o registry.Binding) bool {
+				return o.Session == b.Session && o.Thread == b.Thread
+			}); i >= 0 {
+				h.bindings[i] = b
+				return nil
+			}
 			h.bindings = append(h.bindings, b)
 			return nil
 		}
 		register(s1)
 	})
+
+	// subscribe has session subscribe to thread n by command.
+	subscribe := func(ctx context.Context, sessionID string, n int) control.Response {
+		GinkgoHelper()
+		raw, err := json.Marshal(daemon.ThreadBody{Repo: "octo/repo", Number: n})
+		Expect(err).NotTo(HaveOccurred())
+		return h.d.Handle(ctx, control.Request{Op: control.OpBind, Session: sessionID, Body: raw})
+	}
+
+	// add adds bs to the bindings.
+	add := func(bs ...registry.Binding) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.bindings = append(h.bindings, bs...)
+	}
+
+	const refusedLine = `"msg":"nominated thread not bound","thread":"github.com/octo/repo#1",` +
+		`"reason":"bound automatically or opted out"`
 
 	It("is bound to the session, as inference binds, when the account opened it 9 minutes ago; "+
 		"the request reads nothing, and the sweep that follows baselines it", func(ctx SpecContext) {
@@ -189,24 +234,43 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		}),
 	)
 
-	It("is not bound, nor read, when another session is subscribed to it", func(ctx SpecContext) {
+	DescribeTable("is not bound, nor read, for any session, when a session is subscribed to it automatically",
+		func(ctx SpecContext, held registry.Binding) {
+			register(s2)
+			readableAs(createdAgo(1, time.Minute))
+			add(held)
+
+			nominate(ctx, s1, 1)
+			judge(ctx)
+			nominate(ctx, s2, 1)
+
+			Expect(h.d.Queued()).To(BeZero(), "the thread is settled for every session")
+			Expect(reads()).To(BeZero())
+			Expect(bindings()).To(ConsistOf(held))
+			Expect(h.logs.String()).To(ContainSubstring(refusedLine))
+		},
+		Entry("at its creation", automatic("s0", 1, registry.OriginCreation)),
+		Entry("from its transcript", automatic("s0", 1, registry.OriginTranscript)),
+		Entry("from its commits", automatic("s0", 1, registry.OriginCommitted)),
+		Entry("as a backport", func() registry.Binding {
+			b := automatic("s0", 1, registry.OriginBackport)
+			b.BackportOf, b.Basis = 9, registry.BasisCommitted
+			return b
+		}()),
+		Entry("from a private fork", automatic("s0", 1, registry.OriginFork)),
+		Entry("by a path an earlier version did not record", automatic("s0", 1, registry.OriginUnknown)),
+		Entry("muted", func() registry.Binding {
+			b := automatic("s0", 1, registry.OriginCreation)
+			b.Muted = true
+			return b
+		}()),
+	)
+
+	It("is not bound when a session is subscribed to it automatically under another name", func(ctx SpecContext) {
 		readableAs(createdAgo(1, time.Minute))
-		h.bind(s2, 1, registry.Subscriber)
-
-		nominate(ctx, s1, 1)
-		judge(ctx)
-
-		Expect(reads()).To(BeZero())
-		Expect(bindings()).To(ConsistOf(binding(s2, 1, registry.Subscriber)))
-	})
-
-	It("is not bound when a session is subscribed to it under another name", func(ctx SpecContext) {
-		readableAs(createdAgo(1, time.Minute))
-		renamed := binding(s2, 1, registry.Subscriber)
+		renamed := automatic(s2, 1, registry.OriginTranscript)
 		renamed.Thread.Repo = "octo/old-name"
-		h.mu.Lock()
-		h.bindings = append(h.bindings, renamed)
-		h.mu.Unlock()
+		add(renamed)
 
 		nominate(ctx, s1, 1)
 		judge(ctx)
@@ -214,6 +278,193 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		Expect(reads()).To(Equal(1))
 		Expect(bindings()).To(ConsistOf(renamed))
 	})
+
+	Describe("beside other sessions' bindings by command", func() {
+		BeforeEach(func() {
+			register(s2)
+			register("s3")
+			readableAs(createdAgo(1, time.Minute))
+		})
+
+		It("is bound beside a session subscribed to it by command, whose binding stays; then that automatic "+
+			"binding refuses a third session's nomination", func(ctx SpecContext) {
+			h.bind(s2, 1, registry.Subscriber)
+
+			nominate(ctx, s1, 1)
+			judge(ctx)
+			Expect(bindings()).To(ConsistOf(binding(s2, 1, registry.Subscriber), nominated(s1, 1)))
+
+			nominate(ctx, "s3", 1)
+			Expect(h.d.Queued()).To(BeZero(), "the thread is settled for every session once bound automatically")
+			h.rebuild()
+			nominate(ctx, "s3", 1)
+			judge(ctx)
+
+			Expect(bindings()).To(ConsistOf(binding(s2, 1, registry.Subscriber), nominated(s1, 1)))
+			Expect(reads()).To(Equal(1), "the third session's nomination is refused without a read, after a restart too")
+			Expect(h.logs.String()).To(ContainSubstring(refusedLine))
+		})
+
+		DescribeTable("is bound beside a session watching it",
+			func(ctx SpecContext, watcher registry.Binding) {
+				add(watcher)
+
+				nominate(ctx, s1, 1)
+				judge(ctx)
+
+				Expect(bindings()).To(ConsistOf(watcher, nominated(s1, 1)))
+				Expect(reads()).To(Equal(1))
+			},
+			Entry("by command", binding(s2, 1, registry.Watcher)),
+			Entry("as a version 3 file's watcher not made by a command reads", func() registry.Binding {
+				b := binding(s2, 1, registry.Watcher)
+				b.Origin = registry.OriginUnknown
+				return b
+			}()),
+		)
+
+		It("keeps a session bound automatically when another subscribes by command, and its binding still "+
+			"refuses a third session's", func(ctx SpecContext) {
+			nominate(ctx, s1, 1)
+			judge(ctx)
+			Expect(subscribe(ctx, s2, 1)).To(HaveField("OK", BeTrue()))
+
+			h.rebuild()
+			nominate(ctx, "s3", 1)
+			judge(ctx)
+
+			explicit := nominated(s2, 1)
+			explicit.Origin = registry.OriginCommand
+			Expect(bindings()).To(ConsistOf(nominated(s1, 1), explicit))
+			Expect(reads()).To(Equal(2), "the nomination's read and the command's; none for the third session")
+			Expect(h.logs.String()).To(ContainSubstring(refusedLine), "the binding, not the run's memory, refuses it")
+		})
+
+		It("is refused for every session, unread, when a session's binding by command holds the nominated name "+
+			"and an automatic binding of the same thread holds another", func(ctx SpecContext) {
+			renamed := automatic("s0", 1, registry.OriginTranscript)
+			renamed.Thread.Repo = "octo/old-name"
+			add(binding(s2, 1, registry.Subscriber), renamed)
+
+			nominate(ctx, s1, 1)
+			judge(ctx)
+			nominate(ctx, "s3", 1)
+
+			Expect(h.d.Queued()).To(BeZero(), "the thread is settled for every session")
+			Expect(reads()).To(BeZero())
+			Expect(bindings()).To(ConsistOf(binding(s2, 1, registry.Subscriber), renamed))
+			Expect(h.logs.String()).To(ContainSubstring(refusedLine))
+		})
+
+		It("stores a session's own automatic binding as made by command once it subscribes to it, "+
+			"which then refuses no other session's once the run's answer is forgotten", func(ctx SpecContext) {
+			nominate(ctx, s1, 1)
+			judge(ctx)
+
+			Expect(subscribe(ctx, s1, 1)).To(HaveField("OK", BeTrue()))
+			Expect(h.store.BindArgsForCall(h.store.BindCallCount() - 1)).To(HaveField("Origin", registry.OriginCommand))
+
+			h.rebuild()
+			nominate(ctx, s2, 1)
+			judge(ctx)
+
+			explicit := nominated(s1, 1)
+			explicit.Origin = registry.OriginCommand
+			Expect(bindings()).To(ConsistOf(explicit, nominated(s2, 1)))
+		})
+	})
+
+	DescribeTable("is not read for a session bound to it under the nominated name, again or ever, "+
+		"and is bound to another session that names it",
+		func(ctx SpecContext, own registry.Binding) {
+			register(s2)
+			readableAs(createdAgo(1, time.Minute))
+			add(own)
+
+			nominate(ctx, s1, 1)
+			judge(ctx)
+			nominate(ctx, s1, 1)
+			Expect(h.d.Queued()).To(BeZero(), "the session's refusal is remembered")
+			Expect(reads()).To(BeZero())
+
+			nominate(ctx, s2, 1)
+			judge(ctx)
+
+			Expect(reads()).To(Equal(1))
+			Expect(bindings()).To(ConsistOf(own, nominated(s2, 1)))
+			Expect(h.logs.String()).To(ContainSubstring(refusedLine))
+		},
+		Entry("watching it", binding(s1, 1, registry.Watcher)),
+		Entry("subscribed to it by command", binding(s1, 1, registry.Subscriber)),
+	)
+
+	It("is refused for a session bound to it under another name, that session alone, after the one read",
+		func(ctx SpecContext) {
+			register(s2)
+			readableAs(createdAgo(1, time.Minute))
+			renamed := binding(s1, 1, registry.Watcher)
+			renamed.Thread.Repo = "octo/old-name"
+			add(renamed)
+
+			nominate(ctx, s1, 1)
+			judge(ctx)
+			nominate(ctx, s1, 1)
+			Expect(h.d.Queued()).To(BeZero(), "the session's refusal is remembered")
+			nominate(ctx, s2, 1)
+			judge(ctx)
+
+			Expect(reads()).To(Equal(2), "one read for each session's nomination")
+			Expect(bindings()).To(ConsistOf(renamed, nominated(s2, 1)))
+		})
+
+	It("counts only a session's automatic bindings toward its cap", func(ctx SpecContext) {
+		h.cfg.MaxInferredPerSession = 3
+		h.rebuild()
+		readableAs(createdAgo(1, time.Minute))
+		readableAs(createdAgo(2, time.Minute))
+		var held []registry.Binding
+		for n := 21; n <= 25; n++ {
+			held = append(held, binding(s1, n, registry.Subscriber))
+		}
+		held = append(held, nominated(s1, 11), nominated(s1, 12))
+		add(held...)
+
+		nominate(ctx, s1, 1)
+		judge(ctx)
+		nominate(ctx, s1, 2)
+		judge(ctx)
+
+		Expect(bindings()).To(ConsistOf(append(held, nominated(s1, 1))))
+		Expect(reads()).To(Equal(1), "nothing is read for the session at its cap")
+		Expect(h.logs.String()).To(ContainSubstring(`"reason":"session at its cap"`))
+	})
+
+	DescribeTable("judges a binding a version 3 file holds by how that file reads it",
+		func(ctx SpecContext, v3 string, bound bool) {
+			dir := filepath.Join(GinkgoT().TempDir(), "state")
+			Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, "bindings.yaml"), []byte(v3), 0o600)).To(Succeed())
+			store, _, err := registry.Open(dir)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(store.Close)
+			before := store.Bindings()
+			Expect(before).To(HaveLen(1))
+			h.store.BindingsStub, h.store.BindStub, h.store.OptedOutStub = store.Bindings, store.Bind, store.OptedOut
+			readableAs(createdAgo(1, time.Minute))
+
+			nominate(ctx, s1, 1)
+			judge(ctx)
+
+			if bound {
+				Expect(store.Bindings()).To(ConsistOf(before[0], nominated(s1, 1)))
+			} else {
+				Expect(store.Bindings()).To(Equal(before))
+				Expect(reads()).To(BeZero())
+			}
+		},
+		Entry("a watcher with explicit: false blocks nothing", v3Binding("watcher"), true),
+		Entry("an owner with explicit: false blocks as an automatic subscriber", v3Binding("owner"), false),
+	)
 
 	It("is not bound, nor read, when an opt-out is recorded for it", func(ctx SpecContext) {
 		readableAs(createdAgo(1, time.Minute))
@@ -830,6 +1081,54 @@ var _ = Describe("a thread a tool's output nominated", func() {
 
 			Expect(bindings()).To(ConsistOf(inferred(s2, 1)))
 			Expect(reads()).To(Equal(1))
+		})
+
+		It("binds exactly one of two sessions when the nomination worker and an inference round read the thread "+
+			"at once, whichever binds first, and refuses the other for the thread", func(ctx SpecContext) {
+			register("s3")
+			h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
+				return createdLinks(map[string][]forge.ThreadRef{s2: {ref(1)}}), nil
+			}
+			arrived, both := make(chan struct{}, 2), make(chan struct{})
+			gate = func(r forge.ThreadRef) {
+				if r.Number == 1 {
+					arrived <- struct{}{}
+					<-both
+				}
+			}
+			nominate(ctx, s1, 1)
+			judged, swept := make(chan struct{}), make(chan struct{})
+			go func() {
+				defer GinkgoRecover()
+				defer close(judged)
+				judge(ctx)
+			}()
+			go func() {
+				defer GinkgoRecover()
+				defer close(swept)
+				h.cycle(ctx)
+			}()
+			for range 2 {
+				Eventually(arrived).WithTimeout(timeout).Should(Receive(), "both paths read before either binds")
+			}
+			close(both)
+			Eventually(judged).WithTimeout(timeout).Should(BeClosed())
+			Eventually(swept).WithTimeout(timeout).Should(BeClosed())
+			gate = nil
+
+			Expect(bindings()).To(HaveExactElements(BeElementOf(nominated(s1, 1), inferred(s2, 1))))
+			if bindings()[0].Session == s2 {
+				Expect(h.logs.String()).To(ContainSubstring(refusedLine), "the nomination is refused for the thread")
+			}
+			nominate(ctx, "s3", 1)
+			Expect(h.d.Queued()).To(BeZero(), "the thread is settled for every session's nomination")
+			h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
+				return createdLinks(map[string][]forge.ThreadRef{s2: {ref(1)}, "s3": {ref(1)}}), nil
+			}
+			h.advance(h.cfg.InferEvery)
+			h.cycle(ctx)
+			Expect(reads()).To(Equal(2), "no later read for either path")
+			Expect(bindings()).To(HaveLen(1))
 		})
 	})
 
