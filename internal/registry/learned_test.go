@@ -42,11 +42,16 @@ func policyMemory() registry.PolicyMemory {
 	return registry.PolicyMemory{
 		Wakes: registry.Wakes{
 			Sessions: map[string][]registry.Wake{"s1": {{At: t9}, {At: t9.Add(time.Minute), Exempt: true}}},
-			Threads:  map[forge.ThreadRef][]time.Time{ref(1): {t9, t9.Add(time.Minute)}},
-			Exempt:   map[forge.ThreadRef]time.Time{ref(2): t9.Add(2 * time.Minute)},
+			Threads:  map[registry.WakeKey][]time.Time{wakeKey(1, "s1"): {t9, t9.Add(time.Minute)}},
+			Exempt:   map[registry.WakeKey]time.Time{wakeKey(2, "s1"): t9.Add(2 * time.Minute)},
 		},
 		Pushes: map[registry.Push]time.Time{{Host: "github.com", Path: "octo/repo", Login: "alice"}: t9},
 	}
+}
+
+// wakeKey names session's wakes on thread n.
+func wakeKey(n int, session string) registry.WakeKey {
+	return registry.WakeKey{Thread: ref(n), Session: session}
 }
 
 func holds() map[string]time.Time {
@@ -277,6 +282,7 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 		BeforeEach(func() {
 			s = open(dir)
 			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
 		})
 
 		It("come back as they were", func() {
@@ -309,6 +315,79 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 			Expect(r.PolicyMemory()).To(Equal(want), "dropped when read")
 		})
 
+		It("write two sessions' wakes on one thread as one entry, and give it back to the thread's owner", func() {
+			Expect(s.Bind(binding("s2", 1, registry.Watcher))).To(Succeed())
+			Expect(s.Bind(binding("s2", 3, registry.Watcher))).To(Succeed())
+			s.SetPolicyMemory(registry.PolicyMemory{Wakes: registry.Wakes{
+				Threads: map[registry.WakeKey][]time.Time{
+					wakeKey(1, "s1"): {t9, t9.Add(2 * time.Minute)},
+					wakeKey(1, "s2"): {t9.Add(time.Minute)},
+					wakeKey(3, "s2"): {t9},
+					wakeKey(4, "s1"): {t9},
+				},
+				Exempt: map[registry.WakeKey]time.Time{
+					wakeKey(1, "s1"): t9.Add(3 * time.Minute),
+					wakeKey(1, "s2"): t9.Add(4 * time.Minute),
+					wakeKey(3, "s2"): t9,
+				},
+			}})
+			Expect(s.Close()).To(Succeed())
+
+			Expect(stateFile()).To(ContainSubstring("\nversion: 4\n"))
+			Expect(stateFile()).To(ContainSubstring(`
+wakes:
+  threads:
+    - thread:
+        host: github.com
+        repo: octo/repo
+        number: 1
+      at:
+        - 2026-12-09T10:00:00Z
+        - 2026-12-09T10:01:00Z
+        - 2026-12-09T10:02:00Z
+    - thread:
+        host: github.com
+        repo: octo/repo
+        number: 3
+      at:
+        - 2026-12-09T10:00:00Z
+    - thread:
+        host: github.com
+        repo: octo/repo
+        number: 4
+      at:
+        - 2026-12-09T10:00:00Z
+  exempt:
+    - thread:
+        host: github.com
+        repo: octo/repo
+        number: 1
+      at: 2026-12-09T10:04:00Z
+    - thread:
+        host: github.com
+        repo: octo/repo
+        number: 3
+      at: 2026-12-09T10:00:00Z
+`))
+
+			Expect(open(dir).PolicyMemory()).To(Equal(registry.PolicyMemory{Wakes: registry.Wakes{
+				Threads: map[registry.WakeKey][]time.Time{
+					wakeKey(1, "s1"): {t9, t9.Add(time.Minute), t9.Add(2 * time.Minute)},
+				},
+				Exempt: map[registry.WakeKey]time.Time{wakeKey(1, "s1"): t9.Add(4 * time.Minute)},
+			}}), "thread 3 has only a watcher and thread 4 no binding")
+		})
+
+		It("keep no thread's wakes under a session that is not a session id", func() {
+			m := policyMemory()
+			m.Wakes.Threads[registry.WakeKey{Thread: ref(1), Session: "x y"}] = []time.Time{t9.Add(5 * time.Minute)}
+			m.Wakes.Exempt[registry.WakeKey{Thread: ref(1), Session: "x y"}] = t9.Add(5 * time.Minute)
+
+			s.SetPolicyMemory(m)
+
+			Expect(s.PolicyMemory()).To(Equal(policyMemory()))
+		})
+
 		It("make a write due when one is learned or a push forgotten or seen again a day later, "+
 			"and not when a wake is forgotten or a push seen again sooner", func() {
 			Expect(s.Flush()).To(Succeed())
@@ -322,7 +401,7 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 
 			pruned := policyMemory()
 			pruned.Wakes.Sessions["s1"] = pruned.Wakes.Sessions["s1"][1:]
-			delete(pruned.Wakes.Exempt, ref(2))
+			delete(pruned.Wakes.Exempt, wakeKey(2, "s1"))
 			for k := range pruned.Pushes {
 				pruned.Pushes[k] = t9.Add(time.Hour)
 			}
@@ -336,10 +415,10 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 					m.Wakes.Sessions["s2"] = []registry.Wake{{At: t9.Add(time.Hour)}}
 				},
 				func(m *registry.PolicyMemory) {
-					m.Wakes.Threads[ref(1)] = append(m.Wakes.Threads[ref(1)], t9.Add(time.Hour))
+					m.Wakes.Threads[wakeKey(1, "s1")] = append(m.Wakes.Threads[wakeKey(1, "s1")], t9.Add(time.Hour))
 				},
 				func(m *registry.PolicyMemory) {
-					m.Wakes.Exempt = map[forge.ThreadRef]time.Time{ref(1): t9.Add(time.Hour)}
+					m.Wakes.Exempt = map[registry.WakeKey]time.Time{wakeKey(1, "s1"): t9.Add(time.Hour)}
 				},
 				func(m *registry.PolicyMemory) {
 					m.Pushes[registry.Push{Host: "github.com", Path: "octo/repo", Login: "bob"}] = t9
@@ -502,13 +581,13 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 				Wakes: registry.Wakes{
 					// A session's id, since the store keeps no wakes under another key.
 					Sessions: map[string][]registry.Wake{b.Session: {generated[registry.Wake](g)}},
-					Threads:  map[forge.ThreadRef][]time.Time{b.Thread: generated[[]time.Time](g)},
-					Exempt:   map[forge.ThreadRef]time.Time{b.Thread: generated[time.Time](g)},
+					Threads:  map[registry.WakeKey][]time.Time{{Thread: b.Thread, Session: b.Session}: generated[[]time.Time](g)},
+					Exempt:   map[registry.WakeKey]time.Time{{Thread: b.Thread, Session: b.Session}: generated[time.Time](g)},
 				},
 				Pushes: map[registry.Push]time.Time{generated[registry.Push](g): generated[time.Time](g)},
 			}
-			if len(pm.Wakes.Threads[b.Thread]) == 0 {
-				pm.Wakes.Threads[b.Thread] = []time.Time{generated[time.Time](g)}
+			if k := (registry.WakeKey{Thread: b.Thread, Session: b.Session}); len(pm.Wakes.Threads[k]) == 0 {
+				pm.Wakes.Threads[k] = []time.Time{generated[time.Time](g)}
 			}
 			hs := map[string]time.Time{g.next(): generated[time.Time](g)}
 			facts := []differ.Fact{generated[differ.Fact](g), generated[differ.Fact](g)}

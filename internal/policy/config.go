@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
 // Config is the lists the top-level keys give github.com, and the wake
@@ -139,8 +140,8 @@ type Policy struct {
 	// as hosts holds it and the path and login in lower case.
 	pushes   map[pushKey]time.Time
 	sessions map[string][]wake
-	threads  map[forge.ThreadRef][]time.Time
-	exempt   map[forge.ThreadRef]time.Time
+	threads  map[registry.WakeKey][]time.Time
+	exempt   map[registry.WakeKey]time.Time
 }
 
 type pushKey struct{ host, path, login string }
@@ -164,8 +165,8 @@ func New(hosts []Host, budgets Budgets, finder CommitFinder) *Policy {
 		unconfigured: forge.Unconfigured(),
 		pushes:       map[pushKey]time.Time{},
 		sessions:     map[string][]wake{},
-		threads:      map[forge.ThreadRef][]time.Time{},
-		exempt:       map[forge.ThreadRef]time.Time{},
+		threads:      map[registry.WakeKey][]time.Time{},
+		exempt:       map[registry.WakeKey]time.Time{},
 	}
 }
 

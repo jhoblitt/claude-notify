@@ -400,8 +400,8 @@ tools, so their text reaches the session that way.
   [Who is named in a digest](docs/reference/waking.md#who-is-named-in-a-digest).
 - **It only reads.** It never comments, pushes or changes a thread on GitHub
   or GitLab.
-- **Wakes are budgeted**, by default 4 per thread per hour, 12 per session
-  per hour and 60 per session per day. See
+- **Wakes are budgeted**, by default 4 per thread per hour for each
+  session, 12 per session per hour and 60 per session per day. See
   [Budgets](docs/reference/waking.md#budgets).
 - **Names are shown only for authors you trust**: logins in `wake-logins`
   or `bot-logins`, and maintainers of a trusted repository. Others are "a

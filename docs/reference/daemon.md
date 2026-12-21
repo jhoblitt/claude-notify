@@ -256,8 +256,13 @@ records, so that a stop and a start lose none of it:
 - `wakes`: the wakes each session and each thread were allowed, and each
   thread's last exempt wake, so a restart neither refills the
   [budgets](waking.md#budgets) nor reopens an `exempt-window`. At start the daemon
-  drops what no window covers any longer, any time later than the start,
-  and the wakes and exemptions of a thread no longer bound.
+  drops what no window covers any longer and any time later than the start.
+  A thread's wakes and exemption are recorded without the session that
+  spent them: at start they go to the session the thread's owner binding
+  names then, so a restart can hold back a session that subscribed after
+  another unsubscribed, which a running daemon would not, and they are
+  dropped when no session owns the thread (it is no longer bound, or bound
+  only by watchers).
 - `pushes`: each author a host reported able to push to a repository, with
   when it last did (see [Who can wake a session](waking.md#who-can-wake-a-session)).
   At start the daemon drops an entry older than its host remembers (90 days

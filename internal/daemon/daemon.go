@@ -99,7 +99,17 @@ type Policy interface {
 	// Memory and Restore are what a restart keeps of the wake budgets and
 	// the push memory.
 	Memory() registry.PolicyMemory
-	Restore(m registry.PolicyMemory, now time.Time, bound func(forge.ThreadRef) bool)
+	Restore(m registry.PolicyMemory, now time.Time, bound func(session string, t forge.ThreadRef) bool)
+	// MoveWakes gives a session's budgets on a thread, or on every thread
+	// when t is nil, to the session its bindings moved to. The deliverer
+	// commits a wake after its frame is written, outside d.bindMu, so a
+	// frame being written while an assign or a clear moves its session
+	// commits under the session moved from, after the move: the session
+	// moved to is counted one wake short on each moved thread that frame
+	// carries. Holding the move until each frame in flight commits would
+	// stall the request on a session's socket, to save one wake for each
+	// moved thread a frame in flight carries.
+	MoveWakes(from, to string, t *forge.ThreadRef)
 }
 
 // Deliverer queues decided facts and gets them to sessions:

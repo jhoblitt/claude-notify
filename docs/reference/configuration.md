@@ -30,7 +30,7 @@ budgets:                        # wakes; zero or negative is rejected
   thread-per-hour: 4
   session-per-hour: 12
   session-per-day: 60
-  exempt-window: 6h             # first close, merge or reopen per thread skips the hourly budgets
+  exempt-window: 6h             # first close, merge or reopen per thread and session skips the hourly budgets
 delivery:
   max-chars: 8000               # longest digest, at most 9000
   retry-gap: 1h                 # before the one retry of an undelivered digest

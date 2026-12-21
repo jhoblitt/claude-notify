@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 // The sections of state.yaml that hold what the daemon learned, from
@@ -227,11 +228,30 @@ func storeWakes(w Wakes) storedWakes {
 		}
 		out.Sessions = setIn(out.Sessions, id, stored)
 	}
-	for t, ts := range w.Threads {
-		out.Threads = append(out.Threads, storedThreadWakes{Thread: storeThread(t), At: slices.Clone(ts)})
+	// Version 4 names no session in a thread's wakes or exemption: each
+	// thread's entry joins every session's, its times in order and its
+	// exemption the latest, which is what that thread's one budget held
+	// when a thread had one session to wake.
+	byThread := map[forge.ThreadRef][]time.Time{}
+	several := map[forge.ThreadRef]bool{}
+	for k, ts := range w.Threads {
+		_, several[k.Thread] = byThread[k.Thread]
+		byThread[k.Thread] = append(byThread[k.Thread], ts...)
+	}
+	for t, ts := range byThread {
+		if several[t] {
+			slices.SortStableFunc(ts, time.Time.Compare)
+		}
+		out.Threads = append(out.Threads, storedThreadWakes{Thread: storeThread(t), At: ts})
 	}
 	slices.SortFunc(out.Threads, func(a, b storedThreadWakes) int { return compareThreads(a.Thread, b.Thread) })
-	for t, at := range w.Exempt {
+	exempt := map[forge.ThreadRef]time.Time{}
+	for k, at := range w.Exempt {
+		if was, ok := exempt[k.Thread]; !ok || at.After(was) {
+			exempt[k.Thread] = at
+		}
+	}
+	for t, at := range exempt {
 		out.Exempt = append(out.Exempt, storedExemption{Thread: storeThread(t), At: at})
 	}
 	slices.SortFunc(out.Exempt, func(a, b storedExemption) int { return compareThreads(a.Thread, b.Thread) })
@@ -264,7 +284,7 @@ func (s *Store) useLearned(stored *storedState) bool {
 			s.memory[k] = st.memory()
 		}
 	}
-	s.policy = clonePolicyMemory(loadPolicyMemory(stored), func(time.Time) bool { return true })
+	s.policy = clonePolicyMemory(loadPolicyMemory(stored, s.bindings.Bindings), func(time.Time) bool { return true })
 	s.savedPushes = s.policy.Pushes
 	for _, h := range stored.Holds {
 		s.holds[h.Host] = normalTime(h.Until)
@@ -300,7 +320,7 @@ func (s *Store) boundNode(k memoryKey) bool {
 	return slices.ContainsFunc(s.bindings.Bindings, func(b Binding) bool { return nodeOf(&b) == k })
 }
 
-func loadPolicyMemory(stored *storedState) PolicyMemory {
+func loadPolicyMemory(stored *storedState, bindings []Binding) PolicyMemory {
 	var out PolicyMemory
 	for id, ws := range stored.Wakes.Sessions {
 		// An earlier release kept a budget under any id a request named.
@@ -311,14 +331,31 @@ func loadPolicyMemory(stored *storedState) PolicyMemory {
 			out.Wakes.Sessions = setIn(out.Wakes.Sessions, id, append(out.Wakes.Sessions[id], Wake(w)))
 		}
 	}
+	// A thread's entry names no session; it was the budget of the one
+	// session that could be woken for the thread, so it goes to each session
+	// bound to the thread in that role, and with none it is dropped, as the
+	// daemon drops an unbound thread's.
+	waking := map[forge.ThreadRef][]string{}
+	for i := range bindings {
+		if b := &bindings[i]; b.Role == Owner {
+			waking[b.Thread] = append(waking[b.Thread], b.Session)
+		}
+	}
 	for _, tw := range stored.Wakes.Threads {
 		t := tw.Thread.ref()
-		if len(tw.At) > 0 {
-			out.Wakes.Threads = setIn(out.Wakes.Threads, t, append(out.Wakes.Threads[t], tw.At...))
+		if len(tw.At) == 0 {
+			continue
+		}
+		for _, id := range waking[t] {
+			k := WakeKey{Thread: t, Session: id}
+			out.Wakes.Threads = setIn(out.Wakes.Threads, k, append(slices.Clone(out.Wakes.Threads[k]), tw.At...))
 		}
 	}
 	for _, e := range stored.Wakes.Exempt {
-		out.Wakes.Exempt = setIn(out.Wakes.Exempt, e.Thread.ref(), e.At)
+		t := e.Thread.ref()
+		for _, id := range waking[t] {
+			out.Wakes.Exempt = setIn(out.Wakes.Exempt, WakeKey{Thread: t, Session: id}, e.At)
+		}
 	}
 	for _, p := range stored.Pushes {
 		out.Pushes = setIn(out.Pushes, Push{Host: p.Host, Path: p.Path, Login: p.Login}, p.At)

@@ -193,6 +193,14 @@ func (d *Daemon) moveSession(ctx context.Context, from, to string) {
 		}
 		return
 	}
+	d.moved(from, to)
+}
+
+// moved follows a move of from's records to to: from's budgets on each
+// thread go to to before its queue does, so the moved queue is judged
+// against them. d.bindMu must be held.
+func (d *Daemon) moved(from, to string) {
+	d.deps.Policy.MoveWakes(from, to, nil)
 	d.deps.Deliverer.Moved(from, to)
 }
 
@@ -213,7 +221,7 @@ func (d *Daemon) tryMove(ctx context.Context, from, to string) moveResult {
 	err := d.deps.Store.MoveSession(from, to)
 	switch {
 	case err == nil, errors.Is(err, registry.ErrNotDurable):
-		d.deps.Deliverer.Moved(from, to)
+		d.moved(from, to)
 		return moveDone
 	case errors.Is(err, registry.ErrSessionInUse), errors.Is(err, registry.ErrInvalid):
 		d.log.ErrorContext(ctx, "moving session records refused; their bindings can be moved with assign",
@@ -552,6 +560,7 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 	if resp := d.stored(ctx, d.deps.Store.Rebind(former.Thread, former.Session, body.Target)); !resp.OK {
 		return resp
 	}
+	d.deps.Policy.MoveWakes(former.Session, body.Target, &former.Thread)
 	d.dropQueued(ctx, former)
 	if err := d.tellBindingChanged(ctx, former); err != nil {
 		d.log.ErrorContext(ctx, "queueing binding change failed",

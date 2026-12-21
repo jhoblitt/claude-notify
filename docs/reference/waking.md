@@ -81,10 +81,10 @@ These are the `budgets` and `budget-floor` keys of the
 
 | Key | Default | Limits |
 |---|---|---|
-| `budgets.thread-per-hour` | 4 | wakes for one thread in an hour |
+| `budgets.thread-per-hour` | 4 | wakes for one session on one thread in an hour |
 | `budgets.session-per-hour` | 12 | wakes for one session in an hour |
 | `budgets.session-per-day` | 60 | wakes for one session in a day |
-| `budgets.exempt-window` | 6h | first close, merge or reopen per thread skips the hourly budgets |
+| `budgets.exempt-window` | 6h | first close, merge or reopen per thread and session skips the hourly budgets |
 | `budget-floor` | 2000 | GraphQL points left for the sessions' own use |
 
 Every value under `budgets`, `exempt-window` included, must be more than
