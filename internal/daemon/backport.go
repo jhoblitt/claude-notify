@@ -283,8 +283,8 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backpor
 		b = *existing
 		b.BackportOf, b.Basis = bp.Of, orig.basis
 	}
-	stored, final := d.storeInferred(ctx, b, attrs)
-	if final {
+	stored, holds := d.storeInferred(ctx, b, attrs)
+	if holds != scopeNone {
 		d.inf.backports[k] = true
 	}
 	switch {
@@ -300,9 +300,9 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backpor
 
 // leftAlone returns, in fixed words, why bp is not bound to session given
 // bs: another session is subscribed to it, the session has another binding
-// to it, or an opt-out is recorded for it; "" when none holds. existing is the
-// session's own subscriber binding to bp with no backport record, which gains
-// one and is not refused for an opt-out.
+// to it, or an opt-out of it holds for the session; "" when none holds.
+// existing is the session's own subscriber binding to bp with no backport
+// record, which gains one and is not refused for an opt-out.
 func (d *Daemon) leftAlone(bs []registry.Binding, bp forge.Derived, session string) (
 	existing *registry.Binding, reason string,
 ) {
@@ -320,7 +320,7 @@ func (d *Daemon) leftAlone(bs []registry.Binding, bp forge.Derived, session stri
 			return nil, "a session is subscribed to it or the session has a binding to it"
 		}
 	}
-	if existing == nil && d.deps.Store.OptedOut(bp.Ref) {
+	if existing == nil && d.deps.Store.OptedOut(session, bp.Ref) {
 		return nil, "it was unsubscribed"
 	}
 	return existing, ""

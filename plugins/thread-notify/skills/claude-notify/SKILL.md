@@ -99,10 +99,14 @@ binding command acts for that session.
   thread, whatever other sessions are bound to it.
 - `claude-notify watch REF`: this session becomes a watcher.
 - `claude-notify unsubscribe REF`: removes this session's binding and drops
-  the facts waiting for the thread. If this session was subscribed to it,
-  claude-notify binds it to no session by itself again unless its
-  repository is renamed; `subscribe` makes a subscriber again, and `watch`
-  can still add a watcher.
+  the facts waiting for the thread. An `unsubscribe` of a subscriber's
+  binding records an opt-out of the thread for the session whose binding it
+  removes: that session is not bound to the thread again without a command,
+  though another session still can be; a watcher's `unsubscribe` records
+  none. The session's own `subscribe` of the thread ends its opt-out; its
+  `watch` does not, and no other session's command ends it. The rest of the
+  rule is at
+  <https://github.com/jhoblitt/claude-notify/blob/main/docs/reference/binding.md#automatic-binding>.
 - `claude-notify mute REF`, `claude-notify unmute REF`: the thread stops, or
   starts again, waking this session; while muted, its facts wait for the
   next turn.

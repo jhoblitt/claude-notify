@@ -196,6 +196,26 @@ var _ = Describe("the plugin's skill", func() {
 		}
 	})
 
+	It("states what an unsubscribe records in the reference's own words", func() {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, "docs/reference/binding.md"))
+		Expect(err).NotTo(HaveOccurred())
+		reference := flat(string(raw))
+		for _, q := range []string{
+			"An `unsubscribe` of a subscriber's binding records an opt-out of the thread for the session whose " +
+				"binding it removes: that session is not bound to the thread again without a command, though another " +
+				"session still can be; a watcher's `unsubscribe` records none.",
+			"The session's own `subscribe` of the thread ends its opt-out; its `watch` does not, " +
+				"and no other session's command ends it.",
+		} {
+			Expect(reference).To(ContainSubstring(q), "the reference's binding.md")
+			Expect(skill).To(ContainSubstring(q), "the skill")
+		}
+		Expect(skill).To(ContainSubstring(
+			"<https://github.com/jhoblitt/claude-notify/blob/main/docs/reference/binding.md#automatic-binding>"),
+			"the skill links the rule's home")
+		Expect(reference).To(ContainSubstring("### Automatic binding"), "the anchor the skill links is the rule's home")
+	})
+
 	// No code gives this text: the pin keeps the rule from being dropped,
 	// since a debug line carries an error's own text.
 	It("counts every command's output at any log level, and the daemon's log, as data", func() {

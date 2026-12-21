@@ -146,6 +146,57 @@ var _ = Describe("a thread several sessions are subscribed to, over the real reg
 		Expect(frames()).To(Equal([]int{2, 2}))
 	})
 
+	It("leaves the other subscriber as it was when one unsubscribes: its binding, waiting fact, record, budget and "+
+		"waking, the opt-out holding for the one that left only", func(ctx SpecContext) {
+		w.budgets = policy.Budgets{ThreadPerHour: 2}
+		w.renewPolicy()
+		w.budgeted()
+		w.bindToy(sidA, 1)
+		w.bindToy(sidB, 1)
+		w.start()
+		w.cycle(ctx)
+		deckhand := forge.Actor{Login: "ishmael", Standing: "deckhand"}
+		var items []forge.Item
+		say := func(id string, a forge.Actor) {
+			w.clock.advance(time.Minute)
+			items = append(items, toyComment(id, a, w.clock.Now()))
+			w.show(1, "active", w.clock.Now(), items...)
+			w.cycle(ctx)
+		}
+
+		say("C_1", captain)
+		Expect(framesTo(sidA)).To(HaveLen(1))
+		Expect(framesTo(sidB)).To(HaveLen(1))
+		take(ctx, sidA, framesTo(sidA)[0])
+		take(ctx, sidB, framesTo(sidB)[0])
+		say("C_2", deckhand)
+		waiting := w.store.Pending(sidB)
+		Expect(waiting).To(ContainElement(HaveField("Wake", false)), "a fact that waits for B's next turn")
+		Expect(w.store.Pending(sidA)).NotTo(BeEmpty())
+		record, ok := w.store.Delivered(sidB, proposal(1))
+		Expect(ok).To(BeTrue())
+
+		Expect(w.d.Handle(ctx, request(control.OpUnbind, sidA, toyThreadBody(1, "")))).To(Equal(succeeded))
+
+		Expect(w.store.Bindings()).To(HaveExactElements(HaveField("Session", sidB)))
+		Expect(w.store.OptedOut(sidA, proposal(1))).To(BeTrue())
+		Expect(w.store.OptedOut(sidB, proposal(1))).To(BeFalse())
+		Expect(w.store.Pending(sidA)).To(BeEmpty())
+		Expect(w.store.Pending(sidB)).To(Equal(waiting))
+		after, ok := w.store.Delivered(sidB, proposal(1))
+		Expect(ok).To(BeTrue())
+		Expect(after).To(Equal(record))
+		Expect(prompted(ctx, sidB)).To(ContainSubstring("fleet/east!1 ("), "B's waiting fact at its next hook")
+		Expect(w.d.Handle(ctx, request(control.OpHook, sidB, daemon.HookBody{Event: deliver.EventStop})).OK).To(BeTrue())
+
+		say("C_3", captain)
+		Expect(framesTo(sidB)).To(HaveLen(2), "the next change wakes B, its thread budget's second wake")
+		take(ctx, sidB, framesTo(sidB)[1])
+		say("C_4", captain)
+		Expect(framesTo(sidB)).To(HaveLen(2), "B spent its two wakes on the thread this hour, one before A left")
+		Expect(framesTo(sidA)).To(HaveLen(1))
+	})
+
 	It("decides each subscriber through its own binding: a failing CI wakes only the one bound as committed to it",
 		func(ctx SpecContext) {
 			foreign := func(b *registry.Binding) { b.Own = false }

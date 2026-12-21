@@ -39,7 +39,7 @@ var _ = Describe("an error the daemon logs", func() {
 		}, registry.ErrInvalid),
 		Entry("inferring a binding to a thread with an opt-out", func() error {
 			Expect(s.Unbind("old", ref(1))).To(Succeed())
-			return s.Bind(binding("other", 1, registry.Subscriber))
+			return s.Bind(binding("old", 1, registry.Subscriber))
 		}, registry.ErrOptedOut),
 		Entry("unbinding a session not bound", func() error { return s.Unbind("other", ref(1)) }, registry.ErrNotBound),
 		Entry("moving a binding to the session that holds it", func() error { return s.Rebind(ref(1), "old", "old") }, registry.ErrInvalid),

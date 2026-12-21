@@ -298,9 +298,12 @@ func (d bindingsDoc) validateOptOuts() (index int, reason string) {
 	return -1, ""
 }
 
-// optedOut returns whether an opt-out of t is recorded, for any session.
-func (d bindingsDoc) optedOut(t forge.ThreadRef) bool {
-	return slices.ContainsFunc(d.OptOuts, func(o OptOut) bool { return o.Thread == t })
+// optedOut returns whether an opt-out of t holds for session: one recorded
+// for session or for every session.
+func (d bindingsDoc) optedOut(session string, t forge.ThreadRef) bool {
+	return slices.ContainsFunc(d.OptOuts, func(o OptOut) bool {
+		return o.Thread == t && (o.Session == "" || o.Session == session)
+	})
 }
 
 // Bindings returns every binding.
@@ -311,10 +314,12 @@ func (s *Store) Bindings() []Binding {
 }
 
 // Bind adds b, or replaces the binding b.Session already has to b.Thread,
-// whatever other sessions hold. It refuses a binding not made by a command
-// for a thread with an opt-out of any session; an explicit subscriber
-// binding clears every opt-out of the thread. A new binding has no delivered
-// record.
+// whatever other sessions hold. While an opt-out of the thread holds for
+// b.Session, it refuses to give the session a binding not made by a
+// command, though one of the same node the session already holds can still
+// be rewritten; an explicit subscriber binding clears b.Session's own
+// opt-out of the thread, never another session's or one of every session.
+// A new binding has no delivered record.
 func (s *Store) Bind(b Binding) error {
 	if !b.valid() {
 		return fmt.Errorf("binding a thread: %w", ErrInvalid)
@@ -323,12 +328,14 @@ func (s *Store) Bind(b Binding) error {
 	defer s.mu.Unlock()
 	doc := s.bindings.clone()
 	i := doc.find(b.Session, b.Thread)
-	if doc.optedOut(b.Thread) {
-		if !b.Explicit() {
+	if doc.optedOut(b.Session, b.Thread) {
+		switch {
+		case !b.Explicit() && (i < 0 || !sameNode(&doc.Bindings[i], &b)):
 			return fmt.Errorf("binding a thread: %w", ErrOptedOut)
-		}
-		if b.Role == Subscriber {
-			doc.OptOuts = slices.DeleteFunc(doc.OptOuts, func(o OptOut) bool { return o.Thread == b.Thread })
+		case b.Explicit() && b.Role == Subscriber:
+			doc.OptOuts = slices.DeleteFunc(doc.OptOuts, func(o OptOut) bool {
+				return o.Thread == b.Thread && o.Session == b.Session
+			})
 		}
 	}
 	if i >= 0 {
@@ -357,8 +364,7 @@ func (s *Store) Unbind(session string, t forge.ThreadRef) error {
 	if i < 0 {
 		return fmt.Errorf("unbinding a thread: %w", ErrNotBound)
 	}
-	covered := func(o OptOut) bool { return o.Thread == t && (o.Session == "" || o.Session == session) }
-	if doc.Bindings[i].Role == Subscriber && !slices.ContainsFunc(doc.OptOuts, covered) {
+	if doc.Bindings[i].Role == Subscriber && !doc.optedOut(session, t) {
 		doc.OptOuts = append(doc.OptOuts, OptOut{Thread: t, Session: session})
 	}
 	doc.Bindings = slices.Delete(doc.Bindings, i, i+1)
@@ -371,11 +377,13 @@ func (s *Store) Unbind(session string, t forge.ThreadRef) error {
 	return errors.Join(err, s.followBindings(delivered, s.pending))
 }
 
-// OptedOut reports whether an opt-out of t is recorded, for any session.
-func (s *Store) OptedOut(t forge.ThreadRef) bool {
+// OptedOut reports whether an opt-out of t holds for session: one its
+// unsubscribe recorded, or one of every session, which a file of an earlier
+// version holds. Asked for session "", it reports only the latter.
+func (s *Store) OptedOut(session string, t forge.ThreadRef) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.bindings.optedOut(t)
+	return s.bindings.optedOut(session, t)
 }
 
 // sameNode reports whether a and b bind the same subject: the same node id
@@ -445,10 +453,11 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	return errors.Join(err, s.followBindings(delivered, s.pending))
 }
 
-// MoveSession re-keys every binding, delivered record and pending fact of
-// session from to session to; pending facts already under to come first.
-// It is refused when both sessions have bindings of their own, and does
-// nothing when from has nothing.
+// MoveSession re-keys every binding, opt-out, delivered record and pending
+// fact of session from to session to; pending facts already under to come
+// first, and an opt-out to already holds of the same thread stays one. It is
+// refused when both sessions have bindings of their own, and does nothing
+// when from has nothing.
 //
 // bindings.yaml is written first and is the commit point. A crash before
 // state.yaml is written costs the session its delivered records for the
@@ -494,7 +503,8 @@ func (s *Store) MoveSession(from, to string) error {
 		pending[to] = slices.Concat(pending[to], facts)
 	}
 
-	if !fromBound {
+	optedOut := slices.ContainsFunc(s.bindings.OptOuts, func(o OptOut) bool { return o.Session == from })
+	if !fromBound && !optedOut {
 		if !stateMoved {
 			return nil
 		}
@@ -505,6 +515,18 @@ func (s *Store) MoveSession(from, to string) error {
 	for i := range doc.Bindings {
 		if doc.Bindings[i].Session == from {
 			doc.Bindings[i].Session = to
+		}
+	}
+	toHolds := map[forge.ThreadRef]bool{}
+	for _, o := range doc.OptOuts {
+		if o.Session == to {
+			toHolds[o.Thread] = true
+		}
+	}
+	doc.OptOuts = slices.DeleteFunc(doc.OptOuts, func(o OptOut) bool { return o.Session == from && toHolds[o.Thread] })
+	for i := range doc.OptOuts {
+		if doc.OptOuts[i].Session == from {
+			doc.OptOuts[i].Session = to
 		}
 	}
 	written, err := s.saveBindings(doc)

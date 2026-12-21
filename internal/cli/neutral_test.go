@@ -503,8 +503,8 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			Expect(cli.RunWith(ctx, edges, []string{"unsubscribe", "toy.test/fleet/east/harbor#5"}, nil,
 				&syncBuffer{}, &syncBuffer{})).To(Succeed())
 
-			Expect(store.OptedOut(ticket(5))).To(BeTrue())
-			Expect(store.OptedOut(proposal(5))).To(BeFalse())
+			Expect(store.OptedOut(sidA, ticket(5))).To(BeTrue())
+			Expect(store.OptedOut(sidA, proposal(5))).To(BeFalse())
 			Expect(bound()).To(ConsistOf(proposal(5)))
 			raw, err := os.ReadFile(bindingsFile())
 			Expect(err).NotTo(HaveOccurred())

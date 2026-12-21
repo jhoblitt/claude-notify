@@ -40,6 +40,11 @@ type inference struct {
 	round int
 	// settled holds the references inference has its answer for.
 	settled map[refKey]bool
+	// refused holds the references the created and committed rules refused
+	// a session for a reason of that session's own, its opt-out: the
+	// session is not tried again for the reference, which stays open to the
+	// others.
+	refused map[pairKey]bool
 	// retries holds the references whose last read failed.
 	retries map[refKey]retry
 	// reads counts the reads made for each winning session.
@@ -82,6 +87,7 @@ type touched struct {
 func newInference() inference {
 	return inference{
 		settled:      map[refKey]bool{},
+		refused:      map[pairKey]bool{},
 		retries:      map[refKey]retry{},
 		reads:        map[string]int{},
 		atCap:        map[string]bool{},
@@ -112,6 +118,26 @@ type refKey struct {
 func keyOf(r forge.ThreadRef) refKey {
 	return refKey{strings.ToLower(r.Host), strings.ToLower(r.Repo), r.Space, r.Number, r.Ident}
 }
+
+// pairKey is a reference as inference remembers it, for one session.
+type pairKey struct {
+	key     refKey
+	session string
+}
+
+// scope is whom an automatic path's answer about a thread holds for through
+// the daemon's run.
+type scope int
+
+const (
+	// scopeNone: nobody; the thread is judged again.
+	scopeNone scope = iota
+	// scopeSession: the session judged, whose own reason it is; the thread
+	// stays open to every other session.
+	scopeSession
+	// scopeThread: every session; the thread is settled.
+	scopeThread
+)
 
 func compareKeys(a, b refKey) int {
 	return cmp.Or(strings.Compare(a.host, b.host), strings.Compare(a.repo, b.repo),
@@ -296,7 +322,7 @@ func (d *Daemon) inferCreated(ctx context.Context, created map[string][]forge.Th
 			}
 			rd.read(c.host)
 			d.inf.reads[s]++
-			if det, ok := d.inferRead(ctx, c); ok && d.bindInferred(ctx, c, s, det) {
+			if det, ok := d.inferRead(ctx, c); ok && d.bindInferred(ctx, c, det) {
 				bs = d.deps.Store.Bindings()
 			}
 			if ctx.Err() != nil {
@@ -333,9 +359,11 @@ func (d *Daemon) readLinked(ctx context.Context) (map[string][]lookup.Reference,
 // queues returns, by winning session, the references the registered
 // sessions created that are due a read and that their host's provider finds
 // valid: those never read first, then those being retried, each in
-// reference order. A reference on a host in down is left for a later round,
-// neither read nor counted. It logs how many invalid references, those on a
-// host not in the table among them, the transcripts name.
+// reference order. A session the reference refused, or that opted out of it
+// under the transcript's name, is not among its claimants. A reference on a
+// host in down is left for a later round, neither read nor counted. It logs
+// how many invalid references, those on a host not in the table among them,
+// the transcripts name.
 func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRef, down map[*hostState]bool,
 ) map[string][]*candidate {
 	byKey := map[refKey]*candidate{}
@@ -358,7 +386,7 @@ func (d *Daemon) queues(ctx context.Context, created map[string][]forge.ThreadRe
 				continue
 			}
 			k := keyOf(r)
-			if d.inf.settled[k] {
+			if d.inf.settled[k] || d.inf.refused[pairKey{k, id}] || d.optedOut(id, r) != scopeNone {
 				continue
 			}
 			rt, retried := d.inf.retries[k]
@@ -551,71 +579,101 @@ func (d *Daemon) readFailed(ctx context.Context, c *candidate, thread slog.Attr)
 	}
 }
 
-// bindInferred binds session as a subscriber to det, under the binding lock and
-// the provider's name, unless the thread has a subscriber, the session already
-// has a binding to it, an opt-out is recorded under the provider's name or the
-// transcript's, or the session has reached its cap; it reports whether it
-// bound. d.cycleMu must be held.
-func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string, det forge.Detection) bool {
+// bindInferred binds det, under the binding lock and the provider's name, as
+// a subscriber to the first of c's claimants, the most recent first, that
+// claim and the store do not refuse, with the one read already made. A
+// refusal that holds for the thread settles c; one that holds for a claimant
+// alone is remembered for it, and c goes to the next claimant; a claimant at
+// its cap ends the pass, since its pull request is offered to no other
+// session. It reports whether it bound. d.cycleMu must be held.
+func (d *Daemon) bindInferred(ctx context.Context, c *candidate, det forge.Detection) bool {
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	bs := d.deps.Store.Bindings()
-	if !d.claimable(bs, det, c.ref, session) {
-		d.settle(c.key)
-		return false
+	for _, cl := range c.byRecency() {
+		switch d.claim(bs, det, c.ref, cl.session) {
+		case scopeThread:
+			d.settle(c.key)
+			return false
+		case scopeSession:
+			d.inf.refused[pairKey{c.key, cl.session}] = true
+			continue
+		}
+		if d.atCap(ctx, bs, cl.session) {
+			return false
+		}
+		attrs := []any{slog.String("session", cl.session), slog.String("thread", d.threadName(det.Ref))}
+		stored, holds := d.storeInferred(ctx, registry.Binding{
+			Thread:  det.Ref,
+			NodeID:  det.NodeID,
+			RepoID:  det.RepoID,
+			Kind:    det.Kind,
+			Own:     true,
+			Session: cl.session,
+			Role:    registry.Subscriber,
+			Origin:  registry.OriginTranscript,
+		}, attrs)
+		switch holds {
+		case scopeThread:
+			d.settle(c.key)
+		case scopeSession:
+			d.inf.refused[pairKey{c.key, cl.session}] = true
+			continue
+		}
+		if stored {
+			d.log.InfoContext(ctx, "session subscribed automatically", attrs...)
+		}
+		return stored
 	}
-	if d.atCap(ctx, bs, session) {
-		return false
-	}
-	attrs := []any{slog.String("session", session), slog.String("thread", d.threadName(det.Ref))}
-	stored, final := d.storeInferred(ctx, registry.Binding{
-		Thread:  det.Ref,
-		NodeID:  det.NodeID,
-		RepoID:  det.RepoID,
-		Kind:    det.Kind,
-		Own:     true,
-		Session: session,
-		Role:    registry.Subscriber,
-		Origin:  registry.OriginTranscript,
-	}, attrs)
-	if final {
-		d.settle(c.key)
-	}
-	if stored {
-		d.log.InfoContext(ctx, "session subscribed automatically", attrs...)
-	}
-	return stored
+	return false
 }
 
-// claimable reports whether session may be bound as a subscriber to det by
-// inference: no session is subscribed to it, session has no binding to it,
-// and no opt-out is recorded under the provider's name or ref, the
-// transcript's. bs is the bindings under d.bindMu.
-func (d *Daemon) claimable(bs []registry.Binding, det forge.Detection, ref forge.ThreadRef, session string) bool {
+// claim returns whom a refusal to bind session automatically, as a
+// subscriber, to det holds for: the thread when a session is subscribed to
+// it or session has another binding to it, else whom optedOut finds an
+// opt-out under the provider's name or ref, the transcript's, holds for;
+// scopeNone when nothing refuses it. bs is the bindings under d.bindMu.
+func (d *Daemon) claim(bs []registry.Binding, det forge.Detection, ref forge.ThreadRef, session string) scope {
 	k := keyNode(det.Ref.Host, det.NodeID)
-	return !slices.ContainsFunc(bs, func(b registry.Binding) bool {
+	if slices.ContainsFunc(bs, func(b registry.Binding) bool {
 		return boundNode(&b) == k && (b.Role == registry.Subscriber || b.Session == session)
-	}) && !d.deps.Store.OptedOut(det.Ref) && !d.deps.Store.OptedOut(ref)
+	}) {
+		return scopeThread
+	}
+	return d.optedOut(session, det.Ref, ref)
 }
 
-// storeInferred stores b, a binding inference made, and logs every answer but
-// success. It reports whether b took effect, and whether the answer is final: a
-// binding refused for an opt-out is not tried again, while one the store
-// failed to write is.
-func (d *Daemon) storeInferred(ctx context.Context, b registry.Binding, attrs []any) (stored, final bool) {
+// optedOut returns whom an opt-out recorded under any of names holds for:
+// every session, when one of every session is; session alone, when only its
+// own is; scopeNone when neither is.
+func (d *Daemon) optedOut(session string, names ...forge.ThreadRef) scope {
+	switch {
+	case slices.ContainsFunc(names, func(t forge.ThreadRef) bool { return d.deps.Store.OptedOut("", t) }):
+		return scopeThread
+	case slices.ContainsFunc(names, func(t forge.ThreadRef) bool { return d.deps.Store.OptedOut(session, t) }):
+		return scopeSession
+	}
+	return scopeNone
+}
+
+// storeInferred stores b, a binding an automatic path made, and logs every
+// answer but success. It reports whether b took effect, and whom the answer
+// holds for: the thread once b is stored; b's session alone when its opt-out
+// refused b; nobody when the store failed to write it, which is tried again.
+func (d *Daemon) storeInferred(ctx context.Context, b registry.Binding, attrs []any) (stored bool, holds scope) {
 	defer func() { d.noteBound(stored, b) }()
 	err := d.deps.Store.Bind(b)
 	switch {
 	case err == nil:
-		return true, true
+		return true, scopeThread
 	case errors.Is(err, registry.ErrNotDurable):
 		d.log.WarnContext(ctx, "inferred binding written but not synced", attrs...)
-		return true, true
+		return true, scopeThread
 	case errors.Is(err, registry.ErrOptedOut):
 		d.log.DebugContext(ctx, "inferred binding refused", append(attrs, slog.Any("error", err))...)
-		return false, true
+		return false, scopeSession
 	}
 	d.log.ErrorContext(ctx, "storing an inferred binding failed; trying again next round", attrs...)
 	d.log.DebugContext(ctx, "storing an inferred binding", append(attrs, slog.Any("error", err))...)
-	return false, false
+	return false, scopeNone
 }

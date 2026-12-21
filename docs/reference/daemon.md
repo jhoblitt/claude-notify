@@ -54,16 +54,33 @@ session that registered since holds that process id or socket: until then
 the session is not registered, and the daemon reads the listing again at
 each sweep and at each `status`. A registration the listing does not confirm
 is dropped; a listing that cannot be read confirms and drops nothing. A
-session's next hook registers it as before, whatever the file held. A
-`/clear` in a session while the daemon is down, or before its kept
-registration is confirmed, leaves the old session's bindings under its old
-id: `status` shows that id as `not registered
-(bindings can be moved with assign)`, and `claude-notify assign REF NEW
---from OLD` moves each binding to the new id. A file
+session's next hook registers it as before, whatever the file held. A file
 that is not a regular file of yours with mode 0600, in a directory of yours
 that no one else may enter, or that does not read as this version's, is
 removed with the warning `session registrations file did not load; removed`,
 and the daemon starts with no registrations.
+
+A `/clear` gives a session a new id, and the session-start hook it then runs
+registers that id. When the hook names the session's messaging socket, whose
+name gives the session's process id, and the daemon holds a registration of
+that process under another id, it moves that id's records to the new one:
+its bindings and opt-outs, what it was last told about each thread, the
+facts waiting for it or in a digest it had not completed, which all wait
+again, and the wakes it spent on each thread and its last exempt wake on
+each, as [Budgets](waking.md#budgets) counts them; its wakes counted against
+`budgets.session-per-hour` and `budgets.session-per-day` stay with the old
+id. The move is refused when both ids hold bindings, and the daemon logs
+`moving session records refused; their bindings can be moved with assign`; a
+move that could not be written is tried again at each sweep. When the daemon
+holds no such registration, as after a `/clear` made while the daemon is
+down or before the session's kept registration is confirmed, nothing moves:
+`status` shows the old id as
+`not registered (bindings can be moved with assign)`, and
+`claude-notify assign REF NEW --from OLD` moves each binding to the new id.
+Since an `assign` ends no opt-out (see
+[Binding threads](binding.md#binding-threads)), an opt-out recorded for the
+old id stays with it: the new session can be bound to that opt-out's thread
+again without a command.
 
 With more than one host, each host's reads in a sweep end at a deadline of
 `sweep-timeout` divided by twice the number of hosts, so one slow host costs
@@ -236,11 +253,9 @@ what an automatic binding rests on (on a backport, `committed` or
 and wherever the files hold one, is its `host`, its `repo`, its `space` when
 it has one, and its `number`, or in its place an `ident` for a subject its
 host names by an identifier, which no host of this release does. An opt-out
-is a thread's keys and the `session` whose `unsubscribe` of a binding a
-change can wake recorded it (an opt-out an earlier version wrote names
-none). This release holds every opt-out for the whole thread, whatever
-session it names: no session is bound to that thread without a command while
-it stands. How a rename of the thread's repository ends it is in
+is a thread's keys and the `session` it is for, which one an earlier version
+wrote leaves out; what records an opt-out, whom it holds for, and how a
+rename of the thread's repository ends it, are in
 [Automatic binding](binding.md#automatic-binding).
 
 `bindings.yaml` is written whenever a binding changes. `state.yaml` is
@@ -492,15 +507,17 @@ A `bindings.yaml` at version 3, as earlier releases wrote it, is read with
 the keys and rules version 3 had: `role: owner` is the role this version
 writes as `role: subscriber`; `explicit: true` is `origin: command` and
 `explicit: false` an origin not recorded; `backport_basis` is `basis`; and
-each opt-out holds for every session. A key version 4 added (`origin`,
-`basis`, a thread's `ident`, an opt-out's `session`) does not load there,
-as an unknown key, nor does a role other than `owner` or `watcher` (`the
-role is not one this version of the file holds`), a second `owner` of a
-thread, or a `backport_basis` other than `committed` or `assigned` or
-without `backport_of`. A `state.yaml` at version 4 recorded a thread's
-wakes and exemption without the session that spent them: each goes to every
-session bound to that thread then in the role a change wakes, and is
-dropped when there is none (the thread is no longer bound, or bound only by
+an opt-out names no session, as
+[Automatic binding](binding.md#automatic-binding) says of one an earlier
+release recorded. A key version 4 added (`origin`, `basis`, a thread's
+`ident`, an opt-out's `session`) does not load there, as an unknown key, nor
+does a role other than `owner` or `watcher`
+(`the role is not one this version of the file holds`), a second `owner` of
+a thread, or a `backport_basis` other than `committed` or `assigned` or
+without `backport_of`. A `state.yaml` at version 4 recorded a thread's wakes
+and exemption without the session that spent them: each goes to every
+session bound to that thread then in the role a change wakes, and is dropped
+when there is none (the thread is no longer bound, or bound only by
 watchers); a `session` or an `ident` does not load there. A `state.yaml` at
 version 3, as v0.13.0 to v0.14.0 wrote it, is read as one with nothing
 learned. Neither file is rewritten at open for its version alone:
@@ -524,9 +541,10 @@ unit, `systemctl --user stop claude-notify`), then:
   a watcher. Change each `origin: command` to `explicit: true` and remove
   every other `origin:` line; on a binding with a `backport_of:` line rename
   `basis:` to `backport_basis:`, and remove a `basis:` line from any other;
-  and remove the `session:` line of each opt-out, which holds for every
-  session there as it does here. No `ident:` line and no `origin: fork` can
-  be there, since no host of this release makes one.
+  and remove the `session:` line of each opt-out, which makes it an opt-out
+  of every session (see [Automatic binding](binding.md#automatic-binding)).
+  No `ident:` line and no `origin: fork` can be there, since no host of this
+  release makes one.
 - In `state.yaml`, change `version: 5` to `version: 4` and remove the
   `threads` and `exempt` lists under `wakes`, which costs each thread's
   wake budget and exemption: they start afresh.

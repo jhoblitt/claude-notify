@@ -71,7 +71,7 @@ var _ = Describe("bindings.yaml at each version", func() {
 
 		Expect(s.Bindings()).To(Equal([]registry.Binding{goldenSubscriber(), goldenWatcher()}),
 			"explicit: true is made by a command; explicit: false is of an unknown origin")
-		Expect(s.OptedOut(ref(2))).To(BeTrue())
+		Expect(s.OptedOut("", ref(2))).To(BeTrue())
 		Expect(string(readFile(path))).To(Equal(v3()), "opening writes nothing")
 
 		Expect(s.Bind(binding("s1", 3, registry.Subscriber))).To(Succeed())
@@ -81,8 +81,8 @@ var _ = Describe("bindings.yaml at each version", func() {
 		Expect(string(readFile(path))).To(Equal(goldenBindings()))
 		r := open(dir)
 		Expect(r.Bindings()).To(Equal([]registry.Binding{goldenSubscriber(), goldenWatcher(), goldenBackport()}))
-		Expect(r.OptedOut(ref(2))).To(BeTrue(), "the opt-out of every session")
-		Expect(r.OptedOut(ref(3))).To(BeTrue(), "the opt-out of s1")
+		Expect(r.OptedOut("", ref(2))).To(BeTrue(), "the opt-out of every session")
+		Expect(r.OptedOut("s1", ref(3))).To(BeTrue(), "the opt-out of s1")
 	})
 
 	It("reads a version 3 backport_basis as the binding's basis", func() {
@@ -198,7 +198,7 @@ var _ = Describe("bindings.yaml at each version", func() {
 		watcher.Own = false
 		r := open(dir)
 		Expect(r.Bindings()).To(Equal([]registry.Binding{a, watcher}))
-		Expect(r.OptedOut(ref(2))).To(BeTrue())
+		Expect(r.OptedOut("", ref(2))).To(BeTrue())
 	})
 
 	It("holds a thread named by an identifier, with no number", func() {
@@ -217,8 +217,8 @@ var _ = Describe("bindings.yaml at each version", func() {
 		Expect(raw).To(ContainSubstring("    space: notice\n    ident: n-1\n    session: s1\n"), "the opt-out")
 		Expect(raw).NotTo(ContainSubstring("number: 0"))
 		r := open(dir)
-		Expect(r.OptedOut(b.Thread)).To(BeTrue())
-		Expect(r.OptedOut(forge.ThreadRef{Host: "toy.test", Repo: "fleet/east/harbor", Space: "notice", Ident: "n-2"})).
+		Expect(r.OptedOut("s1", b.Thread)).To(BeTrue())
+		Expect(r.OptedOut("s1", forge.ThreadRef{Host: "toy.test", Repo: "fleet/east/harbor", Space: "notice", Ident: "n-2"})).
 			To(BeFalse())
 	})
 })
@@ -313,16 +313,102 @@ var _ = Describe("opt-outs", func() {
 		s = open(dir)
 	})
 
-	It("are recorded for the session whose subscriber binding is unbound, and hold for any session", func() {
+	// explicit is session's binding to thread n made by a command, in role.
+	explicit := func(session string, n int, role registry.Role) registry.Binding {
+		b := binding(session, n, role)
+		b.Origin = registry.OriginCommand
+		return b
+	}
+
+	It("are recorded for the session whose subscriber binding is unbound, and hold for that session only", func() {
 		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 
 		Expect(s.Unbind("s1", ref(1))).To(Succeed())
 
 		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).
 			To(HaveSuffix("opt_outs:\n  - host: github.com\n    repo: octo/repo\n    number: 1\n    session: s1\n"))
-		Expect(s.OptedOut(ref(1))).To(BeTrue())
-		Expect(s.Bind(binding("s2", 1, registry.Subscriber))).To(MatchError(registry.ErrOptedOut),
-			"a binding not made by a command, for another session")
+		Expect(s.OptedOut("s1", ref(1))).To(BeTrue())
+		Expect(s.OptedOut("s2", ref(1))).To(BeFalse())
+		Expect(s.OptedOut("", ref(1))).To(BeFalse(), "no opt-out of every session")
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(MatchError(registry.ErrOptedOut),
+			"a binding not made by a command, for the session that opted out")
+		Expect(s.Bind(binding("s2", 1, registry.Subscriber))).To(Succeed(), "the same, for another session")
+	})
+
+	It("leave every other session's binding, delivered record and pending facts as they were", func() {
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
+		Expect(s.Bind(binding("s2", 1, registry.Subscriber))).To(Succeed())
+		for _, id := range []string{"s1", "s2"} {
+			Expect(s.SetDelivered(id, ref(1), fullDelivered())).To(Succeed())
+			Expect(s.SetPending(id, facts())).To(Succeed())
+		}
+
+		Expect(s.Unbind("s1", ref(1))).To(Succeed())
+
+		for _, st := range []*registry.Store{s, open(dir)} {
+			Expect(st.Bindings()).To(Equal([]registry.Binding{binding("s2", 1, registry.Subscriber)}))
+			got, ok := st.Delivered("s2", ref(1))
+			Expect(ok).To(BeTrue())
+			Expect(got).To(Equal(fullDelivered()))
+			Expect(st.Pending("s2")).To(Equal(facts()))
+			Expect(st.OptedOut("s1", ref(1))).To(BeTrue())
+			Expect(st.OptedOut("s2", ref(1))).To(BeFalse())
+		}
+	})
+
+	It("are cleared by the session's own subscribe only: never by its watch, nor by another session's command",
+		func() {
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
+			Expect(s.Unbind("s1", ref(1))).To(Succeed())
+
+			Expect(s.Bind(explicit("s2", 1, registry.Subscriber))).To(Succeed())
+			Expect(s.Bind(explicit("s3", 1, registry.Watcher))).To(Succeed())
+			Expect(s.Bind(explicit("s1", 1, registry.Watcher))).To(Succeed())
+			Expect(s.OptedOut("s1", ref(1))).To(BeTrue(), "after another's subscribe, another's watch and its own watch")
+
+			Expect(s.Bind(explicit("s1", 1, registry.Subscriber))).To(Succeed())
+			Expect(s.OptedOut("s1", ref(1))).To(BeFalse())
+			Expect(open(dir).OptedOut("s1", ref(1))).To(BeFalse(), "after reopen")
+		})
+
+	It("of two sessions on one thread are cleared one at a time, each by its own session's subscribe", func() {
+		for _, id := range []string{"s1", "s2"} {
+			Expect(s.Bind(binding(id, 1, registry.Subscriber))).To(Succeed())
+			Expect(s.Unbind(id, ref(1))).To(Succeed())
+		}
+
+		Expect(s.Bind(explicit("s1", 1, registry.Subscriber))).To(Succeed())
+
+		Expect(s.OptedOut("s1", ref(1))).To(BeFalse())
+		Expect(s.OptedOut("s2", ref(1))).To(BeTrue())
+		r := open(dir)
+		Expect(r.OptedOut("s1", ref(1))).To(BeFalse(), "after reopen")
+		Expect(r.Bind(binding("s2", 1, registry.Subscriber))).To(MatchError(registry.ErrOptedOut), "after reopen")
+	})
+
+	It("read from version 3 hold for every session; a subscribe clears only the subscriber's own", func() {
+		Expect(os.WriteFile(filepath.Join(dir, "bindings.yaml"), readFile(filepath.Join("testdata", "bindings.v3.yaml")),
+			0o600)).To(Succeed())
+		release()
+		s = open(dir)
+		for _, id := range []string{"", "s1", "s2", "s9"} {
+			Expect(s.OptedOut(id, ref(2))).To(BeTrue(), "session %q", id)
+		}
+		for _, id := range []string{"s1", "s9"} {
+			Expect(s.Bind(binding(id, 2, registry.Subscriber))).To(MatchError(registry.ErrOptedOut), "session %s", id)
+		}
+		Expect(s.Bind(binding("s1", 3, registry.Subscriber))).To(Succeed())
+		Expect(s.Unbind("s1", ref(3))).To(Succeed())
+
+		Expect(s.Bind(explicit("s2", 2, registry.Subscriber))).To(Succeed())
+		Expect(s.Bind(explicit("s1", 3, registry.Subscriber))).To(Succeed())
+
+		for _, st := range []*registry.Store{s, open(dir)} {
+			Expect(st.OptedOut("s2", ref(2))).To(BeTrue(), "the opt-out of every session stays")
+			Expect(st.OptedOut("s1", ref(3))).To(BeFalse(), "the subscriber's own is cleared")
+		}
+		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).
+			To(HaveSuffix("opt_outs:\n  - host: github.com\n    repo: octo/repo\n    number: 2\n"))
 	})
 
 	It("are not recorded when a watcher binding is unbound", func() {
@@ -330,7 +416,7 @@ var _ = Describe("opt-outs", func() {
 
 		Expect(s.Unbind("s1", ref(1))).To(Succeed())
 
-		Expect(s.OptedOut(ref(1))).To(BeFalse())
+		Expect(s.OptedOut("s1", ref(1))).To(BeFalse())
 		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).To(HaveSuffix("opt_outs: []\n"))
 	})
 

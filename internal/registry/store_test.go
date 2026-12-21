@@ -182,7 +182,7 @@ var _ = Describe("Store", func() {
 	It("opens an empty store in a directory that does not exist yet", func() {
 		s := open(dir)
 		Expect(s.Bindings()).To(BeEmpty())
-		Expect(s.OptedOut(ref(1))).To(BeFalse())
+		Expect(s.OptedOut("s1", ref(1))).To(BeFalse())
 		Expect(s.Pending("s1")).To(BeEmpty())
 		Expect(dir).To(BeADirectory())
 	})
@@ -411,8 +411,8 @@ var _ = Describe("Store", func() {
 
 		r := open(dir)
 		Expect(r.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
-		Expect(r.OptedOut(ref(2))).To(BeTrue(), "thread %s", ref(2))
-		Expect(r.OptedOut(ref(1))).To(BeFalse(), "thread %s", ref(1))
+		Expect(r.OptedOut("s1", ref(2))).To(BeTrue(), "thread %s", ref(2))
+		Expect(r.OptedOut("s1", ref(1))).To(BeFalse(), "thread %s", ref(1))
 		got, ok := r.Delivered("s1", ref(1))
 		Expect(ok).To(BeTrue())
 		Expect(got).To(Equal(fullDelivered()))
@@ -657,7 +657,7 @@ var _ = Describe("Store", func() {
 				Expect(s.SetDelivered(session, ref(1), fullDelivered())).To(Succeed())
 				Expect(s.SetPending(session, facts())).To(Succeed())
 				_ = s.Bindings()
-				_ = s.OptedOut(ref(1))
+				_ = s.OptedOut(session, ref(1))
 			})
 		}
 		wg.Wait()

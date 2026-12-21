@@ -3,6 +3,7 @@ package registry_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -118,25 +119,52 @@ var _ = Describe("Bindings", func() {
 			Expect(s.Unbind("s1", ref(1))).To(Succeed())
 		})
 
-		It("refuses an inferred binding", func() {
-			Expect(s.Bind(binding("s2", 1, registry.Subscriber))).To(MatchError(registry.ErrOptedOut))
+		It("refuses an inferred binding for the session that opted out, and makes one for another", func() {
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(MatchError(registry.ErrOptedOut))
 			Expect(s.Bindings()).To(BeEmpty())
-			Expect(s.OptedOut(ref(1))).To(BeTrue())
+			Expect(s.OptedOut("s1", ref(1))).To(BeTrue())
+
+			Expect(s.Bind(binding("s2", 1, registry.Subscriber))).To(Succeed())
+			Expect(s.OptedOut("s1", ref(1))).To(BeTrue(), "another session's binding leaves the opt-out")
 		})
 
-		It("clears the opt-out for an explicit subscriber binding", func() {
-			b := binding("s2", 1, registry.Subscriber)
+		It("clears the opt-out for the session's own explicit subscriber binding", func() {
+			b := binding("s1", 1, registry.Subscriber)
 			b.Origin = registry.OriginCommand
 			Expect(s.Bind(b)).To(Succeed())
-			Expect(s.OptedOut(ref(1))).To(BeFalse())
-			Expect(open(dir).OptedOut(ref(1))).To(BeFalse(), "after reopen")
+			Expect(s.OptedOut("s1", ref(1))).To(BeFalse())
+			Expect(open(dir).OptedOut("s1", ref(1))).To(BeFalse(), "after reopen")
 		})
 
-		It("keeps the opt-out for an explicit watcher binding", func() {
-			b := binding("s2", 1, registry.Watcher)
+		It("keeps the opt-out for the session's explicit watcher binding", func() {
+			b := binding("s1", 1, registry.Watcher)
 			b.Origin = registry.OriginCommand
 			Expect(s.Bind(b)).To(Succeed())
-			Expect(s.OptedOut(ref(1))).To(BeTrue())
+			Expect(s.OptedOut("s1", ref(1))).To(BeTrue())
+		})
+
+		It("lets the session rewrite an automatic binding it already holds, keeping its opt-out", func() {
+			Expect(s.Bind(binding("s2", 1, registry.Subscriber))).To(Succeed())
+			Expect(s.Rebind(ref(1), "s2", "s1")).To(Succeed())
+			held := binding("s1", 1, registry.Subscriber)
+
+			for _, muted := range []bool{true, false} {
+				held.Muted = muted
+				Expect(s.Bind(held)).To(Succeed(), "muted %t", muted)
+				Expect(s.Bindings()).To(Equal([]registry.Binding{held}))
+			}
+			Expect(s.OptedOut("s1", ref(1))).To(BeTrue())
+			Expect(open(dir).OptedOut("s1", ref(1))).To(BeTrue(), "after reopen")
+		})
+
+		It("refuses an automatic binding in place of one the session holds under the name of another node", func() {
+			other := binding("s1", 1, registry.Watcher)
+			other.NodeID, other.Origin = "PR_other", registry.OriginCommand
+			Expect(s.Bind(other)).To(Succeed())
+
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(MatchError(registry.ErrOptedOut))
+			Expect(s.Bindings()).To(Equal([]registry.Binding{other}))
+			Expect(s.OptedOut("s1", ref(1))).To(BeTrue())
 		})
 	})
 
@@ -151,9 +179,9 @@ var _ = Describe("Bindings", func() {
 		It("removes the binding and records an opt-out that survives a reopen", func() {
 			Expect(s.Unbind("s1", ref(1))).To(Succeed())
 			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s2", 1, registry.Watcher)}))
-			Expect(s.OptedOut(ref(1))).To(BeTrue())
+			Expect(s.OptedOut("s1", ref(1))).To(BeTrue())
 
-			Expect(open(dir).OptedOut(ref(1))).To(BeTrue(), "after reopen")
+			Expect(open(dir).OptedOut("s1", ref(1))).To(BeTrue(), "after reopen")
 		})
 
 		It("keeps the session's pending facts and drops its delivered record", func() {
@@ -166,15 +194,15 @@ var _ = Describe("Bindings", func() {
 		It("records no opt-out when a watcher leaves", func() {
 			Expect(s.Unbind("s2", ref(1))).To(Succeed())
 			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Subscriber)}))
-			Expect(s.OptedOut(ref(1))).To(BeFalse())
-			Expect(open(dir).OptedOut(ref(1))).To(BeFalse(), "after reopen")
+			Expect(s.OptedOut("s2", ref(1))).To(BeFalse())
+			Expect(open(dir).OptedOut("s2", ref(1))).To(BeFalse(), "after reopen")
 		})
 
 		It("refuses a thread the session is not bound to and records no opt-out", func() {
 			Expect(s.Unbind("s3", ref(1))).To(MatchError(registry.ErrNotBound))
 			Expect(s.Unbind("s1", ref(2))).To(MatchError(registry.ErrNotBound))
-			Expect(s.OptedOut(ref(1))).To(BeFalse())
-			Expect(s.OptedOut(ref(2))).To(BeFalse())
+			Expect(s.OptedOut("s1", ref(1))).To(BeFalse())
+			Expect(s.OptedOut("s1", ref(2))).To(BeFalse())
 		})
 	})
 
@@ -243,8 +271,8 @@ var _ = Describe("Bindings", func() {
 
 				for _, st := range []*registry.Store{s, open(dir)} {
 					Expect(st.Bindings()).To(ConsistOf(binding("s1", 1, registry.Subscriber), elsewhere()))
-					Expect(st.OptedOut(ref(1))).To(BeFalse())
-					Expect(st.OptedOut(name)).To(BeFalse())
+					Expect(st.OptedOut("s1", ref(1))).To(BeFalse())
+					Expect(st.OptedOut("s1", name)).To(BeFalse())
 					got, ok := st.Delivered("s1", ref(1))
 					Expect(ok).To(BeTrue(), "the delivered record of the session moved to is kept")
 					Expect(got).To(Equal(fullDelivered()))
@@ -265,8 +293,8 @@ var _ = Describe("Bindings", func() {
 
 			for _, st := range []*registry.Store{s, open(dir)} {
 				Expect(st.Bindings()).To(Equal([]registry.Binding{binding("s2", 1, registry.Subscriber)}))
-				Expect(st.OptedOut(ref(1))).To(BeFalse())
-				Expect(st.OptedOut(renamed())).To(BeFalse())
+				Expect(st.OptedOut("s1", ref(1))).To(BeFalse())
+				Expect(st.OptedOut("s1", renamed())).To(BeFalse())
 				for _, name := range []forge.ThreadRef{ref(1), renamed()} {
 					_, ok := st.Delivered("s1", name)
 					Expect(ok).To(BeFalse(), "the moved-from session's record under %s", name.Repo)
@@ -419,6 +447,43 @@ var _ = Describe("Bindings", func() {
 			Expect(s.MoveSession("old", "other")).To(MatchError(registry.ErrSessionInUse))
 			Expect(s.Bindings()).To(HaveLen(3))
 			Expect(s.Pending("old")).To(Equal(facts()))
+		})
+
+		It("carries the session's opt-outs to the new id, keeping one the new id already holds for the thread "+
+			"as one, and leaves every other session's", func() {
+			for _, b := range []registry.Binding{
+				binding("old", 4, registry.Subscriber), binding("old", 5, registry.Subscriber),
+				binding("new", 5, registry.Subscriber), binding("other", 4, registry.Subscriber),
+			} {
+				Expect(s.Bind(b)).To(Succeed())
+				Expect(s.Unbind(b.Session, b.Thread)).To(Succeed())
+			}
+
+			Expect(s.MoveSession("old", "new")).To(Succeed())
+
+			for _, st := range []*registry.Store{s, open(dir)} {
+				Expect(st.OptedOut("new", ref(4))).To(BeTrue())
+				Expect(st.OptedOut("new", ref(5))).To(BeTrue())
+				Expect(st.OptedOut("old", ref(4))).To(BeFalse())
+				Expect(st.OptedOut("old", ref(5))).To(BeFalse())
+				Expect(st.OptedOut("other", ref(4))).To(BeTrue())
+				Expect(st.OptedOut("other", ref(5))).To(BeFalse())
+			}
+			_, optOuts, ok := strings.Cut(string(readFile(filepath.Join(dir, "bindings.yaml"))), "\nopt_outs:\n")
+			Expect(ok).To(BeTrue())
+			Expect(strings.Count(optOuts, "    session: new\n")).To(Equal(2), "one opt-out each of threads 4 and 5")
+		})
+
+		It("carries the opt-outs of a session that holds no binding", func() {
+			Expect(s.Bind(binding("gone", 4, registry.Subscriber))).To(Succeed())
+			Expect(s.Unbind("gone", ref(4))).To(Succeed())
+
+			Expect(s.MoveSession("gone", "new")).To(Succeed())
+
+			for _, st := range []*registry.Store{s, open(dir)} {
+				Expect(st.OptedOut("new", ref(4))).To(BeTrue())
+				Expect(st.OptedOut("gone", ref(4))).To(BeFalse())
+			}
 		})
 
 		It("refuses an empty id", func() {

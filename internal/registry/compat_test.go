@@ -153,7 +153,7 @@ var _ = Describe("converting a state directory an earlier release wrote in JSON"
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
 		Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
-		Expect(s.OptedOut(ref(2))).To(BeTrue(), "thread %s", ref(2))
+		Expect(s.OptedOut("", ref(2))).To(BeTrue(), "thread %s", ref(2))
 		got, ok := s.Delivered("s1", ref(1))
 		Expect(ok).To(BeTrue())
 		Expect(got).To(Equal(fullDelivered()))
@@ -209,7 +209,7 @@ var _ = Describe("converting a state directory an earlier release wrote in JSON"
 
 		Expect(rec).To(Equal(registry.Recovery{Migrated: true}))
 		Expect(s.Bindings()).To(Equal([]registry.Binding{toyBinding("s1", "change", registry.Subscriber)}))
-		Expect(s.OptedOut(toyRef("issue"))).To(BeTrue())
+		Expect(s.OptedOut("", toyRef("issue"))).To(BeTrue())
 		Expect(s.Pending("s1")).To(Equal([]differ.Fact{{Kind: differ.StateChanged, Thread: toyRef("change"), Value: "done"}}))
 		r := open(dir)
 		Expect(r.Bindings()).To(Equal(s.Bindings()), "the YAML holds what was converted")
@@ -261,14 +261,14 @@ var _ = Describe("two threads differing only in space", func() {
 		Expect(got).To(Equal(closed), "the change's record")
 
 		Expect(r.Unbind("s1", issue.Thread)).To(Succeed())
-		Expect(r.OptedOut(issue.Thread)).To(BeTrue(), "the issue is opted out")
-		Expect(r.OptedOut(change.Thread)).To(BeFalse(), "the change is not")
+		Expect(r.OptedOut("s1", issue.Thread)).To(BeTrue(), "the issue is opted out")
+		Expect(r.OptedOut("s1", change.Thread)).To(BeFalse(), "the change is not")
 		Expect(r.Unbind("s1", change.Thread)).To(Succeed())
 
 		o := open(dir)
 		Expect(o.Bindings()).To(BeEmpty())
-		Expect(o.OptedOut(issue.Thread)).To(BeTrue(), "issue after reopen")
-		Expect(o.OptedOut(change.Thread)).To(BeTrue(), "change after reopen")
-		Expect(o.OptedOut(toyRef(""))).To(BeFalse(), "no space")
+		Expect(o.OptedOut("s1", issue.Thread)).To(BeTrue(), "issue after reopen")
+		Expect(o.OptedOut("s1", change.Thread)).To(BeTrue(), "change after reopen")
+		Expect(o.OptedOut("s1", toyRef(""))).To(BeFalse(), "no space")
 	})
 })

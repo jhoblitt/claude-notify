@@ -58,7 +58,8 @@ digest. The session it moved from is left no binding of the thread: one it
 held under another name is removed too, recording no opt-out. It is told
 that it is no longer bound to the thread, and the facts waiting for it about
 the thread are dropped. Naming as SESSION the session that holds the binding
-changes nothing.
+changes nothing. An `assign` ends no opt-out, SESSION's or the moved-from
+session's.
 
 A binding for a session id that is not registered with the daemon is
 made, with a note: it takes effect when that session next runs a hook or
@@ -84,17 +85,36 @@ facts and no binding`.
 An automatic binding is one made without a command, by any of the ways this
 section gives; this reference also calls it inferred.
 
+An `unsubscribe` of a subscriber's binding records an opt-out of the thread
+for the session whose binding it removes: that session is not bound to the
+thread again without a command, though another session still can be; a
+watcher's `unsubscribe` records none. Where the transcripts, a tool's result
+or your commits would bind a pull request or merge request to a session that
+opted out of it, that session is passed over, and it goes to the session
+that way would choose next; a backport goes only as the paragraphs on
+backports below say. The session's own `subscribe` of the thread ends its
+opt-out; its `watch` does not, and no other session's command ends it. A
+`/clear` carries the session's opt-outs to its new id when it moves the
+session's records (see [The daemon](daemon.md#the-daemon)). An opt-out an
+earlier release recorded names no session and holds for every session: while
+it stands, no session is bound to the thread without a command, and no
+command ends it. An opt-out is of the thread under the name it had when it
+was recorded, and holds wherever the session's transcript, its tool's result
+or the host gives that name; after a rename of the thread's repository,
+where they give only the new name, it does not, and the session can be bound
+to the thread again without a command.
+
 When the daemon reads github.com, a session is also bound, as a subscriber
 and with no command, to the pull requests it creates with `gh pr create`.
 Every `infer-every`, and at the next sweep after a session first registers
 or starts, or after a listing confirms registrations kept from before a
 restart, the daemon reads which pull requests the running sessions created
 and binds each one that is open, that GitHub reports your account authored,
-that no session is subscribed to, and that no `unsubscribe` opted out, to
-the session that created it, once that session has registered through its
-hooks; when several did, the one that registered most recently gets it. Only
-running sessions claim: a session that created a pull request and exited is
-bound to it when it is resumed.
+and that no session is subscribed to, to the session that created it, once
+that session has registered through its hooks and unless it opted out of it
+(above); when several did, the one that registered most recently gets it.
+Only running sessions claim: a session that created a pull request and
+exited is bound to it when it is resumed.
 
 A pull request or merge request is also bound to the session whose tool
 created it, when the tool returns, however it was made: `gh pr create`,
@@ -113,8 +133,8 @@ when all of these hold:
 - the session is one the daemon knows, registered through its hooks (a
   subagent's tool binds to the session that ran the subagent);
 - the reference is valid on a configured host, and that host is available;
-- no session is subscribed to the thread and no `unsubscribe` opted out of
-  it;
+- no session is subscribed to the thread, and the session has not opted
+  out of it (above);
 - the host reports that your account opened it, that it is an open pull
   request or merge request, and that it was created at most 10 minutes
   before the daemon received the nomination, however long the nomination
@@ -132,55 +152,56 @@ session subscribed to it. At
 most 10 references are taken from one tool's result, so a single call that
 creates more binds the first 10.
 
-The daemon asks a thread's host about a nominated thread once a daemon run;
-a read that fails, or that finds no thread (one read just after its
+The daemon asks a thread's host about a nominated thread once a daemon run,
+and again when an earlier read did not answer it for every session, or
+failed; a read that fails, or that finds no thread (one read just after its
 creation can be missing for a moment), is made once more 30 seconds later.
-It remembers the 10,000 threads it judged most recently; one it has
-forgotten is asked about again if named again. A thread its host still
-does not show at the second read is not remembered, so one a tool named
-before it existed is read again when named again. It reads nothing for a
-nomination, which can be named again later, while the session holds
+It remembers its 10,000 most recent answers, each of a thread for every
+session or for one session; a thread whose answer it has
+forgotten is asked about again if named again. A thread its host still does
+not show at the second read is not remembered, so one a tool named before it
+existed is read again when named again. It reads nothing for a nomination,
+which can be named again later, while the session holds
 `max-inferred-per-session` inferred bindings, while its host is unavailable,
 while the session has had 60 nominated reads in the last hour, or while the
 host's budget, less the reads made for nominations since the last sweep
 observed it, is below `budget-floor`. A GitLab host reports no budget, so
 `budget-floor` never holds back its nominated reads; they go through its
-[pace](gitlab.md#pace) instead. A read the pace refuses because no request slot
-comes before the read's deadline counts as a read that failed, and toward
-the session's 60 nominated reads an hour: it is made once more 30 seconds
-later, and then not again unless a 429's hold refuses that second read. A
-read refused while a 429 holds the host neither fails nor counts toward the
-60: the nomination waits, keeping its place among the 100 below and the
-session's 20, and is read when the hold ends, its 10 minutes still counted
-from when the daemon received it. It waits for one hold only, and not for
-one that ends more than an hour after the daemon received it; a read refused
-then counts as a read that failed. At most 100 nominations wait to be asked
-about, at most 20 of them one session's; past either, a nomination is
-dropped and can be named again. Reading the transcripts, as the rest of this
-section describes, remains how a session without the hook, or a pull request
-created before the hook ran, is bound.
+[pace](gitlab.md#pace) instead. A read the pace refuses because no request
+slot comes before the read's deadline counts as a read that failed, and
+toward the session's 60 nominated reads an hour: it is made once more 30
+seconds later, and then not again unless a 429's hold refuses that second
+read. A read refused while a 429 holds the host neither fails nor counts
+toward the 60: the nomination waits, keeping its place among the 100 below
+and the session's 20, and is read when the hold ends, its 10 minutes still
+counted from when the daemon received it. It waits for one hold only, and
+not for one that ends more than an hour after the daemon received it; a read
+refused then counts as a read that failed. At most 100 nominations wait to
+be asked about, at most 20 of them one session's; past either, a nomination
+is dropped and can be named again. Reading the transcripts, as the rest of
+this section describes, remains how a session without the hook, or a pull
+request created before the hook ran, is bound.
 
 Inference never moves or removes a binding: `unsubscribe` and `assign` treat
-an inferred binding like any other. After an `unsubscribe`, the pull request
-is not inferred again while the session's transcript or GitHub still names
-it as it was named then; after a rename of its repository it can be. Like
-any new binding, an inferred one starts at the pull request's current state.
-Closed and merged pull requests and issues are not inferred, a pull request
-a session's transcript only links is inferred only by the rule below (but
-see the ten-minute limit above for one a tool's result prints), and `status`
-marks an inferred binding `inferred`.
+an inferred binding like any other. Like any new binding, an inferred one
+starts at the pull request's current state. Closed and merged pull requests
+and issues are not inferred, a pull request a session's transcript only
+links is inferred only by the rule below (but see the ten-minute limit above
+for one a tool's result prints), and `status` marks an inferred binding
+`inferred`.
 
-The daemon asks GitHub about each pull request once a run; a pull request
-that was closed when it first asked is not looked at again until the daemon
-restarts, so `subscribe` binds one that was reopened. A read that fails is
-tried again after 1, 2, 4 and 8 rounds, then not until the daemon restarts.
-A round makes at most 20 reads, shared in turn among the sessions, and none
-below `budget-floor`; one session's pull requests take at most four times
-`max-inferred-per-session` reads a run. A session is given at most
-`max-inferred-per-session` inferred bindings (backports do not count); at
-that cap it is given no more, and a pull request it is the most recent
-claimant of is not offered to another session; inferred bindings made at
-creation count toward that cap. `infer: false` turns inference off, at
+The daemon asks GitHub about each pull request once a run, and again when an
+earlier read did not answer it for every session that claims it, or failed;
+a pull request that was closed when it first asked is not looked at again
+until the daemon restarts, so `subscribe` binds one that was reopened. A
+read that fails is tried again after 1, 2, 4 and 8 rounds, then not until
+the daemon restarts. A round makes at most 20 reads, shared in turn among
+the sessions, and none below `budget-floor`; one session's pull requests
+take at most four times `max-inferred-per-session` reads a run. A session is
+given at most `max-inferred-per-session` inferred bindings (backports do not
+count); at that cap it is given no more, and a pull request it is the most
+recent claimant of is not offered to another session; inferred bindings made
+at creation count toward that cap. `infer: false` turns inference off, at
 creation as well.
 
 When the daemon reads github.com, inference also binds a pull request
@@ -229,8 +250,8 @@ force-pushed away.
 
 When several sessions qualify, the one that registered most recently gets
 it. Such a binding is refused by a session subscribed to the pull request, a
-binding the session already has, and an `unsubscribe` as above, counts as a
-thread you opened wherever that is asked (see
+binding the session already has, and the session's opt-out (above), counts
+as a thread you opened wherever that is asked (see
 [What wakes and what is held](waking.md#what-wakes-and-what-is-held)), and
 `status` marks it `committed to`. Each round reads the linked pull requests
 no session is subscribed to, up to 20 in one request, at most two requests a
@@ -298,22 +319,22 @@ merge is seen. A merged or closed N you did not act on is not read again
 until the daemon restarts, since nothing you do to it later makes you the
 one who merged it. At most 10,000 such reads are remembered in a run; past
 that, no new one is made until the daemon restarts, and a warning says so
-once. A backport a session is subscribed to, the session watches, or you
-unsubscribed costs no read, and on this way such a refusal is not
-remembered: it is looked at again each round, as each can change.
+once. A backport a session is subscribed to, the session watches, or the
+session opted out of (above) costs no read, and on this way such a refusal
+is not remembered: it is looked at again each round, as each can change.
 
 When several sessions are subscribed to N, the backport goes to the one
 whose binding of N comes first in `bindings.yaml` among those the way that
 applies accepts, and when that session is refused it, as below, no other
 session is given it. It is not bound when another session is subscribed to
-it, the session watches it, you unsubscribed it, or it is N's own node; if
-the session is already subscribed to it, its binding is marked as a backport
-and otherwise kept as it is. One pull request is given at most ten
-backports. A bound backport stays where it is when its original is unbound
-or moved; later ones go to a session subscribed to the original then. A
-digest calls it `backport of your pull request #N` when you opened N,
-`backport of pull request #N, which you committed to` when N is bound as one
-you committed to, and `backport of pull request #N, assigned to you`
+it, the session watches it, the session opted out of it (above), or it is
+N's own node; if the session is already subscribed to it, its binding is
+marked as a backport and otherwise kept as it is. One pull request is given
+at most ten backports. A bound backport stays where it is when its original
+is unbound or moved; later ones go to a session subscribed to the original
+then. A digest calls it `backport of your pull request #N` when you opened
+N, `backport of pull request #N, which you committed to` when N is bound as
+one you committed to, and `backport of pull request #N, assigned to you`
 otherwise; `status` marks it `backport of #N`. The second way means that
 when a session subscribed to someone else's pull request, a backport of it
 that Mergify assigns to you is bound to that session and counts as one of

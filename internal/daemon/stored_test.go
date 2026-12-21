@@ -88,8 +88,8 @@ var _ = Describe("a thread named by an identifier, through the real registry, po
 			Expect(w.d.Handle(ctx, request(control.OpUnbind, sidA, body("n-2")))).To(Equal(succeeded))
 
 			Expect(w.store.Bindings()).To(HaveExactElements(HaveField("Thread", notice("n-1"))))
-			Expect(w.store.OptedOut(notice("n-2"))).To(BeTrue())
-			Expect(w.store.OptedOut(notice("n-1"))).To(BeFalse())
+			Expect(w.store.OptedOut(sidA, notice("n-2"))).To(BeTrue())
+			Expect(w.store.OptedOut(sidA, notice("n-1"))).To(BeFalse())
 			raw = bindingsFile()
 			_, optOuts, _ := strings.Cut(raw, "\nopt_outs:\n")
 			Expect(optOuts).To(Equal("  - host: toy.test\n    repo: fleet/east/harbor\n    space: notice\n    ident: n-2\n" +

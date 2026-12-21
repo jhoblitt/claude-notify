@@ -63,6 +63,8 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		readable map[string]forge.Detection
 		readErr  map[string]error
 		optOuts  []forge.ThreadRef
+		// ownOptOuts are opt-outs of one session each; optOuts hold for every session.
+		ownOptOuts []registry.OptOut
 		// gate, when set, is called by every resolve before it answers.
 		gate func(r forge.ThreadRef)
 	)
@@ -107,11 +109,11 @@ var _ = Describe("a thread a tool's output nominated", func() {
 
 	BeforeEach(func() {
 		h = newHarness()
-		readable, readErr, optOuts, gate = map[string]forge.Detection{}, map[string]error{}, nil, nil
-		h.store.OptedOutStub = func(t forge.ThreadRef) bool {
+		readable, readErr, optOuts, ownOptOuts, gate = map[string]forge.Detection{}, map[string]error{}, nil, nil, nil
+		h.store.OptedOutStub = func(session string, t forge.ThreadRef) bool {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			return slices.Contains(optOuts, t)
+			return optedOut(optOuts, ownOptOuts, session, t)
 		}
 		h.forge.ResolveStub = func(_ context.Context, r forge.ThreadRef) (forge.Detection, error) {
 			h.log("resolve:%s", key(r))
@@ -132,7 +134,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
+			if !b.Explicit() && optedOut(optOuts, ownOptOuts, b.Session, b.Thread) {
 				return registry.ErrOptedOut
 			}
 			h.bindings = append(h.bindings, b)
@@ -223,6 +225,65 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		Expect(reads()).To(BeZero())
 		Expect(bindings()).To(BeEmpty())
 	})
+
+	It("is not read for a session that opted out of it, again or ever, and is bound to another session that names it",
+		func(ctx SpecContext) {
+			register(s2)
+			readableAs(createdAgo(1, time.Minute))
+			ownOptOuts = []registry.OptOut{{Thread: ref(1), Session: s1}}
+
+			nominate(ctx, s1, 1)
+			judge(ctx)
+			nominate(ctx, s1, 1)
+			Expect(h.d.Queued()).To(BeZero(), "the session's refusal is remembered")
+			judge(ctx)
+			Expect(reads()).To(BeZero())
+			Expect(bindings()).To(BeEmpty())
+
+			nominate(ctx, s2, 1)
+			judge(ctx)
+
+			Expect(reads()).To(Equal(1))
+			Expect(bindings()).To(ConsistOf(nominated(s2, 1)))
+			Expect(loudLogs(h.logs.String())).NotTo(ContainElement(ContainSubstring(`"session":"s1"`)))
+		})
+
+	It("queues another session's nomination of a thread one session's waits for, and binds it when the first "+
+		"session is refused for its opt-out under the name the host returns", func(ctx SpecContext) {
+		register(s2)
+		readableAs(createdAgo(1, time.Minute))
+		old := forge.ThreadRef{Host: "github.com", Repo: "octo/old-name", Number: 1}
+		h.mu.Lock()
+		readable[key(old)] = createdAgo(1, time.Minute)
+		h.mu.Unlock()
+		ownOptOuts = []registry.OptOut{{Thread: ref(1), Session: s1}}
+		body := daemon.NominateBody{Threads: []daemon.ThreadBody{{Host: "github.com", Repo: old.Repo, Number: 1}}}
+
+		h.d.Handle(ctx, nominateRequest(s1, body))
+		h.d.Handle(ctx, nominateRequest(s2, body))
+		Expect(h.d.Queued()).To(Equal(2))
+		judge(ctx)
+
+		Expect(bindings()).To(ConsistOf(nominated(s2, 1)))
+		Expect(reads()).To(Equal(2), "one read for each session's nomination")
+		h.d.Handle(ctx, nominateRequest(s1, body))
+		Expect(h.d.Queued()).To(BeZero(), "a subscribed thread is settled for every session")
+	})
+
+	It("is read once for two sessions' nominations waiting together, when that read answers it for every session",
+		func(ctx SpecContext) {
+			register(s2)
+			readableAs(createdAgo(1, time.Hour))
+
+			nominate(ctx, s1, 1)
+			nominate(ctx, s2, 1)
+			Expect(h.d.Queued()).To(Equal(2))
+			judge(ctx)
+
+			Expect(reads()).To(Equal(1))
+			Expect(bindings()).To(BeEmpty())
+			Expect(h.d.Queued()).To(BeZero())
+		})
 
 	It("is not queued for a session the daemon does not know", func(ctx SpecContext) {
 		readableAs(createdAgo(1, time.Minute))

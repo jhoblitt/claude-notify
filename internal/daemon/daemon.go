@@ -60,7 +60,7 @@ type Store interface {
 	Bind(b registry.Binding) error
 	Unbind(session string, t forge.ThreadRef) error
 	Rebind(t forge.ThreadRef, from, to string) error
-	OptedOut(t forge.ThreadRef) bool
+	OptedOut(session string, t forge.ThreadRef) bool
 	MoveSession(from, to string) error
 	// The rest hold what a restart keeps (learned.go): the read memory,
 	// the policy's memory and the paced hosts' holds.

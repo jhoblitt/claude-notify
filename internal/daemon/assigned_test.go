@@ -163,7 +163,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 			}
 			return forge.Detection{}, fmt.Errorf("%s: %w", secretText, forge.ErrNotFound)
 		}
-		h.store.OptedOutStub = func(t forge.ThreadRef) bool {
+		h.store.OptedOutStub = func(_ string, t forge.ThreadRef) bool {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			return slices.Contains(optOuts, t)

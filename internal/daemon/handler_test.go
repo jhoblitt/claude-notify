@@ -1248,6 +1248,41 @@ func decodeStatus(resp control.Response) daemon.StatusResult {
 	return got
 }
 
+var _ = Describe("a /clear, over the real registry", func() {
+	It("carries the cleared session's opt-out to its new id, so no tool of the new id binds the thread",
+		func(ctx SpecContext) {
+			h := newHarness()
+			h.forge.ResolveReturns(detection(1), nil)
+			store, _, err := registry.Open(filepath.Join(GinkgoT().TempDir(), "state"))
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(store.Close)
+			Expect(store.Bind(binding("old", 1, registry.Subscriber))).To(Succeed())
+			Expect(store.Unbind("old", ref(1))).To(Succeed())
+			h.sessions.RegisterStub = func(r session.Registration, _ string) string {
+				h.mu.Lock()
+				defer h.mu.Unlock()
+				h.regs[r.ID] = r
+				return "old"
+			}
+			deps := h.deps()
+			deps.Store = store
+			d, err := daemon.New(deps, h.cfg)
+			Expect(err).NotTo(HaveOccurred())
+			body := promptBody()
+			body.Event, body.Source = deliver.EventSessionStart, session.SourceClear
+
+			Expect(d.Handle(ctx, request(control.OpHook, s1, body)).OK).To(BeTrue())
+
+			Expect(store.OptedOut(s1, ref(1))).To(BeTrue())
+			Expect(store.OptedOut("old", ref(1))).To(BeFalse())
+			Expect(d.Handle(ctx, nominateRequest(s1, daemon.NominateBody{Threads: threadsOn("github.com", 1)})).OK).
+				To(BeTrue())
+			d.JudgeDue(ctx)
+			Expect(h.forge.ResolveCallCount()).To(BeZero())
+			Expect(store.Bindings()).To(BeEmpty())
+		})
+})
+
 var _ = Describe("assign after a rename, over the real registry", func() {
 	It("leaves the session moved to exactly one binding to the node, the one moved", func(ctx SpecContext) {
 		h := newHarness()
@@ -1275,6 +1310,6 @@ var _ = Describe("assign after a rename, over the real registry", func() {
 		}
 		Expect(forNode).To(ConsistOf(SatisfyAll(
 			HaveField("Session", s2), HaveField("Role", registry.Subscriber), HaveField("Thread.Repo", "octo/old-name"))))
-		Expect(store.OptedOut(ref(1))).To(BeFalse(), "removing the watcher binding records no opt-out")
+		Expect(store.OptedOut(s2, ref(1))).To(BeFalse(), "removing the watcher binding records no opt-out")
 	})
 })

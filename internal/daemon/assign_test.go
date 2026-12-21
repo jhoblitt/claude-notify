@@ -88,8 +88,8 @@ var _ = Describe("an assign over the real registry, policy and deliverer", func(
 			Session: sidB, Role: registry.Watcher, Origin: registry.OriginCommand,
 		}
 		Expect(w.store.Bindings()).To(ConsistOf(moved, watcher))
-		Expect(w.store.OptedOut(oldName())).To(BeFalse(), "the binding replaced records no opt-out")
-		Expect(w.store.OptedOut(proposal(1))).To(BeFalse())
+		Expect(w.store.OptedOut(sidC, oldName())).To(BeFalse(), "the binding replaced records no opt-out")
+		Expect(w.store.OptedOut(sidC, proposal(1))).To(BeFalse())
 		Expect(waitingWake(sidC)).To(BeZero(), "a fact decided under its old binding no longer wakes it")
 		Expect(w.store.Pending(sidA)).To(ConsistOf(SatisfyAll(
 			HaveField("Kind", differ.BindingChanged), HaveField("Thread", proposal(1)))), "told, its waiting fact dropped")
@@ -118,8 +118,8 @@ var _ = Describe("an assign over the real registry, policy and deliverer", func(
 			},
 			HaveField("Session", sidB),
 		))
-		Expect(w.store.OptedOut(oldName())).To(BeFalse(), "the subscriber binding replaced records no opt-out")
-		Expect(w.store.OptedOut(proposal(1))).To(BeFalse())
+		Expect(w.store.OptedOut(sidC, oldName())).To(BeFalse(), "the subscriber binding replaced records no opt-out")
+		Expect(w.store.OptedOut(sidC, proposal(1))).To(BeFalse())
 		Expect(waitingWake(sidC)).To(BeZero(), "a fact decided under its old binding no longer wakes it")
 	})
 
@@ -152,6 +152,32 @@ var _ = Describe("an assign over the real registry, policy and deliverer", func(
 		Expect(w.store.Bindings()).NotTo(ContainElement(HaveField("Session", sidA)))
 		Expect(w.store.Pending(sidA)).To(ConsistOf(SatisfyAll(
 			HaveField("Kind", differ.BindingChanged), HaveField("Thread", proposal(1)))))
+	})
+
+	It("moves an automatic binding onto a session that unsubscribed from the thread, which can then unmute and "+
+		"mute it", func(ctx SpecContext) {
+		Expect(w.store.Unbind(sidC, oldName())).To(Succeed())
+		Expect(w.store.Bind(registry.Binding{
+			Thread: proposal(1), NodeID: fleetNode(1), RepoID: "R_fleet", Kind: forge.Change, Own: true,
+			Session: sidC, Role: registry.Subscriber, Origin: registry.OriginCommand,
+		})).To(Succeed())
+		Expect(w.store.Unbind(sidC, proposal(1))).To(Succeed())
+		Expect(w.store.OptedOut(sidC, proposal(1))).To(BeTrue())
+		body := toyThreadBody(1, sidC)
+		body.From = sidA
+		Expect(w.d.Handle(ctx, request(control.OpAssignFrom, "", body))).
+			To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+		for _, step := range []struct {
+			op    string
+			muted bool
+		}{{control.OpUnmute, false}, {control.OpMute, true}} {
+			Expect(w.d.Handle(ctx, request(step.op, sidC, toyThreadBody(1, "")))).
+				To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}), step.op)
+			Expect(w.store.Bindings()).To(ContainElement(SatisfyAll(
+				HaveField("Session", sidC), HaveField("Origin", registry.OriginCreation), HaveField("Muted", step.muted))))
+		}
+		Expect(w.store.OptedOut(sidC, proposal(1))).To(BeTrue(), "the move and the mutes end no opt-out")
 	})
 })
 

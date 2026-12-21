@@ -324,7 +324,7 @@ bindings:
 		s := open(dir)
 
 		Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Subscriber)}))
-		Expect(s.OptedOut(ref(2))).To(BeTrue())
+		Expect(s.OptedOut("", ref(2))).To(BeTrue())
 	})
 
 	DescribeTable("refuse a bindings.yaml that does not load, naming its path, the line and what is wrong, "+
@@ -531,7 +531,7 @@ bindings:
 
 			r := open(sub)
 			Expect(r.Bindings()).To(Equal([]registry.Binding{b}), "state %d", i)
-			Expect(r.OptedOut(gone.Thread)).To(BeTrue(), "state %d", i)
+			Expect(r.OptedOut(gone.Session, gone.Thread)).To(BeTrue(), "state %d", i)
 			Expect(deliveredOf(r, b.Session, b.Thread)).To(Equal(d), "state %d", i)
 			for session, facts := range pending {
 				Expect(r.Pending(session)).To(Equal(facts), "state %d, session %q", i, session)

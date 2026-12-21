@@ -43,6 +43,8 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		// madeIn holds the directories whose reflog shows a commit made there.
 		madeIn  map[string]bool
 		optOuts []forge.ThreadRef
+		// ownOptOuts are opt-outs of one session each; optOuts hold for every session.
+		ownOptOuts []registry.OptOut
 	)
 
 	// register registers session id at at, working in /work/<id>.
@@ -103,7 +105,7 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		links = map[string][]lookup.Reference{}
 		github = map[int]forge.Commits{}
 		madeIn = map[string]bool{"/work/" + s1: true}
-		optOuts = nil
+		optOuts, ownOptOuts = nil, nil
 		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) { return links, nil }
 		h.forge.CommitsByStub = func(_ context.Context, refs []forge.ThreadRef, _ string) ([]forge.Commits, error) {
 			h.log("commits")
@@ -125,16 +127,16 @@ var _ = Describe("binding a pull request the account committed to", func() {
 			defer h.mu.Unlock()
 			return madeIn[dir] && slices.Contains(oids, pushed), nil
 		}
-		h.store.OptedOutStub = func(t forge.ThreadRef) bool {
+		h.store.OptedOutStub = func(session string, t forge.ThreadRef) bool {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			return slices.Contains(optOuts, t)
+			return optedOut(optOuts, ownOptOuts, session, t)
 		}
 		h.store.BindStub = func(b registry.Binding) error {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
+			if !b.Explicit() && optedOut(optOuts, ownOptOuts, b.Session, b.Thread) {
 				return registry.ErrOptedOut
 			}
 			h.bindings = append(h.bindings, b)
@@ -314,6 +316,47 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		h.cycle(ctx)
 
 		Expect(bindings()).To(ConsistOf(committedTo(s2, 1)), "s3 registered last but made no commit")
+	})
+
+	Describe("when the most recently registered session that qualifies opted out of it", func() {
+		// checked returns the directories whose reflogs were checked.
+		checked := func() []string {
+			var out []string
+			for i := range h.reflog.MadeHereCallCount() {
+				_, dir, _ := h.reflog.MadeHereArgsForCall(i)
+				out = append(out, dir)
+			}
+			return out
+		}
+
+		BeforeEach(func() {
+			register(s2, t0)
+			contributorPR(1, pushed)
+			madeIn = map[string]bool{"/work/" + s1: true, "/work/" + s2: true}
+			ownOptOuts = []registry.OptOut{{Thread: ref(1), Session: s2}}
+		})
+
+		It("gives it to the next in the same round, checking no directory of the one passed over", func(ctx SpecContext) {
+			link(s1, 1)
+			link(s2, 1)
+
+			h.cycle(ctx)
+
+			Expect(bindings()).To(ConsistOf(committedTo(s1, 1)))
+			Expect(checked()).To(Equal([]string{"/work/" + s1}))
+		})
+
+		It("gives it to the next in the same round when the opt-out is under the name GitHub returns",
+			func(ctx SpecContext) {
+				old := forge.ThreadRef{Host: "github.com", Repo: "octo/old-name", Number: 1}
+				links[s1] = []lookup.Reference{{Ref: old}}
+				links[s2] = []lookup.Reference{{Ref: old}}
+
+				h.cycle(ctx)
+
+				Expect(bindings()).To(ConsistOf(committedTo(s1, 1)))
+				Expect(checked()).To(Equal([]string{"/work/" + s1}))
+			})
 	})
 
 	It("counts toward the session's cap of inferred bindings", func(ctx SpecContext) {

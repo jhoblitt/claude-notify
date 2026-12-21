@@ -33,6 +33,12 @@ func inferred(session string, n int) registry.Binding {
 	return b
 }
 
+// optedOut reports, as the registry does, whether an opt-out of t holds for
+// session: one of every session in all, or one of session's in own.
+func optedOut(all []forge.ThreadRef, own []registry.OptOut, session string, t forge.ThreadRef) bool {
+	return slices.Contains(all, t) || session != "" && slices.Contains(own, registry.OptOut{Thread: t, Session: session})
+}
+
 // loudLogs returns the log lines at info level or above.
 func loudLogs(logs string) []string {
 	var out []string
@@ -54,6 +60,8 @@ var _ = Describe("automatic binding from the transcripts", func() {
 		readable map[string]forge.Detection
 		readErr  map[string]error
 		optOuts  []forge.ThreadRef
+		// ownOptOuts are opt-outs of one session each; optOuts hold for every session.
+		ownOptOuts []registry.OptOut
 	)
 
 	key := func(r forge.ThreadRef) string { return fmt.Sprintf("%s#%d", strings.ToLower(r.Repo), r.Number) }
@@ -106,14 +114,14 @@ var _ = Describe("automatic binding from the transcripts", func() {
 		created = map[string][]forge.ThreadRef{}
 		readable = map[string]forge.Detection{}
 		readErr = map[string]error{}
-		optOuts = nil
+		optOuts, ownOptOuts = nil, nil
 		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
 			return createdLinks(created), nil
 		}
-		h.store.OptedOutStub = func(t forge.ThreadRef) bool {
+		h.store.OptedOutStub = func(session string, t forge.ThreadRef) bool {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			return slices.Contains(optOuts, t)
+			return optedOut(optOuts, ownOptOuts, session, t)
 		}
 		h.forge.ResolveStub = func(_ context.Context, r forge.ThreadRef) (forge.Detection, error) {
 			h.log("resolve:%s", key(r))
@@ -132,7 +140,7 @@ var _ = Describe("automatic binding from the transcripts", func() {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
+			if !b.Explicit() && optedOut(optOuts, ownOptOuts, b.Session, b.Thread) {
 				return registry.ErrOptedOut
 			}
 			h.bindings = append(h.bindings, b)
@@ -285,7 +293,7 @@ var _ = Describe("automatic binding from the transcripts", func() {
 		Expect(reads()).To(Equal([]string{"octo/repo#1"}))
 	})
 
-	It("does not bind an opted-out thread", func(ctx SpecContext) {
+	It("does not bind an opted-out thread, nor read it", func(ctx SpecContext) {
 		openPR(1)
 		optOuts = []forge.ThreadRef{ref(1)}
 		claim(s1, 1)
@@ -294,7 +302,81 @@ var _ = Describe("automatic binding from the transcripts", func() {
 		round(ctx)
 
 		Expect(bindings()).To(BeEmpty())
-		Expect(reads()).To(HaveLen(1), "the opt-out is remembered")
+		Expect(reads()).To(BeEmpty(), "an opt-out under the transcript's name is found without a read")
+	})
+
+	Describe("beside a claimant's own opt-out", func() {
+		// old is thread 1 under the name its repository had before a
+		// rename, which GitHub reads as thread 1 under its new name.
+		var old forge.ThreadRef
+
+		BeforeEach(func() {
+			old = forge.ThreadRef{Host: "github.com", Repo: "octo/old-name", Number: 1}
+			openPR(1)
+			readable[key(old)] = detection(1)
+			register(s2, t0)
+		})
+
+		It("binds the thread in the same round to the next claimant, when the most recent opted out, "+
+			"and never reads it for the one that did", func(ctx SpecContext) {
+			ownOptOuts = []registry.OptOut{{Thread: ref(1), Session: s2}}
+			claim(s1, 1)
+			claim(s2, 1)
+
+			round(ctx)
+			Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+			round(ctx)
+
+			Expect(reads()).To(Equal([]string{"octo/repo#1"}), "one read, for the claimant bound")
+		})
+
+		It("gives the read made for a claimant opted out under the name GitHub returns to the next claimant",
+			func(ctx SpecContext) {
+				ownOptOuts = []registry.OptOut{{Thread: ref(1), Session: s2}}
+				created[s1] = []forge.ThreadRef{old}
+				created[s2] = []forge.ThreadRef{old}
+
+				round(ctx)
+
+				Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+				Expect(reads()).To(Equal([]string{"octo/old-name#1"}), "one read serves both claimants")
+			})
+
+		It("remembers a claimant's own opt-out for that claimant alone: not read for it again, and bound to a "+
+			"session that claims it later", func(ctx SpecContext) {
+			ownOptOuts = []registry.OptOut{{Thread: ref(1), Session: s1}}
+			created[s1] = []forge.ThreadRef{old}
+			h.mu.Lock()
+			delete(h.regs, s2)
+			h.mu.Unlock()
+
+			round(ctx)
+			round(ctx)
+			Expect(bindings()).To(BeEmpty())
+			Expect(reads()).To(Equal([]string{"octo/old-name#1"}), "s1 is not read for again")
+
+			register(s2, h.now)
+			created[s2] = []forge.ThreadRef{old}
+			round(ctx)
+
+			Expect(bindings()).To(ConsistOf(inferred(s2, 1)))
+			Expect(reads()).To(Equal([]string{"octo/old-name#1", "octo/old-name#1"}))
+			Expect(loudLogs(h.logs.String())).NotTo(ContainElement(ContainSubstring(`"session":"s1"`)),
+				"the refusal is logged at debug only")
+		})
+
+		It("settles the thread for every claimant on an opt-out of every session under the name GitHub returns",
+			func(ctx SpecContext) {
+				optOuts = []forge.ThreadRef{ref(1)}
+				created[s1] = []forge.ThreadRef{old}
+				created[s2] = []forge.ThreadRef{old}
+
+				round(ctx)
+				round(ctx)
+
+				Expect(bindings()).To(BeEmpty())
+				Expect(reads()).To(Equal([]string{"octo/old-name#1"}))
+			})
 	})
 
 	DescribeTable("leaves a thread a session is subscribed to alone",

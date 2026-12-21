@@ -289,8 +289,10 @@ claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSIO
 A thread can also be named by its URL. In a session's shell, a command acts
 for that session; anywhere else, add `--session ID`. `assign`, and naming
 another session, are refused inside a session. A sandboxed session cannot
-reach the daemon, so run these outside the sandbox. The full rules are in
-[Binding threads](docs/reference/binding.md#binding-threads).
+reach the daemon, so run these outside the sandbox. What an `unsubscribe`
+opts out of, and for which session, is in
+[Automatic binding](docs/reference/binding.md#automatic-binding). The full
+rules are in [Binding threads](docs/reference/binding.md#binding-threads).
 
 ### Checking status
 

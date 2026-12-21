@@ -43,7 +43,7 @@ var _ = Describe("the conversion from JSON", func() {
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
 		Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
-		Expect(s.OptedOut(ref(2))).To(BeTrue())
+		Expect(s.OptedOut("", ref(2))).To(BeTrue())
 		Expect(deliveredOf(s, "s1", ref(1))).To(Equal(fullDelivered()))
 		Expect(s.Pending("s1")).To(Equal(facts()))
 	}

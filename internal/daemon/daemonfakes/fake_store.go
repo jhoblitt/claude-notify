@@ -86,7 +86,7 @@ type FakeStore struct {
 	moveSessionReturnsOnCall map[int]struct {
 		result1 error
 	}
-	OptedOutStub        func(forge.ThreadRef) bool
+	OptedOutStub        func(string, forge.ThreadRef) bool
 	optedOutMutex       sync.RWMutex
 	optedOutArgsForCall []FakeStoreOptedOutArgs
 	optedOutReturns     struct {
@@ -209,7 +209,8 @@ type FakeStoreMoveSessionArgs struct {
 
 // FakeStoreOptedOutArgs holds the arguments of one call to OptedOut.
 type FakeStoreOptedOutArgs struct {
-	Arg1 forge.ThreadRef
+	Arg1 string
+	Arg2 forge.ThreadRef
 }
 
 // FakeStorePendingArgs holds the arguments of one call to Pending.
@@ -721,16 +722,16 @@ func (fake *FakeStore) MoveSessionReturnsOnCall(i int, result1 error) {
 	}{result1}
 }
 
-func (fake *FakeStore) OptedOut(arg1 forge.ThreadRef) bool {
+func (fake *FakeStore) OptedOut(arg1 string, arg2 forge.ThreadRef) bool {
 	fake.optedOutMutex.Lock()
 	ret, specificReturn := fake.optedOutReturnsOnCall[len(fake.optedOutArgsForCall)]
-	fake.optedOutArgsForCall = append(fake.optedOutArgsForCall, FakeStoreOptedOutArgs{arg1})
+	fake.optedOutArgsForCall = append(fake.optedOutArgsForCall, FakeStoreOptedOutArgs{arg1, arg2})
 	stub := fake.OptedOutStub
 	fakeReturns := fake.optedOutReturns
-	fake.recordInvocation("OptedOut", []interface{}{arg1})
+	fake.recordInvocation("OptedOut", []interface{}{arg1, arg2})
 	fake.optedOutMutex.Unlock()
 	if stub != nil {
-		return stub(arg1)
+		return stub(arg1, arg2)
 	}
 	if specificReturn {
 		return ret.result1
@@ -744,17 +745,17 @@ func (fake *FakeStore) OptedOutCallCount() int {
 	return len(fake.optedOutArgsForCall)
 }
 
-func (fake *FakeStore) OptedOutCalls(stub func(forge.ThreadRef) bool) {
+func (fake *FakeStore) OptedOutCalls(stub func(string, forge.ThreadRef) bool) {
 	fake.optedOutMutex.Lock()
 	defer fake.optedOutMutex.Unlock()
 	fake.OptedOutStub = stub
 }
 
-func (fake *FakeStore) OptedOutArgsForCall(i int) forge.ThreadRef {
+func (fake *FakeStore) OptedOutArgsForCall(i int) (string, forge.ThreadRef) {
 	fake.optedOutMutex.RLock()
 	defer fake.optedOutMutex.RUnlock()
 	argsForCall := fake.optedOutArgsForCall[i]
-	return argsForCall.Arg1
+	return argsForCall.Arg1, argsForCall.Arg2
 }
 
 func (fake *FakeStore) OptedOutArgs() []FakeStoreOptedOutArgs {

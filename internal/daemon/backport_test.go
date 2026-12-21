@@ -147,7 +147,7 @@ var _ = Describe("backport discovery", func() {
 		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
 			return createdLinks(created), nil
 		}
-		h.store.OptedOutStub = func(t forge.ThreadRef) bool {
+		h.store.OptedOutStub = func(_ string, t forge.ThreadRef) bool {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			return slices.Contains(optOuts, t)

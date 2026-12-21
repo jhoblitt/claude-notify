@@ -87,9 +87,11 @@ func (d *Daemon) inferCommittedOn(ctx context.Context, h *hostState, links map[s
 // linkedCandidates returns the subjects on h, valid by its provider, that
 // the registered sessions' transcripts link and the committed rule has no
 // answer for, with the sessions that link them, those read longest ago
-// first. One a subscriber binding names is settled on the way. Once the rule
-// remembers maxTouched subjects, on every host together, one it has not
-// seen is left out until the daemon restarts.
+// first. A session refused the subject for its own reason, or opted out of
+// it under the transcript's name, is not among its sessions. One a
+// subscriber binding names is settled on the way. Once the rule remembers
+// maxTouched subjects, on every host together, one it has not seen is left
+// out until the daemon restarts.
 func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[string][]lookup.Reference) []*candidate {
 	bs := d.deps.Store.Bindings()
 	byKey := map[refKey]*candidate{}
@@ -102,7 +104,8 @@ func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[s
 		for _, l := range links[id] {
 			r := l.Ref
 			k := keyOf(r)
-			if !strings.EqualFold(r.Host, h.Name) || !h.validRef(ctx, r) || d.inf.touched[k].settled {
+			if !strings.EqualFold(r.Host, h.Name) || !h.validRef(ctx, r) || d.inf.touched[k].settled ||
+				d.inf.refused[pairKey{k, id}] || d.optedOut(id, r) != scopeNone {
 				continue
 			}
 			c := byKey[k]
@@ -177,11 +180,14 @@ func (d *Daemon) readCommits(ctx context.Context, h *hostState, account string, 
 // Otherwise, when the account committed to it, it binds c to the most
 // recently registered of its linking sessions whose working directory's
 // reflog shows one of those commits made there; with none, c is left to be
-// read again. The sessions are checked in a pass, most recently registered
-// first, at most maxChecksPerCandidate a round and maxGitChecks in all; a
-// pass cut short resumes the next round after the last session it checked,
-// with c keeping its place in line, so every linking session is checked
-// after ceil(sessions / maxChecksPerCandidate) rounds that give c checks.
+// read again. A session that opted out of it under the provider's name is
+// passed over, its directory unchecked, and so is one bindCommitted refuses
+// alone; an opt-out of every session settles c. The sessions are checked in
+// a pass, most recently registered first, at most maxChecksPerCandidate a
+// round and maxGitChecks in all; a pass cut short resumes the next round
+// after the last session it checked, with c keeping its place in line, so
+// every linking session is checked after
+// ceil(sessions / maxChecksPerCandidate) rounds that give c checks.
 func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commits) {
 	thread := slog.String("thread", d.threadName(c.ref))
 	if r.Err != nil {
@@ -217,7 +223,16 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 	t := d.inf.touched[c.key]
 	checks := 0
 	for _, cl := range c.byRecency() {
-		if t.resuming && moreRecent(cl, t.resume) >= 0 {
+		if t.resuming && moreRecent(cl, t.resume) >= 0 || d.inf.refused[pairKey{c.key, cl.session}] {
+			continue
+		}
+		switch d.optedOut(cl.session, det.Ref) {
+		case scopeThread:
+			d.settleTouched(c.key)
+			d.log.DebugContext(ctx, "linked pull request not bound", thread, slog.String("reason", "opted out"))
+			return
+		case scopeSession:
+			d.inf.refused[pairKey{c.key, cl.session}] = true
 			continue
 		}
 		reg, ok := d.deps.Sessions.Get(cl.session)
@@ -239,8 +254,7 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 				slog.String("session", cl.session), thread, slog.Any("error", err))
 			continue
 		}
-		if made {
-			d.bindCommitted(ctx, c, cl.session, det)
+		if made && !d.bindCommitted(ctx, c, cl.session, det) {
 			return
 		}
 	}
@@ -252,21 +266,27 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 
 // bindCommitted binds session as a subscriber to det, under the binding lock
 // and the provider's name, recorded as a subject of its host's change kind the
-// account committed to, unless claimable says no, which settles c, or the
-// session is at its cap. d.cycleMu must be held.
-func (d *Daemon) bindCommitted(ctx context.Context, c *candidate, session string, det forge.Detection) {
+// account committed to, unless claim or the store refuses it or the session
+// is at its cap. A refusal that holds for the thread settles c; it reports
+// whether c goes on to the next linking session, as it does when the refusal
+// holds for session alone, which is remembered for it. d.cycleMu must be held.
+func (d *Daemon) bindCommitted(ctx context.Context, c *candidate, session string, det forge.Detection) (passOn bool) {
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	bs := d.deps.Store.Bindings()
-	if !d.claimable(bs, det, c.ref, session) {
+	switch d.claim(bs, det, c.ref, session) {
+	case scopeThread:
 		d.settleTouched(c.key)
-		return
+		return false
+	case scopeSession:
+		d.inf.refused[pairKey{c.key, session}] = true
+		return true
 	}
 	if d.atCap(ctx, bs, session) {
-		return
+		return false
 	}
 	attrs := []any{slog.String("session", session), slog.String("thread", d.threadName(det.Ref))}
-	stored, final := d.storeInferred(ctx, registry.Binding{
+	stored, holds := d.storeInferred(ctx, registry.Binding{
 		Thread:    det.Ref,
 		NodeID:    det.NodeID,
 		RepoID:    det.RepoID,
@@ -276,12 +296,17 @@ func (d *Daemon) bindCommitted(ctx context.Context, c *candidate, session string
 		Role:      registry.Subscriber,
 		Origin:    registry.OriginCommitted,
 	}, attrs)
-	if final {
+	switch holds {
+	case scopeThread:
 		d.settleTouched(c.key)
+	case scopeSession:
+		d.inf.refused[pairKey{c.key, session}] = true
+		return true
 	}
 	if stored {
 		d.log.InfoContext(ctx, "pull request the account committed to bound to the session it was committed in", attrs...)
 	}
+	return false
 }
 
 // settleTouched records that the committed rule has its answer for k. Past
