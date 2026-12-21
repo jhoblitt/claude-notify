@@ -53,14 +53,19 @@ type storedWake struct {
 	Exempt bool      `json:"exempt,omitzero"`
 }
 
+// storedThreadWakes and storedExemption are one session's wakes and last
+// exempt wake on one thread; a file of legacyKeys names no session, so an
+// entry is every session's on the thread.
 type storedThreadWakes struct {
-	Thread storedThread `json:"thread"`
-	At     []time.Time  `json:"at"`
+	Thread  storedThread `json:"thread"`
+	Session string       `json:"session" keys:"current"`
+	At      []time.Time  `json:"at"`
 }
 
 type storedExemption struct {
-	Thread storedThread `json:"thread"`
-	At     time.Time    `json:"at"`
+	Thread  storedThread `json:"thread"`
+	Session string       `json:"session" keys:"current"`
+	At      time.Time    `json:"at"`
 }
 
 type storedPush struct {
@@ -228,40 +233,25 @@ func storeWakes(w Wakes) storedWakes {
 		}
 		out.Sessions = setIn(out.Sessions, id, stored)
 	}
-	// Version 4 names no session in a thread's wakes or exemption: each
-	// thread's entry joins every session's, its times in order and its
-	// exemption the latest, which is what that thread's one budget held
-	// when a thread had one session to wake.
-	byThread := map[forge.ThreadRef][]time.Time{}
-	several := map[forge.ThreadRef]bool{}
 	for k, ts := range w.Threads {
-		_, several[k.Thread] = byThread[k.Thread]
-		byThread[k.Thread] = append(byThread[k.Thread], ts...)
+		out.Threads = append(out.Threads, storedThreadWakes{Thread: storeThread(k.Thread), Session: k.Session, At: ts})
 	}
-	for t, ts := range byThread {
-		if several[t] {
-			slices.SortStableFunc(ts, time.Time.Compare)
-		}
-		out.Threads = append(out.Threads, storedThreadWakes{Thread: storeThread(t), At: ts})
-	}
-	slices.SortFunc(out.Threads, func(a, b storedThreadWakes) int { return compareThreads(a.Thread, b.Thread) })
-	exempt := map[forge.ThreadRef]time.Time{}
+	slices.SortFunc(out.Threads, func(a, b storedThreadWakes) int {
+		return cmp.Or(compareThreads(a.Thread, b.Thread), strings.Compare(a.Session, b.Session))
+	})
 	for k, at := range w.Exempt {
-		if was, ok := exempt[k.Thread]; !ok || at.After(was) {
-			exempt[k.Thread] = at
-		}
+		out.Exempt = append(out.Exempt, storedExemption{Thread: storeThread(k.Thread), Session: k.Session, At: at})
 	}
-	for t, at := range exempt {
-		out.Exempt = append(out.Exempt, storedExemption{Thread: storeThread(t), At: at})
-	}
-	slices.SortFunc(out.Exempt, func(a, b storedExemption) int { return compareThreads(a.Thread, b.Thread) })
+	slices.SortFunc(out.Exempt, func(a, b storedExemption) int {
+		return cmp.Or(compareThreads(a.Thread, b.Thread), strings.Compare(a.Session, b.Session))
+	})
 	return out
 }
 
 func compareThreads(a, b storedThread) int {
 	return cmp.Or(
 		strings.Compare(a.Host, b.Host), strings.Compare(a.Repo, b.Repo), strings.Compare(a.Space, b.Space),
-		cmp.Compare(a.Number, b.Number),
+		cmp.Compare(a.Number, b.Number), strings.Compare(a.Ident, b.Ident),
 	)
 }
 
@@ -331,30 +321,45 @@ func loadPolicyMemory(stored *storedState, bindings []Binding) PolicyMemory {
 			out.Wakes.Sessions = setIn(out.Wakes.Sessions, id, append(out.Wakes.Sessions[id], Wake(w)))
 		}
 	}
-	// A thread's entry names no session; it was the budget of the one
-	// session that could be woken for the thread, so it goes to each session
-	// bound to the thread in that role, and with none it is dropped, as the
-	// daemon drops an unbound thread's.
-	waking := map[forge.ThreadRef][]string{}
-	for i := range bindings {
-		if b := &bindings[i]; b.Role == Subscriber {
-			waking[b.Thread] = append(waking[b.Thread], b.Session)
+	// In a file of legacyKeys a thread's entry names no session; it was the
+	// budget of the one session that could be woken for the thread, so it
+	// goes to each session bound to the thread in that role, and with none
+	// it is dropped, as the daemon drops an unbound thread's.
+	sessions := func(t forge.ThreadRef, id string) []string {
+		if id != "" || stateKeys(stored.Version) == currentKeys {
+			return []string{id}
 		}
+		var out []string
+		for i := range bindings {
+			if b := &bindings[i]; b.Role == Subscriber && b.Thread == t {
+				out = append(out, b.Session)
+			}
+		}
+		return out
 	}
 	for _, tw := range stored.Wakes.Threads {
 		t := tw.Thread.ref()
 		if len(tw.At) == 0 {
 			continue
 		}
-		for _, id := range waking[t] {
+		for _, id := range sessions(t, tw.Session) {
+			if !validSessionID(id) {
+				continue
+			}
 			k := WakeKey{Thread: t, Session: id}
 			out.Wakes.Threads = setIn(out.Wakes.Threads, k, append(slices.Clone(out.Wakes.Threads[k]), tw.At...))
 		}
 	}
 	for _, e := range stored.Wakes.Exempt {
 		t := e.Thread.ref()
-		for _, id := range waking[t] {
-			out.Wakes.Exempt = setIn(out.Wakes.Exempt, WakeKey{Thread: t, Session: id}, e.At)
+		for _, id := range sessions(t, e.Session) {
+			if !validSessionID(id) {
+				continue
+			}
+			k := WakeKey{Thread: t, Session: id}
+			if was, ok := out.Wakes.Exempt[k]; !ok || e.At.After(was) {
+				out.Wakes.Exempt = setIn(out.Wakes.Exempt, k, e.At)
+			}
 		}
 	}
 	for _, p := range stored.Pushes {

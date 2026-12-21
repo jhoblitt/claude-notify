@@ -265,7 +265,7 @@ func decodeEvents(raw []byte) (storedEvents, error) {
 		return storedEvents{}, err
 	}
 	var doc storedEvents
-	if err := fromNode(top, reflect.ValueOf(&doc).Elem()); err != nil {
+	if err := fromNode(top, reflect.ValueOf(&doc).Elem(), currentKeys); err != nil {
 		return storedEvents{}, err
 	}
 	if doc.Version != eventsVersion {

@@ -468,7 +468,7 @@ func (d *Daemon) atCap(ctx context.Context, bs []registry.Binding, session strin
 func automaticBindings(bs []registry.Binding, session string) int {
 	n := 0
 	for _, b := range bs {
-		if b.Session == session && b.Role == registry.Subscriber && !b.Explicit && !b.IsBackport() {
+		if b.Session == session && b.Role == registry.Subscriber && !b.Explicit() && !b.IsBackport() {
 			n++
 		}
 	}
@@ -576,6 +576,7 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string,
 		Own:     true,
 		Session: session,
 		Role:    registry.Subscriber,
+		Origin:  registry.OriginTranscript,
 	}, attrs)
 	if final {
 		d.settle(c.key)

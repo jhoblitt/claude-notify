@@ -26,8 +26,8 @@ const (
 		"and what the daemon learned while it ran. Edit only while the daemon is stopped."
 )
 
-// yamlFormat is the files as YAML, bindings at yamlVersion and the state
-// at stateVersion, read strictly: a
+// yamlFormat is the files as YAML, written with bindings at bindingsVersion
+// and the state at stateVersion, and read strictly, each at its version: a
 // file that does not load is an error wrapping a *loadError.
 var yamlFormat = format{
 	bindings: "bindings.yaml",
@@ -36,7 +36,7 @@ var yamlFormat = format{
 
 	encodeBindings: func(doc bindingsDoc) ([]byte, error) {
 		st := encodeBindings(doc)
-		st.Version = yamlVersion
+		st.Version = bindingsVersion
 		return encodeYAML(bindingsHeader, st)
 	},
 	decodeBindings: decodeBindingsYAML,
@@ -63,20 +63,28 @@ func (e *loadError) Error() string {
 }
 
 func decodeBindingsYAML(name string, raw []byte) (bindingsDoc, error) {
-	top, err := parseYAML(name, raw, yamlVersion)
+	top, err := parseYAML(name, raw, bindingsVersion)
 	if err != nil {
 		return bindingsDoc{}, err
 	}
+	v, err := fileVersion(top)
+	if err != nil {
+		return bindingsDoc{}, err
+	}
+	keys := bindingsKeys(v)
 	var stored storedBindings
-	if err := fromNode(top, reflect.ValueOf(&stored).Elem()); err != nil {
+	if err := fromNode(top, reflect.ValueOf(&stored).Elem(), keys); err != nil {
 		return bindingsDoc{}, err
 	}
 	if err := checkYAMLVersion(stored.Version, top); err != nil {
 		return bindingsDoc{}, err
 	}
-	doc := stored.doc()
-	if i, reason := doc.validate(); i >= 0 {
+	doc := stored.doc(keys)
+	if i, reason := doc.validate(keys); i >= 0 {
 		return bindingsDoc{}, &loadError{line: itemLine(top, "bindings", i), reason: reason}
+	}
+	if i, reason := doc.validateOptOuts(); i >= 0 {
+		return bindingsDoc{}, &loadError{line: itemLine(top, "opt_outs", i), reason: reason}
 	}
 	return doc.withoutForeign(), nil
 }
@@ -86,8 +94,12 @@ func decodeStateYAML(name string, raw []byte) (storedState, error) {
 	if err != nil {
 		return storedState{}, err
 	}
+	v, err := fileVersion(top)
+	if err != nil {
+		return storedState{}, err
+	}
 	var stored storedState
-	if err := fromNode(top, reflect.ValueOf(&stored).Elem()); err != nil {
+	if err := fromNode(top, reflect.ValueOf(&stored).Elem(), stateKeys(v)); err != nil {
 		return storedState{}, err
 	}
 	if err := checkYAMLVersion(stored.Version, top); err != nil {
@@ -114,6 +126,26 @@ func checkNewer(name string, top *yaml.Node, newest int) error {
 		return fmt.Errorf("reading %s: format version %d, this build reads %d: %w", name, v, newest, ErrNewerFormat)
 	}
 	return nil
+}
+
+// fileVersion returns the version top holds, which decides the keys the
+// rest of the file may hold, before any other key is judged. It refuses a
+// top level that is neither a mapping nor empty, and a version that is no
+// whole number, as the read would, and a version that is missing, empty or
+// below yamlVersion as checkYAMLVersion does.
+func fileVersion(top *yaml.Node) (int, error) {
+	if top.Kind != yaml.MappingNode && (top.Kind != yaml.ScalarNode || top.ShortTag() != "!!null") {
+		return 0, wrongType(top, "a mapping")
+	}
+	n := lookup(top, "version")
+	v, ok := wholeNumber(n)
+	switch {
+	case n == nil || ok || n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null":
+		return v, checkYAMLVersion(v, top)
+	case n.Kind == yaml.AliasNode:
+		return 0, &loadError{line: n.Line, reason: "alias: these files use none"}
+	}
+	return 0, wrongType(n, "a whole number")
 }
 
 // wholeNumber returns the integer n holds, and false when n is no integer.
@@ -218,26 +250,35 @@ func encodeYAML(header string, v any) ([]byte, error) {
 
 var timeType = reflect.TypeFor[time.Time]()
 
-// A field is one stored field: its key, which is its json name, and whether
-// it is left out when zero.
+// A field is one stored field: its key, which is its json name, whether it
+// is left out when zero, and the one key set it belongs to, zero when it
+// belongs to every set.
 type field struct {
 	key      string
 	index    int
 	omitzero bool
+	only     keySet
 }
+
+// in reports whether f is a key of the files of keys.
+func (f field) in(keys keySet) bool { return f.only == 0 || f.only == keys }
+
+// keySetWords are the values of a stored field's keys tag.
+var keySetWords = map[string]keySet{"legacy": legacyKeys, "current": currentKeys}
 
 func fieldsOf(t reflect.Type) []field {
 	out := make([]field, 0, t.NumField())
 	for i := range t.NumField() {
-		key, opts, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
-		out = append(out, field{key: key, index: i, omitzero: opts == "omitzero"})
+		tag := t.Field(i).Tag
+		key, opts, _ := strings.Cut(tag.Get("json"), ",")
+		out = append(out, field{key: key, index: i, omitzero: opts == "omitzero", only: keySetWords[tag.Get("keys")]})
 	}
 	return out
 }
 
-// toNode turns a value of the stored types into a node. A nil slice or map
-// is a null and an empty one an empty list or mapping, so reading it back
-// gives the value it was.
+// toNode turns a value of the stored types into a node, with the keys of
+// currentKeys. A nil slice or map is a null and an empty one an empty list
+// or mapping, so reading it back gives the value it was.
 func toNode(v reflect.Value) (*yaml.Node, error) {
 	if t, ok := reflect.TypeAssert[time.Time](v); ok {
 		// The read takes RFC 3339 only, so a file is never written with a
@@ -252,7 +293,7 @@ func toNode(v reflect.Value) (*yaml.Node, error) {
 		n := &yaml.Node{Kind: yaml.MappingNode}
 		for _, f := range fieldsOf(v.Type()) {
 			fv := v.Field(f.index)
-			if f.omitzero && fv.IsZero() {
+			if !f.in(currentKeys) || f.omitzero && fv.IsZero() {
 				continue
 			}
 			c, err := toNode(fv)
@@ -356,9 +397,9 @@ func plainWord(s string) bool {
 }
 
 // fromNode reads n into v, which is a value of the stored types, refusing
-// anything those types cannot hold. A null reads as the zero value, as a
-// JSON null did.
-func fromNode(n *yaml.Node, v reflect.Value) error {
+// anything those types cannot hold and any key not of keys. A null reads as
+// the zero value, as a JSON null did.
+func fromNode(n *yaml.Node, v reflect.Value, keys keySet) error {
 	if n.Kind == yaml.AliasNode {
 		return &loadError{line: n.Line, reason: "alias: these files use none"}
 	}
@@ -371,21 +412,21 @@ func fromNode(n *yaml.Node, v reflect.Value) error {
 	}
 	switch v.Kind() {
 	case reflect.Struct:
-		return structFromNode(n, v)
+		return structFromNode(n, v, keys)
 	case reflect.Slice:
 		if n.Kind != yaml.SequenceNode {
 			return wrongType(n, "a list")
 		}
 		s := reflect.MakeSlice(v.Type(), len(n.Content), len(n.Content))
 		for i, c := range n.Content {
-			if err := fromNode(c, s.Index(i)); err != nil {
+			if err := fromNode(c, s.Index(i), keys); err != nil {
 				return err
 			}
 		}
 		v.Set(s)
 		return nil
 	case reflect.Map:
-		return mapFromNode(n, v)
+		return mapFromNode(n, v, keys)
 	case reflect.String:
 		return stringFromNode(n, v)
 	case reflect.Int:
@@ -438,13 +479,15 @@ func stringFromNode(n *yaml.Node, v reflect.Value) error {
 	return nil
 }
 
-func structFromNode(n *yaml.Node, v reflect.Value) error {
+func structFromNode(n *yaml.Node, v reflect.Value, keys keySet) error {
 	if n.Kind != yaml.MappingNode {
 		return wrongType(n, "a mapping")
 	}
 	byKey := map[string]int{}
 	for _, f := range fieldsOf(v.Type()) {
-		byKey[f.key] = f.index
+		if f.in(keys) {
+			byKey[f.key] = f.index
+		}
 	}
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
@@ -457,14 +500,14 @@ func structFromNode(n *yaml.Node, v reflect.Value) error {
 			return &loadError{line: k.Line, reason: "duplicate key"}
 		}
 		seen[k.Value] = true
-		if err := fromNode(c, v.Field(idx)); err != nil {
+		if err := fromNode(c, v.Field(idx), keys); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func mapFromNode(n *yaml.Node, v reflect.Value) error {
+func mapFromNode(n *yaml.Node, v reflect.Value, keys keySet) error {
 	if n.Kind != yaml.MappingNode {
 		return wrongType(n, "a mapping")
 	}
@@ -472,14 +515,14 @@ func mapFromNode(n *yaml.Node, v reflect.Value) error {
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, c := n.Content[i], n.Content[i+1]
 		key := reflect.New(v.Type().Key()).Elem()
-		if err := fromNode(k, key); err != nil {
+		if err := fromNode(k, key, keys); err != nil {
 			return err
 		}
 		if m.MapIndex(key).IsValid() {
 			return &loadError{line: k.Line, reason: "duplicate key"}
 		}
 		elem := reflect.New(v.Type().Elem()).Elem()
-		if err := fromNode(c, elem); err != nil {
+		if err := fromNode(c, elem, keys); err != nil {
 			return err
 		}
 		m.SetMapIndex(key, elem)

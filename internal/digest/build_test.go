@@ -182,17 +182,17 @@ var _ = Describe("Build", func() {
 				"example-org/widget#9 (issue you did not open)",
 				"https://github.com/example-org/widget/issues/9"),
 			Entry("a backport of a pull request the account committed to", func(e *digest.Entry) {
-				e.Binding.Own, e.Binding.BackportOf, e.Binding.BackportBasis = false, 18903, registry.BasisCommitted
+				e.Binding.Own, e.Binding.BackportOf, e.Binding.Basis = false, 18903, registry.BasisCommitted
 			},
 				"example-org/widget#9 (backport of pull request #18903, which you committed to)",
 				"https://github.com/example-org/widget/pull/9"),
 			Entry("a backport assigned to the account", func(e *digest.Entry) {
-				e.Binding.Own, e.Binding.BackportOf, e.Binding.BackportBasis = false, 18903, registry.BasisAssigned
+				e.Binding.Own, e.Binding.BackportOf, e.Binding.Basis = false, 18903, registry.BasisAssigned
 			},
 				"example-org/widget#9 (backport of pull request #18903, assigned to you)",
 				"https://github.com/example-org/widget/pull/9"),
-			Entry("a backport with a basis past the known ones, which claims an assignment", func(e *digest.Entry) {
-				e.Binding.Own, e.Binding.BackportOf, e.Binding.BackportBasis = false, 18903, registry.BasisAssigned+5
+			Entry("a backport with a basis the digest does not name, which claims an assignment", func(e *digest.Entry) {
+				e.Binding.Own, e.Binding.BackportOf, e.Binding.Basis = false, 18903, "fork"
 			},
 				"example-org/widget#9 (backport of pull request #18903, assigned to you)",
 				"https://github.com/example-org/widget/pull/9"),

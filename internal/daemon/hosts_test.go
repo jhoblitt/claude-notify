@@ -61,7 +61,7 @@ func toyDetection(n int) forge.Detection {
 func toySubscriber(session string, n int) registry.Binding {
 	return registry.Binding{
 		Thread: toyRef(n), NodeID: toyNode(n), RepoID: "R_toy", Kind: forge.Change,
-		Own: true, Session: session, Role: registry.Subscriber, Explicit: true,
+		Own: true, Session: session, Role: registry.Subscriber, Origin: registry.OriginCommand,
 	}
 }
 
@@ -555,7 +555,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 
 				Expect(boundArgs(h)).To(ConsistOf(SatisfyAll(
 					HaveField("Thread", toyRef(20)), HaveField("Session", s1),
-					HaveField("BackportOf", 12), HaveField("BackportBasis", registry.BasisAssigned))))
+					HaveField("BackportOf", 12), HaveField("Basis", registry.BasisAssigned))))
 				Expect(tr.Calls()).To(ContainElement("OriginalBy:toy.test/octo/repo!12@toy-me"))
 				Expect(h.forge.OriginalByCallCount()).To(BeZero())
 			})

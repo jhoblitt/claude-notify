@@ -234,12 +234,14 @@ var _ = Describe("Store", func() {
 	It("round-trips every field of a binding, a delivered record and a fact", func() {
 		n := 0
 		b := filled[registry.Binding](&n)
-		b.Role, b.Kind, b.Own, b.BackportBasis = registry.Subscriber, forge.Change, false, registry.BasisAssigned
+		b.Role, b.Kind, b.Own, b.Basis = registry.Subscriber, forge.Change, false, registry.BasisAssigned
+		b.Origin = registry.OriginFork
 		d := filled[differ.Delivered](&n)
 		f := filled[differ.Fact](&n)
 		f.Actor.BotUnknown = false // held in memory only, as the next spec shows
-		// No file holds a thread's identifier yet.
-		b.Thread.Ident, f.Thread.Ident = "", ""
+		// A thread holds one of a number and an identifier: the binding's
+		// its identifier, the fact's its number.
+		b.Thread.Number, f.Thread.Ident = 0, ""
 		s := open(dir)
 		Expect(s.Bind(b)).To(Succeed())
 		Expect(s.SetDelivered(b.Session, b.Thread, d)).To(Succeed())
@@ -307,7 +309,7 @@ var _ = Describe("Store", func() {
 	It("writes both files in the pinned format", func() {
 		s := open(dir)
 		subscriber := binding("s1", 1, registry.Subscriber)
-		subscriber.Explicit = true
+		subscriber.Origin = registry.OriginCommand
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own = false
 		watcher.Muted = true
@@ -319,9 +321,9 @@ var _ = Describe("Store", func() {
 		Expect(s.SetPending("s1", facts())).To(Succeed())
 		Expect(s.Flush()).To(Succeed())
 
-		for _, name := range []string{"bindings.yaml", "state.yaml"} {
-			Expect(string(readFile(filepath.Join(dir, name)))).To(Equal(pinnedYAML(name)), "file %s", name)
-		}
+		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).
+			To(Equal(pinnedYAML("bindings.yaml")+"    session: s1\n"), "the opt-out of the session that unsubscribed")
+		Expect(string(readFile(filepath.Join(dir, "state.yaml")))).To(Equal(pinnedYAML("state.yaml")))
 	})
 
 	It("removes temporary files a failed write left behind", func() {
@@ -362,16 +364,16 @@ var _ = Describe("Store", func() {
 			Expect(err).To(MatchError(registry.ErrNewerFormat), "a failed open releases the directory")
 			Expect(readFile(path)).To(Equal(raw))
 		},
-		Entry("bindings.yaml", "bindings.yaml", "version: 3", "version: 4",
-			"reading bindings: reading bindings.yaml: format version 4, this build reads 3: file written by a newer version"),
-		Entry("state.yaml", "state.yaml", "version: 4", "version: 5",
-			"reading state: reading state.yaml: format version 5, this build reads 4: file written by a newer version"),
+		Entry("bindings.yaml", "bindings.yaml", "version: 4", "version: 5",
+			"reading bindings: reading bindings.yaml: format version 5, this build reads 4: file written by a newer version"),
+		Entry("state.yaml", "state.yaml", "version: 5", "version: 6",
+			"reading state: reading state.yaml: format version 6, this build reads 5: file written by a newer version"),
 	)
 
 	It("refuses a file written by a newer version as such even when it holds keys this build does not know", func() {
 		Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
 		path := filepath.Join(dir, "bindings.yaml")
-		Expect(os.WriteFile(path, []byte("version: 4\nbindings: []\nopt_outs: []\nlater: {a: 1}\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(path, []byte("version: 5\nbindings: []\nopt_outs: []\nlater: {a: 1}\n"), 0o600)).To(Succeed())
 
 		_, _, err := registry.Open(dir)
 
@@ -396,7 +398,7 @@ var _ = Describe("Store", func() {
 	It("round-trips bindings, opt-outs, delivered state and pending facts through a reopen", func() {
 		s := open(dir)
 		subscriber := binding("s1", 1, registry.Subscriber)
-		subscriber.Explicit = true
+		subscriber.Origin = registry.OriginCommand
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Muted = true
 		watcher.Own = false
@@ -566,7 +568,7 @@ var _ = Describe("Store", func() {
 
 		r := open(dir)
 		again := binding("s1", 1, registry.Subscriber)
-		again.Explicit = true
+		again.Origin = registry.OriginCommand
 		Expect(r.Bind(again)).To(Succeed())
 		_, ok := r.Delivered("s1", ref(1))
 		Expect(ok).To(BeFalse(), "a new binding must start without a delivered record")

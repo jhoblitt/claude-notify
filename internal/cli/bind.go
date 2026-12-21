@@ -251,7 +251,9 @@ var errNoticeFailed = errors.New("binding changed; the former owner could not be
 // title, the forge of ref's host, where the outcome names one.
 func callThread(ctx context.Context, v *viper.Viper, op, session string, ref forge.ThreadRef, target, title string,
 ) (daemon.BindResult, error) {
-	body, err := json.Marshal(daemon.ThreadBody{Host: ref.Host, Repo: ref.Repo, Space: ref.Space, Number: ref.Number, Target: target})
+	body, err := json.Marshal(daemon.ThreadBody{
+		Host: ref.Host, Repo: ref.Repo, Space: ref.Space, Number: ref.Number, Ident: ref.Ident, Target: target,
+	})
 	if err != nil {
 		return daemon.BindResult{}, fmt.Errorf("encoding %s request: %w", op, err)
 	}

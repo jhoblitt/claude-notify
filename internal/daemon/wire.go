@@ -3,8 +3,9 @@ package daemon
 import (
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
+
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 // Outcomes a Response carries, besides control's own. Every response the
@@ -102,23 +103,24 @@ type HookResult struct {
 }
 
 // ThreadBody is the body of a bind, watch, unbind, mute, unmute or assign
-// request. Space is the number space of the thread's number, empty for
-// every GitHub thread. Target is the session an assign moves the thread to.
+// request. Space is the space of the thread's number or identifier, empty
+// for every GitHub thread; Ident names the thread in place of Number in a
+// named space. Target is the session an assign moves the thread to.
 type ThreadBody struct {
 	Host   string `json:"host,omitzero"`
 	Repo   string `json:"repo"`
 	Space  string `json:"space,omitzero"`
 	Number int    `json:"number"`
+	Ident  string `json:"ident,omitzero"`
 	Target string `json:"target,omitzero"`
 }
 
-func (b ThreadBody) String() string {
-	s := b.Host + "/" + b.Repo + "#" + strconv.Itoa(b.Number)
-	if b.Space != "" {
-		s += " (" + b.Space + ")"
-	}
-	return s
+// ref returns the thread b names, on host.
+func (b ThreadBody) ref(host string) forge.ThreadRef {
+	return forge.ThreadRef{Host: host, Repo: b.Repo, Space: b.Space, Number: b.Number, Ident: b.Ident}
 }
+
+func (b ThreadBody) String() string { return b.ref(b.Host).String() }
 
 // BindResult is the body of a successful bind, watch or assign response.
 type BindResult struct {

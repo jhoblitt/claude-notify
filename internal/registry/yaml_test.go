@@ -28,11 +28,11 @@ const (
     kind: 1
     own: true
     session: s1
-    role: owner
-    explicit: false
+    role: subscriber
+    origin: command
     muted: false
 `
-	handBindings = "# my bindings\nversion: 3\nbindings:\n" + handBinding + "opt_outs: []\n"
+	handBindings = "# my bindings\nversion: 4\nbindings:\n" + handBinding + "opt_outs: []\n"
 )
 
 // hostileBindings is a bindings.yaml whose one binding, hostileBinding,
@@ -45,11 +45,11 @@ const (
     kind: 1
     own: false
     session: "HOSTILE-SESSION"
-    role: owner
-    explicit: false
+    role: subscriber
+    origin: transcript
     muted: false
 `
-	hostileBindings = "version: 3\nbindings:\n" + hostileBinding + "opt_outs: []\n"
+	hostileBindings = "version: 4\nbindings:\n" + hostileBinding + "opt_outs: []\n"
 )
 
 // handState is a state.yaml as a person might write it.
@@ -187,6 +187,23 @@ func randomize(v reflect.Value, g stringGen) {
 	}
 }
 
+// identChars are the characters of a thread's identifier.
+const identChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
+
+// wellFormed sets t to name its subject, as often as not, by a number in
+// the thread-number range or by an identifier forge.ValidIdent accepts.
+func wellFormed(t *forge.ThreadRef, g stringGen) {
+	if g.r.IntN(2) == 0 {
+		t.Number, t.Ident = 1+g.r.IntN(math.MaxInt32), ""
+		return
+	}
+	b := make([]byte, 1+g.r.IntN(64))
+	for i := range b {
+		b[i] = identChars[g.r.IntN(len(identChars))]
+	}
+	t.Number, t.Ident = 0, string(b)
+}
+
 func generated[T any](g stringGen) T {
 	var t T
 	randomize(reflect.ValueOf(&t).Elem(), g)
@@ -256,6 +273,7 @@ var _ = Describe("the YAML files", func() {
 
 		Expect(rec).To(Equal(registry.Recovery{}))
 		b := binding("s1", 1, registry.Subscriber)
+		b.Origin = registry.OriginCommand
 		Expect(s.Bindings()).To(Equal([]registry.Binding{b}))
 		got, ok := s.Delivered("s1", ref(1))
 		Expect(ok).To(BeTrue())
@@ -329,7 +347,7 @@ bindings:
 		Entry("a number where a mapping goes",
 			strings.Replace(handBindings, "thread: {host: github.com, repo: octo/repo, number: 1}", "thread: 7", 1),
 			"line 4: wrong type: want a mapping; fix that line"),
-		Entry("text that is not YAML", strings.Replace(handBindings, "role: owner", "role: 'owner", 1),
+		Entry("text that is not YAML", strings.Replace(handBindings, "role: subscriber", "role: 'subscriber", 1),
 			"line 10: not valid YAML; fix that line"),
 		Entry("a control character", handBindings+"\x01\n",
 			"not valid YAML; fix the file"),
@@ -340,29 +358,33 @@ bindings:
 			"line 14: a second YAML document; fix that line"),
 		Entry("no document", "# nothing here\n",
 			"no YAML document; fix the file"),
-		Entry("no version", strings.Replace(handBindings, "version: 3\n", "", 1),
+		Entry("no version", strings.Replace(handBindings, "version: 4\n", "", 1),
 			"line 2: format version missing or below 3; fix that line"),
-		Entry("a JSON file's version", strings.Replace(handBindings, "version: 3", "version: 2", 1),
+		Entry("a JSON file's version", strings.Replace(handBindings, "version: 4", "version: 2", 1),
 			"line 2: format version missing or below 3; fix that line"),
 		Entry("an empty session", strings.Replace(handBindings, "session: s1", `session: ""`, 1),
 			"line 4: the session is empty; fix that line"),
-		Entry("a role it does not know", strings.Replace(handBindings, "role: owner", "role: boss", 1),
-			"line 4: the role is neither owner nor watcher; fix that line"),
+		Entry("a role it does not know", strings.Replace(handBindings, "role: subscriber", "role: boss", 1),
+			"line 4: the role is neither subscriber nor watcher; fix that line"),
+		Entry("the role word of version 3", strings.Replace(handBindings, "role: subscriber", "role: owner", 1),
+			"line 4: the role is neither subscriber nor watcher; fix that line"),
 		Entry("a thread with no host", strings.Replace(handBindings, "host: github.com, ", "", 1),
 			"line 4: the thread has no host; fix that line"),
 		Entry("a thread with no repo", strings.Replace(handBindings, "repo: octo/repo, ", "", 1),
 			"line 4: the thread has no repo; fix that line"),
-		Entry("a thread numbered zero", strings.Replace(handBindings, "number: 1", "number: 0", 1),
+		Entry("a thread numbered below zero", strings.Replace(handBindings, "number: 1", "number: -1", 1),
 			"line 4: the thread's number is not above zero; fix that line"),
+		Entry("a thread with neither a number nor an identifier", strings.Replace(handBindings, ", number: 1", "", 1),
+			"line 4: the thread has neither a number nor an identifier; fix that line"),
 		Entry("an empty node_id", strings.Replace(handBindings, "node_id: PR_node", "node_id:", 1),
 			"line 4: node_id is empty; fix that line"),
 		Entry("an empty repo_id", strings.Replace(handBindings, "repo_id: R_repo", "repo_id: ''", 1),
 			"line 4: repo_id is empty; fix that line"),
 		Entry("a binding repeated", strings.Replace(handBindings, "opt_outs:", handBinding+"opt_outs:", 1),
 			"line 13: the session is bound to the thread twice; fix that line"),
-		Entry("a second owner", strings.Replace(handBindings, "opt_outs:",
+		Entry("a second subscriber", strings.Replace(handBindings, "opt_outs:",
 			strings.Replace(handBinding, "session: s1", "session: s2", 1)+"opt_outs:", 1),
-			"line 13: a second owner binding of the thread; fix that line"),
+			"line 13: a second subscriber binding of the thread; fix that line"),
 	)
 
 	DescribeTable("refuse a binding that breaks a rule in fixed words, quoting none of its text",
@@ -382,10 +404,17 @@ bindings:
 			Expect(err.Error()).NotTo(ContainSubstring("HOSTILE"))
 		},
 		Entry("an empty session", "the session is empty", `session: "HOSTILE-SESSION"`, `session: ""`),
-		Entry("a role it does not know", "the role is neither owner nor watcher", "role: owner", "role: HOSTILE-ROLE"),
+		Entry("a role it does not know", "the role is neither subscriber nor watcher", "role: subscriber", "role: HOSTILE-ROLE"),
+		Entry("an origin it does not know", "the origin is not one this build knows",
+			"origin: transcript", "origin: HOSTILE-ORIGIN"),
 		Entry("no host", "the thread has no host", `host: "HOSTILE-HOST evil.example", `, ""),
 		Entry("no repo", "the thread has no repo", `repo: "HOSTILE-REPO a/b", `, ""),
-		Entry("number zero", "the thread's number is not above zero", "number: 1", "number: 0"),
+		Entry("a number below zero", "the thread's number is not above zero", "number: 1", "number: -1"),
+		Entry("neither a number nor an identifier", "the thread has neither a number nor an identifier", ", number: 1", ""),
+		Entry("both a number and an identifier", "the thread has both a number and an identifier",
+			"number: 1", `number: 1, ident: "HOSTILE-IDENT"`),
+		Entry("an identifier of another form", "the thread's identifier is not 1 to 64 letters, digits and -",
+			"number: 1", `ident: "HOSTILE IDENT"`),
 		Entry("an empty node_id", "node_id is empty", `node_id: "HOSTILE-NODE x"`, `node_id: ""`),
 		Entry("an empty repo_id", "repo_id is empty", `repo_id: "HOSTILE-REPOID y"`, `repo_id: ""`),
 		Entry("backport_of on an issue", "backport_of is set on a thread that is not a change",
@@ -393,20 +422,20 @@ bindings:
 		Entry("backport_of out of range", "backport_of is outside the thread-number range",
 			"muted: false\n", "muted: false\n    backport_of: -7\n"),
 		Entry("backport_of on a watcher", "backport_of is set on a watcher binding",
-			"role: owner", "role: watcher", "muted: false\n", "muted: false\n    backport_of: 7\n"),
-		Entry("a basis it does not know", "backport_basis is not a basis this build knows",
-			"muted: false\n", "muted: false\n    backport_of: 7\n    backport_basis: HOSTILE-BASIS\n"),
-		Entry("a basis with no backport_of", "backport_basis is set without backport_of",
-			"muted: false\n", "muted: false\n    backport_basis: assigned\n"),
+			"role: subscriber", "role: watcher", "muted: false\n", "muted: false\n    backport_of: 7\n"),
+		Entry("a basis of another form", "the basis is not 1 to 32 lowercase letters and _",
+			"muted: false\n", "muted: false\n    backport_of: 7\n    basis: HOSTILE-BASIS\n"),
+		Entry("a basis on a watcher binding", "basis is set on a watcher binding",
+			"role: subscriber", "role: watcher", "muted: false\n", "muted: false\n    basis: assigned\n"),
 		Entry("committed on an issue", "committed is set on a thread that is not a change",
 			"kind: 1", "kind: 2", "muted: false\n", "muted: false\n    committed: true\n"),
 		Entry("committed on a watcher", "committed is set on a watcher binding",
-			"role: owner", "role: watcher", "muted: false\n", "muted: false\n    committed: true\n"),
+			"role: subscriber", "role: watcher", "muted: false\n", "muted: false\n    committed: true\n"),
 		Entry("committed on a thread the account opened", "committed is set on a thread the account opened",
 			"own: false", "own: true", "muted: false\n", "muted: false\n    committed: true\n"),
 		Entry("a binding repeated", "the session is bound to the thread twice",
 			"opt_outs:", hostileBinding+"opt_outs:"),
-		Entry("a second owner", "a second owner binding of the thread",
+		Entry("a second subscriber", "a second subscriber binding of the thread",
 			"opt_outs:", strings.Replace(hostileBinding, "HOSTILE-SESSION", "HOSTILE-OTHER", 1)+"opt_outs:"),
 	)
 
@@ -465,14 +494,15 @@ bindings:
 		for i := range 150 {
 			sub := filepath.Join(dir, strconv.Itoa(i))
 			b := registry.Binding{
-				Thread: forge.ThreadRef{Host: g.nonEmpty(), Repo: g.nonEmpty(), Space: g.next(), Number: 1 + g.r.IntN(math.MaxInt32)},
+				Thread: forge.ThreadRef{Host: g.nonEmpty(), Repo: g.nonEmpty(), Space: g.next()},
 				NodeID: g.nonEmpty(), RepoID: g.nonEmpty(), Kind: forge.Change, Session: "s-" + strconv.Itoa(i), Role: registry.Subscriber,
-				Own: g.r.IntN(2) == 0, Explicit: true, Muted: g.r.IntN(2) == 0,
+				Own: g.r.IntN(2) == 0, Origin: registry.OriginCommand, Muted: g.r.IntN(2) == 0,
 			}
+			wellFormed(&b.Thread, g)
 			gone := b
 			gone.Thread.Repo, gone.Session = g.nonEmpty(), "gone-"+strconv.Itoa(i)
 			if gone.Thread == b.Thread {
-				gone.Thread.Number = b.Thread.Number%math.MaxInt32 + 1
+				gone.Thread.Repo += "-gone"
 			}
 			d := generated[differ.Delivered](g)
 			pending := map[string][]differ.Fact{}
@@ -481,7 +511,7 @@ bindings:
 				for j := range facts {
 					facts[j] = generated[differ.Fact](g)
 					facts[j].Actor.BotUnknown = false // held in memory only
-					facts[j].Thread.Ident = ""        // no file holds a thread's identifier yet
+					wellFormed(&facts[j].Thread, g)
 				}
 				pending["p-"+strconv.Itoa(k)] = facts
 			}

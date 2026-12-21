@@ -208,7 +208,7 @@ func (w *watched) bindToy(session string, n int, mutate ...func(*registry.Bindin
 	GinkgoHelper()
 	b := registry.Binding{
 		Thread: proposal(n), NodeID: fleetNode(n), RepoID: "R_fleet", Kind: forge.Change, Own: true,
-		Session: session, Role: registry.Subscriber, Explicit: true,
+		Session: session, Role: registry.Subscriber, Origin: registry.OriginCommand,
 	}
 	for _, m := range mutate {
 		m(&b)

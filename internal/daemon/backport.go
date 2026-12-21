@@ -28,11 +28,12 @@ const (
 )
 
 // original is a backport's original as a binding rule found it: the
-// session the backport goes to, how the original is the account's, and the
+// session the backport goes to, how the original is the account's (a
+// registry basis word, empty when the account opened it), and the
 // original's node and name.
 type original struct {
 	session string
-	basis   registry.Basis
+	basis   string
 	node    string
 	thread  forge.ThreadRef
 	// assigned is set when the rule for backports assigned to the account
@@ -267,19 +268,20 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backpor
 		return
 	}
 	b := registry.Binding{
-		Thread:        bp.Ref,
-		NodeID:        bp.NodeID,
-		RepoID:        bp.RepoID,
-		Kind:          changeKindOf(&h.decl),
-		Own:           bp.ViewerIsAuthor,
-		Session:       orig.session,
-		Role:          registry.Subscriber,
-		BackportOf:    bp.Of,
-		BackportBasis: orig.basis,
+		Thread:     bp.Ref,
+		NodeID:     bp.NodeID,
+		RepoID:     bp.RepoID,
+		Kind:       changeKindOf(&h.decl),
+		Own:        bp.ViewerIsAuthor,
+		Session:    orig.session,
+		Role:       registry.Subscriber,
+		Origin:     registry.OriginBackport,
+		BackportOf: bp.Of,
+		Basis:      orig.basis,
 	}
 	if existing != nil {
 		b = *existing
-		b.BackportOf, b.BackportBasis = bp.Of, orig.basis
+		b.BackportOf, b.Basis = bp.Of, orig.basis
 	}
 	stored, final := d.storeInferred(ctx, b, attrs)
 	if final {
@@ -339,7 +341,7 @@ func subscribedOriginal(ctx context.Context, h *hostState, bs []registry.Binding
 	for i := range bs {
 		b := &bs[i]
 		if isOriginal(ctx, h, b) && b.Thread.Number == bp.Of && sameRepo(b, bp) {
-			basis := registry.BasisOpened
+			basis := ""
 			if !b.Own {
 				basis = registry.BasisCommitted
 			}
@@ -363,10 +365,10 @@ func boundOriginal(h *hostState, bs []registry.Binding, bp forge.Derived) *origi
 }
 
 // basisOf is the basis a backport of b's thread is recorded with.
-func basisOf(b *registry.Binding) registry.Basis {
+func basisOf(b *registry.Binding) string {
 	switch {
 	case b.Own:
-		return registry.BasisOpened
+		return ""
 	case b.IsCommitted():
 		return registry.BasisCommitted
 	}
@@ -430,7 +432,7 @@ func (d *Daemon) linkedOriginal(ctx context.Context, bp forge.Derived, rd *backp
 	}
 	basis := registry.BasisAssigned
 	if read.own {
-		basis = registry.BasisOpened
+		basis = ""
 	}
 	return &original{
 		session: session, basis: basis, node: read.node, thread: read.thread, assigned: true, linked: true,

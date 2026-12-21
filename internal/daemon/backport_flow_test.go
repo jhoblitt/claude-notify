@@ -33,7 +33,7 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 			DeferCleanup(store.Close)
 			Expect(store.Bind(registry.Binding{
 				Thread: originalRef, NodeID: "PR_19026", RepoID: "R_rook", Kind: forge.Change,
-				Own: true, Session: sid, Role: registry.Subscriber, Explicit: true,
+				Own: true, Session: sid, Role: registry.Subscriber, Origin: registry.OriginCommand,
 			})).To(Succeed())
 
 			var mu sync.Mutex
@@ -100,7 +100,7 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 			Expect(d.Cycle(ctx)).To(Succeed(), "the round binds the backport and the sweep baselines it")
 			Expect(store.Bindings()).To(ContainElement(SatisfyAll(
 				HaveField("Thread", backportRef), HaveField("Session", sid), HaveField("BackportOf", 19026),
-				HaveField("Own", false), HaveField("Explicit", false))))
+				HaveField("Own", false), HaveField("Origin", registry.OriginBackport))))
 			Expect(sender.SendCallCount()).To(BeZero(), "a baseline wakes no one")
 
 			mu.Lock()

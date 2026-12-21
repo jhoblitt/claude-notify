@@ -71,7 +71,7 @@ var _ = Describe("backport discovery", func() {
 	// recorded is the binding discovery makes of session to backport n of of.
 	recorded := func(session string, n, of int) registry.Binding {
 		b := binding(session, n, registry.Subscriber)
-		b.Own, b.Explicit, b.BackportOf = false, false, of
+		b.Own, b.Origin, b.BackportOf = false, registry.OriginBackport, of
 		return b
 	}
 
@@ -163,7 +163,7 @@ var _ = Describe("backport discovery", func() {
 					return registry.ErrOwned
 				}
 			}
-			if !b.Explicit && slices.Contains(optOuts, b.Thread) {
+			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
 				return registry.ErrOptedOut
 			}
 			h.bindings = slices.DeleteFunc(h.bindings, func(o registry.Binding) bool {
@@ -309,11 +309,11 @@ var _ = Describe("backport discovery", func() {
 		Entry("an original in its space", "change", true),
 	)
 
-	It("adds the record to the session's own binding to the backport, keeping its flags", func(ctx SpecContext) {
+	It("adds the record to the session's own binding to the backport, keeping its flags and origin", func(ctx SpecContext) {
 		original(s1, 1)
 		offer(backport(2, 1))
 		mine := binding(s1, 2, registry.Subscriber)
-		mine.Own, mine.Muted = false, true
+		mine.Own, mine.Muted, mine.Origin = false, true, registry.OriginTranscript
 		h.bindings = append(h.bindings, mine)
 
 		h.cycle(ctx)
@@ -400,7 +400,7 @@ var _ = Describe("backport discovery", func() {
 		for i, r := range []string{longA, longB} {
 			h.bindings = append(h.bindings, registry.Binding{
 				Thread: repoOf(1, r), NodeID: "PR_long" + strconv.Itoa(i), RepoID: "R_long" + strconv.Itoa(i),
-				Kind: forge.Change, Own: true, Session: s1, Role: registry.Subscriber, Explicit: true,
+				Kind: forge.Change, Own: true, Session: s1, Role: registry.Subscriber, Origin: registry.OriginCommand,
 			})
 		}
 
@@ -437,7 +437,7 @@ var _ = Describe("backport discovery", func() {
 		for _, r := range []string{longA, longB} {
 			h.bindings = append(h.bindings, registry.Binding{
 				Thread: repoOf(1, r), NodeID: "PR_1" + repoIDs[r], RepoID: repoIDs[r],
-				Kind: forge.Change, Own: true, Session: s1, Role: registry.Subscriber, Explicit: true,
+				Kind: forge.Change, Own: true, Session: s1, Role: registry.Subscriber, Origin: registry.OriginCommand,
 			})
 		}
 		var slowOnce sync.Once

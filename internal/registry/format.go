@@ -12,14 +12,51 @@ import (
 // jsonVersion is the highest version of a JSON file this code reads:
 // releases from v0.3.0 on wrote 1, and those that know number spaces wrote 2
 // for a file holding a thread in one. Every YAML file is at least
-// yamlVersion, which no release that wrote JSON reads: bindings.yaml is
-// yamlVersion, and state.yaml stateVersion, which added what the daemon
-// learned; a state.yaml at yamlVersion is read as one with nothing learned.
+// yamlVersion, which no release that wrote JSON reads. bindings.yaml is
+// written at bindingsVersion and state.yaml at stateVersion; each reads its
+// previous versions too, from yamlVersion on: a bindings.yaml at
+// yamlVersion, and a state.yaml at 4, hold legacyKeys, and a state.yaml at
+// yamlVersion is read as one with nothing learned.
 const (
-	jsonVersion  = 2
-	yamlVersion  = 3
-	stateVersion = 4
+	jsonVersion     = 2
+	yamlVersion     = 3
+	bindingsVersion = 4
+	stateVersion    = 5
 )
+
+// A keySet is the keys the files of some versions hold. A stored field
+// tagged keys:"legacy" or keys:"current" is a key of that set alone; any
+// other field is a key of both. A file is read against its version's set,
+// so a key of the other set is an unknown key, and written with
+// currentKeys.
+type keySet int
+
+const (
+	// legacyKeys are the keys of a bindings.yaml at version 3, a state.yaml
+	// at version 3 or 4, and the JSON files, which record at most one
+	// session a change wakes for each thread, and a thread's wakes without
+	// the session that spent them.
+	legacyKeys keySet = iota + 1
+	// currentKeys are the keys of a bindings.yaml at version 4 and a
+	// state.yaml at version 5.
+	currentKeys
+)
+
+// bindingsKeys and stateKeys are the key sets of a bindings.yaml and a
+// state.yaml at version v.
+func bindingsKeys(v int) keySet {
+	if v >= bindingsVersion {
+		return currentKeys
+	}
+	return legacyKeys
+}
+
+func stateKeys(v int) keySet {
+	if v >= stateVersion {
+		return currentKeys
+	}
+	return legacyKeys
+}
 
 // errCorrupt marks a file that was read but cannot be used: it does not
 // decode, has no version, or breaks the bindings' invariants.
@@ -33,15 +70,29 @@ var errCorrupt = errors.New("corrupt")
 type storedBindings struct {
 	Version  int             `json:"version"`
 	Bindings []storedBinding `json:"bindings"`
-	OptOuts  []storedThread  `json:"opt_outs"`
+	OptOuts  []storedOptOut  `json:"opt_outs"`
 }
 
 type storedThread struct {
 	Host string `json:"host"`
 	Repo string `json:"repo"`
 	// Space is omitted when empty, as every GitHub thread's is.
-	Space  string `json:"space,omitzero"`
-	Number int    `json:"number"`
+	Space string `json:"space,omitzero"`
+	// A thread holds exactly one of Number and Ident, and the other is
+	// omitted.
+	Number int    `json:"number,omitzero"`
+	Ident  string `json:"ident,omitzero" keys:"current"`
+}
+
+// storedOptOut is an opt-out's thread, its keys in place, and the session
+// it holds for, omitted when it holds for every session.
+type storedOptOut struct {
+	Host    string `json:"host"`
+	Repo    string `json:"repo"`
+	Space   string `json:"space,omitzero"`
+	Number  int    `json:"number,omitzero"`
+	Ident   string `json:"ident,omitzero" keys:"current"`
+	Session string `json:"session,omitzero" keys:"current"`
 }
 
 type storedBinding struct {
@@ -52,13 +103,14 @@ type storedBinding struct {
 	Own      bool         `json:"own"`
 	Session  string       `json:"session"`
 	Role     string       `json:"role"`
-	Explicit bool         `json:"explicit"`
+	Explicit bool         `json:"explicit" keys:"legacy"`
 	Muted    bool         `json:"muted"`
-	// BackportOf, Committed and BackportBasis are omitted when unset, as
-	// they are on most bindings.
+	// The keys below are omitted when unset, as they are on most bindings.
+	Origin        string `json:"origin,omitzero" keys:"current"`
 	BackportOf    int    `json:"backport_of,omitzero"`
 	Committed     bool   `json:"committed,omitzero"`
-	BackportBasis string `json:"backport_basis,omitzero"`
+	BackportBasis string `json:"backport_basis,omitzero" keys:"legacy"`
+	Basis         string `json:"basis,omitzero" keys:"current"`
 }
 
 type storedState struct {
@@ -139,10 +191,16 @@ func checkVersion(v int) error {
 	return nil
 }
 
-var roleWords = map[Role]string{Subscriber: "owner", Watcher: "watcher"}
+// roleWords are the stored words of the roles in a file of each key set.
+var roleWords = map[keySet]map[Role]string{
+	legacyKeys:  {Subscriber: "owner", Watcher: "watcher"},
+	currentKeys: {Subscriber: "subscriber", Watcher: "watcher"},
+}
 
-func roleFromWord(w string) Role {
-	for r, word := range roleWords {
+// roleFromWord returns the role w names in a file of keys, and the zero
+// role, which no binding may hold, for any other word.
+func roleFromWord(keys keySet, w string) Role {
+	for r, word := range roleWords[keys] {
 		if word == w {
 			return r
 		}
@@ -150,80 +208,102 @@ func roleFromWord(w string) Role {
 	return 0
 }
 
-// basisWords are the stored words of the bases; BasisOpened has none, so
-// it is not written.
-var basisWords = map[Basis]string{BasisCommitted: "committed", BasisAssigned: "assigned"}
+// originWords are the stored words of the origins; OriginUnknown has none,
+// so it is not written.
+var originWords = map[Origin]string{
+	OriginCommand:    "command",
+	OriginCreation:   "creation",
+	OriginTranscript: "transcript",
+	OriginCommitted:  "committed",
+	OriginBackport:   "backport",
+	OriginFork:       "fork",
+}
 
-// basisFromWord returns the basis w names, BasisOpened for none, and
-// otherwise a basis no binding may hold, so the file is refused.
-func basisFromWord(w string) Basis {
+// originFromWord returns the origin w names, OriginUnknown for none, and
+// otherwise an origin no binding may hold, so the file is refused.
+func originFromWord(w string) Origin {
 	if w == "" {
-		return BasisOpened
+		return OriginUnknown
 	}
-	for b, word := range basisWords {
+	for o, word := range originWords {
 		if word == w {
-			return b
+			return o
 		}
 	}
-	return BasisAssigned + 1
+	return OriginFork + 1
 }
 
 func storeThread(t forge.ThreadRef) storedThread {
-	return storedThread{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number}
+	return storedThread{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number, Ident: t.Ident}
 }
 
 func (t storedThread) ref() forge.ThreadRef {
-	return forge.ThreadRef{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number}
+	return forge.ThreadRef{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number, Ident: t.Ident}
 }
 
 func encodeBindings(doc bindingsDoc) storedBindings {
 	out := storedBindings{
 		Bindings: make([]storedBinding, 0, len(doc.Bindings)),
-		OptOuts:  make([]storedThread, 0, len(doc.OptOuts)),
+		OptOuts:  make([]storedOptOut, 0, len(doc.OptOuts)),
 	}
-	for _, b := range doc.Bindings {
+	for i := range doc.Bindings {
+		b := &doc.Bindings[i]
 		out.Bindings = append(out.Bindings, storedBinding{
-			Thread:        storeThread(b.Thread),
-			NodeID:        b.NodeID,
-			RepoID:        b.RepoID,
-			Kind:          int(b.Kind),
-			Own:           b.Own,
-			Session:       b.Session,
-			Role:          roleWords[b.Role],
-			Explicit:      b.Explicit,
-			Muted:         b.Muted,
-			BackportOf:    b.BackportOf,
-			Committed:     b.Committed,
-			BackportBasis: basisWords[b.BackportBasis],
+			Thread:     storeThread(b.Thread),
+			NodeID:     b.NodeID,
+			RepoID:     b.RepoID,
+			Kind:       int(b.Kind),
+			Own:        b.Own,
+			Session:    b.Session,
+			Role:       roleWords[currentKeys][b.Role],
+			Muted:      b.Muted,
+			Origin:     originWords[b.Origin],
+			BackportOf: b.BackportOf,
+			Committed:  b.Committed,
+			Basis:      b.Basis,
 		})
 	}
-	for _, t := range doc.OptOuts {
-		out.OptOuts = append(out.OptOuts, storeThread(t))
+	for _, o := range doc.OptOuts {
+		t := o.Thread
+		out.OptOuts = append(out.OptOuts, storedOptOut{
+			Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number, Ident: t.Ident, Session: o.Session,
+		})
 	}
 	return out
 }
 
-func (s storedBindings) doc() bindingsDoc {
+// doc returns the bindings and opt-outs s holds, read as a file of keys
+// holds them. A file of legacyKeys records a binding made by a command as
+// explicit, and its basis under backport_basis.
+func (s storedBindings) doc(keys keySet) bindingsDoc {
 	var doc bindingsDoc
 	for i := range s.Bindings {
 		b := &s.Bindings[i]
+		origin, basis := originFromWord(b.Origin), b.Basis
+		if keys == legacyKeys {
+			origin, basis = OriginUnknown, b.BackportBasis
+			if b.Explicit {
+				origin = OriginCommand
+			}
+		}
 		doc.Bindings = append(doc.Bindings, Binding{
-			Thread:        b.Thread.ref(),
-			NodeID:        b.NodeID,
-			RepoID:        b.RepoID,
-			Kind:          forge.ThreadKind(b.Kind),
-			Own:           b.Own,
-			Session:       b.Session,
-			Role:          roleFromWord(b.Role),
-			Explicit:      b.Explicit,
-			Muted:         b.Muted,
-			BackportOf:    b.BackportOf,
-			Committed:     b.Committed,
-			BackportBasis: basisFromWord(b.BackportBasis),
+			Thread:     b.Thread.ref(),
+			NodeID:     b.NodeID,
+			RepoID:     b.RepoID,
+			Kind:       forge.ThreadKind(b.Kind),
+			Own:        b.Own,
+			Session:    b.Session,
+			Role:       roleFromWord(keys, b.Role),
+			Origin:     origin,
+			Muted:      b.Muted,
+			BackportOf: b.BackportOf,
+			Committed:  b.Committed,
+			Basis:      basis,
 		})
 	}
-	for _, t := range s.OptOuts {
-		doc.OptOuts = append(doc.OptOuts, t.ref())
+	for _, o := range s.OptOuts {
+		t := forge.ThreadRef{Host: o.Host, Repo: o.Repo, Space: o.Space, Number: o.Number, Ident: o.Ident}
+		doc.OptOuts = append(doc.OptOuts, OptOut{Thread: t, Session: o.Session})
 	}
 	return doc
 }

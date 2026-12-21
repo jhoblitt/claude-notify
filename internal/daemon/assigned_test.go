@@ -38,9 +38,9 @@ var _ = Describe("binding a backport assigned to the account", func() {
 	}
 
 	// recordedAs is the binding made of session to backport n of of.
-	recordedAs := func(session string, n, of int, basis registry.Basis) registry.Binding {
+	recordedAs := func(session string, n, of int, basis string) registry.Binding {
 		b := binding(session, n, registry.Subscriber)
-		b.Own, b.Explicit, b.BackportOf, b.BackportBasis = false, false, of, basis
+		b.Own, b.Origin, b.BackportOf, b.Basis = false, registry.OriginBackport, of, basis
 		return b
 	}
 
@@ -177,7 +177,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 					return registry.ErrOwned
 				}
 			}
-			if !b.Explicit && slices.Contains(optOuts, b.Thread) {
+			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
 				return registry.ErrOptedOut
 			}
 			h.bindings = slices.DeleteFunc(h.bindings, func(o registry.Binding) bool {
@@ -202,7 +202,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 
 	DescribeTable("binds it to the session that owns a binding to its original, whatever the binding, "+
 		"recording how the original is the account's",
-		func(ctx SpecContext, mutate func(*registry.Binding), bp forge.Derived, basis registry.Basis, msg string) {
+		func(ctx SpecContext, mutate func(*registry.Binding), bp forge.Derived, basis, msg string) {
 			own(s1, 1, mutate)
 			offer(bp)
 
@@ -215,13 +215,13 @@ var _ = Describe("binding a backport assigned to the account", func() {
 			)))
 			Expect(originalReads()).To(BeEmpty(), "a bound original is not read")
 		},
-		Entry("one the account opened", func(*registry.Binding) {}, assigned(2, 1), registry.BasisOpened,
+		Entry("one the account opened", func(*registry.Binding) {}, assigned(2, 1), "",
 			"backport bound to the session that owns its original"),
 		Entry("one the account committed to, assigned", func(b *registry.Binding) {
-			b.Own, b.Explicit, b.Committed = false, false, true
+			b.Own, b.Origin, b.Committed = false, registry.OriginCommitted, true
 		}, assigned(2, 1), registry.BasisCommitted, "backport bound to the session that owns its original"),
 		Entry("one the account committed to, not assigned", func(b *registry.Binding) {
-			b.Own, b.Explicit, b.Committed = false, false, true
+			b.Own, b.Origin, b.Committed = false, registry.OriginCommitted, true
 		}, forge.Derived{Ref: ref(2), NodeID: node(2), RepoID: "R_repo", Of: 1}, registry.BasisCommitted,
 			"backport bound to the session that owns its original"),
 		Entry("another account's, subscribed to by hand", func(b *registry.Binding) { b.Own = false },
@@ -259,7 +259,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 
 			h.cycle(ctx)
 
-			Expect(bindings()).To(ConsistOf(recordedAs(s1, 2, 1, registry.BasisOpened)))
+			Expect(bindings()).To(ConsistOf(recordedAs(s1, 2, 1, "")))
 		})
 
 	It("looks again each round at a backport refused for a session only a link connects with it, "+
@@ -437,7 +437,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 	It("does not charge it to the session's inferred cap", func(ctx SpecContext) {
 		h.cfg.MaxInferredPerSession = 1
 		h.rebuild()
-		own(s1, 5, func(b *registry.Binding) { b.Explicit = false })
+		own(s1, 5, func(b *registry.Binding) { b.Origin = registry.OriginTranscript })
 		link(s1, 1)
 		merged(1)
 		offer(assigned(2, 1))

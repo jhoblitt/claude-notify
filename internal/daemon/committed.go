@@ -274,6 +274,7 @@ func (d *Daemon) bindCommitted(ctx context.Context, c *candidate, session string
 		Committed: true,
 		Session:   session,
 		Role:      registry.Subscriber,
+		Origin:    registry.OriginCommitted,
 	}, attrs)
 	if final {
 		d.settleTouched(c.key)

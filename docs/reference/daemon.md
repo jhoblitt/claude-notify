@@ -199,23 +199,44 @@ The state directory holds `bindings.yaml`, the bindings and opt-outs;
 `bindings.yaml.bak`, its previous version; `state.yaml`, what each session
 was last told about each thread, the facts waiting to be told, and what the
 daemon learned while it ran (below); `events.yaml`, once a GitLab host is
-read, what its merge requests' and issues' events were (below); and
-`lock`. Only you can read them.
-Each file is written whole beside itself and
-renamed into place, the bindings before the state (the conversion from JSON,
-below, is the one exception: it writes the state first, so that writing the
-bindings completes it). `bindings.yaml` and `state.yaml` each begin with a
-comment line saying what it holds and `Edit only while the daemon is
-stopped.`, then its format version: `version: 3` for `bindings.yaml` and
-`version: 4` for `state.yaml`. A `state.yaml` at version 3, as releases
-before this one wrote it, is read as it was and written as version 4 at
-its next write. The same state is always written as the same
-bytes, so two files can be compared with `diff`: keys in a fixed order, the
-keys of a map sorted, times in RFC 3339. A text is written without quotes
-when it is a word YAML takes for nothing but text, as base64 after
-`!!binary` when it is not UTF-8, and in double quotes otherwise, with an
-escape for each newline, tab and character that is not printable, so every
-text a forge gave comes back as it was.
+read, what its merge requests' and issues' events were (below); and `lock`.
+Only you can read them. Each file is written whole beside itself and
+renamed into place, the bindings before the state (the conversion from
+JSON, below, is the one exception: it writes the state first, so that
+writing the bindings completes it). `bindings.yaml` and `state.yaml` each
+begin with a comment line saying what it holds and `Edit only while the
+daemon is stopped.`, then its format version: `version: 4` for
+`bindings.yaml` and `version: 5` for `state.yaml`. A file of an earlier
+version is read as below says and written at the current version at its
+next write. The same state is always written as the same bytes, so two
+files can be compared with `diff`: keys in a fixed order, the keys of a map
+sorted, times in RFC 3339. A text is written without quotes when it is a
+word YAML takes for nothing but text, as base64 after `!!binary` when it is
+not UTF-8, and in double quotes otherwise, with an escape for each newline,
+tab and character that is not printable, so every text a forge gave comes
+back as it was.
+
+`bindings.yaml` holds `bindings`, each a binding of one thread to one
+session, and `opt_outs`. A binding holds its `thread`, as below; the
+thread's `node_id` and `repo_id` on its host and its `kind`; `own`, whether
+the account opened it; its `session`; its `role`, `subscriber` for the
+binding a change can wake and `watcher` for one it never wakes; `muted`;
+`origin`, how the binding was made: `command` (`subscribe`, `watch` or
+`assign`), `creation` (a session's tool created the thread), `transcript`
+(the session's transcript links it), `committed` (the account committed to
+it from the session's working directory), `backport`, or `fork` (made from
+a private fork, which no host of this release reports), and left out when
+the binding was made automatically by a path an earlier version did not
+record; and, only when set, `backport_of`, the number of the pull request a
+backport derives from, `committed`, whether the account committed to it,
+and `basis`, what an automatic binding rests on (on a backport, `committed`
+or `assigned`, and none when the account opened the original). A thread,
+here and wherever the files hold one, is its `host`, its `repo`, its
+`space` when it has one, and its `number`, or in its place an `ident` for a
+subject its host names by an identifier, which no host of this release
+does. An opt-out is a thread's keys and, when it holds for one session
+only, that `session`: an `unsubscribe` of a binding a change can wake
+records one for the session that ran it.
 
 `bindings.yaml` is written whenever a binding changes. `state.yaml` is
 written at the end of each sweep when anything in it is unsaved (some
@@ -253,16 +274,14 @@ records, so that a stop and a start lose none of it:
   entry or a record of the thread, one whose thread is no longer bound, and
   one whose host is not configured, and reads those threads afresh; it
   drops a time later than the start.
-- `wakes`: the wakes each session and each thread were allowed, and each
-  thread's last exempt wake, so a restart neither refills the
-  [budgets](waking.md#budgets) nor reopens an `exempt-window`. At start the daemon
-  drops what no window covers any longer and any time later than the start.
-  A thread's wakes and exemption are recorded without the session that
-  spent them: at start they go to the session the thread's owner binding
-  names then, so a restart can hold back a session that subscribed after
-  another unsubscribed, which a running daemon would not, and they are
-  dropped when no session owns the thread (it is no longer bound, or bound
-  only by watchers).
+- `wakes`: the wakes each session was allowed, and each session's wakes
+  and last exempt wake on each thread, so a restart neither refills the
+  [budgets](waking.md#budgets) nor reopens an `exempt-window`. Each entry of
+  a thread's wakes or exemption names its `thread` and the `session` that
+  spent them. At start the daemon drops what no window covers any longer
+  and any time later than the start, an entry whose `session` is not a
+  session id, and an entry whose session is no longer bound to that thread
+  in the role a change wakes, as a running daemon forgets it.
 - `pushes`: each author a host reported able to push to a repository, with
   when it last did (see [Who can wake a session](waking.md#who-can-wake-a-session)).
   At start the daemon drops an entry older than its host remembers (90 days
@@ -376,21 +395,25 @@ keeps the bindings file as it was read until the write after.
 
 A file that is present and does not load stops the daemon from starting
 (`events.yaml`, above, is the one exception); nothing is restored or reset
-behind your back. Under the systemd unit, stop
-the unit before you edit the file (`systemctl --user stop claude-notify`):
-the unit starts the daemon again every 30 seconds, so the first save that
-loads would start it in the middle of your edit, and a start that reads
-`digests` rewrites the file at once. A file does not load when it
-is not YAML, holds a second document or an alias, has a key the file does
-not have or the same key twice, a value of the wrong type, no version or a
-version below 3, or a binding that breaks a rule every binding keeps (an
-empty session, a role other than `owner` or `watcher`, a thread with no host,
-repo or number above zero, an empty `node_id` or `repo_id`, `backport_of`,
-`backport_basis` or `committed` where they cannot be, a session bound to a
-thread twice, or a second owner of a thread; a binding under a session id
-that is not one is dropped instead, as below). The error names the file, the
-line the parser or the check reports, what is wrong, and what to do; it
-never quotes the file:
+behind your back. Under the systemd unit, stop the unit before you edit the
+file (`systemctl --user stop claude-notify`): the unit starts the daemon
+again every 30 seconds, so the first save that loads would start it in the
+middle of your edit, and a start that reads `digests` rewrites the file at
+once. A file does not load when it is not YAML, holds a second document or
+an alias, has a key the file does not have at its version or the same key
+twice, a value of the wrong type, no version, an empty one or one below 3,
+a binding that breaks a rule every binding keeps (an empty session, a role
+other than `subscriber` or `watcher`, an `origin` other than the six above,
+a thread with no host or repo, or without exactly one of a number above
+zero and an identifier of 1 to 64 letters, digits and `-`, an empty
+`node_id` or `repo_id`, a `basis` that is not 1 to 32 lowercase letters and
+`_`, `backport_of`, `basis` or `committed` where they cannot be, a session
+bound to a thread twice, or a second binding of a thread in the role a
+change wakes; a binding under a session id that is not one is dropped
+instead, as below), or an opt-out whose `session` is not a session id or
+whose thread has both a number and an identifier, or an identifier of
+another form. The error names the file, the line the parser or the check
+reports, what is wrong, and what to do; it never quotes the file:
 
 ```text
 opening the registry in DIR: DIR/bindings.yaml does not load: line 12: unknown key; fix that line, or copy bindings.yaml.bak over the file
@@ -402,8 +425,9 @@ no line, the line is left out and it says `fix the file`. When the line
 named is in one of the sections of what the daemon learned (`threads`,
 `wakes`, `pushes`, `holds` or `digests`), deleting that section is
 enough, and costs only what losing it costs (above). A `bindings.yaml`
-whose version is above 3, or a `state.yaml` whose version is above 4, is
-refused as `file written by a newer version`. A
+whose version is above 4, or a `state.yaml` whose version is above 5, is
+refused as `file written by a newer version`, before any other line is
+judged. A
 missing `bindings.yaml` is restored from `bindings.yaml.bak`, which the
 daemon logs and `status` shows. A missing `state.yaml` opens as empty; when
 `bindings.yaml` or its backup is there, the daemon also logs that the
@@ -433,6 +457,50 @@ the request: the daemon could not read the request (bad_body)`, while
 `unsubscribe`, `mute`, `unmute` and `assign` act on an issue binding it
 already holds.
 
+A `bindings.yaml` at version 3, as earlier releases wrote it, is read with
+the keys and rules version 3 had: `role: owner` is the role this version
+writes as `role: subscriber`; `explicit: true` is `origin: command` and
+`explicit: false` an origin not recorded; `backport_basis` is `basis`; and
+each opt-out holds for every session. A key version 4 added (`origin`,
+`basis`, a thread's `ident`, an opt-out's `session`) does not load there,
+as an unknown key, nor does a role other than `owner` or `watcher` (`the
+role is not one this version of the file holds`), a second `owner` of a
+thread, or a `backport_basis` other than `committed` or `assigned` or
+without `backport_of`. A `state.yaml` at version 4 recorded a thread's
+wakes and exemption without the session that spent them: each goes to every
+session bound to that thread then in the role a change wakes, and is
+dropped when there is none (the thread is no longer bound, or bound only by
+watchers); a `session` or an `ident` does not load there. A `state.yaml` at
+version 3, as v0.13.0 to v0.14.0 wrote it, is read as one with nothing
+learned. Neither file is rewritten at open for its version alone:
+`bindings.yaml` is written at version 4 at the next binding change, and
+`state.yaml` at version 5 at its next write.
+
+Every earlier release that writes YAML refuses to start, before judging any
+line, on a `bindings.yaml` at version 4, with `format version 4, this build
+reads 3: file written by a newer version`, and on a `state.yaml` at version
+5, with `format version 5, this build reads 4: file written by a newer
+version` (`this build reads 3` for v0.13.0 to v0.14.0); under the systemd
+unit such a release keeps restarting and failing. It never falls back to
+`bindings.yaml.bak`. To go back to one, stop the daemon (under the systemd
+unit, `systemctl --user stop claude-notify`), then:
+
+- In `bindings.yaml`, change `version: 4` to `version: 3`; change each
+  `role: subscriber` to `role: owner`; change each `origin: command` to
+  `explicit: true` and remove every other `origin:` line; on a binding with
+  a `backport_of:` line rename `basis:` to `backport_basis:`, and remove a
+  `basis:` line from any other; and remove the `session:` line of each
+  opt-out, which then holds for every session. No `ident:` line and no
+  `origin: fork` can be there, since no host of this release makes one.
+- In `state.yaml`, change `version: 5` to `version: 4` and remove the
+  `threads` and `exempt` lists under `wakes`, which costs each thread's
+  wake budget and exemption: they start afresh.
+
+`bindings.yaml.bak` holds the file as it was before the last binding
+change, at version 3 only when that change was the first this release
+made. Then start the older release; for v0.13.0 to v0.14.0, first take
+`state.yaml` back to version 3 as follows.
+
 The releases that write YAML format version 3 (v0.13.0 to v0.14.0) refuse
 to start on a `state.yaml` at version 4, with `format version 4, this build
 reads 3: file written by a newer version`; under the systemd unit such a
@@ -445,7 +513,7 @@ digests in flight writes them; those releases refuse each as an unknown
 key). That costs what losing those sections costs (above). Moving
 `state.yaml` aside instead costs more: every bound thread is baselined
 afresh and nothing already pending is delivered. `bindings.yaml` needs
-nothing. Then start the older release.
+only the steps above. Then start the older release.
 
 Releases up to v0.12.0, and any later one that does not write
 `bindings.yaml`, keep the state in JSON: `bindings.json`, `bindings.json.bak`

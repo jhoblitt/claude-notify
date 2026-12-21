@@ -21,6 +21,14 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/session"
 )
 
+// nominated is the binding a nomination makes of session to thread n as
+// detection(n) names it.
+func nominated(session string, n int) registry.Binding {
+	b := binding(session, n, registry.Subscriber)
+	b.Origin = registry.OriginCreation
+	return b
+}
+
 // createdAgo is detection(n), the account's open pull request, created age
 // before t0.
 func createdAgo(n int, age time.Duration) forge.Detection {
@@ -129,7 +137,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 					return registry.ErrOwned
 				}
 			}
-			if !b.Explicit && slices.Contains(optOuts, b.Thread) {
+			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
 				return registry.ErrOptedOut
 			}
 			h.bindings = append(h.bindings, b)
@@ -146,7 +154,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		Expect(reads()).To(BeZero(), "the request only queues")
 		judge(ctx)
 
-		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+		Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
 		Expect(h.logs.String()).To(ContainSubstring(`"level":"INFO","msg":"owner inferred","session":"s1","thread":"github.com/octo/repo#1"`))
 		h.mu.Lock()
 		h.dets[node(1)] = detection(1)
@@ -235,7 +243,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		h.cfg.MaxInferredPerSession = 1
 		h.rebuild()
 		readableAs(createdAgo(1, time.Minute))
-		held := inferred(s1, 2)
+		held := nominated(s1, 2)
 		h.mu.Lock()
 		h.bindings = append(h.bindings, held)
 		h.mu.Unlock()
@@ -250,7 +258,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		h.mu.Unlock()
 		nominate(ctx, s1, 1)
 		judge(ctx)
-		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+		Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
 	})
 
 	It("is read again once after a failed read, later, and then never", func(ctx SpecContext) {
@@ -284,7 +292,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		h.advance(time.Minute)
 		judge(ctx)
 
-		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+		Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
 	})
 
 	It("waits at most 100 to a queue, 20 of them a session's, dropping the rest", func(ctx SpecContext) {
@@ -326,7 +334,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		}
 		judge(ctx)
 
-		Expect(bindings()).To(ConsistOf(inferred(s2, 1)))
+		Expect(bindings()).To(ConsistOf(nominated(s2, 1)))
 		Expect(reads()).To(Equal(1+10+20), "ten read, then 20 waiting at once; the other session's one")
 		for range 10 {
 			for i := range 50 {
@@ -372,7 +380,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			judge(ctx)
 
 			if bound {
-				Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+				Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
 			} else {
 				Expect(bindings()).To(BeEmpty())
 			}
@@ -392,7 +400,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		judge(ctx)
 
 		Expect(reads()).To(Equal(2))
-		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+		Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
 	})
 
 	It("remembers nothing of a thread not found twice, so it is read and bound when named once it exists",
@@ -408,7 +416,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			judge(ctx)
 
 			Expect(reads()).To(Equal(3))
-			Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+			Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
 		})
 
 	It("forgets a session's read times once the hour has passed, though it never nominates again", func(ctx SpecContext) {
@@ -464,7 +472,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			Expect(tr.Calls()).To(HaveExactElements("Resolve", "Resolve", "Resolve"))
 			Expect(bindings()).To(ConsistOf(registry.Binding{
 				Thread: toyRef(6), NodeID: toyNode(6), RepoID: "R_toy", Kind: forge.Change, Own: true, Session: s1,
-				Role: registry.Subscriber,
+				Role: registry.Subscriber, Origin: registry.OriginCreation,
 			}))
 			Expect(loudLogs(h.logs.String())).To(ContainElement(recovered("Resolve")))
 			Expect(h.logs.String()).NotTo(ContainSubstring(panicText))
@@ -572,7 +580,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			Expect(reader.Calls()).To(HaveExactElements("Resolve"))
 			Expect(bindings()).To(ConsistOf(registry.Binding{
 				Thread: proposal.Ref, NodeID: proposal.NodeID, RepoID: "R_fleet", Kind: forge.Change, Own: true, Session: s1,
-				Role: registry.Subscriber,
+				Role: registry.Subscriber, Origin: registry.OriginCreation,
 			}))
 			Expect(h.logs.String()).To(ContainSubstring(`"msg":"nominated threads not on a configured host or not valid there","count":1`))
 		})
@@ -602,7 +610,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		nominate(ctx, s1, 1)
 		judge(ctx)
 
-		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+		Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
 	})
 
 	It("forgets the oldest judged reference past the bound, and reads it again when nominated", func(ctx SpecContext) {
@@ -629,7 +637,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			}))
 			judge(ctx)
 
-			Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+			Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
 			Expect(h.logs.String()).To(ContainSubstring(`"msg":"threads nominated","session":"unknown-id","transcript_session":`))
 			Expect(h.logs.String()).To(ContainSubstring(`"agent":"agent-a1","agent_type":"Explore"`))
 		},
@@ -674,6 +682,24 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		Expect(h.logs.String()).To(ContainSubstring(`"msg":"nominated threads not on a configured host or not valid there","count":3`))
 	})
 
+	It("queues no thread its host's declaration does not find well formed, and judges the one beside it",
+		func(ctx SpecContext) {
+			readableAs(createdAgo(1, time.Minute))
+
+			Expect(h.d.Handle(ctx, nominateRequest(s1, daemon.NominateBody{Threads: []daemon.ThreadBody{
+				{Host: "github.com", Repo: "octo/repo", Number: 3, Ident: "x"},
+				{Host: "github.com", Repo: "octo/repo", Ident: "x"},
+				{Host: "github.com", Repo: "octo/repo", Number: 1},
+			}}))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+			judge(ctx)
+
+			Expect(h.called()).To(ContainElement("resolve:octo/repo#1"))
+			Expect(reads()).To(Equal(1), "only the well-formed thread is read")
+			Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
+			Expect(h.logs.String()).To(ContainSubstring(
+				`"msg":"nominated threads not on a configured host or not valid there","count":2`))
+		})
+
 	It("is not read while its host's budget is known to be below the floor", func(ctx SpecContext) {
 		h.bind(s2, 5, registry.Watcher)
 		h.observe(s2, 5)
@@ -716,6 +742,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 
 		Expect(bindings()).To(ConsistOf(registry.Binding{
 			Thread: proposal.Ref, NodeID: "T_5", RepoID: "R_fleet", Kind: forge.Change, Own: true, Session: s1, Role: registry.Subscriber,
+			Origin: registry.OriginCreation,
 		}))
 	})
 
@@ -733,7 +760,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			judge(ctx)
 			h.cycle(ctx)
 
-			Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+			Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
 			Expect(reads()).To(Equal(1), "inference settles a thread owned by name without a read")
 		})
 
@@ -780,7 +807,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 
 		close(release)
 		Eventually(judged).WithTimeout(timeout).Should(BeClosed())
-		Expect(bindings()).To(ContainElement(inferred(s1, 1)))
+		Expect(bindings()).To(ContainElement(nominated(s1, 1)))
 	})
 
 	It("is judged by the worker Run starts, which waits for a retry through its timer", func(ctx SpecContext) {
@@ -811,6 +838,6 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		h.advance(time.Minute)
 		fire <- t0
 
-		Eventually(bindings).WithTimeout(timeout).Should(ConsistOf(inferred(s1, 1)))
+		Eventually(bindings).WithTimeout(timeout).Should(ConsistOf(nominated(s1, 1)))
 	})
 })

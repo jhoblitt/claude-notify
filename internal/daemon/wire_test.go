@@ -68,6 +68,17 @@ var _ = Describe("ThreadBody", func() {
 		Expect(back).To(Equal(b))
 		Expect(b.String()).To(Equal("toy.test/fleet/east/harbor#5 (change)"))
 	})
+
+	It("carries an identifier when there is one, and writes it in place of the number", func() {
+		b := daemon.ThreadBody{Host: "toy.test", Repo: "fleet/east/harbor", Space: "notice", Ident: "n-1"}
+		raw, err := json.Marshal(b)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(raw)).To(Equal(`{"host":"toy.test","repo":"fleet/east/harbor","space":"notice","number":0,"ident":"n-1"}`))
+		var back daemon.ThreadBody
+		Expect(json.Unmarshal(raw, &back)).To(Succeed())
+		Expect(back).To(Equal(b))
+		Expect(b.String()).To(Equal("toy.test/fleet/east/harbor#n-1 (notice)"))
+	})
 })
 
 var _ = Describe("StatusResult", func() {

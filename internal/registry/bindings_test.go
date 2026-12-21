@@ -90,11 +90,16 @@ var _ = Describe("Bindings", func() {
 			Entry("a backport record on a watcher binding", func(b *registry.Binding) {
 				b.Role, b.BackportOf = registry.Watcher, 7
 			}),
-			Entry("a backport basis with no backport record", func(b *registry.Binding) {
-				b.Own, b.BackportBasis = false, registry.BasisAssigned
+			Entry("a basis on a watcher binding", func(b *registry.Binding) {
+				b.Role, b.Basis = registry.Watcher, registry.BasisAssigned
 			}),
-			Entry("a backport basis past the known ones", func(b *registry.Binding) {
-				b.Own, b.BackportOf, b.BackportBasis = false, 7, registry.BasisAssigned+1
+			Entry("a basis that is not 1 to 32 lowercase letters and _", func(b *registry.Binding) {
+				b.Own, b.BackportOf, b.Basis = false, 7, "Fork!"
+			}),
+			Entry("an origin past the known ones", func(b *registry.Binding) { b.Origin = registry.OriginFork + 1 }),
+			Entry("a thread with both a number and an identifier", func(b *registry.Binding) { b.Thread.Ident = "n-1" }),
+			Entry("a thread with an identifier of another form", func(b *registry.Binding) {
+				b.Thread.Number, b.Thread.Ident = 0, "a_b"
 			}),
 			Entry("committed on a pull request the account opened", func(b *registry.Binding) { b.Committed = true }),
 			Entry("committed on an issue", func(b *registry.Binding) { b.Kind, b.Own, b.Committed = forge.Issue, false, true }),
@@ -118,7 +123,7 @@ var _ = Describe("Bindings", func() {
 
 		It("clears the opt-out for an explicit owner binding", func() {
 			b := binding("s2", 1, registry.Subscriber)
-			b.Explicit = true
+			b.Origin = registry.OriginCommand
 			Expect(s.Bind(b)).To(Succeed())
 			Expect(s.OptedOut(ref(1))).To(BeFalse())
 			Expect(open(dir).OptedOut(ref(1))).To(BeFalse(), "after reopen")
@@ -126,7 +131,7 @@ var _ = Describe("Bindings", func() {
 
 		It("keeps the opt-out for an explicit watcher binding", func() {
 			b := binding("s2", 1, registry.Watcher)
-			b.Explicit = true
+			b.Origin = registry.OriginCommand
 			Expect(s.Bind(b)).To(Succeed())
 			Expect(s.OptedOut(ref(1))).To(BeTrue())
 		})
@@ -180,7 +185,7 @@ var _ = Describe("Bindings", func() {
 			Expect(s.Rebind(ref(1), "s1", "s2")).To(Succeed())
 
 			want := binding("s2", 1, registry.Subscriber)
-			want.Explicit = true
+			want.Origin = registry.OriginCommand
 			Expect(s.Bindings()).To(Equal([]registry.Binding{want}))
 			_, ok := s.Delivered("s2", ref(1))
 			Expect(ok).To(BeFalse(), "new owner")

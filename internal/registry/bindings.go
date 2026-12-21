@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
@@ -20,48 +21,81 @@ const (
 	Watcher
 )
 
-// Basis is how a recorded backport's original, the subject on the same
-// host, path and space that it derives from, is the account's. The zero
-// value, BasisOpened, is what every backport recorded before the others
-// existed has.
-type Basis uint8
-
-// The bases.
+// The bases the daemon records on a backport and the digest names: how a
+// recorded backport's original, the subject on the same host, path and
+// space that it derives from, is the account's. No basis, the empty word,
+// says the account opened the original. The registry judges a basis only
+// by its form (validBasis), so a file may hold a word this build does not
+// know; the digest reads such a word as BasisAssigned.
 const (
-	// BasisOpened: the account opened the original.
-	BasisOpened Basis = iota
 	// BasisCommitted: the original is bound as a subject the account
 	// committed to.
-	BasisCommitted
+	BasisCommitted = "committed"
 	// BasisAssigned: the provider reported the backport assigned to the
-	// account, and the original is neither of the above.
-	BasisAssigned
+	// account, and the original is neither opened by it nor committed to.
+	BasisAssigned = "assigned"
 )
 
-// Binding ties one thread to one session. The flags and the basis sit
-// together so the struct stays under the size gocritic's rangeValCopy
-// reports for the many loops that copy a binding.
+// basisPattern is the form of a stored basis.
+var basisPattern = regexp.MustCompile(`^[a-z_]{1,32}$`)
+
+// validBasis reports whether w is a basis a binding may hold: 1 to 32
+// lowercase letters and "_".
+func validBasis(w string) bool { return basisPattern.MatchString(w) }
+
+// Origin is how a binding was made. The zero value, OriginUnknown, is a
+// binding made without a command by a path the file did not record.
+type Origin uint8
+
+// The origins.
+const (
+	OriginUnknown Origin = iota
+	// OriginCommand: subscribe, watch or assign.
+	OriginCommand
+	// OriginCreation: a session's tool created the thread.
+	OriginCreation
+	// OriginTranscript: the session's transcript linked it.
+	OriginTranscript
+	// OriginCommitted: the account committed to it from the session's
+	// working directory.
+	OriginCommitted
+	// OriginBackport: it is a backport of a thread the session is
+	// subscribed to.
+	OriginBackport
+	// OriginFork: it was bound from a private fork. No path of this build
+	// makes it; a file may hold it.
+	OriginFork
+)
+
+// Binding ties one thread to one session. The small fields sit together so
+// the struct stays under the size gocritic's rangeValCopy reports for the
+// many loops that copy a binding.
 type Binding struct {
 	Thread         forge.ThreadRef
 	NodeID, RepoID string
 	Kind           forge.ThreadKind
 	Session        string
 	Role           Role
+	Origin         Origin
 	Own            bool // the account opened the thread
-	Explicit       bool
 	Muted          bool
 	// Committed is set on a subscriber binding to a subject of the Change kind
 	// the account did not open but committed to, in the session's own
 	// working directory, when the binding was made.
 	Committed bool
-	// BackportBasis is how the original of a recorded backport is the
-	// account's; BasisOpened for any other binding.
-	BackportBasis Basis
+	// Basis is what a subscriber binding rests on, as its maker recorded
+	// it; on a recorded backport, how its original is the account's
+	// (BasisCommitted, BasisAssigned, or empty for opened). Empty when
+	// unset.
+	Basis string
 	// BackportOf is the number of the subject, on the same host, path and
 	// space, that this one derives from, recorded on a subscriber binding; zero
 	// for any other binding.
 	BackportOf int
 }
+
+// Explicit reports whether b was made by a command.
+func (b Binding) Explicit() bool { return b.Origin == OriginCommand }
 
 // IsBackport reports whether b records a backport: a subject of the Change
 // kind with a BackportOf in the thread-number range.
@@ -83,24 +117,33 @@ func (b Binding) TreatedAsOwn() bool {
 	return b.Own || b.IsCommitted() || b.IsBackport()
 }
 
-func (b Binding) valid() bool { return b.problem() == "" }
+func (b Binding) valid() bool { return b.problem(currentKeys) == "" }
 
 // problem returns, in fixed words, the first rule b breaks that every
-// binding keeps, or "" when it breaks none.
-func (b Binding) problem() string {
+// binding of a file holding keys keeps, or "" when it breaks none. A file
+// of legacyKeys is held to the rules of the releases that wrote it.
+func (b Binding) problem(keys keySet) string {
+	older := keys == legacyKeys
 	switch {
 	case b.Session == "":
 		return "the session is empty"
 	case !validSessionID(b.Session):
 		return "the session is not a session id"
+	case b.Role != Subscriber && b.Role != Watcher && older:
+		return "the role is not one this version of the file holds"
 	case b.Role != Subscriber && b.Role != Watcher:
-		return "the role is neither owner nor watcher"
+		return "the role is neither subscriber nor watcher"
+	case b.Origin > OriginFork:
+		return "the origin is not one this build knows"
 	case b.Thread.Host == "":
 		return "the thread has no host"
 	case b.Thread.Repo == "":
 		return "the thread has no repo"
-	case b.Thread.Number <= 0:
-		return "the thread's number is not above zero"
+	}
+	if p := threadProblem(b.Thread, older); p != "" {
+		return p
+	}
+	switch {
 	case b.NodeID == "":
 		return "node_id is empty"
 	case b.RepoID == "":
@@ -111,16 +154,63 @@ func (b Binding) problem() string {
 		return "backport_of is outside the thread-number range"
 	case b.BackportOf != 0 && b.Role != Subscriber:
 		return "backport_of is set on a watcher binding"
-	case b.BackportBasis > BasisAssigned:
+	case older && b.Basis != "" && b.Basis != BasisCommitted && b.Basis != BasisAssigned:
 		return "backport_basis is not a basis this build knows"
-	case b.BackportBasis != BasisOpened && !b.IsBackport():
+	case older && b.Basis != "" && !b.IsBackport():
 		return "backport_basis is set without backport_of"
+	case b.Basis != "" && !validBasis(b.Basis):
+		return "the basis is not 1 to 32 lowercase letters and _"
+	case b.Basis != "" && b.Role != Subscriber:
+		return "basis is set on a watcher binding"
 	case b.Committed && b.Kind != forge.Change:
 		return "committed is set on a thread that is not a change"
 	case b.Committed && b.Role != Subscriber:
 		return "committed is set on a watcher binding"
 	case b.Committed && b.Own:
 		return "committed is set on a thread the account opened"
+	}
+	return ""
+}
+
+// threadProblem returns, in fixed words, how t fails to name its subject by
+// exactly one of a number above zero and an identifier forge.ValidIdent
+// accepts, or "" when it does not. The registry cannot tell a named space
+// from a numbered one, so a thread with neither is named by what it lacks:
+// a negative number is a number not above zero, and so, in a file of
+// legacyKeys, which holds no identifiers, is zero.
+func threadProblem(t forge.ThreadRef, older bool) string {
+	switch {
+	case t.Number != 0 && t.Ident != "":
+		return "the thread has both a number and an identifier"
+	case t.Ident != "" && !forge.ValidIdent(t.Ident):
+		return "the thread's identifier is not 1 to 64 letters, digits and -"
+	case t.Ident != "":
+		return ""
+	case t.Number < 0 || t.Number == 0 && older:
+		return "the thread's number is not above zero"
+	case t.Number == 0:
+		return "the thread has neither a number nor an identifier"
+	}
+	return ""
+}
+
+// OptOut is a thread no session, or one session, is to be bound to without
+// a command: an unsubscribe records one for the session that ran it.
+type OptOut struct {
+	Thread forge.ThreadRef
+	// Session is the session the opt-out holds for; empty, every session.
+	Session string
+}
+
+// problem returns, in fixed words, the first rule o breaks, or "" when it
+// breaks none. An opt-out's thread is held only to the identifier's form,
+// as the releases before identifiers held it to nothing.
+func (o OptOut) problem() string {
+	switch {
+	case o.Session != "" && !validSessionID(o.Session):
+		return "an opt-out's session is not a session id"
+	case o.Thread.Ident != "":
+		return threadProblem(o.Thread, false)
 	}
 	return ""
 }
@@ -133,7 +223,7 @@ func (b Binding) foreign() bool { return b.Session != "" && !validSessionID(b.Se
 // bindingsDoc is the bindings and opt-outs the bindings file holds.
 type bindingsDoc struct {
 	Bindings []Binding
-	OptOuts  []forge.ThreadRef
+	OptOuts  []OptOut
 	// dropped counts the foreign bindings a decode left out; never written.
 	dropped int
 }
@@ -166,13 +256,14 @@ func (d bindingsDoc) subscriber(t forge.ThreadRef) int {
 }
 
 // validate checks the invariants Bind enforces, so a file that breaks them
-// is not used. It returns the index of the first binding that breaks one
+// is not used, holding a file of legacyKeys to the rules of the releases
+// that wrote it. It returns the index of the first binding that breaks one
 // and, in fixed words, what it breaks; -1 when none does. A foreign
 // binding is passed over, whatever other rule it breaks, and the decode
 // drops it once the rest is valid: no session can ever hold it, so it is
 // dead either way, and refusing the start over it would keep the daemon
 // down for a binding nothing could use.
-func (d bindingsDoc) validate() (index int, reason string) {
+func (d bindingsDoc) validate(keys keySet) (index int, reason string) {
 	type pair struct {
 		session string
 		thread  forge.ThreadRef
@@ -183,7 +274,7 @@ func (d bindingsDoc) validate() (index int, reason string) {
 		if b.foreign() {
 			continue
 		}
-		if p := b.problem(); p != "" {
+		if p := b.problem(keys); p != "" {
 			return i, p
 		}
 		p := pair{b.Session, b.Thread}
@@ -193,12 +284,28 @@ func (d bindingsDoc) validate() (index int, reason string) {
 		seen[p] = true
 		if b.Role == Subscriber {
 			if subscribed[b.Thread] {
-				return i, "a second owner binding of the thread"
+				return i, "a second subscriber binding of the thread"
 			}
 			subscribed[b.Thread] = true
 		}
 	}
 	return -1, ""
+}
+
+// validateOptOuts returns the index of the first opt-out that breaks a rule
+// and, in fixed words, what it breaks; -1 when none does.
+func (d bindingsDoc) validateOptOuts() (index int, reason string) {
+	for i, o := range d.OptOuts {
+		if p := o.problem(); p != "" {
+			return i, p
+		}
+	}
+	return -1, ""
+}
+
+// optedOut returns whether an opt-out of t is recorded, for any session.
+func (d bindingsDoc) optedOut(t forge.ThreadRef) bool {
+	return slices.ContainsFunc(d.OptOuts, func(o OptOut) bool { return o.Thread == t })
 }
 
 // Bindings returns every binding.
@@ -210,8 +317,9 @@ func (s *Store) Bindings() []Binding {
 
 // Bind adds b, or replaces the binding b.Session already has to b.Thread.
 // It refuses a subscriber binding for a thread another session is subscribed
-// to, and an inferred binding for a thread with an opt-out; an explicit
-// subscriber binding clears the opt-out. A new binding has no delivered record.
+// to, and a binding not made by a command for a thread with an opt-out of
+// any session; an explicit subscriber binding clears every opt-out of the
+// thread. A new binding has no delivered record.
 func (s *Store) Bind(b Binding) error {
 	if !b.valid() {
 		return fmt.Errorf("binding a thread: %w", ErrInvalid)
@@ -225,12 +333,12 @@ func (s *Store) Bind(b Binding) error {
 			return fmt.Errorf("binding a thread: %w", ErrOwned)
 		}
 	}
-	if o := slices.Index(doc.OptOuts, b.Thread); o >= 0 {
-		if !b.Explicit {
+	if doc.optedOut(b.Thread) {
+		if !b.Explicit() {
 			return fmt.Errorf("binding a thread: %w", ErrOptedOut)
 		}
 		if b.Role == Subscriber {
-			doc.OptOuts = slices.Delete(doc.OptOuts, o, o+1)
+			doc.OptOuts = slices.DeleteFunc(doc.OptOuts, func(o OptOut) bool { return o.Thread == b.Thread })
 		}
 	}
 	if i >= 0 {
@@ -243,7 +351,9 @@ func (s *Store) Bind(b Binding) error {
 }
 
 // Unbind removes session's binding to t and, when that binding was a
-// subscriber's, records an opt-out for t. The session's pending facts are kept;
+// subscriber's, records the session's opt-out of t, unless one of t for the
+// session or for every session is already recorded. The session's pending
+// facts are kept;
 // its delivered record for t is dropped.
 // If the bindings are saved but the state is not, the error says so and
 // the binding stays removed.
@@ -257,8 +367,9 @@ func (s *Store) Unbind(session string, t forge.ThreadRef) error {
 	if i < 0 {
 		return fmt.Errorf("unbinding a thread: %w", ErrNotBound)
 	}
-	if doc.Bindings[i].Role == Subscriber && !slices.Contains(doc.OptOuts, t) {
-		doc.OptOuts = append(doc.OptOuts, t)
+	covered := func(o OptOut) bool { return o.Thread == t && (o.Session == "" || o.Session == session) }
+	if doc.Bindings[i].Role == Subscriber && !slices.ContainsFunc(doc.OptOuts, covered) {
+		doc.OptOuts = append(doc.OptOuts, OptOut{Thread: t, Session: session})
 	}
 	doc.Bindings = slices.Delete(doc.Bindings, i, i+1)
 	written, err := s.saveBindings(doc)
@@ -270,18 +381,19 @@ func (s *Store) Unbind(session string, t forge.ThreadRef) error {
 	return errors.Join(err, s.followBindings(delivered, s.pending))
 }
 
-// OptedOut reports whether an opt-out is recorded for t.
+// OptedOut reports whether an opt-out of t is recorded, for any session.
 func (s *Store) OptedOut(t forge.ThreadRef) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Contains(s.bindings.OptOuts, t)
+	return s.bindings.optedOut(t)
 }
 
 // Rebind moves t's subscriber binding from session from to session to. It fails
-// unless from is subscribed to t. The moved binding is explicit and unmuted; a
-// watcher binding to already has is replaced, keeping its delivered record, and
-// from's delivered record for t is dropped. If the bindings are saved but the
-// state is not, the error says so and the move stands.
+// unless from is subscribed to t. The moved binding is made by a command and
+// unmuted; a watcher binding to already has is replaced, keeping its
+// delivered record, and from's delivered record for t is dropped. If the
+// bindings are saved but the state is not, the error says so and the move
+// stands.
 func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	if !validSessionID(to) || to == from {
 		return fmt.Errorf("moving a thread: %w", ErrInvalid)
@@ -297,7 +409,7 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	}
 	watcher := doc.find(to, t)
 	doc.Bindings[i].Session = to
-	doc.Bindings[i].Explicit = true
+	doc.Bindings[i].Origin = OriginCommand
 	doc.Bindings[i].Muted = false
 	if watcher >= 0 {
 		doc.Bindings = slices.Delete(doc.Bindings, watcher, watcher+1)

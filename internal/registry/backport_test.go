@@ -43,7 +43,7 @@ var _ = Describe("a backport record", func() {
 
 		Expect(rec).To(Equal(registry.Recovery{Migrated: true, StateReset: true}), "the directory held no state.json")
 		subscriber := binding("s1", 1, registry.Subscriber)
-		subscriber.Explicit = true
+		subscriber.Origin = registry.OriginCommand
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
 		Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
@@ -65,7 +65,7 @@ var _ = Describe("a backport record", func() {
 			release()
 			_, _, err := registry.Open(dir)
 
-			Expect(err).To(MatchError(path + " does not load: line 17: " + reason +
+			Expect(err).To(MatchError(path + " does not load: line 16: " + reason +
 				"; fix that line, or copy bindings.yaml.bak over the file"))
 			Expect(readFile(path)).To(Equal(edited))
 			Expect(readFile(path + ".bak")).To(Equal(bak))
@@ -76,8 +76,8 @@ var _ = Describe("a backport record", func() {
 			"backport_of is outside the thread-number range"),
 		Entry("when it is set on an issue", "kind: 1\n    own: false", "kind: 2\n    own: false",
 			"backport_of is set on a thread that is not a change"),
-		Entry("when it is set on a watcher binding", "role: owner\n    explicit: false\n    muted: false\n    backport_of",
-			"role: watcher\n    explicit: false\n    muted: false\n    backport_of",
+		Entry("when it is set on a watcher binding", "role: subscriber\n    muted: false\n    backport_of",
+			"role: watcher\n    muted: false\n    backport_of",
 			"backport_of is set on a watcher binding"),
 	)
 

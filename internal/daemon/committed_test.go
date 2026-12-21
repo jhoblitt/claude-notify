@@ -29,7 +29,7 @@ const (
 // n as detection(n) names it.
 func committedTo(session string, n int) registry.Binding {
 	b := binding(session, n, registry.Subscriber)
-	b.Own, b.Explicit, b.Committed = false, false, true
+	b.Own, b.Origin, b.Committed = false, registry.OriginCommitted, true
 	return b
 }
 
@@ -139,7 +139,7 @@ var _ = Describe("binding a pull request the account committed to", func() {
 					return registry.ErrOwned
 				}
 			}
-			if !b.Explicit && slices.Contains(optOuts, b.Thread) {
+			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
 				return registry.ErrOptedOut
 			}
 			h.bindings = append(h.bindings, b)

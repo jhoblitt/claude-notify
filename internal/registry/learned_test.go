@@ -3,7 +3,6 @@ package registry_test
 import (
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -85,15 +84,15 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 	seeded := func() *registry.Store {
 		GinkgoHelper()
 		Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
-		for _, name := range []string{"bindings.yaml", "state.yaml"} {
-			Expect(os.WriteFile(filepath.Join(dir, name), readFile(filepath.Join("testdata", name+".golden")), 0o600)).
+		for _, name := range []string{"bindings", "state"} {
+			Expect(os.WriteFile(filepath.Join(dir, name+".yaml"), readFile(filepath.Join("testdata", name+".v3.yaml")), 0o600)).
 				To(Succeed())
 		}
 		return open(dir)
 	}
 
 	Describe("the format version", func() {
-		It("reads a version 3 state.yaml as it was, and writes version 4 at the next write", func() {
+		It("reads a version 3 state.yaml as it was, and writes version 5 at the next write", func() {
 			s := seeded()
 
 			Expect(deliveredOf(s, "s1", ref(1))).To(Equal(fullDelivered()))
@@ -103,9 +102,9 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 
 			Expect(s.SetPending("s2", facts()[:1])).To(Succeed())
 			Expect(s.Flush()).To(Succeed())
-			Expect(stateFile()).To(ContainSubstring("\nversion: 4\n"))
+			Expect(stateFile()).To(ContainSubstring("\nversion: 5\n"))
 			Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).To(ContainSubstring("\nversion: 3\n"),
-				"bindings.yaml stays at version 3")
+				"bindings.yaml stays at version 3 until a binding changes")
 		})
 
 		It("writes every section as pinned", func() {
@@ -119,32 +118,42 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 
 			Expect(s.Close()).To(Succeed())
 
-			Expect(stateFile()).To(Equal(string(readFile(filepath.Join("testdata", "state.v4.yaml.golden")))))
+			Expect(stateFile()).To(Equal(string(readFile(filepath.Join("testdata", "state.yaml.golden")))))
+			Expect(open(dir).PolicyMemory()).To(Equal(policyMemory()), "and loads it back")
 		})
 
-		It("refuses a state.yaml above version 4, and a bindings.yaml above 3, as newer", func() {
+		It("refuses a state.yaml above version 5, and a bindings.yaml above 4, as newer, "+
+			"with version as the first key of each file it writes", func() {
 			s := seeded()
+			Expect(s.Bind(binding("s3", 3, registry.Subscriber))).To(Succeed())
 			Expect(s.SetPending("s2", facts()[:1])).To(Succeed())
 			release()
 			state := filepath.Join(dir, "state.yaml")
+			bindings := filepath.Join(dir, "bindings.yaml")
+			for _, path := range []string{state, bindings} {
+				// An earlier release reads the version before any other key.
+				_, body, _ := strings.Cut(string(readFile(path)), "\n\n")
+				Expect(body).To(MatchRegexp(`^version: \d+\n`), "file %s", path)
+			}
 			body := string(readFile(state))
-			Expect(os.WriteFile(state, []byte(strings.Replace(body, "version: 4", "version: 5", 1)), 0o600)).To(Succeed())
+			Expect(os.WriteFile(state, []byte(strings.Replace(body, "version: 5", "version: 6", 1)), 0o600)).To(Succeed())
 
 			_, _, err := registry.Open(dir)
 			Expect(err).To(MatchError(registry.ErrNewerFormat))
-			Expect(err).To(MatchError(ContainSubstring("reading state.yaml: format version 5, this build reads 4")))
+			Expect(err).To(MatchError(ContainSubstring(
+				"reading state.yaml: format version 6, this build reads 5: file written by a newer version")))
 
 			Expect(os.WriteFile(state, []byte(body), 0o600)).To(Succeed())
-			bindings := filepath.Join(dir, "bindings.yaml")
 			raw := string(readFile(bindings))
-			Expect(os.WriteFile(bindings, []byte(strings.Replace(raw, "version: 3", "version: 4", 1)), 0o600)).
+			Expect(os.WriteFile(bindings, []byte(strings.Replace(raw, "version: 4", "version: 5", 1)), 0o600)).
 				To(Succeed())
 			_, _, err = registry.Open(dir)
 			Expect(err).To(MatchError(registry.ErrNewerFormat))
-			Expect(err).To(MatchError(ContainSubstring("reading bindings.yaml: format version 4, this build reads 3")))
+			Expect(err).To(MatchError(ContainSubstring(
+				"reading bindings.yaml: format version 5, this build reads 4: file written by a newer version")))
 		})
 
-		It("loads a version 4 file whose new sections were deleted by hand, with nothing learned", func() {
+		It("loads a version 5 file whose new sections were deleted by hand, with nothing learned", func() {
 			s := seeded()
 			m := memoryOf(1)
 			m.NodeID = "PR_node"
@@ -315,10 +324,10 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 			Expect(r.PolicyMemory()).To(Equal(want), "dropped when read")
 		})
 
-		It("write two sessions' wakes on one thread as one entry, and give it back to the thread's owner", func() {
+		It("write each session's wakes on a thread as its own entry, by thread and session, and give each back", func() {
 			Expect(s.Bind(binding("s2", 1, registry.Watcher))).To(Succeed())
 			Expect(s.Bind(binding("s2", 3, registry.Watcher))).To(Succeed())
-			s.SetPolicyMemory(registry.PolicyMemory{Wakes: registry.Wakes{
+			written := registry.PolicyMemory{Wakes: registry.Wakes{
 				Threads: map[registry.WakeKey][]time.Time{
 					wakeKey(1, "s1"): {t9, t9.Add(2 * time.Minute)},
 					wakeKey(1, "s2"): {t9.Add(time.Minute)},
@@ -330,10 +339,11 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 					wakeKey(1, "s2"): t9.Add(4 * time.Minute),
 					wakeKey(3, "s2"): t9,
 				},
-			}})
+			}}
+			s.SetPolicyMemory(written)
 			Expect(s.Close()).To(Succeed())
 
-			Expect(stateFile()).To(ContainSubstring("\nversion: 4\n"))
+			Expect(stateFile()).To(ContainSubstring("\nversion: 5\n"))
 			Expect(stateFile()).To(ContainSubstring(`
 wakes:
   threads:
@@ -341,20 +351,29 @@ wakes:
         host: github.com
         repo: octo/repo
         number: 1
+      session: s1
       at:
         - 2026-12-09T10:00:00Z
-        - 2026-12-09T10:01:00Z
         - 2026-12-09T10:02:00Z
     - thread:
         host: github.com
         repo: octo/repo
+        number: 1
+      session: s2
+      at:
+        - 2026-12-09T10:01:00Z
+    - thread:
+        host: github.com
+        repo: octo/repo
         number: 3
+      session: s2
       at:
         - 2026-12-09T10:00:00Z
     - thread:
         host: github.com
         repo: octo/repo
         number: 4
+      session: s1
       at:
         - 2026-12-09T10:00:00Z
   exempt:
@@ -362,21 +381,93 @@ wakes:
         host: github.com
         repo: octo/repo
         number: 1
+      session: s1
+      at: 2026-12-09T10:03:00Z
+    - thread:
+        host: github.com
+        repo: octo/repo
+        number: 1
+      session: s2
       at: 2026-12-09T10:04:00Z
     - thread:
         host: github.com
         repo: octo/repo
         number: 3
+      session: s2
       at: 2026-12-09T10:00:00Z
 `))
 
-			Expect(open(dir).PolicyMemory()).To(Equal(registry.PolicyMemory{Wakes: registry.Wakes{
-				Threads: map[registry.WakeKey][]time.Time{
-					wakeKey(1, "s1"): {t9, t9.Add(time.Minute), t9.Add(2 * time.Minute)},
-				},
-				Exempt: map[registry.WakeKey]time.Time{wakeKey(1, "s1"): t9.Add(4 * time.Minute)},
-			}}), "thread 3 has only a watcher and thread 4 no binding")
+			Expect(open(dir).PolicyMemory()).To(Equal(written), "each session's, whatever its binding: "+
+				"the daemon drops at start what no subscriber binding holds")
 		})
+
+		It("read a version 4 file's exemption as the subscriber's, and drop the wakes of a thread only watched", func() {
+			Expect(s.Close()).To(Succeed())
+			fresh := filepath.Join(GinkgoT().TempDir(), "fresh")
+			f := open(fresh)
+			Expect(f.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
+			Expect(f.Bind(binding("s2", 1, registry.Watcher))).To(Succeed())
+			Expect(f.Close()).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, "bindings.yaml"), readFile(filepath.Join(fresh, "bindings.yaml")), 0o600)).
+				To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, "state.yaml"),
+				readFile(filepath.Join("testdata", "state.v4.yaml.golden")), 0o600)).To(Succeed())
+
+			got := open(dir).PolicyMemory()
+
+			Expect(got.Wakes.Exempt).To(Equal(map[registry.WakeKey]time.Time{wakeKey(2, "s1"): t9.Add(2 * time.Minute)}))
+			Expect(got.Wakes.Threads).To(BeEmpty(), "thread 1 is bound only by a watcher")
+		})
+
+		It("read a version 4 file's thread wakes and exemption as those of each session subscribed to the thread", func() {
+			Expect(s.Close()).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, "state.yaml"),
+				readFile(filepath.Join("testdata", "state.v4.yaml.golden")), 0o600)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(dir, "bindings.yaml"), []byte(goldenBindings()), 0o600)).To(Succeed())
+
+			r := open(dir)
+
+			got := r.PolicyMemory()
+			Expect(got.Wakes.Threads).To(Equal(map[registry.WakeKey][]time.Time{wakeKey(1, "s1"): {t9, t9.Add(time.Minute)}}))
+			Expect(got.Wakes.Exempt).To(BeEmpty(), "thread 2 has no subscriber binding")
+			Expect(got.Wakes.Sessions).To(Equal(policyMemory().Wakes.Sessions))
+			Expect(got.Pushes).To(Equal(policyMemory().Pushes))
+			Expect(deliveredOf(r, "s1", ref(1))).To(Equal(fullDelivered()))
+			Expect(r.Pending("s1")).To(Equal(facts()), "pending facts, those in flight included, are kept")
+			Expect(r.TakeInFlight("s1")).To(Equal(inFlight()))
+			Expect(r.ReadMemory()).To(HaveLen(1), "the read memory's check still matches")
+			Expect(r.Holds()).To(Equal(holds()))
+
+			Expect(r.Close()).To(Succeed())
+			Expect(stateFile()).To(ContainSubstring("\nversion: 5\n"))
+			Expect(stateFile()).To(ContainSubstring("        number: 1\n      session: s1\n      at:\n"))
+		})
+
+		DescribeTable("refuse a key the file's version did not have, and drop a wake whose session is not a session id",
+			func(golden, from, to, want string) {
+				Expect(s.Close()).To(Succeed())
+				body := string(readFile(filepath.Join("testdata", golden)))
+				next := strings.Replace(body, from, to, 1)
+				Expect(next).NotTo(Equal(body))
+				Expect(os.WriteFile(filepath.Join(dir, "state.yaml"), []byte(next), 0o600)).To(Succeed())
+
+				r, _, err := registry.Open(dir)
+
+				if want != "" {
+					Expect(err).To(MatchError(ContainSubstring(" does not load: " + want + "; ")))
+					return
+				}
+				Expect(err).NotTo(HaveOccurred())
+				Expect(r.PolicyMemory().Wakes.Threads).To(BeEmpty())
+				Expect(r.Close()).To(Succeed())
+			},
+			Entry("a version 4 file with a session on a thread's wakes", "state.v4.yaml.golden",
+				"        number: 1\n      at:\n", "        number: 1\n      session: s1\n      at:\n", "line 115: unknown key"),
+			Entry("a version 4 file with a thread's identifier", "state.v4.yaml.golden",
+				"        number: 1\n      at:\n", "        ident: n-1\n      at:\n", "line 114: unknown key"),
+			Entry("a version 5 file with a wake whose session is not a session id", "state.yaml.golden",
+				"      session: s1\n      at:\n        - 2026", "      session: x y\n      at:\n        - 2026", ""),
+		)
 
 		It("keep no thread's wakes under a session that is not a session id", func() {
 			m := policyMemory()
@@ -572,9 +663,10 @@ wakes:
 		for i := range 100 {
 			sub := filepath.Join(dir, strconv.Itoa(i))
 			b := registry.Binding{
-				Thread: forge.ThreadRef{Host: g.nonEmpty(), Repo: g.nonEmpty(), Space: g.next(), Number: 1 + g.r.IntN(math.MaxInt32)},
+				Thread: forge.ThreadRef{Host: g.nonEmpty(), Repo: g.nonEmpty(), Space: g.next()},
 				NodeID: g.nonEmpty(), RepoID: g.nonEmpty(), Kind: forge.Change, Session: "s-" + strconv.Itoa(i), Role: registry.Subscriber,
 			}
+			wellFormed(&b.Thread, g)
 			mem := generated[registry.ThreadMemory](g)
 			mem.Host, mem.NodeID = strings.ToLower(b.Thread.Host), b.NodeID
 			pm := registry.PolicyMemory{
@@ -593,7 +685,7 @@ wakes:
 			facts := []differ.Fact{generated[differ.Fact](g), generated[differ.Fact](g)}
 			for j := range facts {
 				facts[j].Actor.BotUnknown = false
-				facts[j].Thread.Ident = "" // no file holds a thread's identifier yet
+				wellFormed(&facts[j].Thread, g)
 			}
 			dg := []registry.OpenDigest{{
 				Token: g.nonEmpty(), Via: g.next(), State: g.next(), At: generated[time.Time](g),

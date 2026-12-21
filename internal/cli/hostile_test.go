@@ -126,7 +126,7 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 		GinkgoHelper()
 		Expect(store.Bind(registry.Binding{
 			Thread: proposal(n), NodeID: node(n), RepoID: "R_fleet", Kind: forge.Change, Own: true,
-			Session: sid, Role: registry.Subscriber, Explicit: true,
+			Session: sid, Role: registry.Subscriber, Origin: registry.OriginCommand,
 		})).To(Succeed())
 		tr.Put(detection(n), forge.Content{Totals: map[forge.ItemKind]int{}})
 		tr.PutChecks(node(n), forge.HeadChecks{HeadOID: head1, Checks: []forge.Check{{Name: "voyage", Status: "DOCKED", Conclusion: "ARRIVED"}}})
@@ -366,7 +366,7 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 			}
 			Expect(store.Bind(registry.Binding{
 				Thread: ref, NodeID: ticket.NodeID, RepoID: "R_fleet", Kind: forge.Issue, Own: true,
-				Session: sid, Role: registry.Subscriber, Explicit: true,
+				Session: sid, Role: registry.Subscriber, Origin: registry.OriginCommand,
 			})).To(Succeed())
 			tr.Put(ticket, forge.Content{Totals: map[forge.ItemKind]int{}})
 			start(ctx, account)

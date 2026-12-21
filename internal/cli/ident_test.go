@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"strings"
 
@@ -105,5 +106,24 @@ var _ = Describe("the post-tool-use scan, on a host with a named space", func() 
 
 			Expect(got()).To(BeEmpty())
 		})
+	})
+})
+
+var _ = Describe("a binding command naming a subject by its identifier", func() {
+	It("sends the identifier in place of a number, and names the subject by it", func(ctx SpecContext) {
+		GinkgoT().Setenv(cli.EnvSessionID, "sess-1")
+		h := startDaemon(func(control.Request) control.Response {
+			return control.Response{OK: true, Outcome: daemon.OutcomeOK}
+		})
+		var stdout strings.Builder
+
+		Expect(cli.RunWith(ctx, cli.TestEdges{Providers: namedToyTable}, []string{"subscribe", "toy.test/a/b~n-1"},
+			nil, &stdout, io.Discard)).To(Succeed())
+
+		Expect(requests(h)).To(HaveLen(1))
+		var body daemon.ThreadBody
+		Expect(json.Unmarshal(requests(h)[0].Body, &body)).To(Succeed())
+		Expect(body).To(Equal(daemon.ThreadBody{Host: "toy.test", Repo: "a/b", Space: "notice", Ident: "n-1"}))
+		Expect(stdout.String()).To(Equal("subscribed toy.test/a/b~n-1 for session sess-1\n"))
 	})
 })

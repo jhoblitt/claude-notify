@@ -104,14 +104,14 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			det := detection(t, own)
 			Expect(store.Bind(registry.Binding{
 				Thread: t, NodeID: det.NodeID, RepoID: det.RepoID, Kind: det.Kind, Own: own,
-				Session: session, Role: registry.Subscriber, Explicit: true,
+				Session: session, Role: registry.Subscriber, Origin: registry.OriginCommand,
 			})).To(Succeed())
 		}
 		bindGitHub := func() {
 			GinkgoHelper()
 			Expect(store.Bind(registry.Binding{
 				Thread: ghPR.det.Ref, NodeID: ghPR.det.NodeID, RepoID: ghPR.det.RepoID, Kind: forge.Change, Own: true,
-				Session: sidA, Role: registry.Subscriber, Explicit: true,
+				Session: sidA, Role: registry.Subscriber, Origin: registry.OriginCommand,
 			})).To(Succeed())
 		}
 		// note is an item the toy calls a note, made minutes after t0.
@@ -419,7 +419,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 
 			Expect(store.Bindings()).To(ConsistOf(SatisfyAll(
 				HaveField("Thread", proposal(5)), HaveField("Session", sidA), HaveField("Role", registry.Subscriber),
-				HaveField("Kind", forge.Change), HaveField("Own", true), HaveField("Explicit", false),
+				HaveField("Kind", forge.Change), HaveField("Own", true), HaveField("Origin", registry.OriginTranscript),
 			)))
 			resolves := func() int {
 				n := 0
@@ -509,7 +509,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			raw, err := os.ReadFile(bindingsFile())
 			Expect(err).NotTo(HaveOccurred())
 			Expect(flatYAML(raw)).To(ContainSubstring(
-				`"opt_outs":[{"host":"toy.test","repo":"fleet/east/harbor","space":"issue","number":5}]`))
+				`"opt_outs":[{"host":"toy.test","repo":"fleet/east/harbor","space":"issue","number":5,"session":"` + sidA + `"}]`))
 		})
 
 		It("A derived subject in the toy's own words (D18). The change fleet/east/harbor!5, bound as owner and opened "+
@@ -545,8 +545,8 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 				Expect(account).To(Equal(ghAccount), "github.com's whole-host search carries the GitHub account")
 			}
 			Expect(bindingOf(proposal(14))).To(SatisfyAll(
-				HaveField("Session", sidA), HaveField("Role", registry.Subscriber), HaveField("Explicit", false),
-				HaveField("Own", false), HaveField("BackportOf", 5), HaveField("BackportBasis", registry.BasisOpened),
+				HaveField("Session", sidA), HaveField("Role", registry.Subscriber), HaveField("Origin", registry.OriginBackport),
+				HaveField("Own", false), HaveField("BackportOf", 5), HaveField("Basis", ""),
 			))
 			Expect(storedEntry(bindingsFile(), "bindings", proposal(14))).To(ContainSubstring(`"backport_of":5`))
 			Expect(bound()).NotTo(ContainElement(elsewhere.Ref), "the follow-up of !5 on another path")
@@ -560,7 +560,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			put(detection(proposal(6), true), forge.Content{})
 			links = map[string][]lookup.Reference{sidA: {{Ref: proposal(6), Created: true}}}
 			sweep(ctx)
-			Expect(bindingOf(proposal(6))).To(SatisfyAll(HaveField("Session", sidA), HaveField("Explicit", false)),
+			Expect(bindingOf(proposal(6))).To(SatisfyAll(HaveField("Session", sidA), HaveField("Origin", registry.OriginTranscript)),
 				"with a cap of one, !14 left room for !6")
 
 			Expect(pol.Trusted(toyHost, harbor)).To(BeFalse())
@@ -609,7 +609,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 				sweep(ctx)
 
 				Expect(bindingOf(proposal(7))).To(SatisfyAll(
-					HaveField("Session", sidA), HaveField("Role", registry.Subscriber), HaveField("Explicit", false),
+					HaveField("Session", sidA), HaveField("Role", registry.Subscriber), HaveField("Origin", registry.OriginCommitted),
 					HaveField("Own", false), HaveField("Committed", true),
 				))
 				Expect(storedEntry(bindingsFile(), "bindings", proposal(7))).To(ContainSubstring(`"committed":true`))
@@ -654,7 +654,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 		It("A follow-up assigned to the account, in the toy's own words (D18). The toy reports a follow-up !18 of !9, "+
 			"marked Assigned, from its whole-host search; !9 is bound to no session, the session's transcript links it, "+
 			"and the toy's OriginalBy reports the account approved it. !18 binds to the session as owner, inferred, "+
-			`with "backport_of":9,"backport_basis":"assigned" in bindings.yaml; its header reads `+
+			`with "origin":"backport","backport_of":9,"basis":"assigned" in bindings.yaml; its header reads `+
 			"fleet/east/harbor!18 (follow-up of proposal !9, assigned to you), and status shows (follow-up of !9, "+
 			"inferred). A second session that links github.com's #9 on the same path is never chosen, and the GitHub "+
 			"fake is never asked for the original (Review Focus 6).", func(ctx SpecContext) {
@@ -680,11 +680,11 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			sweep(ctx)
 
 			Expect(bindingOf(proposal(18))).To(SatisfyAll(
-				HaveField("Session", sidA), HaveField("Role", registry.Subscriber), HaveField("Explicit", false),
-				HaveField("BackportOf", 9), HaveField("BackportBasis", registry.BasisAssigned),
+				HaveField("Session", sidA), HaveField("Role", registry.Subscriber), HaveField("Origin", registry.OriginBackport),
+				HaveField("BackportOf", 9), HaveField("Basis", registry.BasisAssigned),
 			))
 			Expect(storedEntry(bindingsFile(), "bindings", proposal(18))).To(
-				ContainSubstring(`"backport_of":9,"backport_basis":"assigned"`))
+				ContainSubstring(`"origin":"backport","backport_of":9,"basis":"assigned"`))
 			Expect(tr.Calls()).To(ContainElement("OriginalBy:toy.test/fleet/east/harbor!9@" + toyAccount))
 			Expect(gh.OriginalByCallCount()).To(BeZero(), "the GitHub fake is never asked for the original")
 			Expect(prompt(ctx, sidA, "go on")).To(

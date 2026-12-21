@@ -64,14 +64,15 @@ type NominateBody struct {
 }
 
 // valid reports whether b names 1 to MaxNominated threads, each with a host,
-// a path and a number, and carries no field over its bound.
+// a path, and a number or an identifier, and carries no field over its
+// bound.
 func (b NominateBody) valid() bool {
 	if len(b.Threads) == 0 || len(b.Threads) > MaxNominated || len(b.Transcript) > maxTranscriptPath ||
 		len(b.Agent) > maxAgentID || len(b.AgentType) > maxAgentID {
 		return false
 	}
 	return !slices.ContainsFunc(b.Threads, func(t ThreadBody) bool {
-		return t.Host == "" || t.Repo == "" || t.Number < 1
+		return t.Host == "" || t.Repo == "" || t.Number < 1 && t.Ident == ""
 	})
 }
 
@@ -298,9 +299,9 @@ func (d *Daemon) nominate(ctx context.Context, r control.Request) control.Respon
 	invalid, dropped := 0, 0
 	received := d.deps.Clock.Now()
 	for _, t := range body.Threads {
-		ref := forge.ThreadRef{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number}
+		ref := t.ref(t.Host)
 		h := d.host(t.Host)
-		if h == nil || !h.decl.HoldsChange(ref.Space) || !h.validRef(ctx, ref) {
+		if h == nil || !h.decl.WellFormed(ref) || !h.decl.HoldsChange(ref.Space) || !h.validRef(ctx, ref) {
 			invalid++
 			continue
 		}
@@ -543,6 +544,7 @@ func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Det
 		Own:     true,
 		Session: n.session,
 		Role:    registry.Subscriber,
+		Origin:  registry.OriginCreation,
 	}, attrs)
 	if !final {
 		d.readAgain(ctx, n, false)

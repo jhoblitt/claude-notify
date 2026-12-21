@@ -317,9 +317,9 @@ var _ = Describe("a host whose account cannot be read", func() {
 		Expect(tr.Calls()).To(ContainElements("Derived:octo/repo@toy-me", "OriginalBy:toy.test/octo/repo!12@toy-me"))
 		Expect(boundArgs(h)).To(ConsistOf(
 			SatisfyAll(HaveField("Thread", toyRef(2)), HaveField("Session", s2),
-				HaveField("BackportOf", 1), HaveField("BackportBasis", registry.BasisOpened)),
+				HaveField("BackportOf", 1), HaveField("Basis", "")),
 			SatisfyAll(HaveField("Thread", toyRef(20)), HaveField("Session", s1),
-				HaveField("BackportOf", 12), HaveField("BackportBasis", registry.BasisAssigned)),
+				HaveField("BackportOf", 12), HaveField("Basis", registry.BasisAssigned)),
 		))
 	})
 

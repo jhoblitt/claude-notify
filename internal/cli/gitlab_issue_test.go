@@ -375,13 +375,13 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 				keys("../registry/testdata/events.yaml.golden"))))
 			names := []string{"pending", "digests", "wakes.sessions", "delivered[].delivered.seen_items", "delivered[].delivered.totals"}
 			Expect(keys(filepath.Join(state, "state.yaml"), names...)).To(HaveEach(BeElementOf(
-				append(keys("../registry/testdata/state.v4.yaml.golden", names...),
+				append(keys("../registry/testdata/state.yaml.golden", names...),
 					"delivered[].thread.space", "pending.*[].thread.space"))))
 			var version struct{ Version int }
 			raw, err = os.ReadFile(filepath.Join(state, "state.yaml")) //nolint:gosec // a spec's own file
 			Expect(err).NotTo(HaveOccurred())
 			Expect(yaml.Unmarshal(raw, &version)).To(Succeed())
-			Expect(version.Version).To(Equal(4))
+			Expect(version.Version).To(Equal(5))
 			Expect(gh.received()).To(BeEmpty())
 		})
 

@@ -274,7 +274,7 @@ var _ = Describe("Handle", func() {
 			Expect(asked).To(Equal(ref(1)))
 			Expect(h.store.BindArgsForCall(0)).To(Equal(registry.Binding{
 				Thread: resolved.Ref, NodeID: node(1), RepoID: "R_repo", Kind: forge.Change,
-				Own: true, Session: s1, Role: registry.Subscriber, Explicit: true,
+				Own: true, Session: s1, Role: registry.Subscriber, Origin: registry.OriginCommand,
 			}))
 		})
 
@@ -290,7 +290,7 @@ var _ = Describe("Handle", func() {
 		It("binds a watcher explicitly", func(ctx SpecContext) {
 			h.d.Handle(ctx, threadReq(control.OpWatch, s2, 1))
 			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(
-				HaveField("Role", registry.Watcher), HaveField("Explicit", true), HaveField("Session", s2)))
+				HaveField("Role", registry.Watcher), HaveField("Origin", registry.OriginCommand), HaveField("Session", s2)))
 		})
 
 		It("binds nothing for a reference that does not resolve, and says so without GitHub's text", func(ctx SpecContext) {
@@ -383,14 +383,14 @@ var _ = Describe("Handle", func() {
 
 		It("keeps the backport record of the session's own binding when it subscribes to it by hand", func(ctx SpecContext) {
 			h.bind(s1, 1, registry.Subscriber)
-			h.bindings[0].Own, h.bindings[0].Explicit, h.bindings[0].BackportOf = false, false, 19026
+			h.bindings[0].Own, h.bindings[0].Origin, h.bindings[0].BackportOf = false, registry.OriginBackport, 19026
 			resolved.ViewerIsAuthor = false
 			h.forge.ResolveReturns(resolved, nil)
 
 			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
 
 			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(
-				HaveField("BackportOf", 19026), HaveField("Explicit", true), HaveField("Own", false)))
+				HaveField("BackportOf", 19026), HaveField("Origin", registry.OriginCommand), HaveField("Own", false)))
 		})
 
 		It("drops the backport record when the session that owns the backport watches it instead", func(ctx SpecContext) {
@@ -406,18 +406,18 @@ var _ = Describe("Handle", func() {
 		It("keeps the committed record and a backport's basis when the session subscribes by hand, "+
 			"and drops them when it watches", func(ctx SpecContext) {
 			h.bind(s1, 1, registry.Subscriber)
-			h.bindings[0].Own, h.bindings[0].Explicit, h.bindings[0].Committed = false, false, true
-			h.bindings[0].BackportOf, h.bindings[0].BackportBasis = 19026, registry.BasisAssigned
+			h.bindings[0].Own, h.bindings[0].Origin, h.bindings[0].Committed = false, registry.OriginCommitted, true
+			h.bindings[0].BackportOf, h.bindings[0].Basis = 19026, registry.BasisAssigned
 			resolved.ViewerIsAuthor = false
 			h.forge.ResolveReturns(resolved, nil)
 
 			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
 			Expect(h.d.Handle(ctx, threadReq(control.OpWatch, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
 
-			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(HaveField("Committed", true), HaveField("Explicit", true),
-				HaveField("BackportOf", 19026), HaveField("BackportBasis", registry.BasisAssigned)))
+			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(HaveField("Committed", true), HaveField("Origin", registry.OriginCommand),
+				HaveField("BackportOf", 19026), HaveField("Basis", registry.BasisAssigned)))
 			Expect(h.store.BindArgsForCall(1)).To(SatisfyAll(HaveField("Role", registry.Watcher),
-				HaveField("Committed", false), HaveField("BackportBasis", registry.BasisOpened)))
+				HaveField("Committed", false), HaveField("Basis", "")))
 		})
 
 		It("drops the committed record when GitHub now says the account opened the pull request", func(ctx SpecContext) {
@@ -634,7 +634,7 @@ var _ = Describe("Handle", func() {
 				h.bind(s1, 1, registry.Subscriber)
 				h.bind(s1, 2, registry.Subscriber)
 				h.bind(s1, 3, registry.Subscriber)
-				h.bindings[0].Own, h.bindings[0].Committed, h.bindings[0].Explicit = false, true, false
+				h.bindings[0].Own, h.bindings[0].Committed, h.bindings[0].Origin = false, true, registry.OriginCommitted
 				h.bindings[1].Kind, h.bindings[1].Own, h.bindings[1].Committed = forge.Issue, false, true
 				h.bindings[2].Committed = true
 

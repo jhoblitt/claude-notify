@@ -385,7 +385,7 @@ var _ = Describe("a configuration whose one host is not github.com", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(store.Bind(registry.Binding{
 			Thread: forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: 1}, NodeID: "PR_1", RepoID: "R_1",
-			Kind: forge.Change, Session: "s1", Role: registry.Subscriber, Explicit: true,
+			Kind: forge.Change, Session: "s1", Role: registry.Subscriber, Origin: registry.OriginCommand,
 		})).To(Succeed())
 		Expect(store.Close()).To(Succeed())
 		writeFile(configPath(), "hosts:\n  toy.test: {provider: toy}\n")

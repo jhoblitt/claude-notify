@@ -281,7 +281,7 @@ func threadBody(r control.Request) (ThreadBody, bool) {
 		return ThreadBody{}, false
 	}
 	owner, name, ok := strings.Cut(body.Repo, "/")
-	return body, ok && owner != "" && name != "" && body.Number > 0
+	return body, ok && owner != "" && name != "" && (body.Number > 0 || body.Ident != "")
 }
 
 // bind resolves the thread through its host and binds the calling session
@@ -307,14 +307,14 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	nb := registry.Binding{
-		Thread:   det.Ref,
-		NodeID:   det.NodeID,
-		RepoID:   det.RepoID,
-		Kind:     det.Kind,
-		Own:      det.ViewerIsAuthor,
-		Session:  r.Session,
-		Role:     role,
-		Explicit: true,
+		Thread:  det.Ref,
+		NodeID:  det.NodeID,
+		RepoID:  det.RepoID,
+		Kind:    det.Kind,
+		Own:     det.ViewerIsAuthor,
+		Session: r.Session,
+		Role:    role,
+		Origin:  registry.OriginCommand,
 	}
 	for _, b := range d.deps.Store.Bindings() {
 		switch {
@@ -322,7 +322,7 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 		case b.Session == r.Session:
 			nb.Thread = b.Thread
 			if role == registry.Subscriber {
-				nb.BackportOf, nb.BackportBasis = b.BackportOf, b.BackportBasis
+				nb.BackportOf, nb.Basis = b.BackportOf, b.Basis
 				nb.Committed = b.Committed && !nb.Own
 			}
 		case role == registry.Subscriber && b.Role == registry.Subscriber:
@@ -347,7 +347,9 @@ func (d *Daemon) boundFor(id string, resp control.Response) control.Response {
 // route returns the host body names, the legacy host when it names none, or
 // the outcome that refuses it: wrong_host for a host not in the table, or
 // for no host named on a daemon with no legacy host, and bad_body for a
-// space the host's declaration does not declare.
+// thread the host's declaration does not find well formed: in a space it
+// does not declare, or named by a number in a named space or by an
+// identifier in a numbered one.
 func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
 	if body.Host == "" {
 		h = d.legacy()
@@ -357,7 +359,7 @@ func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
 	if h == nil {
 		return nil, OutcomeWrongHost
 	}
-	if _, ok := h.decl.SpaceOf(body.Space); !ok {
+	if !h.decl.WellFormed(body.ref(h.Name)) {
 		return nil, OutcomeBadBody
 	}
 	return h, ""
@@ -368,7 +370,7 @@ func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
 // a failure, a timeout included, is an outcome, and the provider's text
 // goes only to the debug log. A thread the reader answers on another host than
 // the one read is wrong_host, whether or not body named the host, and one
-// in another number space than asked is unresolved. A host that is
+// in another space or with another identifier than asked is unresolved. A host that is
 // unavailable is read all the same.
 func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detection, outcome string) {
 	h, outcome := d.route(body)
@@ -377,7 +379,7 @@ func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detect
 	}
 	ctx, cancel := context.WithTimeout(ctx, d.cfg.ResolveTimeout)
 	defer cancel()
-	asked := forge.ThreadRef{Host: h.Name, Repo: body.Repo, Space: body.Space, Number: body.Number}
+	asked := body.ref(h.Name)
 	det, err := h.Reader.Resolve(ctx, asked)
 	if err != nil {
 		thread := slog.String("thread", d.threadName(asked))
@@ -393,6 +395,11 @@ func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detect
 	}
 	if det.Ref.Space != asked.Space {
 		d.log.WarnContext(ctx, "resolved thread is in another number space",
+			slog.String("host", h.Name), slog.String("thread", d.threadName(asked)))
+		return forge.Detection{}, OutcomeUnresolved
+	}
+	if det.Ref.Ident != asked.Ident {
+		d.log.WarnContext(ctx, "resolved thread has another identifier than asked",
 			slog.String("host", h.Name), slog.String("thread", d.threadName(asked)))
 		return forge.Detection{}, OutcomeUnresolved
 	}
@@ -424,7 +431,8 @@ func (d *Daemon) stored(ctx context.Context, err error) control.Response {
 
 // nodeOf returns the host and node id of the thread body names, on the
 // legacy host when it names none: those of a binding stored under the name,
-// comparing host and repository without case and space exactly, else the
+// comparing host and repository without case, and space, number and
+// identifier exactly (forge.SameThread), else the
 // ones its host resolves the name to, so a name typed after a rename finds
 // a binding stored under the old one. A body naming no host on a daemon
 // with no legacy host matches no binding, and resolve refuses it.
@@ -434,9 +442,7 @@ func (d *Daemon) nodeOf(ctx context.Context, body ThreadBody) (node nodeKey, out
 		host = l.Name
 	}
 	for _, b := range d.deps.Store.Bindings() {
-		t := b.Thread
-		if host != "" && t.Number == body.Number && t.Space == body.Space && strings.EqualFold(t.Repo, body.Repo) &&
-			strings.EqualFold(t.Host, host) {
+		if host != "" && forge.SameThread(b.Thread, body.ref(host)) {
 			return boundNode(&b), ""
 		}
 	}
@@ -864,7 +870,7 @@ func (d *Daemon) bindingStatus(b registry.Binding) BindingStatus {
 	if b.Role == registry.Subscriber {
 		role = RoleOwner
 	}
-	s := BindingStatus{Thread: d.threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit, Muted: b.Muted}
+	s := BindingStatus{Thread: d.threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit(), Muted: b.Muted}
 	if l := d.legacy(); l == nil || !strings.EqualFold(b.Thread.Host, l.Name) {
 		s.Host = digest.Reduce(b.Thread.Host, maxNameLen)
 	}

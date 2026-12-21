@@ -65,11 +65,11 @@ func ownPR() registry.Binding {
 
 // backportPart is the header of a backport of pull request #41 on basis,
 // with the skill's N for the number.
-func backportPart(basis registry.Basis) string {
+func backportPart(basis string) string {
 	b := ownPR()
 	b.Own = false
 	b.BackportOf = 41
-	b.BackportBasis = basis
+	b.Basis = basis
 	return strings.Replace(part(digest.Entry{Binding: b}), "#41", "#N", 1)
 }
 
@@ -146,7 +146,7 @@ var _ = Describe("the plugin's skill", func() {
 			return part(digest.Entry{Binding: b})
 		}),
 		Entry("the header of a backport of a pull request the account opened",
-			func() string { return backportPart(registry.BasisOpened) }),
+			func() string { return backportPart("") }),
 		Entry("the header of a backport of a pull request the account committed to",
 			func() string { return backportPart(registry.BasisCommitted) }),
 		Entry("the header of a backport assigned to the account",

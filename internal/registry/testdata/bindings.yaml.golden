@@ -1,6 +1,6 @@
 # claude-notify: the threads bound to sessions, and the threads opted out. Edit only while the daemon is stopped.
 
-version: 3
+version: 4
 bindings:
   - thread:
       host: github.com
@@ -11,9 +11,9 @@ bindings:
     kind: 1
     own: true
     session: s1
-    role: owner
-    explicit: true
+    role: subscriber
     muted: false
+    origin: command
   - thread:
       host: github.com
       repo: octo/repo
@@ -24,9 +24,26 @@ bindings:
     own: false
     session: s2
     role: watcher
-    explicit: false
     muted: true
+  - thread:
+      host: github.com
+      repo: octo/repo
+      number: 4
+    node_id: PR_backport
+    repo_id: R_repo
+    kind: 1
+    own: false
+    session: s1
+    role: subscriber
+    muted: false
+    origin: backport
+    backport_of: 3
+    basis: committed
 opt_outs:
   - host: github.com
     repo: octo/repo
     number: 2
+  - host: github.com
+    repo: octo/repo
+    number: 3
+    session: s1

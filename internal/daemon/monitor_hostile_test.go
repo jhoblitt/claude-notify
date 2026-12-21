@@ -42,7 +42,7 @@ var _ = Describe("a monitor's lines from hostile values", func() {
 		thread := forge.ThreadRef{Host: hostile("host"), Repo: "fleet/" + hostile("path"), Space: hostile("space"), Number: 7}
 		b := registry.Binding{
 			Thread: thread, Kind: forge.ThreadKind(99), Own: true, Session: sidA, Role: registry.Subscriber, BackportOf: 3,
-			BackportBasis: registry.Basis(99),
+			Basis: hostile("basis"),
 		}
 		actor := forge.Actor{Login: hostile("login"), Standing: hostile("standing")}
 		facts := []differ.Fact{

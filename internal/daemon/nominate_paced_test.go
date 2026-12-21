@@ -112,7 +112,7 @@ var _ = Describe("a merge request nominated on a GitLab host, whose reads go thr
 
 	inferredOn := func(n int) types.GomegaMatcher {
 		return SatisfyAll(HaveField("Thread", mr(n)), HaveField("Session", s1), HaveField("Role", registry.Subscriber),
-			HaveField("Explicit", false))
+			HaveField("Origin", registry.OriginCreation))
 	}
 
 	BeforeEach(func() {

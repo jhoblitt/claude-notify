@@ -267,8 +267,8 @@ func preamble(token, titles string, o Options) string {
 // least: an assignment.
 func derivedPart(dw *forge.DerivedWords, sigil string, b registry.Binding) string {
 	p := dw.Assigned
-	switch b.BackportBasis {
-	case registry.BasisOpened:
+	switch b.Basis {
+	case "":
 		p = dw.Opened
 	case registry.BasisCommitted:
 		p = dw.Committed

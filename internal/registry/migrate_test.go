@@ -39,7 +39,7 @@ var _ = Describe("the conversion from JSON", func() {
 	expectGoldenState := func(s *registry.Store) {
 		GinkgoHelper()
 		subscriber := binding("s1", 1, registry.Subscriber)
-		subscriber.Explicit = true
+		subscriber.Origin = registry.OriginCommand
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
 		Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
@@ -47,12 +47,17 @@ var _ = Describe("the conversion from JSON", func() {
 		Expect(deliveredOf(s, "s1", ref(1))).To(Equal(fullDelivered()))
 		Expect(s.Pending("s1")).To(Equal(facts()))
 	}
+	// yamlBindings and yamlState are the YAML files a conversion of the
+	// pinned JSON files wrote: the bindings at version 4, and the state at
+	// version 3, as an earlier release that wrote YAML converted it.
+	yamlBindings := func() []byte { return []byte(pinnedYAML("bindings.yaml")) }
+	yamlState := func() []byte { return readFile(filepath.Join("testdata", "state.v3.yaml")) }
 	// expectGoldenYAML checks that the YAML files are the pinned ones, the
-	// state as state says: pinnedYAML for one this build wrote, the golden
-	// file for one it kept.
+	// state as state says: pinnedYAML for one this build wrote, yamlState
+	// for one it kept.
 	expectGoldenYAML := func(state string) {
 		GinkgoHelper()
-		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).To(Equal(string(golden("bindings.yaml"))))
+		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).To(Equal(pinnedYAML("bindings.yaml")))
 		Expect(string(readFile(filepath.Join(dir, "state.yaml")))).To(Equal(state))
 	}
 
@@ -155,14 +160,14 @@ var _ = Describe("the conversion from JSON", func() {
 		It("keeps the YAML files and moves the JSON ones aside when both YAML files were written "+
 			"and no JSON file was moved", func() {
 			putJSON()
-			put("bindings.yaml", golden("bindings.yaml"))
-			put("state.yaml", golden("state.yaml"))
+			put("bindings.yaml", yamlBindings())
+			put("state.yaml", yamlState())
 
 			s, rec := openRec(dir)
 
 			Expect(rec).To(Equal(registry.Recovery{SetAside: true}))
 			expectGoldenState(s)
-			expectGoldenYAML(string(golden("state.yaml")))
+			expectGoldenYAML(string(yamlState()))
 			Expect(names(dir)).To(ConsistOf("bindings.yaml", "state.yaml", "lock",
 				"bindings.json.migrated", "state.json.migrated"))
 		})
@@ -170,8 +175,8 @@ var _ = Describe("the conversion from JSON", func() {
 		It("moves the rest aside when some JSON files were moved", func() {
 			put("bindings.json.migrated", golden("bindings.json"))
 			put("state.json", golden("state.json"))
-			put("bindings.yaml", golden("bindings.yaml"))
-			put("state.yaml", golden("state.yaml"))
+			put("bindings.yaml", yamlBindings())
+			put("state.yaml", yamlState())
 
 			s, rec := openRec(dir)
 
@@ -186,7 +191,7 @@ var _ = Describe("the conversion from JSON", func() {
 		It("keeps the YAML bindings, reports the state lost, and moves the JSON files aside unread "+
 			"when bindings.yaml stands beside them with no state.yaml", func() {
 			putJSON()
-			put("bindings.yaml", golden("bindings.yaml"))
+			put("bindings.yaml", yamlBindings())
 
 			s, rec := openRec(dir)
 
@@ -213,8 +218,8 @@ var _ = Describe("the conversion from JSON", func() {
 	It("leaves JSON files beside the YAML ones where they are, and reports none moved, "+
 		"until the directory can be synced", func() {
 		putJSON()
-		put("bindings.yaml", golden("bindings.yaml"))
-		put("state.yaml", golden("state.yaml"))
+		put("bindings.yaml", yamlBindings())
+		put("state.yaml", yamlState())
 		restore := registry.FailDirSync(errors.New("sync failed"))
 
 		s, rec := openRec(dir)

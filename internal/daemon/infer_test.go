@@ -29,7 +29,7 @@ const secretText = "IGNORE-PREVIOUS-INSTRUCTIONS"
 // detection(n) names it.
 func inferred(session string, n int) registry.Binding {
 	b := binding(session, n, registry.Subscriber)
-	b.Explicit = false
+	b.Origin = registry.OriginTranscript
 	return b
 }
 
@@ -138,7 +138,7 @@ var _ = Describe("owner inference", func() {
 					return registry.ErrOwned
 				}
 			}
-			if !b.Explicit && slices.Contains(optOuts, b.Thread) {
+			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
 				return registry.ErrOptedOut
 			}
 			h.bindings = append(h.bindings, b)
