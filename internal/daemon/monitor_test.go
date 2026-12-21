@@ -202,13 +202,13 @@ func fleetDetection(n int) forge.Detection {
 	}
 }
 
-// bindToy binds session as the owner of proposal n, which tr then reads with
-// no items and its checks arrived.
+// bindToy binds session as the subscriber to proposal n, which tr then reads
+// with no items and its checks arrived.
 func (w *watched) bindToy(session string, n int, mutate ...func(*registry.Binding)) {
 	GinkgoHelper()
 	b := registry.Binding{
 		Thread: proposal(n), NodeID: fleetNode(n), RepoID: "R_fleet", Kind: forge.Change, Own: true,
-		Session: session, Role: registry.Owner, Explicit: true,
+		Session: session, Role: registry.Subscriber, Explicit: true,
 	}
 	for _, m := range mutate {
 		m(&b)

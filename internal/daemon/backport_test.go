@@ -70,15 +70,15 @@ var _ = Describe("backport discovery", func() {
 
 	// recorded is the binding discovery makes of session to backport n of of.
 	recorded := func(session string, n, of int) registry.Binding {
-		b := binding(session, n, registry.Owner)
+		b := binding(session, n, registry.Subscriber)
 		b.Own, b.Explicit, b.BackportOf = false, false, of
 		return b
 	}
 
-	// original binds session explicitly as owner of thread n, a pull request
-	// the account opened, already observed.
+	// original binds session explicitly as subscriber to thread n, a pull
+	// request the account opened, already observed.
 	original := func(session string, n int) {
-		h.bind(session, n, registry.Owner)
+		h.bind(session, n, registry.Subscriber)
 		h.observe(session, n)
 	}
 
@@ -152,14 +152,14 @@ var _ = Describe("backport discovery", func() {
 			defer h.mu.Unlock()
 			return slices.Contains(optOuts, t)
 		}
-		// Bind keeps the registry's rules: one owner per thread, a session's
-		// binding replaced, and no inferred binding over an opt-out.
+		// Bind keeps the registry's rules: one subscriber per thread, a
+		// session's binding replaced, and no inferred binding over an opt-out.
 		h.store.BindStub = func(b registry.Binding) error {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			for _, o := range h.bindings {
-				if o.Thread == b.Thread && o.Role == registry.Owner && b.Role == registry.Owner && o.Session != b.Session {
+				if o.Thread == b.Thread && o.Role == registry.Subscriber && b.Role == registry.Subscriber && o.Session != b.Session {
 					return registry.ErrOwned
 				}
 			}
@@ -206,7 +206,7 @@ var _ = Describe("backport discovery", func() {
 
 		h.cycle(ctx)
 
-		Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Owner), recorded(s1, 2, 1)))
+		Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Subscriber), recorded(s1, 2, 1)))
 		Expect(searches()).To(Equal([][][]string{{{"octo/repo"}}}))
 		calls := h.called()
 		Expect(slices.Index(calls, "bind:s1")).To(BeNumerically("<", slices.Index(calls, "detect")),
@@ -227,7 +227,7 @@ var _ = Describe("backport discovery", func() {
 		h.bindings = append(h.bindings,
 			registry.Binding{
 				Thread: forge.ThreadRef{Host: "github.com", Repo: "OCTO/Repo", Number: 3}, NodeID: "PR_x3", RepoID: "R_repo",
-				Kind: forge.Change, Own: true, Session: s2, Role: registry.Owner,
+				Kind: forge.Change, Own: true, Session: s2, Role: registry.Subscriber,
 			},
 			registry.Binding{
 				Thread: repoOf(4, "octo/watched"), NodeID: "PR_x4", RepoID: "R_w",
@@ -235,19 +235,19 @@ var _ = Describe("backport discovery", func() {
 			},
 			registry.Binding{
 				Thread: repoOf(5, "octo/foreign"), NodeID: "PR_x5", RepoID: "R_f",
-				Kind: forge.Change, Session: s2, Role: registry.Owner,
+				Kind: forge.Change, Session: s2, Role: registry.Subscriber,
 			},
 			registry.Binding{
 				Thread: repoOf(6, "octo/issues"), NodeID: "I_x6", RepoID: "R_i",
-				Kind: forge.Issue, Own: true, Session: s2, Role: registry.Owner,
+				Kind: forge.Issue, Own: true, Session: s2, Role: registry.Subscriber,
 			},
 			registry.Binding{
 				Thread: forge.ThreadRef{Host: "ghe.example.com", Repo: "octo/enterprise", Number: 7}, NodeID: "PR_x7",
-				RepoID: "R_e", Kind: forge.Change, Own: true, Session: s2, Role: registry.Owner,
+				RepoID: "R_e", Kind: forge.Change, Own: true, Session: s2, Role: registry.Subscriber,
 			},
 			registry.Binding{
 				Thread: repoOf(8, "octo/"+secretText+" author:x"), NodeID: "PR_x8", RepoID: "R_s",
-				Kind: forge.Change, Own: true, Session: s2, Role: registry.Owner,
+				Kind: forge.Change, Own: true, Session: s2, Role: registry.Subscriber,
 			},
 		)
 
@@ -269,7 +269,7 @@ var _ = Describe("backport discovery", func() {
 			Expect(bindings()).To(ConsistOf(before))
 			Expect(bound(2)).To(BeZero())
 		},
-		Entry("when another session owns it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Owner)) }),
+		Entry("when another session owns it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Subscriber)) }),
 		Entry("when the session watches it", func() { h.bindings = append(h.bindings, binding(s1, 2, registry.Watcher)) }),
 		Entry("when an opt-out is recorded for it", func() { optOuts = []forge.ThreadRef{ref(2)} }),
 		Entry("when its original is another account's pull request the session subscribed to", func() {
@@ -312,14 +312,14 @@ var _ = Describe("backport discovery", func() {
 	It("adds the record to the session's own binding to the backport, keeping its flags", func(ctx SpecContext) {
 		original(s1, 1)
 		offer(backport(2, 1))
-		mine := binding(s1, 2, registry.Owner)
+		mine := binding(s1, 2, registry.Subscriber)
 		mine.Own, mine.Muted = false, true
 		h.bindings = append(h.bindings, mine)
 
 		h.cycle(ctx)
 
 		mine.BackportOf = 1
-		Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Owner), mine))
+		Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Subscriber), mine))
 		Expect(h.logs.String()).To(ContainSubstring(`"msg":"backport recorded on the session's binding to it"`))
 	})
 
@@ -368,7 +368,7 @@ var _ = Describe("backport discovery", func() {
 	})
 
 	It("does not search while the budget GitHub last reported is below the floor", func(ctx SpecContext) {
-		h.bind("s0", 9, registry.Owner)
+		h.bind("s0", 9, registry.Subscriber)
 		h.bindings[0].Own = false
 		h.observe("s0", 9)
 		h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
@@ -400,7 +400,7 @@ var _ = Describe("backport discovery", func() {
 		for i, r := range []string{longA, longB} {
 			h.bindings = append(h.bindings, registry.Binding{
 				Thread: repoOf(1, r), NodeID: "PR_long" + strconv.Itoa(i), RepoID: "R_long" + strconv.Itoa(i),
-				Kind: forge.Change, Own: true, Session: s1, Role: registry.Owner, Explicit: true,
+				Kind: forge.Change, Own: true, Session: s1, Role: registry.Subscriber, Explicit: true,
 			})
 		}
 
@@ -437,7 +437,7 @@ var _ = Describe("backport discovery", func() {
 		for _, r := range []string{longA, longB} {
 			h.bindings = append(h.bindings, registry.Binding{
 				Thread: repoOf(1, r), NodeID: "PR_1" + repoIDs[r], RepoID: repoIDs[r],
-				Kind: forge.Change, Own: true, Session: s1, Role: registry.Owner, Explicit: true,
+				Kind: forge.Change, Own: true, Session: s1, Role: registry.Subscriber, Explicit: true,
 			})
 		}
 		var slowOnce sync.Once
@@ -503,7 +503,7 @@ var _ = Describe("backport discovery", func() {
 
 		Expect(h.forge.DerivedCallCount()).To(Equal(3))
 		Expect(bound(2)).To(Equal(1))
-		Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Owner), recorded(s1, 2, 1)))
+		Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Subscriber), recorded(s1, 2, 1)))
 	})
 
 	It("leaves a bound backport where it is, and binds new ones to the original's owner, when the original moves",
@@ -518,7 +518,7 @@ var _ = Describe("backport discovery", func() {
 			offer(backport(3, 1))
 			round(ctx)
 
-			moved := binding(s2, 1, registry.Owner)
+			moved := binding(s2, 1, registry.Subscriber)
 			Expect(bindings()).To(ConsistOf(moved, recorded(s1, 2, 1), recorded(s2, 3, 1)))
 
 			h.mu.Lock()
@@ -543,7 +543,7 @@ var _ = Describe("backport discovery", func() {
 		offer(backport(3, 1))
 		round(ctx)
 
-		Expect(bindings()).To(ConsistOf(binding(s2, 1, registry.Owner), recorded(s2, 2, 1), recorded(s2, 3, 1)))
+		Expect(bindings()).To(ConsistOf(binding(s2, 1, registry.Subscriber), recorded(s2, 2, 1), recorded(s2, 3, 1)))
 	})
 
 	It("warns once when the search left results unread", func(ctx SpecContext) {
@@ -621,7 +621,7 @@ var _ = Describe("backport discovery", func() {
 
 			Expect(d.Cycle(ctx)).To(Succeed())
 
-			Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Owner), recorded(s1, 2, 1)))
+			Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Subscriber), recorded(s1, 2, 1)))
 			loud := loudLogs(h.logs.String())
 			Expect(loud).To(ContainElement(ContainSubstring("backport bound")))
 			for _, text := range []string{"mergify", "release-1.20", "IGNORE", "Bot"} {

@@ -62,7 +62,7 @@ func (d *Daemon) Handle(ctx context.Context, r control.Request) control.Response
 	case control.OpHook:
 		return d.flushedAfter(ctx, func() control.Response { return d.hook(ctx, r) })
 	case control.OpBind:
-		return d.flushedAfter(ctx, func() control.Response { return d.bind(ctx, r, registry.Owner) })
+		return d.flushedAfter(ctx, func() control.Response { return d.bind(ctx, r, registry.Subscriber) })
 	case control.OpWatch:
 		return d.flushedAfter(ctx, func() control.Response { return d.bind(ctx, r, registry.Watcher) })
 	case control.OpUnbind:
@@ -257,8 +257,8 @@ func (d *Daemon) retryMoves(ctx context.Context) {
 }
 
 // noteRegistered records id as registered. Its first registration since the
-// daemon started, and a session start, make owner inference due at the next
-// sweep; it never runs inside the hook request.
+// daemon started, and a session start, make inference due at the next sweep; it
+// never runs inside the hook request.
 func (d *Daemon) noteRegistered(id string, sessionStart bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -286,9 +286,9 @@ func threadBody(r control.Request) (ThreadBody, bool) {
 
 // bind resolves the thread through its host and binds the calling session
 // to it explicitly. Bindings are matched by host and node id, since a
-// rename leaves them under the old name: another session owning the node
-// refuses an owner binding, and a binding the session already has keeps
-// its stored name, and as an owner binding its backport and committed
+// rename leaves them under the old name: another session subscribed to the node
+// refuses a subscriber binding, and a binding the session already has keeps
+// its stored name, and as a subscriber binding its backport and committed
 // records, so it is updated rather than doubled. A new binding takes the
 // provider's name.
 func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role) control.Response {
@@ -321,11 +321,11 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 		case boundNode(&b) != k:
 		case b.Session == r.Session:
 			nb.Thread = b.Thread
-			if role == registry.Owner {
+			if role == registry.Subscriber {
 				nb.BackportOf, nb.BackportBasis = b.BackportOf, b.BackportBasis
 				nb.Committed = b.Committed && !nb.Own
 			}
-		case role == registry.Owner && b.Role == registry.Owner:
+		case role == registry.Subscriber && b.Role == registry.Subscriber:
 			return refuseWith(OutcomeOwned, OwnedResult{Owner: b.Session})
 		}
 	}
@@ -518,11 +518,11 @@ func (d *Daemon) mute(ctx context.Context, r control.Request, muted bool) contro
 	return resp
 }
 
-// assign moves a thread's ownership to body.Target, whoever owns it now,
-// drops the former owner's waiting facts for it and tells the former owner:
-// its binding was moved by a request naming another session. The notice is
+// assign moves a thread's subscriber binding to body.Target, whichever session
+// holds it now, drops the former subscriber's waiting facts for it and tells
+// it: its binding was moved by a request naming another session. The notice is
 // written before the answer, since nothing would make it again after a
-// crash; when it cannot be, the answer says so. Naming the current owner
+// crash; when it cannot be, the answer says so. Naming the current subscriber
 // changes nothing.
 func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response {
 	body, ok := threadBody(r)
@@ -539,7 +539,7 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	bs := d.deps.Store.Bindings()
-	i := slices.IndexFunc(bs, func(b registry.Binding) bool { return boundNode(&b) == node && b.Role == registry.Owner })
+	i := slices.IndexFunc(bs, func(b registry.Binding) bool { return boundNode(&b) == node && b.Role == registry.Subscriber })
 	if i < 0 {
 		return refuse(OutcomeNoOwner)
 	}
@@ -547,9 +547,9 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 	if former.Session == body.Target {
 		return d.boundFor(body.Target, reply(OutcomeOK, nil))
 	}
-	// Rebind replaces a watcher binding the target has under the owner's
+	// Rebind replaces a watcher binding the target has under the subscriber's
 	// name; one under another name, left by a rename, would stay beside the
-	// moved owner binding. A watcher's unbind records no opt-out.
+	// moved subscriber binding. A watcher's unbind records no opt-out.
 	for _, b := range bs {
 		if boundNode(&b) == node && b.Session == body.Target && b.Role == registry.Watcher && b.Thread != former.Thread {
 			if resp := d.stored(ctx, d.deps.Store.Unbind(b.Session, b.Thread)); !resp.OK {
@@ -861,7 +861,7 @@ func (d *Daemon) orphaned(bindings []registry.Binding) ([]OrphanedPending, Orpha
 // the legacy host.
 func (d *Daemon) bindingStatus(b registry.Binding) BindingStatus {
 	role := RoleWatcher
-	if b.Role == registry.Owner {
+	if b.Role == registry.Subscriber {
 		role = RoleOwner
 	}
 	s := BindingStatus{Thread: d.threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit, Muted: b.Muted}

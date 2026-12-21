@@ -10,7 +10,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
-// deliveredKey names one binding's cursor: an owner and a watcher of the
+// deliveredKey names one binding's cursor: a subscriber and a watcher of the
 // same thread each have their own.
 type deliveredKey struct {
 	Session string

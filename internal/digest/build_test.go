@@ -128,7 +128,7 @@ var _ = Describe("Build", func() {
 				"https://github.com/example-org/widget/issues/9"),
 			Entry("a watcher copy names the owning session, reduced", func(e *digest.Entry) {
 				e.Binding.Role = registry.Watcher
-				e.OwnerSession = "owner session\n1"
+				e.SubscriberSession = "owner session\n1"
 			},
 				"example-org/widget#9 (pull request you opened; watched, owned by session owner-session-1)",
 				"https://github.com/example-org/widget/pull/9"),

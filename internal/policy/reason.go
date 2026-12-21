@@ -134,7 +134,7 @@ func judge(decl *forge.Declaration, f *differ.Fact, b registry.Binding, class Au
 		return Suppress, ReasonOwnPush
 	case echo(*f, class, ownHead):
 		return Suppress, ReasonOwnChange
-	case b.Role != registry.Owner:
+	case b.Role != registry.Subscriber:
 		return Hold, ReasonWatched
 	case b.Muted:
 		return Hold, ReasonMuted

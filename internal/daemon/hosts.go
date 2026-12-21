@@ -132,8 +132,8 @@ func keyNode(host, node string) nodeKey { return nodeKey{strings.ToLower(host), 
 func boundNode(b *registry.Binding) nodeKey { return keyNode(b.Thread.Host, b.NodeID) }
 
 // changeKind reports whether k is a kind decl names and marks Change, and
-// one the registry records commits and a basis on: the only kind owner
-// inference binds as a change.
+// one the registry records commits and a basis on: the only kind automatic
+// binding binds as a change.
 func changeKind(decl *forge.Declaration, k forge.ThreadKind) bool {
 	return slices.ContainsFunc(decl.Kinds, func(x forge.Kind) bool { return x.Kind == k && x.Change }) &&
 		registry.Binding{Kind: k, Committed: true}.IsCommitted()

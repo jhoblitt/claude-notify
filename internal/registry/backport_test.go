@@ -16,7 +16,7 @@ var _ = Describe("a backport record", func() {
 	var dir string
 
 	backport := func() registry.Binding {
-		b := binding("s1", 2, registry.Owner)
+		b := binding("s1", 2, registry.Subscriber)
 		b.NodeID, b.Own, b.BackportOf = "PR_backport", false, 19026
 		return b
 	}
@@ -42,18 +42,18 @@ var _ = Describe("a backport record", func() {
 		s, rec := openRec(dir)
 
 		Expect(rec).To(Equal(registry.Recovery{Migrated: true, StateReset: true}), "the directory held no state.json")
-		owner := binding("s1", 1, registry.Owner)
-		owner.Explicit = true
+		subscriber := binding("s1", 1, registry.Subscriber)
+		subscriber.Explicit = true
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
-		Expect(s.Bindings()).To(Equal([]registry.Binding{owner, watcher}))
+		Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
 	})
 
 	DescribeTable("makes a stored file fail to open, naming the binding's line and what it breaks, "+
 		"and leaving the file and its backup as they were",
 		func(from, to, reason string) {
 			s := open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.Bind(backport())).To(Succeed())
 			path := filepath.Join(dir, "bindings.yaml")
 			bak := readFile(path + ".bak")

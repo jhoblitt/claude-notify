@@ -1,5 +1,5 @@
 // Package policy decides, for each fact the differ produced, whether it
-// wakes the owning session, waits for the session's next turn, or is
+// wakes the subscribed session, waits for the session's next turn, or is
 // dropped as the session's own echo, and it keeps the wake budgets. Its
 // only I/O is through CommitFinder; it reads no clock.
 package policy

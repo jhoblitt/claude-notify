@@ -28,7 +28,7 @@ const (
 // committedTo is the binding the committed rule makes of session to thread
 // n as detection(n) names it.
 func committedTo(session string, n int) registry.Binding {
-	b := binding(session, n, registry.Owner)
+	b := binding(session, n, registry.Subscriber)
 	b.Own, b.Explicit, b.Committed = false, false, true
 	return b
 }
@@ -135,7 +135,7 @@ var _ = Describe("binding a pull request the account committed to", func() {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			for _, o := range h.bindings {
-				if o.Thread == b.Thread && o.Role == registry.Owner && b.Role == registry.Owner && o.Session != b.Session {
+				if o.Thread == b.Thread && o.Role == registry.Subscriber && b.Role == registry.Subscriber && o.Session != b.Session {
 					return registry.ErrOwned
 				}
 			}
@@ -349,7 +349,7 @@ var _ = Describe("binding a pull request the account committed to", func() {
 			Expect(bindings()).To(ConsistOf(before))
 			Expect(h.store.BindCallCount()).To(BeZero())
 		},
-		Entry("owned by another session", func() { h.bindings = append(h.bindings, binding("s0", 1, registry.Owner)) }),
+		Entry("owned by another session", func() { h.bindings = append(h.bindings, binding("s0", 1, registry.Subscriber)) }),
 		Entry("watched by the session", func() { h.bindings = append(h.bindings, binding(s1, 1, registry.Watcher)) }),
 		Entry("unsubscribed", func() { optOuts = []forge.ThreadRef{ref(1)} }),
 	)
@@ -456,7 +456,7 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		})
 
 	It("makes no commit read below the budget floor", func(ctx SpecContext) {
-		h.bind("s0", 9, registry.Owner)
+		h.bind("s0", 9, registry.Subscriber)
 		h.observe("s0", 9)
 		h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
 		h.cycle(ctx)

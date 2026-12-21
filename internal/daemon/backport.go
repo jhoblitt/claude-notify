@@ -87,7 +87,7 @@ func (d *Daemon) inferBackports(ctx context.Context, links map[string][]lookup.R
 // below the floor, for the Mergify app's open pull requests assigned to h's
 // account in any repository and for those in the repositories of the
 // account's bound pull requests on h, and binds each backport found: to the
-// session that owns its original when the original is bound as one the
+// session subscribed to its original when the original is bound as one the
 // account opened or committed to, and otherwise, when it is assigned to the
 // account, to the session connected with its original. Each request has
 // Config.ResolveTimeout within the round's deadline, and the hits of every
@@ -146,11 +146,11 @@ func (d *Daemon) inferBackportsOn(ctx context.Context, h *hostState, links map[s
 }
 
 // isOriginal reports whether b is one whose backports are searched for on
-// h: an owner binding on h to a subject of the kind h's declaration marks a
+// h: a subscriber binding on h to a subject of the kind h's declaration marks a
 // change, that the account opened or is recorded as having committed to,
 // under a name h's provider could give it.
 func isOriginal(ctx context.Context, h *hostState, b *registry.Binding) bool {
-	return b.Role == registry.Owner && changeKind(&h.decl, b.Kind) && (b.Own || b.IsCommitted()) &&
+	return b.Role == registry.Subscriber && changeKind(&h.decl, b.Kind) && (b.Own || b.IsCommitted()) &&
 		strings.EqualFold(b.Thread.Host, h.Name) && h.validRef(ctx, b.Thread)
 }
 
@@ -204,11 +204,11 @@ func (d *Daemon) noteSearch(ctx context.Context, h *hostState, res forge.Derived
 	}
 }
 
-// bindBackport binds bp, under the binding lock, as owner to the session its
-// original's rule names, recording the original's number and basis, unless
+// bindBackport binds bp, under the binding lock, as subscriber to the session
+// its original's rule names, recording the original's number and basis, unless
 // leftAlone gives a reason, it is its original's own node, or the original
 // has maxBackportsPerOriginal backports bound; a binding of the session as
-// its owner gains the record and keeps its flags. Settled answers are not
+// its subscriber gains the record and keeps its flags. Settled answers are not
 // reconsidered in this run; a backport no session is connected with, or
 // one refused for a session only a link connects with it, is reconsidered
 // each round. d.cycleMu must be held.
@@ -230,7 +230,7 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backpor
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	bs := d.deps.Store.Bindings()
-	orig := ownedOriginal(ctx, h, bs, bp)
+	orig := subscribedOriginal(ctx, h, bs, bp)
 	if orig == nil && bp.Assigned {
 		orig = boundOriginal(h, bs, bp)
 		if orig == nil {
@@ -273,7 +273,7 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backpor
 		Kind:          changeKindOf(&h.decl),
 		Own:           bp.ViewerIsAuthor,
 		Session:       orig.session,
-		Role:          registry.Owner,
+		Role:          registry.Subscriber,
 		BackportOf:    bp.Of,
 		BackportBasis: orig.basis,
 	}
@@ -297,9 +297,9 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backpor
 }
 
 // leftAlone returns, in fixed words, why bp is not bound to session given
-// bs: another session owns it, the session has another binding to it, or
-// an opt-out is recorded for it; "" when none holds. existing is the
-// session's own owner binding to bp with no backport record, which gains
+// bs: another session is subscribed to it, the session has another binding
+// to it, or an opt-out is recorded for it; "" when none holds. existing is the
+// session's own subscriber binding to bp with no backport record, which gains
 // one and is not refused for an opt-out.
 func (d *Daemon) leftAlone(bs []registry.Binding, bp forge.Derived, session string) (
 	existing *registry.Binding, reason string,
@@ -310,11 +310,11 @@ func (d *Daemon) leftAlone(bs []registry.Binding, bp forge.Derived, session stri
 		if boundNode(b) != k {
 			continue
 		}
-		if b.Role == registry.Owner && b.Session == session && b.BackportOf == 0 {
+		if b.Role == registry.Subscriber && b.Session == session && b.BackportOf == 0 {
 			existing = b
 			continue
 		}
-		if b.Role == registry.Owner || b.Session == session {
+		if b.Role == registry.Subscriber || b.Session == session {
 			return nil, "it has an owner or the session has a binding to it"
 		}
 	}
@@ -333,9 +333,9 @@ func sameRepo(b *registry.Binding, bp forge.Derived) bool {
 		strings.EqualFold(b.Thread.Repo, bp.Ref.Repo) && strings.EqualFold(b.Thread.Host, bp.Ref.Host)
 }
 
-// ownedOriginal returns bp's original when its binding in bs is an
+// subscribedOriginal returns bp's original when its binding in bs is an
 // original on h as isOriginal counts one, or nil.
-func ownedOriginal(ctx context.Context, h *hostState, bs []registry.Binding, bp forge.Derived) *original {
+func subscribedOriginal(ctx context.Context, h *hostState, bs []registry.Binding, bp forge.Derived) *original {
 	for i := range bs {
 		b := &bs[i]
 		if isOriginal(ctx, h, b) && b.Thread.Number == bp.Of && sameRepo(b, bp) {
@@ -349,13 +349,13 @@ func ownedOriginal(ctx context.Context, h *hostState, bs []registry.Binding, bp 
 	return nil
 }
 
-// boundOriginal returns bp's original when a session owns a binding to it
-// of any kind, or nil; the original is of the kind h's declaration marks a
-// change.
+// boundOriginal returns bp's original when a session holds a subscriber binding
+// to it of any kind, or nil; the original is of the kind h's declaration marks
+// a change.
 func boundOriginal(h *hostState, bs []registry.Binding, bp forge.Derived) *original {
 	for i := range bs {
 		b := &bs[i]
-		if b.Role == registry.Owner && changeKind(&h.decl, b.Kind) && b.Thread.Number == bp.Of && sameRepo(b, bp) {
+		if b.Role == registry.Subscriber && changeKind(&h.decl, b.Kind) && b.Thread.Number == bp.Of && sameRepo(b, bp) {
 			return &original{session: b.Session, basis: basisOf(b), node: b.NodeID, thread: b.Thread, assigned: true}
 		}
 	}
@@ -373,23 +373,23 @@ func basisOf(b *registry.Binding) registry.Basis {
 	return registry.BasisAssigned
 }
 
-// linkedOriginal returns bp's original when no session owns a binding to it
-// and a registered session's transcript links it on bp's host, for the most
-// recently registered of those sessions, and the provider records the
-// host's account as having opened, merged or approved the original: a link
-// alone can be stale or arise without the session acting, and an owner of
-// some repository must not get a backport bound to a session that merely
-// linked their pull request. The original is read through bp's host, as a
-// round's read, only when the host has an account and the backport would
-// not be left alone anyway, and must come back as the pull request asked
-// for, in bp's repository by the provider's id. stop is set when bp is left
-// alone this round, which needs no read and is not remembered: another
-// session's ownership, the session's watch and an opt-out can each change.
+// linkedOriginal returns bp's original when no session holds a subscriber
+// binding to it and a registered session's transcript links it on bp's host,
+// for the most recently registered of those sessions, and the provider records
+// the host's account as having opened, merged or approved the original: a link
+// alone can be stale or arise without the session acting, and an owner of some
+// repository must not get a backport bound to a session that merely linked
+// their pull request. The original is read through bp's host, as a round's
+// read, only when the host has an account and the backport would not be left
+// alone anyway, and must come back as the pull request asked for, in bp's
+// repository by the provider's id. stop is set when bp is left alone this
+// round, which needs no read and is not remembered: another session's
+// subscriber binding, the session's watch and an opt-out can each change.
 func (d *Daemon) linkedOriginal(ctx context.Context, bp forge.Derived, rd *backportRound) (
 	orig *original, stop bool,
 ) {
 	bs := d.deps.Store.Bindings()
-	if rd.account == "" || ownedOriginal(ctx, rd.host, bs, bp) != nil || boundOriginal(rd.host, bs, bp) != nil {
+	if rd.account == "" || subscribedOriginal(ctx, rd.host, bs, bp) != nil || boundOriginal(rd.host, bs, bp) != nil {
 		return nil, false
 	}
 	ref := forge.ThreadRef{Host: bp.Ref.Host, Repo: bp.Ref.Repo, Space: bp.Ref.Space, Number: bp.Of}
@@ -497,13 +497,13 @@ func (d *Daemon) readOriginal(ctx context.Context, ref forge.ThreadRef, rd *back
 	return read, true
 }
 
-// backportsOf counts the owner bindings in bs recorded as backports of
+// backportsOf counts the subscriber bindings in bs recorded as backports of
 // bp's original.
 func backportsOf(bs []registry.Binding, bp forge.Derived) int {
 	n := 0
 	for i := range bs {
 		b := &bs[i]
-		if b.Role == registry.Owner && b.IsBackport() && b.BackportOf == bp.Of && sameRepo(b, bp) {
+		if b.Role == registry.Subscriber && b.IsBackport() && b.BackportOf == bp.Of && sameRepo(b, bp) {
 			n++
 		}
 	}

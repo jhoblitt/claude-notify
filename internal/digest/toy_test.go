@@ -25,7 +25,7 @@ const (
 // toyWebOf is the toy host's web base, which has a path prefix.
 func toyWebOf(string) string { return toyWeb }
 
-// toyBinding is an owner binding of thread number in space on the toy host.
+// toyBinding is a subscriber binding of thread number in space on the toy host.
 func toyBinding(kind forge.ThreadKind, space string, number int) registry.Binding {
 	return registry.Binding{
 		Thread:  forge.ThreadRef{Host: toyHost, Repo: toyPath, Space: space, Number: number},
@@ -33,7 +33,7 @@ func toyBinding(kind forge.ThreadKind, space string, number int) registry.Bindin
 		RepoID:  "R_node",
 		Kind:    kind,
 		Session: "session-1",
-		Role:    registry.Owner,
+		Role:    registry.Subscriber,
 	}
 }
 

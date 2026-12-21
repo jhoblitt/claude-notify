@@ -50,7 +50,7 @@ type config struct {
 	Policy   policy.Config
 	Delivery deliver.Options
 	StateDir string
-	// Infer turns owner inference from the sessions' transcripts on.
+	// Infer turns automatic binding on.
 	Infer bool
 	// Hosts is the hosts block; nil without one.
 	Hosts []hostSettings

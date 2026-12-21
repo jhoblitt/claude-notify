@@ -139,7 +139,7 @@ func checkVersion(v int) error {
 	return nil
 }
 
-var roleWords = map[Role]string{Owner: "owner", Watcher: "watcher"}
+var roleWords = map[Role]string{Subscriber: "owner", Watcher: "watcher"}
 
 func roleFromWord(w string) Role {
 	for r, word := range roleWords {

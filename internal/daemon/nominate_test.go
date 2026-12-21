@@ -125,7 +125,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			for _, o := range h.bindings {
-				if o.Thread == b.Thread && o.Role == registry.Owner && b.Role == registry.Owner && o.Session != b.Session {
+				if o.Thread == b.Thread && o.Role == registry.Subscriber && b.Role == registry.Subscriber && o.Session != b.Session {
 					return registry.ErrOwned
 				}
 			}
@@ -186,18 +186,18 @@ var _ = Describe("a thread a tool's output nominated", func() {
 
 	It("is not bound, nor read, when another session owns it", func(ctx SpecContext) {
 		readableAs(createdAgo(1, time.Minute))
-		h.bind(s2, 1, registry.Owner)
+		h.bind(s2, 1, registry.Subscriber)
 
 		nominate(ctx, s1, 1)
 		judge(ctx)
 
 		Expect(reads()).To(BeZero())
-		Expect(bindings()).To(ConsistOf(binding(s2, 1, registry.Owner)))
+		Expect(bindings()).To(ConsistOf(binding(s2, 1, registry.Subscriber)))
 	})
 
 	It("is not bound when a session owns it under another name", func(ctx SpecContext) {
 		readableAs(createdAgo(1, time.Minute))
-		renamed := binding(s2, 1, registry.Owner)
+		renamed := binding(s2, 1, registry.Subscriber)
 		renamed.Thread.Repo = "octo/old-name"
 		h.mu.Lock()
 		h.bindings = append(h.bindings, renamed)
@@ -464,7 +464,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			Expect(tr.Calls()).To(HaveExactElements("Resolve", "Resolve", "Resolve"))
 			Expect(bindings()).To(ConsistOf(registry.Binding{
 				Thread: toyRef(6), NodeID: toyNode(6), RepoID: "R_toy", Kind: forge.Change, Own: true, Session: s1,
-				Role: registry.Owner,
+				Role: registry.Subscriber,
 			}))
 			Expect(loudLogs(h.logs.String())).To(ContainElement(recovered("Resolve")))
 			Expect(h.logs.String()).NotTo(ContainSubstring(panicText))
@@ -572,7 +572,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			Expect(reader.Calls()).To(HaveExactElements("Resolve"))
 			Expect(bindings()).To(ConsistOf(registry.Binding{
 				Thread: proposal.Ref, NodeID: proposal.NodeID, RepoID: "R_fleet", Kind: forge.Change, Own: true, Session: s1,
-				Role: registry.Owner,
+				Role: registry.Subscriber,
 			}))
 			Expect(h.logs.String()).To(ContainSubstring(`"msg":"nominated threads not on a configured host or not valid there","count":1`))
 		})
@@ -715,7 +715,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		judge(ctx)
 
 		Expect(bindings()).To(ConsistOf(registry.Binding{
-			Thread: proposal.Ref, NodeID: "T_5", RepoID: "R_fleet", Kind: forge.Change, Own: true, Session: s1, Role: registry.Owner,
+			Thread: proposal.Ref, NodeID: "T_5", RepoID: "R_fleet", Kind: forge.Change, Own: true, Session: s1, Role: registry.Subscriber,
 		}))
 	})
 

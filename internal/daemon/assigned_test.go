@@ -39,7 +39,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 
 	// recordedAs is the binding made of session to backport n of of.
 	recordedAs := func(session string, n, of int, basis registry.Basis) registry.Binding {
-		b := binding(session, n, registry.Owner)
+		b := binding(session, n, registry.Subscriber)
 		b.Own, b.Explicit, b.BackportOf, b.BackportBasis = false, false, of, basis
 		return b
 	}
@@ -57,9 +57,9 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		}
 	}
 
-	// own binds session as owner of thread n, mutated, already observed.
+	// own binds session as subscriber to thread n, mutated, already observed.
 	own := func(session string, n int, mutate func(*registry.Binding)) {
-		h.bind(session, n, registry.Owner)
+		h.bind(session, n, registry.Subscriber)
 		h.mu.Lock()
 		mutate(&h.bindings[len(h.bindings)-1])
 		h.dets[node(n)] = detection(n)
@@ -173,7 +173,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			for _, o := range h.bindings {
-				if o.Thread == b.Thread && o.Role == registry.Owner && b.Role == registry.Owner && o.Session != b.Session {
+				if o.Thread == b.Thread && o.Role == registry.Subscriber && b.Role == registry.Subscriber && o.Session != b.Session {
 					return registry.ErrOwned
 				}
 			}
@@ -359,7 +359,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		Entry("when the session that links the original is not registered", func() {
 			links = map[string][]lookup.Reference{"gone": {{Ref: ref(1)}}}
 		}),
-		Entry("when another session owns it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Owner)) }),
+		Entry("when another session owns it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Subscriber)) }),
 		Entry("when the session watches it", func() { h.bindings = append(h.bindings, binding(s1, 2, registry.Watcher)) }),
 		Entry("when an opt-out is recorded for it", func() { optOuts = []forge.ThreadRef{ref(2)} }),
 		Entry("when it is the original's own node", func() { found[0].NodeID = node(1) }),
@@ -547,7 +547,7 @@ var _ = Describe("binding a backport assigned to the account", func() {
 			Expect(originalReads()).To(BeEmpty())
 			Expect(h.store.BindCallCount()).To(BeZero())
 		},
-		Entry("another session owns it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Owner)) }),
+		Entry("another session owns it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Subscriber)) }),
 		Entry("the session watches it", func() { h.bindings = append(h.bindings, binding(s1, 2, registry.Watcher)) }),
 		Entry("an opt-out is recorded for it", func() { optOuts = []forge.ThreadRef{ref(2)} }),
 	)

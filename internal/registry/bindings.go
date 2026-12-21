@@ -14,9 +14,9 @@ import (
 // Role is a session's part in a thread. The zero value is unknown.
 type Role int
 
-// The roles. A thread has at most one owner and any number of watchers.
+// The roles. A thread has at most one subscriber and any number of watchers.
 const (
-	Owner Role = iota + 1
+	Subscriber Role = iota + 1
 	Watcher
 )
 
@@ -50,7 +50,7 @@ type Binding struct {
 	Own            bool // the account opened the thread
 	Explicit       bool
 	Muted          bool
-	// Committed is set on an owner binding to a subject of the Change kind
+	// Committed is set on a subscriber binding to a subject of the Change kind
 	// the account did not open but committed to, in the session's own
 	// working directory, when the binding was made.
 	Committed bool
@@ -58,7 +58,7 @@ type Binding struct {
 	// account's; BasisOpened for any other binding.
 	BackportBasis Basis
 	// BackportOf is the number of the subject, on the same host, path and
-	// space, that this one derives from, recorded on an owner binding; zero
+	// space, that this one derives from, recorded on a subscriber binding; zero
 	// for any other binding.
 	BackportOf int
 }
@@ -93,7 +93,7 @@ func (b Binding) problem() string {
 		return "the session is empty"
 	case !validSessionID(b.Session):
 		return "the session is not a session id"
-	case b.Role != Owner && b.Role != Watcher:
+	case b.Role != Subscriber && b.Role != Watcher:
 		return "the role is neither owner nor watcher"
 	case b.Thread.Host == "":
 		return "the thread has no host"
@@ -109,7 +109,7 @@ func (b Binding) problem() string {
 		return "backport_of is set on a thread that is not a change"
 	case b.BackportOf != 0 && !b.IsBackport():
 		return "backport_of is outside the thread-number range"
-	case b.BackportOf != 0 && b.Role != Owner:
+	case b.BackportOf != 0 && b.Role != Subscriber:
 		return "backport_of is set on a watcher binding"
 	case b.BackportBasis > BasisAssigned:
 		return "backport_basis is not a basis this build knows"
@@ -117,7 +117,7 @@ func (b Binding) problem() string {
 		return "backport_basis is set without backport_of"
 	case b.Committed && b.Kind != forge.Change:
 		return "committed is set on a thread that is not a change"
-	case b.Committed && b.Role != Owner:
+	case b.Committed && b.Role != Subscriber:
 		return "committed is set on a watcher binding"
 	case b.Committed && b.Own:
 		return "committed is set on a thread the account opened"
@@ -158,10 +158,10 @@ func (d bindingsDoc) find(session string, t forge.ThreadRef) int {
 	})
 }
 
-// owner returns the index of t's owner binding, or -1.
-func (d bindingsDoc) owner(t forge.ThreadRef) int {
+// subscriber returns the index of t's subscriber binding, or -1.
+func (d bindingsDoc) subscriber(t forge.ThreadRef) int {
 	return slices.IndexFunc(d.Bindings, func(b Binding) bool {
-		return b.Role == Owner && b.Thread == t
+		return b.Role == Subscriber && b.Thread == t
 	})
 }
 
@@ -178,7 +178,7 @@ func (d bindingsDoc) validate() (index int, reason string) {
 		thread  forge.ThreadRef
 	}
 	seen := map[pair]bool{}
-	owned := map[forge.ThreadRef]bool{}
+	subscribed := map[forge.ThreadRef]bool{}
 	for i, b := range d.Bindings {
 		if b.foreign() {
 			continue
@@ -191,11 +191,11 @@ func (d bindingsDoc) validate() (index int, reason string) {
 			return i, "the session is bound to the thread twice"
 		}
 		seen[p] = true
-		if b.Role == Owner {
-			if owned[b.Thread] {
+		if b.Role == Subscriber {
+			if subscribed[b.Thread] {
 				return i, "a second owner binding of the thread"
 			}
-			owned[b.Thread] = true
+			subscribed[b.Thread] = true
 		}
 	}
 	return -1, ""
@@ -209,9 +209,9 @@ func (s *Store) Bindings() []Binding {
 }
 
 // Bind adds b, or replaces the binding b.Session already has to b.Thread.
-// It refuses an owner binding for a thread another session owns, and an
-// inferred binding for a thread with an opt-out; an explicit owner binding
-// clears the opt-out. A new binding has no delivered record.
+// It refuses a subscriber binding for a thread another session is subscribed
+// to, and an inferred binding for a thread with an opt-out; an explicit
+// subscriber binding clears the opt-out. A new binding has no delivered record.
 func (s *Store) Bind(b Binding) error {
 	if !b.valid() {
 		return fmt.Errorf("binding a thread: %w", ErrInvalid)
@@ -220,8 +220,8 @@ func (s *Store) Bind(b Binding) error {
 	defer s.mu.Unlock()
 	doc := s.bindings.clone()
 	i := doc.find(b.Session, b.Thread)
-	if b.Role == Owner {
-		if o := doc.owner(b.Thread); o >= 0 && o != i {
+	if b.Role == Subscriber {
+		if o := doc.subscriber(b.Thread); o >= 0 && o != i {
 			return fmt.Errorf("binding a thread: %w", ErrOwned)
 		}
 	}
@@ -229,7 +229,7 @@ func (s *Store) Bind(b Binding) error {
 		if !b.Explicit {
 			return fmt.Errorf("binding a thread: %w", ErrOptedOut)
 		}
-		if b.Role == Owner {
+		if b.Role == Subscriber {
 			doc.OptOuts = slices.Delete(doc.OptOuts, o, o+1)
 		}
 	}
@@ -242,8 +242,8 @@ func (s *Store) Bind(b Binding) error {
 	return err
 }
 
-// Unbind removes session's binding to t and, when that binding was t's
-// owner, records an opt-out for t. The session's pending facts are kept;
+// Unbind removes session's binding to t and, when that binding was a
+// subscriber's, records an opt-out for t. The session's pending facts are kept;
 // its delivered record for t is dropped.
 // If the bindings are saved but the state is not, the error says so and
 // the binding stays removed.
@@ -257,7 +257,7 @@ func (s *Store) Unbind(session string, t forge.ThreadRef) error {
 	if i < 0 {
 		return fmt.Errorf("unbinding a thread: %w", ErrNotBound)
 	}
-	if doc.Bindings[i].Role == Owner && !slices.Contains(doc.OptOuts, t) {
+	if doc.Bindings[i].Role == Subscriber && !slices.Contains(doc.OptOuts, t) {
 		doc.OptOuts = append(doc.OptOuts, t)
 	}
 	doc.Bindings = slices.Delete(doc.Bindings, i, i+1)
@@ -277,11 +277,11 @@ func (s *Store) OptedOut(t forge.ThreadRef) bool {
 	return slices.Contains(s.bindings.OptOuts, t)
 }
 
-// Rebind moves the ownership of t from session from to session to. It fails
-// unless from owns t. The moved binding is explicit and unmuted; a watcher
-// binding to already has is replaced, keeping its delivered record, and
-// from's delivered record for t is dropped. If the bindings are saved but
-// the state is not, the error says so and the move stands.
+// Rebind moves t's subscriber binding from session from to session to. It fails
+// unless from is subscribed to t. The moved binding is explicit and unmuted; a
+// watcher binding to already has is replaced, keeping its delivered record, and
+// from's delivered record for t is dropped. If the bindings are saved but the
+// state is not, the error says so and the move stands.
 func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	if !validSessionID(to) || to == from {
 		return fmt.Errorf("moving a thread: %w", ErrInvalid)
@@ -291,7 +291,7 @@ func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	doc := s.bindings.clone()
-	i := doc.owner(t)
+	i := doc.subscriber(t)
 	if i < 0 || doc.Bindings[i].Session != from {
 		return fmt.Errorf("moving a thread: %w", ErrNotOwner)
 	}

@@ -98,7 +98,7 @@ func storedEntry(file, list string, t forge.ThreadRef) string {
 func oneBinding() registry.Binding {
 	return registry.Binding{
 		Thread: forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: 1}, NodeID: "PR_1", RepoID: "R_1",
-		Kind: forge.Change, Own: true, Session: "s1", Role: registry.Owner, Explicit: true,
+		Kind: forge.Change, Own: true, Session: "s1", Role: registry.Subscriber, Explicit: true,
 	}
 }
 

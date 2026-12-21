@@ -210,8 +210,8 @@ var _ = Describe("the YAML files", func() {
 
 	It("begin with a comment line that says what each holds and when to edit it", func() {
 		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
+		Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 
 		for name, want := range map[string]string{
 			"bindings.yaml": "# claude-notify: the threads bound to sessions, and the threads opted out. " +
@@ -235,7 +235,7 @@ var _ = Describe("the YAML files", func() {
 		d1.SeenItems["IC_3"] = time.Time{}
 		for i, d := range []differ.Delivered{d1, d2} {
 			s := open([]string{dir, other}[i])
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.Bind(binding("s2", 1, registry.Watcher))).To(Succeed())
 			Expect(s.SetDelivered("s2", ref(1), d)).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), d)).To(Succeed())
@@ -255,7 +255,7 @@ var _ = Describe("the YAML files", func() {
 		s, rec := openRec(dir)
 
 		Expect(rec).To(Equal(registry.Recovery{}))
-		b := binding("s1", 1, registry.Owner)
+		b := binding("s1", 1, registry.Subscriber)
 		Expect(s.Bindings()).To(Equal([]registry.Binding{b}))
 		got, ok := s.Delivered("s1", ref(1))
 		Expect(ok).To(BeTrue())
@@ -296,7 +296,7 @@ bindings:
 
 		s := open(dir)
 
-		Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Owner)}))
+		Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Subscriber)}))
 		Expect(s.OptedOut(ref(2))).To(BeTrue())
 	})
 
@@ -438,7 +438,7 @@ bindings:
 	It("gives back every awkward string as it was, in every string field and key but a session's id", func() {
 		for i, text := range awkward {
 			s := open(filepath.Join(dir, strconv.Itoa(i)))
-			b := binding("s1", 1, registry.Owner)
+			b := binding("s1", 1, registry.Subscriber)
 			b.Thread.Repo, b.NodeID, b.RepoID = nonEmpty(text), nonEmpty(text), nonEmpty(text)
 			d := differ.Delivered{
 				State: text, ReviewDecision: text, HeadOID: text, SeenItems: map[string]time.Time{text: {}},
@@ -466,7 +466,7 @@ bindings:
 			sub := filepath.Join(dir, strconv.Itoa(i))
 			b := registry.Binding{
 				Thread: forge.ThreadRef{Host: g.nonEmpty(), Repo: g.nonEmpty(), Space: g.next(), Number: 1 + g.r.IntN(math.MaxInt32)},
-				NodeID: g.nonEmpty(), RepoID: g.nonEmpty(), Kind: forge.Change, Session: "s-" + strconv.Itoa(i), Role: registry.Owner,
+				NodeID: g.nonEmpty(), RepoID: g.nonEmpty(), Kind: forge.Change, Session: "s-" + strconv.Itoa(i), Role: registry.Subscriber,
 				Own: g.r.IntN(2) == 0, Explicit: true, Muted: g.r.IntN(2) == 0,
 			}
 			gone := b

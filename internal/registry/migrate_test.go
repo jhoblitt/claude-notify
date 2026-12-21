@@ -38,11 +38,11 @@ var _ = Describe("the conversion from JSON", func() {
 	// expectGoldenState checks that s holds what the pinned files hold.
 	expectGoldenState := func(s *registry.Store) {
 		GinkgoHelper()
-		owner := binding("s1", 1, registry.Owner)
-		owner.Explicit = true
+		subscriber := binding("s1", 1, registry.Subscriber)
+		subscriber.Explicit = true
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
-		Expect(s.Bindings()).To(Equal([]registry.Binding{owner, watcher}))
+		Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
 		Expect(s.OptedOut(ref(2))).To(BeTrue())
 		Expect(deliveredOf(s, "s1", ref(1))).To(Equal(fullDelivered()))
 		Expect(s.Pending("s1")).To(Equal(facts()))

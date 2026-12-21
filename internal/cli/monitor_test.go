@@ -77,7 +77,7 @@ var _ = Describe("monitor", func() {
 		DeferCleanup(store.Close)
 		Expect(store.Bind(registry.Binding{
 			Thread: proposal(1), NodeID: "T_1", RepoID: "R_fleet", Kind: forge.Change, Own: true,
-			Session: sid, Role: registry.Owner, Explicit: true,
+			Session: sid, Role: registry.Subscriber, Explicit: true,
 		})).To(Succeed())
 		tr.Put(detection(1), forge.Content{Totals: map[forge.ItemKind]int{}})
 		tr.PutChecks("T_1", forge.HeadChecks{HeadOID: head, Checks: []forge.Check{{Name: "voyage", Status: "DOCKED", Conclusion: "ARRIVED"}}})

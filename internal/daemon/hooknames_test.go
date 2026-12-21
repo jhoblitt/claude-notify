@@ -65,7 +65,7 @@ var _ = Describe("names a hook or a control request sends, in the daemon's log",
 			resp := w.d.Handle(ctx, request(control.OpAssign, "", toyThreadBody(1, id)))
 
 			Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
-			Expect(w.store.Bindings()).To(ConsistOf(SatisfyAll(HaveField("Session", id), HaveField("Role", registry.Owner))))
+			Expect(w.store.Bindings()).To(ConsistOf(SatisfyAll(HaveField("Session", id), HaveField("Role", registry.Subscriber))))
 		},
 		Entry("a Claude Code session's id, which the daemon has not seen", "8f3c2a1e-5b7d-4e9f-a0c1-2d3e4f5a6b7c"),
 		Entry("an id in upper case", "8F3C2A1E-5B7D-4E9F-A0C1-2D3E4F5A6B7C"),

@@ -34,7 +34,7 @@ var _ = Describe("Build with GitLab's words", func() {
 			Kind:    forge.Change,
 			Own:     true,
 			Session: "session-1",
-			Role:    registry.Owner,
+			Role:    registry.Subscriber,
 		}
 		e := digest.Entry{Binding: b, Trusted: true, Facts: []differ.Fact{
 			{Kind: differ.LevelStated, Value: "opened", HeadOID: headOID, CI: differ.CIStatePending},

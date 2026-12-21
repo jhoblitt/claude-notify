@@ -20,8 +20,8 @@ import (
 
 var _ = Describe("the daemon command's event log", func() {
 	const (
-		owner  = "0024afcc-a85e-494f-828d-98ad458cf00b"
-		target = "77aa1234-0000-4000-8000-000000000000"
+		subscriber = "0024afcc-a85e-494f-828d-98ad458cf00b"
+		target     = "77aa1234-0000-4000-8000-000000000000"
 	)
 
 	It("is the deliverer's too: a monitor sees a digest sent through a hook and completed", func(ctx SpecContext) {
@@ -64,16 +64,16 @@ var _ = Describe("the daemon command's event log", func() {
 			return resp
 		}
 		ref := daemon.ThreadBody{Host: thread.Host, Repo: thread.Repo, Space: thread.Space, Number: thread.Number}
-		call(control.OpBind, owner, ref)
+		call(control.OpBind, subscriber, ref)
 		ref.Target = target
 		call(control.OpAssign, "", ref)
 
-		resp := call(control.OpHook, owner, daemon.HookBody{Event: deliver.EventPrompt, Prompt: "carry on"})
+		resp := call(control.OpHook, subscriber, daemon.HookBody{Event: deliver.EventPrompt, Prompt: "carry on"})
 		var got daemon.HookResult
 		Expect(json.Unmarshal(resp.Body, &got)).To(Succeed())
 		Expect(got.Token).NotTo(BeEmpty(), "the prompt hook carried the binding change")
-		call(control.OpHook, owner, daemon.HookBody{Event: deliver.EventAck, AckToken: got.Token})
-		call(control.OpHook, owner, daemon.HookBody{Event: deliver.EventStop})
+		call(control.OpHook, subscriber, daemon.HookBody{Event: deliver.EventAck, AckToken: got.Token})
+		call(control.OpHook, subscriber, daemon.HookBody{Event: deliver.EventStop})
 
 		raw, err := json.Marshal(daemon.MonitorBody{Replay: monitor.Keep})
 		Expect(err).NotTo(HaveOccurred())

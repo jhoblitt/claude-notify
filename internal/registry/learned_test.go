@@ -185,7 +185,7 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 		BeforeEach(func() {
 			s = open(dir)
 			for n := 1; n <= 3; n++ {
-				Expect(s.Bind(nodeBinding("s1", n, registry.Owner))).To(Succeed())
+				Expect(s.Bind(nodeBinding("s1", n, registry.Subscriber))).To(Succeed())
 				Expect(s.SetDelivered("s1", ref(n), fullDelivered())).To(Succeed())
 			}
 			Expect(s.Bind(nodeBinding("s2", 1, registry.Watcher))).To(Succeed())
@@ -281,8 +281,8 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 
 		BeforeEach(func() {
 			s = open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
+			Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 		})
 
 		It("come back as they were", func() {
@@ -476,7 +476,7 @@ wakes:
 
 		BeforeEach(func() {
 			s = open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.SetPending("s1", facts())).To(Succeed())
 		})
 
@@ -573,7 +573,7 @@ wakes:
 			sub := filepath.Join(dir, strconv.Itoa(i))
 			b := registry.Binding{
 				Thread: forge.ThreadRef{Host: g.nonEmpty(), Repo: g.nonEmpty(), Space: g.next(), Number: 1 + g.r.IntN(math.MaxInt32)},
-				NodeID: g.nonEmpty(), RepoID: g.nonEmpty(), Kind: forge.Change, Session: "s-" + strconv.Itoa(i), Role: registry.Owner,
+				NodeID: g.nonEmpty(), RepoID: g.nonEmpty(), Kind: forge.Change, Session: "s-" + strconv.Itoa(i), Role: registry.Subscriber,
 			}
 			mem := generated[registry.ThreadMemory](g)
 			mem.Host, mem.NodeID = strings.ToLower(b.Thread.Host), b.NodeID

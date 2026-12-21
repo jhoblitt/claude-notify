@@ -24,7 +24,7 @@ const mrHost = "gitlab.example.test"
 func mrBinding(session string, n int) registry.Binding {
 	return registry.Binding{
 		Thread: forge.ThreadRef{Host: "GitLab.Example.Test", Repo: "grp/app", Space: "merge_request", Number: n},
-		NodeID: fmt.Sprintf("MR_%d", n), RepoID: "P_1", Kind: forge.Change, Own: true, Session: session, Role: registry.Owner,
+		NodeID: fmt.Sprintf("MR_%d", n), RepoID: "P_1", Kind: forge.Change, Own: true, Session: session, Role: registry.Subscriber,
 	}
 }
 

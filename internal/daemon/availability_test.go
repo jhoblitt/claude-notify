@@ -130,7 +130,7 @@ var _ = Describe("a host whose account cannot be read", func() {
 		h.regs[id] = session.Registration{ID: id, Cwd: "/work/" + id, RegisteredAt: at}
 	}
 
-	bindToyOwner := func(b registry.Binding) {
+	bindToySubscriber := func(b registry.Binding) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.bindings = append(h.bindings, b)
@@ -152,8 +152,8 @@ var _ = Describe("a host whose account cannot be read", func() {
 		func(ctx SpecContext) {
 			h.cfg.Interval = 20 * time.Millisecond
 			h.rebuild()
-			h.bind(s1, 1, registry.Owner)
-			bindToyOwner(toyOwner(s1, 1))
+			h.bind(s1, 1, registry.Subscriber)
+			bindToySubscriber(toySubscriber(s1, 1))
 			release := tr.BlockAccount()
 			DeferCleanup(release)
 			l := &daemonfakes.FakeListener{}
@@ -184,7 +184,7 @@ var _ = Describe("a host whose account cannot be read", func() {
 		func(ctx SpecContext) {
 			h.cfg.UnreadableAfter = 3
 			rebuild()
-			bindToyOwner(toyOwner(s1, 1))
+			bindToySubscriber(toySubscriber(s1, 1))
 
 			for range 2 {
 				h.cycle(ctx)
@@ -291,9 +291,9 @@ var _ = Describe("a host whose account cannot be read", func() {
 		"and binds its follow-up and an assigned follow-up whose original a session links on the first round "+
 		"after recovery", func(ctx SpecContext) {
 		register(s1, t0.Add(-time.Hour))
-		orig := toyOwner(s2, 1)
+		orig := toySubscriber(s2, 1)
 		orig.RepoID = "R_toy"
-		bindToyOwner(orig)
+		bindToySubscriber(orig)
 		tr.PutDerived(forge.Derived{Ref: toyRef(2), NodeID: toyNode(2), RepoID: "R_toy", Of: 1})
 		links[s1] = []lookup.Reference{{Ref: toyRef(12)}}
 		tr.PutDerived(forge.Derived{Ref: toyRef(20), NodeID: toyNode(20), RepoID: "R_toy", Assigned: true, Of: 12})
@@ -366,7 +366,7 @@ var _ = Describe("a host whose account cannot be read", func() {
 		"shown available", func(ctx SpecContext) {
 		h.extra = []daemon.Host{{Name: toyHost, Provider: toy.New(), Reader: tr}}
 		rebuild()
-		bindToyOwner(toyOwner(s1, 1))
+		bindToySubscriber(toySubscriber(s1, 1))
 		tr.Put(toyDetection(1), content())
 		tr.PutChecks(toyNode(1), forge.HeadChecks{
 			HeadOID: head2, Checks: []forge.Check{{Name: "voyage", Status: "DOCKED", Conclusion: "ARRIVED"}},
@@ -399,8 +399,8 @@ var _ = Describe("a host whose account cannot be read", func() {
 			}
 			h.real.SetViewer(host, login)
 		}
-		b := toyOwner(s1, 1)
-		bindToyOwner(b)
+		b := toySubscriber(s1, 1)
+		bindToySubscriber(b)
 		empty := content()
 		toyChecks := []forge.Check{{Name: "voyage", Status: "DOCKED", Conclusion: "ARRIVED"}}
 		_, rec := differ.Diff(differ.Input{
@@ -432,8 +432,8 @@ var _ = Describe("a host whose account cannot be read", func() {
 
 	It("is clean under the race detector when a retry completes while a sweep, a status request and a hook "+
 		"are in flight", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
-		bindToyOwner(toyOwner(s1, 1))
+		h.bind(s1, 1, registry.Subscriber)
+		bindToySubscriber(toySubscriber(s1, 1))
 		tr.Put(toyDetection(1), content())
 		gate := make(chan struct{})
 		entered := make(chan string, 3)
@@ -509,8 +509,8 @@ var _ = Describe("a host whose account cannot be read", func() {
 		d, err := daemon.New(deps, h.cfg)
 		Expect(err).NotTo(HaveOccurred())
 		h.policy.WakeAssociationsReturns([]string{"OWNER"})
-		h.bind(s1, 1, registry.Owner)
-		bindToyOwner(toyOwner(s1, 1))
+		h.bind(s1, 1, registry.Subscriber)
+		bindToySubscriber(toySubscriber(s1, 1))
 		tr.Put(toyDetection(1), content())
 
 		Expect(d.Cycle(ctx)).To(Succeed())
@@ -526,8 +526,8 @@ var _ = Describe("a host whose account cannot be read", func() {
 
 	It("reports the sweep partial, github.com ok and toy.test unavailable while toy.test's bound threads are not read",
 		func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
-			bindToyOwner(toyOwner(s1, 1))
+			h.bind(s1, 1, registry.Subscriber)
+			bindToySubscriber(toySubscriber(s1, 1))
 
 			h.cycle(ctx)
 			st := statusOf(ctx, h.d)

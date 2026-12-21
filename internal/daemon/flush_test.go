@@ -388,7 +388,7 @@ var _ = Describe("a flush of the state file", func() {
 
 	BeforeEach(func() {
 		h = newHarness()
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.store.FlushStub = func() error {
 			h.log("store flush")
 			return nil

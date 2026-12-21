@@ -66,7 +66,7 @@ func ownPR(repo string, number int) registry.Binding {
 		Kind:    forge.Change,
 		Own:     true,
 		Session: "session-1",
-		Role:    registry.Owner,
+		Role:    registry.Subscriber,
 	}
 }
 

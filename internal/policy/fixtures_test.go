@@ -42,13 +42,13 @@ func thread(repo string) forge.ThreadRef {
 	return forge.ThreadRef{Host: "github.com", Repo: repo, Number: 7}
 }
 
-func ownerBinding(repo string, own bool) registry.Binding {
+func subscriberBinding(repo string, own bool) registry.Binding {
 	return registry.Binding{
 		Thread:  thread(repo),
 		Kind:    forge.Change,
 		Own:     own,
 		Session: "sess-1",
-		Role:    registry.Owner,
+		Role:    registry.Subscriber,
 	}
 }
 

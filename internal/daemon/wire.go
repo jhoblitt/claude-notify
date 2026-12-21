@@ -128,7 +128,7 @@ type BindResult struct {
 	NotRegistered bool `json:"not_registered,omitzero"`
 }
 
-// OwnedResult is the body of an owned refusal: the session that owns the
+// OwnedResult is the body of an owned refusal: the session subscribed to the
 // thread.
 type OwnedResult struct {
 	Owner string `json:"owner"`

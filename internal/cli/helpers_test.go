@@ -112,12 +112,11 @@ func requests(h *controlfakes.FakeHandler) []control.Request {
 }
 
 // rig is a real daemon, deliverer and policy over Hosts and Store, for
-// Sessions, each registered and idle in the live listing the deliverer
-// reads. Lookup, Reflog and Clock may be nil: no owner is then inferred, no
-// subject bound as committed to, and the system clock read. Events, when
-// set, is the log the daemon and the deliverer share; Names gives the
-// sessions' names in both live listings, the daemon's own being empty with
-// none.
+// Sessions, each registered and idle in the live listing the deliverer reads.
+// Lookup, Reflog and Clock may be nil: no subscriber is then inferred, no
+// subject bound as committed to, and the system clock read. Events, when set,
+// is the log the daemon and the deliverer share; Names gives the sessions'
+// names in both live listings, the daemon's own being empty with none.
 type rig struct {
 	Hosts    []daemon.Host
 	Policy   *policy.Policy

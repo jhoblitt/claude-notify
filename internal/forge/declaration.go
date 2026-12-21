@@ -35,7 +35,7 @@ type Kind struct {
 	Head bool
 	// Reviews is set when the kind can carry reviews and a decision.
 	Reviews bool
-	// Change is set when owner inference binds the kind.
+	// Change is set when automatic binding binds the kind.
 	Change bool
 }
 
@@ -658,7 +658,7 @@ func (d *Declaration) declaresChange() bool {
 }
 
 // HoldsChange reports whether d declares, in the space named space, a kind
-// owner inference binds: forge.Change, marked Change. Only a reference in
+// automatic binding binds: forge.Change, marked Change. Only a reference in
 // such a space can name a thread the account created and a session may be
 // bound to at its creation.
 func (d *Declaration) HoldsChange(space string) bool {

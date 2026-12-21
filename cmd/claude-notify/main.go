@@ -1,5 +1,5 @@
 // Command claude-notify: Routes GitHub pull request and issue activity, and GitLab merge request and issue
-// activity, to the Claude Code session that owns each thread
+// activity, to the Claude Code sessions bound to each thread
 //
 // Managed by go-conventions (references/layout.md owns the main shape).
 package main

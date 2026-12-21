@@ -44,11 +44,11 @@ func part(e digest.Entry) string {
 	return "(" + words
 }
 
-// addition is what a binding's header adds to that of a plain owner binding
-// of a pull request the account opened, as the skill quotes it.
-func addition(b registry.Binding, ownerSession string) string {
+// addition is what a binding's header adds to that of a plain subscriber
+// binding of a pull request the account opened, as the skill quotes it.
+func addition(b registry.Binding, subscriberSession string) string {
 	plain := strings.TrimSuffix(part(digest.Entry{Binding: ownPR()}), ")")
-	got := part(digest.Entry{Binding: b, OwnerSession: ownerSession})
+	got := part(digest.Entry{Binding: b, SubscriberSession: subscriberSession})
 	Expect(got).To(HavePrefix(plain), "the header of %+v starts as a plain one", b)
 	return strings.TrimSuffix(strings.TrimPrefix(got, plain), ")")
 }
@@ -59,7 +59,7 @@ func ownPR() registry.Binding {
 		Kind:    forge.Change,
 		Own:     true,
 		Session: "s",
-		Role:    registry.Owner,
+		Role:    registry.Subscriber,
 	}
 }
 
@@ -82,7 +82,7 @@ func digestLines(token string) []string {
 }
 
 // inferredMark is the mark `status` prints, in parentheses after the
-// thread, for an owner binding no command made, as a daemon reports it.
+// thread, for a subscriber binding no command made, as a daemon reports it.
 func inferredMark() string {
 	raw, err := json.Marshal(daemon.StatusResult{Sessions: []daemon.SessionStatus{{
 		Session:  "s",

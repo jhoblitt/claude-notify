@@ -274,7 +274,7 @@ var _ = Describe("Handle", func() {
 			Expect(asked).To(Equal(ref(1)))
 			Expect(h.store.BindArgsForCall(0)).To(Equal(registry.Binding{
 				Thread: resolved.Ref, NodeID: node(1), RepoID: "R_repo", Kind: forge.Change,
-				Own: true, Session: s1, Role: registry.Owner, Explicit: true,
+				Own: true, Session: s1, Role: registry.Subscriber, Explicit: true,
 			}))
 		})
 
@@ -330,7 +330,7 @@ var _ = Describe("Handle", func() {
 
 		Context("after the repository was renamed", func() {
 			BeforeEach(func() {
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				h.bindings[0].Thread.Repo = "octo/old-name"
 			})
 
@@ -382,7 +382,7 @@ var _ = Describe("Handle", func() {
 		})
 
 		It("keeps the backport record of the session's own binding when it subscribes to it by hand", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.bindings[0].Own, h.bindings[0].Explicit, h.bindings[0].BackportOf = false, false, 19026
 			resolved.ViewerIsAuthor = false
 			h.forge.ResolveReturns(resolved, nil)
@@ -394,7 +394,7 @@ var _ = Describe("Handle", func() {
 		})
 
 		It("drops the backport record when the session that owns the backport watches it instead", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.bindings[0].Own, h.bindings[0].BackportOf = false, 19026
 
 			Expect(h.d.Handle(ctx, threadReq(control.OpWatch, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
@@ -405,7 +405,7 @@ var _ = Describe("Handle", func() {
 
 		It("keeps the committed record and a backport's basis when the session subscribes by hand, "+
 			"and drops them when it watches", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.bindings[0].Own, h.bindings[0].Explicit, h.bindings[0].Committed = false, false, true
 			h.bindings[0].BackportOf, h.bindings[0].BackportBasis = 19026, registry.BasisAssigned
 			resolved.ViewerIsAuthor = false
@@ -421,7 +421,7 @@ var _ = Describe("Handle", func() {
 		})
 
 		It("drops the committed record when GitHub now says the account opened the pull request", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.bindings[0].Own, h.bindings[0].Committed = false, true
 
 			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
@@ -438,7 +438,7 @@ var _ = Describe("Handle", func() {
 
 	Describe("unbind, mute and unmute", func() {
 		BeforeEach(func() {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 		})
 
 		It("unbinds the session's binding, matching the repository without case, and drops its waiting facts", func(ctx SpecContext) {
@@ -454,7 +454,7 @@ var _ = Describe("Handle", func() {
 		DescribeTable("finds by name only the binding in the body's space",
 			func(ctx SpecContext, space string) {
 				for _, sp := range []string{"issue", "change"} {
-					b := binding(s1, 1, registry.Owner)
+					b := binding(s1, 1, registry.Subscriber)
 					b.Thread.Space, b.NodeID = sp, "N_"+sp
 					h.bindings = append(h.bindings, b)
 				}
@@ -497,7 +497,7 @@ var _ = Describe("Handle", func() {
 
 		It("mutes and unmutes by binding again with Muted changed, holding the waiting facts on a mute", func(ctx SpecContext) {
 			h.d.Handle(ctx, threadReq(control.OpMute, s1, 1))
-			muted := binding(s1, 1, registry.Owner)
+			muted := binding(s1, 1, registry.Subscriber)
 			muted.Muted = true
 			Expect(h.store.BindArgsForCall(0)).To(Equal(muted))
 			Expect(h.deliverer.HoldCallCount()).To(Equal(1))
@@ -506,14 +506,14 @@ var _ = Describe("Handle", func() {
 
 			h.bindings[0].Muted = true
 			h.d.Handle(ctx, threadReq(control.OpUnmute, s1, 1))
-			Expect(h.store.BindArgsForCall(1)).To(Equal(binding(s1, 1, registry.Owner)))
+			Expect(h.store.BindArgsForCall(1)).To(Equal(binding(s1, 1, registry.Subscriber)))
 			Expect(h.deliverer.HoldCallCount()).To(Equal(1), "an unmute leaves the queue alone")
 		})
 	})
 
 	Describe("assign", func() {
 		BeforeEach(func() {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.regs[s1] = session.Registration{ID: s1, PID: 1}
 			h.regs[s2] = session.Registration{ID: s2, PID: 2}
 			h.store.RebindStub = func(t forge.ThreadRef, from, to string) error {
@@ -577,7 +577,7 @@ var _ = Describe("Handle", func() {
 
 	Describe("status", func() {
 		It("reports sessions, their bindings and delivery, the last sweep and orphaned facts", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.bindings[0].Thread.Repo = "octo/re po!"
 			h.regs[s1] = session.Registration{ID: s1, PID: 4242, Mode: "default"}
 			h.deliverer.StatusReturns([]deliver.SessionStatus{{
@@ -616,8 +616,8 @@ var _ = Describe("Handle", func() {
 		})
 
 		It("carries a recorded backport's number, and no number a binding could not hold", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
-			h.bind(s1, 2, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
+			h.bind(s1, 2, registry.Subscriber)
 			h.bindings[0].Own, h.bindings[0].BackportOf = false, 19026
 			h.bindings[1].Kind, h.bindings[1].BackportOf = forge.Issue, 19026
 
@@ -631,9 +631,9 @@ var _ = Describe("Handle", func() {
 
 		It("carries the committed mark of a pull request, and none on an issue or a binding the account opened",
 			func(ctx SpecContext) {
-				h.bind(s1, 1, registry.Owner)
-				h.bind(s1, 2, registry.Owner)
-				h.bind(s1, 3, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
+				h.bind(s1, 2, registry.Subscriber)
+				h.bind(s1, 3, registry.Subscriber)
 				h.bindings[0].Own, h.bindings[0].Committed, h.bindings[0].Explicit = false, true, false
 				h.bindings[1].Kind, h.bindings[1].Own, h.bindings[1].Committed = forge.Issue, false, true
 				h.bindings[2].Committed = true
@@ -665,7 +665,7 @@ var _ = Describe("Handle", func() {
 				h.regs[id] = session.Registration{ID: id, PID: 10000 + i}
 				h.d.Handle(ctx, request(control.OpHook, id, daemon.HookBody{Event: deliver.EventStop}))
 				if i%700 == 0 {
-					h.bindings = append(h.bindings, binding(id, i, registry.Owner))
+					h.bindings = append(h.bindings, binding(id, i, registry.Subscriber))
 				}
 			}
 
@@ -734,9 +734,9 @@ var _ = Describe("Handle", func() {
 			deps.Lister = lister
 			d, err := daemon.New(deps, h.cfg)
 			Expect(err).NotTo(HaveOccurred())
-			h.bind(s1, 1, registry.Owner)
-			h.bind(s2, 2, registry.Owner)
-			h.bind("s-gone", 3, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
+			h.bind(s2, 2, registry.Subscriber)
+			h.bind("s-gone", 3, registry.Subscriber)
 			h.regs[s1] = session.Registration{ID: s1, PID: 1}
 			h.regs[s2] = session.Registration{ID: s2, PID: 2}
 
@@ -764,9 +764,9 @@ var _ = Describe("Handle", func() {
 				deps.Lister = lister
 				d, err := daemon.New(deps, h.cfg)
 				Expect(err).NotTo(HaveOccurred())
-				h.bind(s1, 1, registry.Owner)
-				h.bind(s2, 2, registry.Owner)
-				h.bind("s-gone", 3, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
+				h.bind(s2, 2, registry.Subscriber)
+				h.bind("s-gone", 3, registry.Subscriber)
 				for i, id := range []string{s1, s2, "s3", "s4", "s5"} {
 					h.regs[id] = session.Registration{ID: id, PID: i + 1}
 					d.Handle(ctx, request(control.OpHook, id, daemon.HookBody{Event: deliver.EventStop}))
@@ -788,9 +788,9 @@ var _ = Describe("Handle", func() {
 		Describe("with pending", func() {
 			It("previews what waits and is in flight for each session that has any, with the counts it was taken with",
 				func(ctx SpecContext) {
-					h.bind(s1, 1, registry.Owner)
-					h.bind(s2, 2, registry.Owner)
-					h.bind("s3", 3, registry.Owner)
+					h.bind(s1, 1, registry.Subscriber)
+					h.bind(s2, 2, registry.Subscriber)
+					h.bind("s3", 3, registry.Subscriber)
 					h.deliverer.StatusPreviewingReturns([]deliver.SessionStatus{
 						{Session: s1, Waiting: 3, Preview: &deliver.Preview{
 							Waiting: "waiting text", Omitted: 2,
@@ -819,7 +819,7 @@ var _ = Describe("Handle", func() {
 				})
 
 			It("asks for no preview and says nothing of one without it", func(ctx SpecContext) {
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				h.deliverer.StatusReturns([]deliver.SessionStatus{{Session: s1, Waiting: 1}})
 
 				resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
@@ -834,7 +834,7 @@ var _ = Describe("Handle", func() {
 					sizes := map[string]int{s1: 20000, s2: 30000, "s3": 20000, "s4": 10000, "s5": 100, "s6": 0}
 					var statuses []deliver.SessionStatus
 					for i, id := range []string{s1, s2, "s3", "s4", "s5", "s6"} {
-						h.bind(id, i+1, registry.Owner)
+						h.bind(id, i+1, registry.Subscriber)
 						statuses = append(statuses, deliver.SessionStatus{Session: id, Waiting: 1, Preview: &deliver.Preview{
 							Waiting: strings.Repeat("x", sizes[id]), Omitted: 1,
 						}})
@@ -884,11 +884,11 @@ var _ = Describe("Handle", func() {
 
 		Describe("limited to one session", func() {
 			BeforeEach(func(ctx SpecContext) {
-				h.bind(s1, 1, registry.Owner)
-				h.bind("s10", 2, registry.Owner)
-				h.bind("other-a", 3, registry.Owner)
-				h.bind("other-b", 4, registry.Owner)
-				h.bind("unique-abc", 5, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
+				h.bind("s10", 2, registry.Subscriber)
+				h.bind("other-a", 3, registry.Subscriber)
+				h.bind("other-b", 4, registry.Subscriber)
+				h.bind("unique-abc", 5, registry.Subscriber)
 				for _, id := range []string{"idle-one", "s10"} {
 					h.regs[id] = session.Registration{ID: id, PID: 7}
 					h.d.Handle(ctx, request(control.OpHook, id, daemon.HookBody{Event: deliver.EventStop}))
@@ -992,7 +992,7 @@ var _ = Describe("Handle", func() {
 		})
 
 		It("has no pace, hold or skipped threads for a host with no pace and nothing skipped", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.cycle(ctx)
 
 			resp := h.d.Handle(ctx, control.Request{Op: control.OpStatus})
@@ -1047,7 +1047,7 @@ var _ = Describe("Handle", func() {
 			func(ctx SpecContext) {
 				withHosts(false)
 				tr.Put(toyDetection(1), content())
-				h.bindings = append(h.bindings, toyOwner(s1, 1))
+				h.bindings = append(h.bindings, toySubscriber(s1, 1))
 
 				for _, op := range []string{control.OpBind, control.OpUnbind} {
 					Expect(h.d.Handle(ctx, request(op, s1, toyBody("")))).
@@ -1128,9 +1128,9 @@ var _ = Describe("assign after a rename, over the real registry", func() {
 		store, _, err := registry.Open(filepath.Join(GinkgoT().TempDir(), "state"))
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(store.Close)
-		owner := binding(s1, 1, registry.Owner)
-		owner.Thread.Repo = "octo/old-name"
-		Expect(store.Bind(owner)).To(Succeed())
+		subscriber := binding(s1, 1, registry.Subscriber)
+		subscriber.Thread.Repo = "octo/old-name"
+		Expect(store.Bind(subscriber)).To(Succeed())
 		Expect(store.Bind(binding(s2, 1, registry.Watcher))).To(Succeed(), "the target watches under the new name")
 		deps := h.deps()
 		deps.Store = store
@@ -1147,7 +1147,7 @@ var _ = Describe("assign after a rename, over the real registry", func() {
 			}
 		}
 		Expect(forNode).To(ConsistOf(SatisfyAll(
-			HaveField("Session", s2), HaveField("Role", registry.Owner), HaveField("Thread.Repo", "octo/old-name"))))
+			HaveField("Session", s2), HaveField("Role", registry.Subscriber), HaveField("Thread.Repo", "octo/old-name"))))
 		Expect(store.OptedOut(ref(1))).To(BeFalse(), "removing the watcher binding records no opt-out")
 	})
 })

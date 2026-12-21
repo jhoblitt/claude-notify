@@ -54,7 +54,7 @@ func (d *Daemon) restoreLearned(now time.Time) {
 	}
 	waking := map[registry.WakeKey]bool{}
 	for _, b := range d.deps.Store.Bindings() {
-		if b.Role == registry.Owner {
+		if b.Role == registry.Subscriber {
 			waking[registry.WakeKey{Thread: b.Thread, Session: b.Session}] = true
 		}
 	}

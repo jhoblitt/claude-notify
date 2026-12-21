@@ -107,8 +107,8 @@ var _ = Describe("binding at creation on the disposable GitLab", Label("integrat
 		Expect(out.String()).To(BeEmpty())
 	}
 
-	// owners returns the owner bindings status shows.
-	owners := func(ctx context.Context) []string {
+	// subscribers returns the subscriber bindings status shows.
+	subscribers := func(ctx context.Context) []string {
 		out := &syncBuffer{}
 		Expect(cli.RunWith(ctx, edges, []string{"status"}, nil, out, logs)).To(Succeed())
 		fmt.Fprint(outputs, out.String())
@@ -190,7 +190,7 @@ var _ = Describe("binding at creation on the disposable GitLab", Label("integrat
 		created := event("glab mr create --fill --yes", fmt.Sprintf("%s/%s/-/merge_requests/%d\n", web, path, glabMR),
 			"\nCreating merge request for "+glabBranch+" into main in "+path+"\n")
 		hook(ctx, created)
-		Eventually(owners).WithContext(ctx).WithTimeout(bound).WithPolling(poll).Should(ConsistOf(inferred(glabMR)))
+		Eventually(subscribers).WithContext(ctx).WithTimeout(bound).WithPolling(poll).Should(ConsistOf(inferred(glabMR)))
 
 		By("a push of a new branch invites a merge request, which the hook does not nominate")
 		pushBranch := fmt.Sprintf("notify-push-%d", time.Now().UnixNano())
@@ -216,7 +216,7 @@ var _ = Describe("binding at creation on the disposable GitLab", Label("integrat
 			{Host: "localhost", Repo: path, Space: gitlab.Space, Number: pushMR},
 		}))
 		hook(ctx, event("git push", "", viewed))
-		Eventually(owners).WithContext(ctx).WithTimeout(bound).WithPolling(poll).
+		Eventually(subscribers).WithContext(ctx).WithTimeout(bound).WithPolling(poll).
 			Should(ConsistOf(inferred(glabMR), inferred(pushMR)))
 
 		By("a push to the first merge request's branch names it again; once judged, it stays bound as it was")
@@ -233,7 +233,7 @@ var _ = Describe("binding at creation on the disposable GitLab", Label("integrat
 		git(ctx, dir, "push", "-q", remote, "HEAD:refs/heads/"+lastBranch)
 		lastMR := openMR(ctx, lastBranch)
 		hook(ctx, event("glab mr create --fill --yes", fmt.Sprintf("%s/%s/-/merge_requests/%d\n", web, path, lastMR), ""))
-		Eventually(owners).WithContext(ctx).WithTimeout(bound).WithPolling(poll).
+		Eventually(subscribers).WithContext(ctx).WithTimeout(bound).WithPolling(poll).
 			Should(ConsistOf(inferred(glabMR), inferred(pushMR), inferred(lastMR)))
 
 		By("the log at info and above, and every output, hold no token")

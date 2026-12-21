@@ -242,7 +242,7 @@ var _ = Describe("DecideAll", func() {
 
 	DescribeTable("the wake and hold table",
 		func(repo string, own bool, f differ.Fact, want policy.Disposition) {
-			Expect(decideOne(ownerBinding(repo, own), f)).To(Equal(want))
+			Expect(decideOne(subscriberBinding(repo, own), f)).To(Equal(want))
 		},
 		// Wake, own threads.
 		Entry("own: first CI failure", trustedRepo, true,
@@ -362,7 +362,7 @@ var _ = Describe("DecideAll", func() {
 	)
 
 	It("holds every watcher copy", func() {
-		b := ownerBinding(trustedRepo, true)
+		b := subscriberBinding(trustedRepo, true)
 		b.Role = registry.Watcher
 		Expect(decideOne(b, fact(differ.CIFailing, trustedRepo, nobody))).To(Equal(policy.Hold))
 		Expect(decideOne(b, withItems(fact(differ.ItemsAdded, trustedRepo, member), forge.Comment))).
@@ -370,7 +370,7 @@ var _ = Describe("DecideAll", func() {
 	})
 
 	It("holds facts for a muted binding", func() {
-		b := ownerBinding(trustedRepo, true)
+		b := subscriberBinding(trustedRepo, true)
 		b.Muted = true
 		Expect(decideOne(b, withValue(fact(differ.StateChanged, trustedRepo, member), "MERGED"))).
 			To(Equal(policy.Hold))
@@ -382,7 +382,7 @@ var _ = Describe("DecideAll", func() {
 			fact(differ.LabelsAdded, trustedRepo, self),
 			fact(differ.LabelsAdded, trustedRepo, member),
 		}
-		got := p.DecideAll(ctx, facts, ownerBinding(trustedRepo, true), sessionDir)
+		got := p.DecideAll(ctx, facts, subscriberBinding(trustedRepo, true), sessionDir)
 		Expect(got).To(Equal([]policy.Decision{
 			{Fact: facts[0], Disposition: policy.Wake},
 			{Fact: facts[1], Disposition: policy.Suppress},
@@ -391,11 +391,11 @@ var _ = Describe("DecideAll", func() {
 	})
 
 	It("returns no decisions for no facts", func() {
-		Expect(p.DecideAll(ctx, nil, ownerBinding(trustedRepo, true), sessionDir)).To(BeEmpty())
+		Expect(p.DecideAll(ctx, nil, subscriberBinding(trustedRepo, true), sessionDir)).To(BeEmpty())
 	})
 
 	It("holds every fact of an own binding on a host the policy lacks", func() {
-		b := ownerBinding(trustedRepo, true)
+		b := subscriberBinding(trustedRepo, true)
 		b.Thread.Host = "unknown.test"
 		facts := []differ.Fact{
 			fact(differ.CIFailing, trustedRepo, nobody),
@@ -417,7 +417,7 @@ var _ = Describe("DecideAll", func() {
 
 	Describe("a recorded backport of the account's pull request", func() {
 		backport := func(repo string) registry.Binding {
-			b := ownerBinding(repo, false)
+			b := subscriberBinding(repo, false)
 			b.BackportOf = 19026
 			return b
 		}
@@ -425,7 +425,7 @@ var _ = Describe("DecideAll", func() {
 		DescribeTable("is decided as the account's own, and the same binding without the record as another's",
 			func(repo string, f differ.Fact, recorded, unrecorded policy.Disposition) {
 				Expect(decideOne(backport(repo), f)).To(Equal(recorded), "with the record")
-				Expect(decideOne(ownerBinding(repo, false), f)).To(Equal(unrecorded), "without it")
+				Expect(decideOne(subscriberBinding(repo, false), f)).To(Equal(unrecorded), "without it")
 			},
 			Entry("untrusted: CI failure", strangeRepo,
 				fact(differ.CIFailing, strangeRepo, nobody), policy.Wake, policy.Hold),
@@ -446,7 +446,7 @@ var _ = Describe("DecideAll", func() {
 
 	Describe("a pull request the account committed to", func() {
 		committed := func(repo string) registry.Binding {
-			b := ownerBinding(repo, false)
+			b := subscriberBinding(repo, false)
 			b.Committed = true
 			return b
 		}
@@ -454,7 +454,7 @@ var _ = Describe("DecideAll", func() {
 		DescribeTable("is decided as the account's own, and the same binding without the record as another's",
 			func(repo string, f differ.Fact, recorded, unrecorded policy.Disposition) {
 				Expect(decideOne(committed(repo), f)).To(Equal(recorded), "with the record")
-				Expect(decideOne(ownerBinding(repo, false), f)).To(Equal(unrecorded), "without it")
+				Expect(decideOne(subscriberBinding(repo, false), f)).To(Equal(unrecorded), "without it")
 			},
 			Entry("untrusted: CI failure", strangeRepo,
 				fact(differ.CIFailing, strangeRepo, nobody), policy.Wake, policy.Hold),
@@ -477,7 +477,7 @@ var _ = Describe("DecideAll", func() {
 
 		BeforeEach(func() {
 			decision = withValue(fact(differ.ReviewDecisionChanged, trustedRepo, nobody), "REVIEW_REQUIRED")
-			b = ownerBinding(trustedRepo, true)
+			b = subscriberBinding(trustedRepo, true)
 		})
 
 		dispositions := func(facts ...differ.Fact) []policy.Disposition {
@@ -534,7 +534,7 @@ var _ = Describe("DecideAll", func() {
 
 		BeforeEach(func() {
 			decision = withValue(fact(differ.ReviewDecisionChanged, trustedRepo, nobody), "REVIEW_REQUIRED")
-			b = ownerBinding(trustedRepo, false)
+			b = subscriberBinding(trustedRepo, false)
 		})
 
 		dispositions := func(facts ...differ.Fact) []policy.Disposition {

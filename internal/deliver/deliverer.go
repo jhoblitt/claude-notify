@@ -835,10 +835,10 @@ func (d *Deliverer) entry(g *group, bindings []registry.Binding) digest.Entry {
 		return digest.Entry{Binding: g.binding, Facts: g.facts, Unbound: true}
 	}
 	e := digest.Entry{Binding: g.binding, Facts: g.facts, Trusted: d.deps.Trust.Trusted(g.key.Host, g.key.Repo)}
-	if e.Binding.Role != registry.Owner {
+	if e.Binding.Role != registry.Subscriber {
 		for i := range bindings {
-			if bindings[i].Role == registry.Owner && forge.SameThread(bindings[i].Thread, g.key) {
-				e.OwnerSession = bindings[i].Session
+			if bindings[i].Role == registry.Subscriber && forge.SameThread(bindings[i].Thread, g.key) {
+				e.SubscriberSession = bindings[i].Session
 			}
 		}
 	}

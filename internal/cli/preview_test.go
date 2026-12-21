@@ -41,7 +41,7 @@ var _ = Describe("status --pending over the real deliverer, daemon and registry"
 			for n := 1; n <= 2; n++ {
 				Expect(reg.Bind(registry.Binding{
 					Thread: thread(n), NodeID: fmt.Sprintf("PR_%d", n), RepoID: "R_repo", Kind: forge.Change,
-					Own: true, Session: sid, Role: registry.Owner,
+					Own: true, Session: sid, Role: registry.Subscriber,
 				})).To(Succeed())
 			}
 			live := session.Registration{ID: sid, PID: 101, Socket: "/run/cc-socks/101.sock"}

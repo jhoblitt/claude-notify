@@ -186,7 +186,7 @@ func (s *hostSweep) outcome() string {
 	return out
 }
 
-// Cycle is one sweep, preceded by an owner inference round when one is due
+// Cycle is one sweep, preceded by an inference round when one is due
 // (infer.go): it detects every bound thread through its host's reader,
 // makes the content and CI reads that are due, diffs each binding against
 // its observed record, has the policy decide the facts, offers them to the
@@ -489,7 +489,7 @@ func notRead(threads []*thread) {
 }
 
 // threads groups bs by host and node id, in the order each node first
-// appears, so a thread with an owner and watchers is read once.
+// appears, so a thread with a subscriber and watchers is read once.
 func (d *Daemon) threads(bs []registry.Binding) []*thread {
 	var out []*thread
 	byNode := map[nodeKey]*thread{}

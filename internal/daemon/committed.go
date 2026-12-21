@@ -34,14 +34,14 @@ const (
 	commitReadFailedMsg = "reading the account's commits on linked pull requests failed; trying again next round"
 )
 
-// inferCommitted binds as owner each open pull request the account did not
+// inferCommitted binds as subscriber each open pull request the account did not
 // open but committed to, in the working directory of a registered session
 // whose transcript links it, to that session, the one that registered most
 // recently when several qualify, counting its reads in rd. Each host whose
 // declaration has commit reports, which was available when the round began
 // and which has an account is read on its own, in host order, through its
 // reader and with its account. It reads the host's linked pull requests no
-// session owns in batches of the host's declared size, at most
+// session is subscribed to in batches of the host's declared size, at most
 // maxCommitRequests a round and none below the host's budget floor, those
 // read longest ago first, so a pull request still open and unbound is read
 // again on a later round: a session links a pull request before it pushes
@@ -87,7 +87,7 @@ func (d *Daemon) inferCommittedOn(ctx context.Context, h *hostState, links map[s
 // linkedCandidates returns the subjects on h, valid by its provider, that
 // the registered sessions' transcripts link and the committed rule has no
 // answer for, with the sessions that link them, those read longest ago
-// first. One a binding names as owned is settled on the way. Once the rule
+// first. One a subscriber binding names is settled on the way. Once the rule
 // remembers maxTouched subjects, on every host together, one it has not
 // seen is left out until the daemon restarts.
 func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[string][]lookup.Reference) []*candidate {
@@ -114,7 +114,7 @@ func (d *Daemon) linkedCandidates(ctx context.Context, h *hostState, links map[s
 					}
 					fresh++
 				}
-				if ownedByName(bs, r) {
+				if subscribedByName(bs, r) {
 					d.settleTouched(k)
 					continue
 				}
@@ -250,8 +250,8 @@ func (d *Daemon) judgeCommits(ctx context.Context, c *candidate, r *forge.Commit
 		slog.String("reason", "the account's commits were not made in a linking session's directory"))
 }
 
-// bindCommitted binds session as det's owner, under the binding lock and
-// the provider's name, recorded as a subject of its host's change kind the
+// bindCommitted binds session as a subscriber to det, under the binding lock
+// and the provider's name, recorded as a subject of its host's change kind the
 // account committed to, unless claimable says no, which settles c, or the
 // session is at its cap. d.cycleMu must be held.
 func (d *Daemon) bindCommitted(ctx context.Context, c *candidate, session string, det forge.Detection) {
@@ -273,7 +273,7 @@ func (d *Daemon) bindCommitted(ctx context.Context, c *candidate, session string
 		Kind:      changeKindOf(&c.host.decl),
 		Committed: true,
 		Session:   session,
-		Role:      registry.Owner,
+		Role:      registry.Subscriber,
 	}, attrs)
 	if final {
 		d.settleTouched(c.key)

@@ -30,10 +30,10 @@ var _ = Describe("two references that differ only in the identifier", func() {
 	})
 
 	It("are told apart when a binding names one as its owner", func() {
-		bs := []registry.Binding{{Thread: one, Session: s1, Role: registry.Owner}}
+		bs := []registry.Binding{{Thread: one, Session: s1, Role: registry.Subscriber}}
 
-		Expect(daemon.OwnedByName(bs, one)).To(BeTrue())
-		Expect(daemon.OwnedByName(bs, two)).To(BeFalse())
+		Expect(daemon.SubscribedByName(bs, one)).To(BeTrue())
+		Expect(daemon.SubscribedByName(bs, two)).To(BeFalse())
 	})
 
 	It("have two names in status", func(ctx SpecContext) {
@@ -46,8 +46,8 @@ var _ = Describe("two references that differ only in the identifier", func() {
 		h.rebuild()
 		h.mu.Lock()
 		h.bindings = append(h.bindings,
-			registry.Binding{Thread: one, NodeID: "N_1", RepoID: "R_toy", Session: s1, Role: registry.Owner, Explicit: true},
-			registry.Binding{Thread: two, NodeID: "N_2", RepoID: "R_toy", Session: s1, Role: registry.Owner, Explicit: true})
+			registry.Binding{Thread: one, NodeID: "N_1", RepoID: "R_toy", Session: s1, Role: registry.Subscriber, Explicit: true},
+			registry.Binding{Thread: two, NodeID: "N_2", RepoID: "R_toy", Session: s1, Role: registry.Subscriber, Explicit: true})
 		h.mu.Unlock()
 
 		st := statusOf(ctx, h.d)

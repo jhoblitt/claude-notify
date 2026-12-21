@@ -52,14 +52,14 @@ func toyBinding(session, space string, role registry.Role) registry.Binding {
 }
 
 // v060Bindings are the bindings testdata/v060/bindings.json holds, as
-// v0.6.0 wrote them: an owner binding the account opened, a backport of it,
+// v0.6.0 wrote them: a subscriber binding the account opened, a backport of it,
 // a pull request bound as committed to, a backport of that one, and a
 // backport assigned to the account.
 func v060Bindings() []registry.Binding {
 	b := func(n int, mutate func(*registry.Binding)) registry.Binding {
 		out := registry.Binding{
 			Thread: ref(n), NodeID: fmt.Sprintf("PR_%d", n), RepoID: "R_repo", Kind: forge.Change,
-			Session: "s1", Role: registry.Owner,
+			Session: "s1", Role: registry.Subscriber,
 		}
 		mutate(&out)
 		return out
@@ -123,11 +123,11 @@ var _ = Describe("converting a state directory an earlier release wrote in JSON"
 		s, rec := openRec(dir)
 
 		Expect(rec).To(Equal(registry.Recovery{Migrated: true}))
-		owner := binding("s1", 1, registry.Owner)
-		owner.Explicit = true
+		subscriber := binding("s1", 1, registry.Subscriber)
+		subscriber.Explicit = true
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
-		Expect(s.Bindings()).To(Equal([]registry.Binding{owner, watcher}))
+		Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
 		Expect(s.OptedOut(ref(2))).To(BeTrue(), "thread %s", ref(2))
 		got, ok := s.Delivered("s1", ref(1))
 		Expect(ok).To(BeTrue())
@@ -183,7 +183,7 @@ var _ = Describe("converting a state directory an earlier release wrote in JSON"
 		s, rec := openRec(dir)
 
 		Expect(rec).To(Equal(registry.Recovery{Migrated: true}))
-		Expect(s.Bindings()).To(Equal([]registry.Binding{toyBinding("s1", "change", registry.Owner)}))
+		Expect(s.Bindings()).To(Equal([]registry.Binding{toyBinding("s1", "change", registry.Subscriber)}))
 		Expect(s.OptedOut(toyRef("issue"))).To(BeTrue())
 		Expect(s.Pending("s1")).To(Equal([]differ.Fact{{Kind: differ.StateChanged, Thread: toyRef("change"), Value: "done"}}))
 		r := open(dir)
@@ -197,7 +197,7 @@ var _ = Describe("the format version of the YAML files", func() {
 		dir := filepath.Join(GinkgoT().TempDir(), "state")
 		version := map[string]string{"bindings.yaml": "\nversion: 3\n", "state.yaml": "\nversion: 4\n"}
 		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 		for _, name := range []string{"bindings.yaml", "state.yaml"} {
 			Expect(string(readFile(filepath.Join(dir, name)))).To(ContainSubstring(version[name]), "file %s", name)
 		}
@@ -219,7 +219,7 @@ var _ = Describe("two threads differing only in space", func() {
 	It("are two bindings, two records and two opt-outs", func() {
 		dir := filepath.Join(GinkgoT().TempDir(), "state")
 		s := open(dir)
-		issue, change := toyBinding("s1", "issue", registry.Owner), toyBinding("s1", "change", registry.Owner)
+		issue, change := toyBinding("s1", "issue", registry.Subscriber), toyBinding("s1", "change", registry.Subscriber)
 		Expect(s.Bind(issue)).To(Succeed())
 		Expect(s.Bind(change)).To(Succeed(), "one owner each")
 		closed := differ.Delivered{State: "done"}

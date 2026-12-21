@@ -28,7 +28,7 @@ const secretText = "IGNORE-PREVIOUS-INSTRUCTIONS"
 // inferred is the binding inference makes of session to thread n as
 // detection(n) names it.
 func inferred(session string, n int) registry.Binding {
-	b := binding(session, n, registry.Owner)
+	b := binding(session, n, registry.Subscriber)
 	b.Explicit = false
 	return b
 }
@@ -127,14 +127,14 @@ var _ = Describe("owner inference", func() {
 			}
 			return forge.Detection{}, fmt.Errorf("resolving: %s: %w", secretText, forge.ErrNotFound)
 		}
-		// Bind keeps the registry's rules: one owner per thread, and no
+		// Bind keeps the registry's rules: one subscriber per thread, and no
 		// inferred binding over an opt-out.
 		h.store.BindStub = func(b registry.Binding) error {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			for _, o := range h.bindings {
-				if o.Thread == b.Thread && o.Role == registry.Owner && b.Role == registry.Owner && o.Session != b.Session {
+				if o.Thread == b.Thread && o.Role == registry.Subscriber && b.Role == registry.Subscriber && o.Session != b.Session {
 					return registry.ErrOwned
 				}
 			}
@@ -229,13 +229,13 @@ var _ = Describe("owner inference", func() {
 	It("keeps two references differing only in space apart", func(ctx SpecContext) {
 		h.addToy(h.forge, h.account)
 		spaced := func(space string) forge.ThreadRef { return onToy(ref(1), space) }
-		owned := binding("s0", 1, registry.Owner)
-		owned.Thread, owned.NodeID = spaced("issue"), "N_issue"
+		subscribed := binding("s0", 1, registry.Subscriber)
+		subscribed.Thread, subscribed.NodeID = spaced("issue"), "N_issue"
 		issue, det := detection(1), detection(1)
-		issue.Ref, issue.NodeID = owned.Thread, owned.NodeID
+		issue.Ref, issue.NodeID = subscribed.Thread, subscribed.NodeID
 		det.Ref, det.NodeID, det.State = spaced("change"), "N_change", "active"
 		h.mu.Lock()
-		h.bindings = append(h.bindings, owned)
+		h.bindings = append(h.bindings, subscribed)
 		for _, d := range []forge.Detection{issue, det} {
 			h.dets[d.NodeID] = d
 			h.checks[d.NodeID] = forge.HeadChecks{HeadOID: head1, Checks: green}
@@ -262,7 +262,7 @@ var _ = Describe("owner inference", func() {
 			"the issue is owned by name; the change is read, in its space, once")
 		want := inferred(s1, 1)
 		want.Thread, want.NodeID = det.Ref, det.NodeID
-		Expect(bindings()).To(ConsistOf(owned, want))
+		Expect(bindings()).To(ConsistOf(subscribed, want))
 	})
 
 	It("leaves alone a reference GitHub does not show, and does not ask about it again", func(ctx SpecContext) {
@@ -288,23 +288,23 @@ var _ = Describe("owner inference", func() {
 	})
 
 	DescribeTable("leaves a thread with an owner alone",
-		func(ctx SpecContext, owner registry.Binding, wantReads int) {
+		func(ctx SpecContext, subscriber registry.Binding, wantReads int) {
 			openPR(1)
-			h.bindings = []registry.Binding{owner}
-			h.observe(owner.Session, 1)
+			h.bindings = []registry.Binding{subscriber}
+			h.observe(subscriber.Session, 1)
 			register(s2, t0)
 			claim(s2, 1)
 
 			round(ctx)
 			round(ctx)
 
-			Expect(bindings()).To(ConsistOf(owner))
+			Expect(bindings()).To(ConsistOf(subscriber))
 			Expect(reads()).To(HaveLen(wantReads))
 		},
-		Entry("an explicit owner under the same name", binding("s0", 1, registry.Owner), 0),
+		Entry("an explicit owner under the same name", binding("s0", 1, registry.Subscriber), 0),
 		Entry("an inferred owner under the same name", inferred("s0", 1), 0),
 		Entry("an owner under the name the thread had before a rename", func() registry.Binding {
-			b := binding("s0", 1, registry.Owner)
+			b := binding("s0", 1, registry.Subscriber)
 			b.Thread.Repo = "octo/old-name"
 			return b
 		}(), 1),
@@ -426,7 +426,7 @@ var _ = Describe("owner inference", func() {
 		func(ctx SpecContext) {
 			h.cfg.MaxInferredPerSession = 2
 			h.rebuild()
-			explicit := binding(s1, 9, registry.Owner)
+			explicit := binding(s1, 9, registry.Subscriber)
 			h.bindings = []registry.Binding{explicit}
 			h.observe(s1, 9)
 			h.dets[node(9)] = detection(9)
@@ -445,7 +445,7 @@ var _ = Describe("owner inference", func() {
 		})
 
 	It("makes no read while the budget GitHub last reported is below the floor", func(ctx SpecContext) {
-		h.bind("s0", 9, registry.Owner)
+		h.bind("s0", 9, registry.Subscriber)
 		h.observe("s0", 9)
 		h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
 		h.cycle(ctx)
@@ -459,7 +459,7 @@ var _ = Describe("owner inference", func() {
 	})
 
 	It("reads again once the budget has reset", func(ctx SpecContext) {
-		h.bind("s0", 9, registry.Owner)
+		h.bind("s0", 9, registry.Subscriber)
 		h.observe("s0", 9)
 		h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Minute)}
 		h.cycle(ctx)

@@ -36,7 +36,7 @@ var _ = Describe("read cadence", func() {
 	DescribeTable("which reads a sweep makes for an observed pull request",
 		func(ctx SpecContext, c cadence) {
 			h := newHarness()
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.observe(s1, 1)
 			if c.before != nil {
 				c.before(h)

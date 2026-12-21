@@ -26,7 +26,7 @@ var _ = Describe("Flush", func() {
 		dir = filepath.Join(GinkgoT().TempDir(), "state")
 		s = open(dir)
 		for n := 1; n <= 3; n++ {
-			Expect(s.Bind(binding("s1", n, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", n, registry.Subscriber))).To(Succeed())
 			Expect(s.Bind(binding("s2", n, registry.Watcher))).To(Succeed())
 		}
 		var restore func()
@@ -67,7 +67,7 @@ var _ = Describe("Flush", func() {
 
 	It("counts the changes to the state, which a bind and a flush leave alone", func() {
 		n := s.Changes()
-		Expect(s.Bind(binding("s3", 9, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s3", 9, registry.Subscriber))).To(Succeed())
 		Expect(s.Flush()).To(Succeed())
 		Expect(s.Changes()).To(Equal(n))
 
@@ -93,7 +93,7 @@ var _ = Describe("Flush", func() {
 		other := filepath.Join(GinkgoT().TempDir(), "other")
 		o := open(other)
 		for n := 1; n <= 3; n++ {
-			Expect(o.Bind(binding("s1", n, registry.Owner))).To(Succeed())
+			Expect(o.Bind(binding("s1", n, registry.Subscriber))).To(Succeed())
 			Expect(o.Bind(binding("s2", n, registry.Watcher))).To(Succeed())
 		}
 		Expect(o.SetPending("s1", facts())).To(Succeed())

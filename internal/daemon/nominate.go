@@ -458,9 +458,9 @@ func (d *Daemon) readAgain(ctx context.Context, n *nomination, notFound bool) {
 
 // notRead returns why n is not read now, "" when it is, and whether that
 // settles it: its session is no longer known; its host is unavailable; the
-// thread is owned or opted out under the nominated name, which settles it;
-// the session holds as many inferred owner bindings as allowed, or has made
-// its nominated reads for the hour; or the host's budget, less the reads
+// thread is subscribed to or opted out under the nominated name, which settles
+// it; the session holds as many inferred subscriber bindings as allowed, or has
+// made its nominated reads for the hour; or the host's budget, less the reads
 // made since the last sweep observed it, is below the floor. A read it lets
 // through is counted.
 func (d *Daemon) notRead(n *nomination) (settled bool, reason string) {
@@ -476,9 +476,9 @@ func (d *Daemon) notRead(n *nomination) (settled bool, reason string) {
 	}
 	bs := d.deps.Store.Bindings()
 	switch {
-	case ownedByName(bs, n.ref) || d.deps.Store.OptedOut(n.ref):
+	case subscribedByName(bs, n.ref) || d.deps.Store.OptedOut(n.ref):
 		return true, "owned or opted out"
-	case inferredOwners(bs, n.session) >= d.cfg.MaxInferredPerSession:
+	case automaticBindings(bs, n.session) >= d.cfg.MaxInferredPerSession:
 		return false, "session at its cap"
 	case d.noms.readsSpent(n.session, now, d.cfg.MaxNominatedReadsPerHour):
 		return false, "session's reads this hour spent"
@@ -515,10 +515,10 @@ func (d *Daemon) notCreated(n *nomination, det forge.Detection) string {
 	return ""
 }
 
-// bindNominated binds n's session as det's owner, under the binding lock, as
-// inference binds a created pull request: unless the thread has an owner,
-// the session a binding to it, an opt-out is recorded under either name, or
-// the session is at its cap.
+// bindNominated binds n's session as a subscriber to det, under the binding
+// lock, as inference binds a created pull request: unless the thread has a
+// subscriber, the session a binding to it, an opt-out is recorded under either
+// name, or the session is at its cap.
 func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Detection) {
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
@@ -529,7 +529,7 @@ func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Det
 		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", "owned or opted out"))
 		return
 	}
-	if inferredOwners(bs, n.session) >= d.cfg.MaxInferredPerSession {
+	if automaticBindings(bs, n.session) >= d.cfg.MaxInferredPerSession {
 		d.noms.drop(n)
 		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", "session at its cap"))
 		return
@@ -542,7 +542,7 @@ func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Det
 		Kind:    det.Kind,
 		Own:     true,
 		Session: n.session,
-		Role:    registry.Owner,
+		Role:    registry.Subscriber,
 	}, attrs)
 	if !final {
 		d.readAgain(ctx, n, false)

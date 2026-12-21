@@ -166,9 +166,9 @@ func runDaemon(ctx context.Context, e edges, cfg config, socket string) (err err
 	return nil
 }
 
-// inferLookup is the transcript lookup owner inference reads, over the
+// inferLookup is the transcript lookup inference reads, over the
 // projects directories of the Claude Code configuration the daemon sees;
-// nil, so no owner is inferred, when inference is off.
+// nil, so no subscriber is inferred, when inference is off.
 func inferLookup(cfg config) daemon.Lookup {
 	if !cfg.Infer {
 		return nil

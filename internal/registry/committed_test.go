@@ -12,7 +12,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
-// v040Bindings is a bindings.json as v0.4.0 writes it: an owner binding the
+// v040Bindings is a bindings.json as v0.4.0 writes it: a subscriber binding the
 // account opened and a backport of it.
 const v040Bindings = `{
   "version": 1,
@@ -56,12 +56,12 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 	var dir string
 
 	committed := func() registry.Binding {
-		b := binding("s1", 3, registry.Owner)
+		b := binding("s1", 3, registry.Subscriber)
 		b.NodeID, b.Own, b.Committed = "PR_committed", false, true
 		return b
 	}
 	backport := func(basis registry.Basis) registry.Binding {
-		b := binding("s1", 2, registry.Owner)
+		b := binding("s1", 2, registry.Subscriber)
 		b.NodeID, b.Own, b.BackportOf, b.BackportBasis = "PR_backport", false, 1, basis
 		return b
 	}
@@ -95,9 +95,9 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 
 			Expect(rec.BindingsRestored).To(BeFalse())
 			Expect(rec.Migrated).To(BeTrue())
-			owner := binding("s1", 1, registry.Owner)
-			owner.Explicit = true
-			Expect(s.Bindings()).To(Equal([]registry.Binding{owner, backport(registry.BasisOpened)}))
+			subscriber := binding("s1", 1, registry.Subscriber)
+			subscriber.Explicit = true
+			Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, backport(registry.BasisOpened)}))
 			Expect(string(readFile(path + ".migrated"))).To(Equal(v040Bindings))
 			yaml := string(readFile(filepath.Join(dir, "bindings.yaml")))
 			Expect(yaml).To(ContainSubstring("\n    backport_of: 1\n"))
@@ -106,13 +106,13 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 
 	It("writes no new key for bindings that have none of the new records, as the pinned format", func() {
 		s := open(dir)
-		owner := binding("s1", 1, registry.Owner)
-		owner.Explicit = true
+		subscriber := binding("s1", 1, registry.Subscriber)
+		subscriber.Explicit = true
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
-		Expect(s.Bind(owner)).To(Succeed())
+		Expect(s.Bind(subscriber)).To(Succeed())
 		Expect(s.Bind(watcher)).To(Succeed())
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 		Expect(s.Unbind("s1", ref(2))).To(Succeed())
 
 		Expect(readFile(filepath.Join(dir, "bindings.yaml"))).
@@ -122,7 +122,7 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 	DescribeTable("makes a stored file fail to open, naming the binding's line and what it breaks",
 		func(b registry.Binding, from, to, reason string) {
 			s := open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.Bind(b)).To(Succeed())
 			path := filepath.Join(dir, "bindings.yaml")
 			raw := readFile(path)

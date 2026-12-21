@@ -15,7 +15,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
-// gitLabBinding is session-1's owner binding of thread number of kind in
+// gitLabBinding is session-1's subscriber binding of thread number of kind in
 // space of project 1 on the GitLab host, at path.
 func gitLabBinding(kind forge.ThreadKind, space, path string, number int) registry.Binding {
 	segment := "merge_requests"
@@ -28,7 +28,7 @@ func gitLabBinding(kind forge.ThreadKind, space, path string, number int) regist
 		RepoID:  "gid://gitlab/Project/1",
 		Kind:    kind,
 		Session: "session-1",
-		Role:    registry.Owner,
+		Role:    registry.Subscriber,
 	}
 }
 
@@ -75,7 +75,7 @@ var _ = Describe("Build with GitLab's words for an issue", func() {
 		authors.ProvidersReturns([]forge.Declaration{github.Declaration(), gitlab.Declaration()})
 		gitHubIssue := registry.Binding{
 			Thread: forge.ThreadRef{Host: host, Repo: "grp/app", Number: 7}, NodeID: "I_node", RepoID: "R_node",
-			Kind: forge.Issue, Session: "session-1", Role: registry.Owner,
+			Kind: forge.Issue, Session: "session-1", Role: registry.Subscriber,
 		}
 		gitLabIssue := gitLabBinding(forge.Issue, gitlab.IssueSpace, "grp/app", 7)
 		entries := []digest.Entry{

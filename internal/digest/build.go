@@ -69,9 +69,9 @@ type Entry struct {
 	// shown only when it is; check names only when it is and the binding
 	// treats the thread as the account's own.
 	Trusted bool
-	// OwnerSession is the session that owns the thread, named in a
-	// watcher's copy; empty when no session owns it.
-	OwnerSession string
+	// SubscriberSession is the session subscribed to the thread, named in a
+	// watcher's copy; empty when no session is.
+	SubscriberSession string
 	// Unbound is set when the session is no longer bound to the thread. Its
 	// block is one line naming the thread and saying so, whatever its facts;
 	// Binding then holds only the thread as a fact named it.
@@ -304,10 +304,10 @@ func (r *renderer) header() string {
 		part = kind.Noun + " you committed to"
 	}
 	if b.Role == registry.Watcher {
-		if e.OwnerSession == "" {
+		if e.SubscriberSession == "" {
 			part += "; watched, no session owns it"
 		} else {
-			part += "; watched, owned by session " + Reduce(e.OwnerSession, maxSession)
+			part += "; watched, owned by session " + Reduce(e.SubscriberSession, maxSession)
 		}
 	}
 	if b.Muted {

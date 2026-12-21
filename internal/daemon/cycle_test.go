@@ -32,7 +32,7 @@ var _ = Describe("Cycle", func() {
 
 	Context("with a bound pull request already observed", func() {
 		BeforeEach(func() {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.observe(s1, 1)
 			h.contents[node(1)] = content(comment("c1", alice))
 		})
@@ -178,7 +178,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("baselines a new binding with both reads and states its level only", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.contents[node(1)] = content(comment("c1", alice))
 
 		h.cycle(ctx)
@@ -194,7 +194,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("does not baseline a new binding in a sweep below the budget floor", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.budget.Remaining = h.cfg.BudgetFloor - 1
 
 		h.cycle(ctx)
@@ -207,7 +207,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("does not baseline a new binding whose CI read failed", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.checks[node(1)] = forge.HeadChecks{Err: errors.New("timeout")}
 
 		h.cycle(ctx)
@@ -217,7 +217,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("baselines an issue with a content read alone", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		det := detection(1)
 		det.Kind, det.HeadOID, det.Rollup = forge.Issue, "", ""
 		h.dets[node(1)] = det
@@ -230,9 +230,9 @@ var _ = Describe("Cycle", func() {
 
 	It("reports an unreadable thread without its error text and goes on with the others", func(ctx SpecContext) {
 		const secret = "SECRET-GITHUB-TEXT"
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.observe(s1, 1)
-		h.bind(s2, 2, registry.Owner)
+		h.bind(s2, 2, registry.Subscriber)
 		h.observe(s2, 2)
 		det := detection(1)
 		det.Err = errors.New(secret)
@@ -251,9 +251,9 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("skips only the thread whose content read failed", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.observe(s1, 1)
-		h.bind(s2, 2, registry.Owner)
+		h.bind(s2, 2, registry.Subscriber)
 		h.observe(s2, 2)
 		h.contentErr[node(1)] = errors.New("bad gateway")
 		h.contents[node(2)] = content(comment("c2", alice))
@@ -267,9 +267,9 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("diffs a thread whose CI read failed without CI, and reads its CI again next sweep", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.observe(s1, 1)
-		h.bind(s2, 2, registry.Owner)
+		h.bind(s2, 2, registry.Subscriber)
 		h.observe(s2, 2)
 		h.contents[node(1)] = content(comment("c1", alice))
 		h.checks[node(1)] = forge.HeadChecks{Err: errors.New("timeout")}
@@ -288,7 +288,7 @@ var _ = Describe("Cycle", func() {
 
 	Describe("a thread without a usable read", func() {
 		BeforeEach(func() {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			h.observe(s1, 1)
 			h.contents[node(1)] = content(comment("c1", alice))
 		})
@@ -385,7 +385,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("baselines a new binding without CI when its CI read fails for five sweeps", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.checks[node(1)] = forge.HeadChecks{Err: errors.New("timeout")}
 
 		for range 4 {
@@ -400,7 +400,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("gives the differ a CI read that did not hold every check as incomplete", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.observe(s1, 1)
 		h.checks[node(1)] = forge.HeadChecks{HeadOID: head1, Checks: failing, Incomplete: true}
 
@@ -412,7 +412,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("never wakes a watcher's copy", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.observe(s1, 1)
 		h.bind(s2, 1, registry.Watcher)
 		h.observe(s2, 1)
@@ -426,7 +426,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("tells the deliverer the data's time after a successful detection read only", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.observe(s1, 1)
 		h.cycle(ctx)
 		Expect(h.deliverer.SweptCallCount()).To(Equal(1))
@@ -442,7 +442,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("gives every sweep a deadline of its own", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		var deadline time.Time
 		h.forge.DetectStub = func(dctx context.Context, _ []string) ([]forge.Detection, forge.Budget, error) {
 			deadline, _ = dctx.Deadline()
@@ -457,7 +457,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("skips a binding a request removed after the sweep listed it", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.observe(s1, 1)
 		h.bind(s2, 1, registry.Watcher)
 		h.observe(s2, 1)
@@ -486,7 +486,7 @@ var _ = Describe("Cycle", func() {
 	})
 
 	It("processes a binding a request changed after the sweep listed it, as it now stands", func(ctx SpecContext) {
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.observe(s1, 1)
 		h.contents[node(1)] = content(comment("c1", alice))
 		listed := h.store.BindingsStub
@@ -512,7 +512,7 @@ var _ = Describe("Cycle", func() {
 	It("flushes under the caller's context when the sweep runs out of time", func(ctx SpecContext) {
 		h.cfg.Interval, h.cfg.SweepTimeout = 10*time.Millisecond, 20*time.Millisecond
 		h.rebuild()
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.forge.DetectStub = func(dctx context.Context, _ []string) ([]forge.Detection, forge.Budget, error) {
 			<-dctx.Done()
 			return nil, forge.Budget{}, dctx.Err()
@@ -583,7 +583,7 @@ var _ = Describe("a sweep of more than one host", func() {
 			return oid == head2, nil
 		}
 		h.real = githubPolicy(realPolicyConfig(), "me", finder)
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.observe(s1, 1)
 		h.regs[s1] = session.Registration{ID: s1, Cwd: "/work/s1"}
 		h.contents[node(1)] = content(comment("c1", alice))
@@ -614,7 +614,7 @@ var _ = Describe("a sweep of more than one host", func() {
 		shortSweep(80 * time.Millisecond)
 		h.cfg.UnreadableAfter = 1
 		h.rebuild()
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		h.bindOn(tr, toyHost, s2, 1)
 		var share time.Duration
 		h.forge.DetectStub = func(dctx context.Context, _ []string) ([]forge.Detection, forge.Budget, error) {
@@ -890,7 +890,7 @@ var _ = Describe("a sweep of more than one host", func() {
 				}
 				return hs
 			})
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 
 			h.cycle(ctx)
 
@@ -960,7 +960,7 @@ var _ = Describe("a sweep of more than one host", func() {
 		readThreeTimes := func(ctx context.Context) []string {
 			GinkgoHelper()
 			for n := 1; n <= 3; n++ {
-				h.bind(s1, n, registry.Owner)
+				h.bind(s1, n, registry.Subscriber)
 				h.observe(s1, n)
 			}
 			h.cycle(ctx)
@@ -1008,10 +1008,10 @@ func toyRefOn(host string, n int) forge.ThreadRef {
 	return r
 }
 
-// bindOn binds session as owner of toy proposal n on host, put on r with no
-// items and its one check arrived.
+// bindOn binds session as subscriber to toy proposal n on host, put on r with
+// no items and its one check arrived.
 func (h *harness) bindOn(r *toy.Reader, host, session string, n int) {
-	b := toyOwner(session, n)
+	b := toySubscriber(session, n)
 	b.Thread.Host = host
 	h.mu.Lock()
 	h.bindings = append(h.bindings, b)

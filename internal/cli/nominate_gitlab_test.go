@@ -161,8 +161,8 @@ var _ = Describe("the daemon command judging a merge request a tool's output nam
 		Expect(out.String()).To(BeEmpty())
 	}
 
-	// owners returns the owner bindings status shows.
-	owners := func(ctx context.Context) []string {
+	// subscribers returns the subscriber bindings status shows.
+	subscribers := func(ctx context.Context) []string {
 		out := &syncBuffer{}
 		Expect(cli.RunWith(ctx, edges, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
 		var got []string
@@ -180,7 +180,7 @@ var _ = Describe("the daemon command judging a merge request a tool's output nam
 
 			hook(ctx, extra, response(g.URL))
 
-			Eventually(owners).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
+			Eventually(subscribers).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
 				Should(ConsistOf("gitlab.example.test/grp/app!1 (own, inferred)"))
 			Expect(g.resolved(1)).To(Equal(1))
 			Expect(logs.String()).To(ContainSubstring(`"level":"INFO","msg":"owner inferred","session":"` + sid +
@@ -227,7 +227,7 @@ var _ = Describe("the daemon command judging a merge request a tool's output nam
 			// named after it, is bound.
 			hook(ctx, nil, map[string]any{"stdout": g.URL + "/grp/app/-/merge_requests/9\n"})
 
-			Eventually(owners).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
+			Eventually(subscribers).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
 				Should(ConsistOf("gitlab.example.test/grp/app!9 (own, inferred)"))
 			want := map[int]int{9: 1}
 			if reads > 0 {

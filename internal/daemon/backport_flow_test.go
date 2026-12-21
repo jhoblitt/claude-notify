@@ -33,7 +33,7 @@ var _ = Describe("a backport through the real policy, deliverer, digest and regi
 			DeferCleanup(store.Close)
 			Expect(store.Bind(registry.Binding{
 				Thread: originalRef, NodeID: "PR_19026", RepoID: "R_rook", Kind: forge.Change,
-				Own: true, Session: sid, Role: registry.Owner, Explicit: true,
+				Own: true, Session: sid, Role: registry.Subscriber, Explicit: true,
 			})).To(Succeed())
 
 			var mu sync.Mutex

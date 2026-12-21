@@ -276,9 +276,9 @@ func callThread(ctx context.Context, v *viper.Viper, op, session string, ref for
 }
 
 // refusal is the error for a refused binding request on a host of the forge
-// title names: the outcome in words, and for an owned thread the owning
-// session and the way to move it. A refusal of a thread as on another host
-// is also errWrongHost.
+// title names: the outcome in words, and, for the outcome owned, the session
+// subscribed to the thread and the way to move it. A refusal of a thread as
+// on another host is also errWrongHost.
 func refusal(resp control.Response, title string) error {
 	var owned daemon.OwnedResult
 	if resp.Outcome == daemon.OutcomeOwned && json.Unmarshal(resp.Body, &owned) == nil && owned.Owner != "" {

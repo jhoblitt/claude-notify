@@ -288,7 +288,7 @@ func dismissal(decl *forge.Declaration, f *differ.Fact) bool {
 	return f.Kind == differ.ReviewStateChanged && decl.VerdictOf(f.Value).Imposed
 }
 
-// table is the spec's wake and hold table for an owner binding on an own
+// table is the spec's wake and hold table for a subscriber binding on an own
 // thread, or on a foreign thread that is trusted or whose fact a
 // wake-eligible author caused.
 func table(kind differ.FactKind, own, trusted bool, class AuthorClass, c cause) Disposition {

@@ -47,7 +47,7 @@ var _ = Describe("a thread's wake budget, which is each session's own", func() {
 
 		It("passes Restore a bound that accepts only an owner of exactly that thread",
 			func() {
-				h.bindings = []registry.Binding{binding(s1, 1, registry.Owner), binding(s2, 1, registry.Watcher)}
+				h.bindings = []registry.Binding{binding(s1, 1, registry.Subscriber), binding(s2, 1, registry.Watcher)}
 				h.rebuild()
 
 				_, _, bound := h.policy.RestoreArgsForCall(h.policy.RestoreCallCount() - 1)
@@ -61,7 +61,7 @@ var _ = Describe("a thread's wake budget, which is each session's own", func() {
 
 		It("holds back the session an assign moves a thread to, as it held back the one it moved from",
 			func(ctx SpecContext) {
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				spend(s1)
 
 				req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2})
@@ -77,7 +77,7 @@ var _ = Describe("a thread's wake budget, which is each session's own", func() {
 			})
 
 		It("moves no wakes when an assign names the thread's owner", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s1})
 			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
 			Expect(h.policy.MoveWakesCallCount()).To(BeZero())

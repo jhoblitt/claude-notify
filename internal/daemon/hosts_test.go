@@ -57,11 +57,11 @@ func toyDetection(n int) forge.Detection {
 	}
 }
 
-// toyOwner is the binding of session as owner of toy proposal n.
-func toyOwner(session string, n int) registry.Binding {
+// toySubscriber is the binding of session as subscriber to toy proposal n.
+func toySubscriber(session string, n int) registry.Binding {
 	return registry.Binding{
 		Thread: toyRef(n), NodeID: toyNode(n), RepoID: "R_toy", Kind: forge.Change,
-		Own: true, Session: session, Role: registry.Owner, Explicit: true,
+		Own: true, Session: session, Role: registry.Subscriber, Explicit: true,
 	}
 }
 
@@ -91,11 +91,11 @@ var _ = Describe("a daemon reading two hosts", func() {
 		tr *toy.Reader
 	)
 
-	// bindToy binds session as owner of toy proposal n, put on tr with no
+	// bindToy binds session as subscriber to toy proposal n, put on tr with no
 	// items and its one check arrived.
 	bindToy := func(session string, n int) {
 		h.mu.Lock()
-		h.bindings = append(h.bindings, toyOwner(session, n))
+		h.bindings = append(h.bindings, toySubscriber(session, n))
 		h.mu.Unlock()
 		tr.Put(toyDetection(n), content())
 		tr.PutChecks(toyNode(n), forge.HeadChecks{
@@ -124,7 +124,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 
 	Describe("the sweep", func() {
 		It("detects each host's threads through that host's reader only", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			bindToy(s1, 1)
 
 			h.cycle(ctx)
@@ -137,8 +137,8 @@ var _ = Describe("a daemon reading two hosts", func() {
 		})
 
 		It("keeps the CI cadence and content memory of a node id shared by two hosts apart", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
-			b := toyOwner(s1, 1)
+			h.bind(s1, 1, registry.Subscriber)
+			b := toySubscriber(s1, 1)
 			b.NodeID = node(1)
 			h.bindings = append(h.bindings, b)
 			det := toyDetection(1)
@@ -164,7 +164,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 
 		It("reads the other host's threads when one host's detection fails, and reports the sweep detect_failed",
 			func(ctx SpecContext) {
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				bindToy(s1, 1)
 				tr.FailDetect(errors.New("toy down"))
 
@@ -188,7 +188,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 			func(ctx SpecContext) {
 				h.cfg.UnreadableAfter = 2
 				h.rebuild()
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				h.forge.DetectStub = func(context.Context, []string) ([]forge.Detection, forge.Budget, error) {
 					return []forge.Detection{detection(99)}, h.budget, nil
 				}
@@ -204,7 +204,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 		It("makes no content or CI read on a host below its floor while another, above its floor, does",
 			func(ctx SpecContext) {
 				h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				bindToy(s1, 1)
 
 				h.cycle(ctx)
@@ -223,7 +223,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 		It("tells a binding on a host not in the table unreadable after exactly UnreadableAfter sweeps", func(ctx SpecContext) {
 			h.cfg.UnreadableAfter = 3
 			h.rebuild()
-			b := binding(s1, 1, registry.Owner)
+			b := binding(s1, 1, registry.Subscriber)
 			b.Thread.Host = "gitlab.example.com"
 			h.bindings = append(h.bindings, b)
 
@@ -246,7 +246,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 		It("never asks for the checks of a toy ticket, whose kind declares no head, and does of a toy proposal",
 			func(ctx SpecContext) {
 				bindToy(s1, 1)
-				ticket := toyOwner(s1, 2)
+				ticket := toySubscriber(s1, 2)
 				ticket.Thread.Space, ticket.Kind = "issue", forge.Issue
 				h.bindings = append(h.bindings, ticket)
 				det := toyDetection(2)
@@ -323,7 +323,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 				d, err := daemon.New(deps, h.cfg)
 				Expect(err).NotTo(HaveOccurred())
 				h.policy.WakeAssociationsReturns([]string{"OWNER"})
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				bindToy(s1, 1)
 
 				Expect(d.Cycle(ctx)).To(Succeed())
@@ -361,7 +361,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 		})
 
 		It("gives a binding on the toy host its host and sigil, and one on the legacy host no host", func(ctx SpecContext) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			bindToy(s1, 1)
 
 			st := statusOf(ctx, h.d)
@@ -429,8 +429,8 @@ var _ = Describe("a daemon reading two hosts", func() {
 
 		Describe("of derived subjects", func() {
 			It("searches each host for its own originals through its own reader and grouping", func(ctx SpecContext) {
-				h.bind(s1, 1, registry.Owner)
-				orig := toyOwner(s1, 1)
+				h.bind(s1, 1, registry.Subscriber)
+				orig := toySubscriber(s1, 1)
 				orig.Thread.Repo = "fleet/east/harbor"
 				h.bindings = append(h.bindings, orig)
 
@@ -447,7 +447,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 				strayed.DetectReturns(nil, forge.Budget{Remaining: 5000}, nil)
 				h.extra = []daemon.Host{{Name: toyHost, Provider: strayingToy{toy.New()}, Reader: strayed, Account: "toy-me"}}
 				h.rebuild()
-				h.bindings = append(h.bindings, toyOwner(s1, 1))
+				h.bindings = append(h.bindings, toySubscriber(s1, 1))
 
 				h.cycle(ctx)
 
@@ -461,7 +461,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 					plain := toy.New().Reader(toyHost)
 					h.extra = []daemon.Host{{Name: toyHost, Provider: plainToy{toy.New()}, Reader: plain, Account: "toy-me"}}
 					h.rebuild()
-					h.bindings = append(h.bindings, toyOwner(s1, 1))
+					h.bindings = append(h.bindings, toySubscriber(s1, 1))
 					plain.Put(toyDetection(1), content())
 					links[s1] = []lookup.Reference{{Ref: toyRef(12)}}
 
@@ -473,10 +473,10 @@ var _ = Describe("a daemon reading two hosts", func() {
 				})
 
 			It("binds each host's derived subject to the owner of its original on that host", func(ctx SpecContext) {
-				toyOrig := toyOwner(s2, 1)
+				toyOrig := toySubscriber(s2, 1)
 				toyOrig.RepoID = "R_repo"
 				h.bindings = append(h.bindings, toyOrig)
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				tr.PutDerived(forge.Derived{Ref: toyRef(2), NodeID: toyNode(2), RepoID: "R_repo", Of: 1})
 				h.forge.DerivedReturns(forge.DerivedSearch{Found: []forge.Derived{
 					{Ref: ref(3), NodeID: node(3), RepoID: "R_repo", Of: 1},
@@ -499,11 +499,11 @@ var _ = Describe("a daemon reading two hosts", func() {
 					Expect(boundArgs(h)).To(BeEmpty())
 				},
 				Entry("a toy follow-up, to a github.com binding", func() {
-					h.bind(s1, 1, registry.Owner)
+					h.bind(s1, 1, registry.Subscriber)
 					tr.PutDerived(forge.Derived{Ref: toyRef(2), NodeID: toyNode(2), RepoID: "R_repo", Of: 1})
 				}),
 				Entry("a GitHub backport, to a toy binding", func() {
-					toyOrig := toyOwner(s2, 1)
+					toyOrig := toySubscriber(s2, 1)
 					toyOrig.RepoID = "R_repo"
 					h.bindings = append(h.bindings, toyOrig)
 					h.forge.DerivedReturns(forge.DerivedSearch{Found: []forge.Derived{
@@ -511,7 +511,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 					}}, nil)
 				}),
 				Entry("a subject assigned to the account that a host's search returns on another host", func() {
-					toyOrig := toyOwner(s2, 1)
+					toyOrig := toySubscriber(s2, 1)
 					toyOrig.Own = false
 					h.bindings = append(h.bindings, toyOrig)
 					h.forge.DerivedReturns(forge.DerivedSearch{Found: []forge.Derived{
@@ -522,7 +522,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 
 			It("sends each host's whole-host search that host's account, and none from a host without one",
 				func(ctx SpecContext) {
-					h.bind(s1, 1, registry.Owner)
+					h.bind(s1, 1, registry.Subscriber)
 
 					h.cycle(ctx)
 
@@ -533,7 +533,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 					bare := toy.New().Reader(toyHost)
 					h.extra = []daemon.Host{{Name: toyHost, Provider: toy.New(), Reader: bare}}
 					h.rebuild()
-					h.bindings = append(h.bindings, toyOwner(s1, 1))
+					h.bindings = append(h.bindings, toySubscriber(s1, 1))
 					h.cycle(ctx)
 					Expect(bare.Calls()).To(ContainElement("Derived:octo/repo@"), "its originals' paths, and no account")
 				})
@@ -562,7 +562,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 
 			It("does not search a host below its floor while it searches another, above its floor", func(ctx SpecContext) {
 				h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				bindToy(s1, 1)
 				h.cycle(ctx)
 
@@ -695,7 +695,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 
 			It("makes no read on a host below its floor while the other host reads", func(ctx SpecContext) {
 				h.budget = forge.Budget{Remaining: h.cfg.BudgetFloor - 1, ResetAt: t0.Add(time.Hour)}
-				h.bind(s1, 1, registry.Owner)
+				h.bind(s1, 1, registry.Subscriber)
 				bindToy(s1, 1)
 				h.cycle(ctx)
 				notFound()

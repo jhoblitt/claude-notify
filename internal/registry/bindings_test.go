@@ -25,28 +25,28 @@ var _ = Describe("Bindings", func() {
 
 	Describe("Bind", func() {
 		It("refuses a second owner for a thread and keeps the first", func() {
-			first := binding("s1", 1, registry.Owner)
+			first := binding("s1", 1, registry.Subscriber)
 			Expect(s.Bind(first)).To(Succeed())
 
-			Expect(s.Bind(binding("s2", 1, registry.Owner))).To(MatchError(registry.ErrOwned))
+			Expect(s.Bind(binding("s2", 1, registry.Subscriber))).To(MatchError(registry.ErrOwned))
 			Expect(s.Bindings()).To(Equal([]registry.Binding{first}))
 		})
 
 		It("allows watchers beside an owner", func() {
-			owner := binding("s1", 1, registry.Owner)
+			subscriber := binding("s1", 1, registry.Subscriber)
 			w1 := binding("s2", 1, registry.Watcher)
 			w2 := binding("s3", 1, registry.Watcher)
-			Expect(s.Bind(owner)).To(Succeed())
+			Expect(s.Bind(subscriber)).To(Succeed())
 			Expect(s.Bind(w1)).To(Succeed())
 			Expect(s.Bind(w2)).To(Succeed())
 
-			Expect(s.Bindings()).To(Equal([]registry.Binding{owner, w1, w2}))
+			Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, w1, w2}))
 		})
 
 		It("replaces a session's existing binding to the same thread", func() {
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
-			muted := binding("s1", 1, registry.Owner)
+			muted := binding("s1", 1, registry.Subscriber)
 			muted.Muted = true
 
 			Expect(s.Bind(muted)).To(Succeed())
@@ -58,19 +58,19 @@ var _ = Describe("Bindings", func() {
 
 		It("lets a watcher become the owner of a thread with none", func() {
 			Expect(s.Bind(binding("s1", 1, registry.Watcher))).To(Succeed())
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Owner)}))
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
+			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Subscriber)}))
 		})
 
 		It("starts a new binding with no delivered record", func() {
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			_, ok := s.Delivered("s1", ref(1))
 			Expect(ok).To(BeFalse())
 		})
 
 		DescribeTable("rejects an invalid binding",
 			func(mutate func(*registry.Binding)) {
-				b := binding("s1", 1, registry.Owner)
+				b := binding("s1", 1, registry.Subscriber)
 				mutate(&b)
 				Expect(s.Bind(b)).To(MatchError(registry.ErrInvalid))
 				Expect(s.Bindings()).To(BeEmpty())
@@ -106,18 +106,18 @@ var _ = Describe("Bindings", func() {
 
 	Describe("Bind on a thread with an opt-out", func() {
 		BeforeEach(func() {
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.Unbind("s1", ref(1))).To(Succeed())
 		})
 
 		It("refuses an inferred binding", func() {
-			Expect(s.Bind(binding("s2", 1, registry.Owner))).To(MatchError(registry.ErrOptedOut))
+			Expect(s.Bind(binding("s2", 1, registry.Subscriber))).To(MatchError(registry.ErrOptedOut))
 			Expect(s.Bindings()).To(BeEmpty())
 			Expect(s.OptedOut(ref(1))).To(BeTrue())
 		})
 
 		It("clears the opt-out for an explicit owner binding", func() {
-			b := binding("s2", 1, registry.Owner)
+			b := binding("s2", 1, registry.Subscriber)
 			b.Explicit = true
 			Expect(s.Bind(b)).To(Succeed())
 			Expect(s.OptedOut(ref(1))).To(BeFalse())
@@ -134,7 +134,7 @@ var _ = Describe("Bindings", func() {
 
 	Describe("Unbind", func() {
 		BeforeEach(func() {
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.Bind(binding("s2", 1, registry.Watcher))).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 			Expect(s.SetPending("s1", facts())).To(Succeed())
@@ -157,7 +157,7 @@ var _ = Describe("Bindings", func() {
 
 		It("records no opt-out when a watcher leaves", func() {
 			Expect(s.Unbind("s2", ref(1))).To(Succeed())
-			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Owner)}))
+			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Subscriber)}))
 			Expect(s.OptedOut(ref(1))).To(BeFalse())
 			Expect(open(dir).OptedOut(ref(1))).To(BeFalse(), "after reopen")
 		})
@@ -172,14 +172,14 @@ var _ = Describe("Bindings", func() {
 
 	Describe("Rebind", func() {
 		BeforeEach(func() {
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 		})
 
 		It("moves ownership to another session, which starts with no delivered record", func() {
 			Expect(s.Rebind(ref(1), "s1", "s2")).To(Succeed())
 
-			want := binding("s2", 1, registry.Owner)
+			want := binding("s2", 1, registry.Subscriber)
 			want.Explicit = true
 			Expect(s.Bindings()).To(Equal([]registry.Binding{want}))
 			_, ok := s.Delivered("s2", ref(1))
@@ -197,7 +197,7 @@ var _ = Describe("Bindings", func() {
 			Expect(s.Rebind(ref(1), "s1", "s2")).To(Succeed())
 			Expect(s.Bindings()).To(HaveLen(1))
 			Expect(s.Bindings()[0].Session).To(Equal("s2"))
-			Expect(s.Bindings()[0].Role).To(Equal(registry.Owner))
+			Expect(s.Bindings()[0].Role).To(Equal(registry.Subscriber))
 			got, ok := s.Delivered("s2", ref(1))
 			Expect(ok).To(BeTrue())
 			Expect(got).To(Equal(watched))
@@ -209,7 +209,7 @@ var _ = Describe("Bindings", func() {
 			Expect(s.Rebind(ref(1), "s2", "s3")).To(MatchError(registry.ErrNotOwner))
 			Expect(s.Rebind(ref(2), "s1", "s3")).To(MatchError(registry.ErrNotOwner))
 			Expect(s.Bindings()).To(Equal([]registry.Binding{
-				binding("s1", 1, registry.Owner),
+				binding("s1", 1, registry.Subscriber),
 				binding("s2", 1, registry.Watcher),
 			}))
 		})
@@ -220,7 +220,7 @@ var _ = Describe("Bindings", func() {
 		})
 
 		It("moves a backport record with the binding", func() {
-			bp := binding("s1", 1, registry.Owner)
+			bp := binding("s1", 1, registry.Subscriber)
 			bp.Own, bp.BackportOf = false, 19026
 			Expect(s.Bind(bp)).To(Succeed())
 
@@ -232,9 +232,9 @@ var _ = Describe("Bindings", func() {
 
 	Describe("MoveSession", func() {
 		BeforeEach(func() {
-			Expect(s.Bind(binding("old", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("old", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.Bind(binding("old", 2, registry.Watcher))).To(Succeed())
-			Expect(s.Bind(binding("other", 2, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("other", 2, registry.Subscriber))).To(Succeed())
 			Expect(s.SetDelivered("old", ref(1), fullDelivered())).To(Succeed())
 			Expect(s.SetPending("old", facts())).To(Succeed())
 			Expect(s.Flush()).To(Succeed())
@@ -244,9 +244,9 @@ var _ = Describe("Bindings", func() {
 			Expect(s.MoveSession("old", "new")).To(Succeed())
 
 			want := []registry.Binding{
-				binding("new", 1, registry.Owner),
+				binding("new", 1, registry.Subscriber),
 				binding("new", 2, registry.Watcher),
-				binding("other", 2, registry.Owner),
+				binding("other", 2, registry.Subscriber),
 			}
 			for _, st := range []*registry.Store{s, open(dir)} {
 				Expect(st.Bindings()).To(Equal(want))
@@ -303,9 +303,9 @@ var _ = Describe("Bindings", func() {
 				Expect(r.MoveSession("old", "new")).To(Succeed())
 				for _, st := range []*registry.Store{r, open(dir)} {
 					Expect(st.Bindings()).To(Equal([]registry.Binding{
-						binding("new", 1, registry.Owner),
+						binding("new", 1, registry.Subscriber),
 						binding("new", 2, registry.Watcher),
-						binding("other", 2, registry.Owner),
+						binding("other", 2, registry.Subscriber),
 					}))
 					Expect(st.Pending("new")).To(Equal(facts()))
 					Expect(st.Pending("old")).To(BeEmpty())
@@ -349,7 +349,7 @@ var _ = Describe("Bindings", func() {
 		})
 
 		It("carries a backport record to the new id", func() {
-			bp := binding("old", 3, registry.Owner)
+			bp := binding("old", 3, registry.Subscriber)
 			bp.Own, bp.BackportOf = false, 1
 			Expect(s.Bind(bp)).To(Succeed())
 

@@ -337,7 +337,7 @@ func loadPolicyMemory(stored *storedState, bindings []Binding) PolicyMemory {
 	// daemon drops an unbound thread's.
 	waking := map[forge.ThreadRef][]string{}
 	for i := range bindings {
-		if b := &bindings[i]; b.Role == Owner {
+		if b := &bindings[i]; b.Role == Subscriber {
 			waking[b.Thread] = append(waking[b.Thread], b.Session)
 		}
 	}

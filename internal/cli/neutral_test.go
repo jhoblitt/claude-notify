@@ -97,20 +97,21 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 				tr.PutChecks(d.NodeID, forge.HeadChecks{HeadOID: d.HeadOID, Checks: checks})
 			}
 		}
-		// bind binds session as the explicit owner of t, as the toy reports it.
+		// bind binds session as the explicit subscriber to t, as the toy
+		// reports it.
 		bind := func(t forge.ThreadRef, session string, own bool) {
 			GinkgoHelper()
 			det := detection(t, own)
 			Expect(store.Bind(registry.Binding{
 				Thread: t, NodeID: det.NodeID, RepoID: det.RepoID, Kind: det.Kind, Own: own,
-				Session: session, Role: registry.Owner, Explicit: true,
+				Session: session, Role: registry.Subscriber, Explicit: true,
 			})).To(Succeed())
 		}
 		bindGitHub := func() {
 			GinkgoHelper()
 			Expect(store.Bind(registry.Binding{
 				Thread: ghPR.det.Ref, NodeID: ghPR.det.NodeID, RepoID: ghPR.det.RepoID, Kind: forge.Change, Own: true,
-				Session: sidA, Role: registry.Owner, Explicit: true,
+				Session: sidA, Role: registry.Subscriber, Explicit: true,
 			})).To(Succeed())
 		}
 		// note is an item the toy calls a note, made minutes after t0.
@@ -264,9 +265,9 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			sweep(ctx)
 
 			Expect(store.Bindings()).To(ConsistOf(
-				SatisfyAll(HaveField("Thread", ticket(5)), HaveField("Session", sidA), HaveField("Role", registry.Owner),
+				SatisfyAll(HaveField("Thread", ticket(5)), HaveField("Session", sidA), HaveField("Role", registry.Subscriber),
 					HaveField("Kind", forge.Issue)),
-				SatisfyAll(HaveField("Thread", proposal(5)), HaveField("Session", sidA), HaveField("Role", registry.Owner),
+				SatisfyAll(HaveField("Thread", proposal(5)), HaveField("Session", sidA), HaveField("Role", registry.Subscriber),
 					HaveField("Kind", forge.Change)),
 			))
 			issueRec, ok := store.Delivered(sidA, ticket(5))
@@ -417,7 +418,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			sweep(ctx)
 
 			Expect(store.Bindings()).To(ConsistOf(SatisfyAll(
-				HaveField("Thread", proposal(5)), HaveField("Session", sidA), HaveField("Role", registry.Owner),
+				HaveField("Thread", proposal(5)), HaveField("Session", sidA), HaveField("Role", registry.Subscriber),
 				HaveField("Kind", forge.Change), HaveField("Own", true), HaveField("Explicit", false),
 			)))
 			resolves := func() int {
@@ -544,7 +545,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 				Expect(account).To(Equal(ghAccount), "github.com's whole-host search carries the GitHub account")
 			}
 			Expect(bindingOf(proposal(14))).To(SatisfyAll(
-				HaveField("Session", sidA), HaveField("Role", registry.Owner), HaveField("Explicit", false),
+				HaveField("Session", sidA), HaveField("Role", registry.Subscriber), HaveField("Explicit", false),
 				HaveField("Own", false), HaveField("BackportOf", 5), HaveField("BackportBasis", registry.BasisOpened),
 			))
 			Expect(storedEntry(bindingsFile(), "bindings", proposal(14))).To(ContainSubstring(`"backport_of":5`))
@@ -608,7 +609,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 				sweep(ctx)
 
 				Expect(bindingOf(proposal(7))).To(SatisfyAll(
-					HaveField("Session", sidA), HaveField("Role", registry.Owner), HaveField("Explicit", false),
+					HaveField("Session", sidA), HaveField("Role", registry.Subscriber), HaveField("Explicit", false),
 					HaveField("Own", false), HaveField("Committed", true),
 				))
 				Expect(storedEntry(bindingsFile(), "bindings", proposal(7))).To(ContainSubstring(`"committed":true`))
@@ -679,7 +680,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			sweep(ctx)
 
 			Expect(bindingOf(proposal(18))).To(SatisfyAll(
-				HaveField("Session", sidA), HaveField("Role", registry.Owner), HaveField("Explicit", false),
+				HaveField("Session", sidA), HaveField("Role", registry.Subscriber), HaveField("Explicit", false),
 				HaveField("BackportOf", 9), HaveField("BackportBasis", registry.BasisAssigned),
 			))
 			Expect(storedEntry(bindingsFile(), "bindings", proposal(18))).To(

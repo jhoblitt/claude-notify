@@ -427,10 +427,10 @@ func randEntry(r *rand.Rand) digest.Entry {
 			BackportBasis: registry.Basis(r.IntN(4)),
 			BackportOf:    randBackportOf(r),
 		},
-		Facts:        facts,
-		Trusted:      r.IntN(2) == 0,
-		OwnerSession: randString(r),
-		Unbound:      r.IntN(6) == 0,
+		Facts:             facts,
+		Trusted:           r.IntN(2) == 0,
+		SubscriberSession: randString(r),
+		Unbound:           r.IntN(6) == 0,
 	}
 }
 
