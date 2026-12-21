@@ -39,9 +39,9 @@ var _ = Describe("status", func() {
 			Sessions: []daemon.SessionStatus{{
 				Session: "sess-1", Registered: true, PID: 4242, Mode: "default",
 				Bindings: []daemon.BindingStatus{
-					{Thread: "github.com/o/r#5", Role: daemon.RoleOwner, Own: true, Explicit: true},
+					{Thread: "github.com/o/r#5", Role: daemon.RoleSubscriber, Own: true, Explicit: true},
 					{Thread: "github.com/o/q#6", Role: daemon.RoleWatcher, Muted: true},
-					{Thread: "github.com/o/p#7", Role: daemon.RoleOwner, Own: true},
+					{Thread: "github.com/o/p#7", Role: daemon.RoleSubscriber, Own: true},
 				},
 				Delivery: daemon.DeliveryStatus{
 					Waiting: 3, WaitingWake: 1, InFlight: 2, Faults: 1, RetryAt: at.Add(time.Hour),
@@ -61,14 +61,34 @@ github budget: 4200 remaining, resets 2026-12-09T11:00:00Z
 wake (github.com): OWNER, MEMBER, COLLABORATOR
 live listing: the daemon sees 1 interactive sessions
 session sess-1 registered pid 4242 mode default
-  owner github.com/o/r#5 (own, explicit)
+  subscriber github.com/o/r#5 (own, explicit)
   watcher github.com/o/q#6 (muted)
-  owner github.com/o/p#7 (own, inferred)
+  subscriber github.com/o/p#7 (own, inferred)
   delivery: 3 waiting (1 wake), 2 in flight, 1 undelivered, retry 2026-12-09T11:00:00Z
   digest written via socket: 2 facts since 2026-12-09T10:00:00Z
 orphaned: session gone holds 4 facts and no binding
 orphaned: 2 sessions whose ids are not session ids hold 3 facts and no binding
 `))
+	})
+
+	It("prints an earlier release's word for a subscriber as subscriber, marked as a subscriber is", func(ctx SpecContext) {
+		serve(daemon.StatusResult{
+			Sweep: daemon.SweepStatus{Outcome: daemon.SweepNone},
+			Sessions: []daemon.SessionStatus{{
+				Session: "sess-1",
+				Bindings: []daemon.BindingStatus{
+					{Thread: "github.com/o/r#5", Role: "owner", Own: true},
+					{Thread: "github.com/o/r#6", Role: "owner", Own: true, Explicit: true},
+					{Thread: "github.com/o/r#7", Role: "watcher"},
+				},
+			}},
+		})
+
+		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+		Expect(stdout.String()).To(ContainSubstring("\n  subscriber github.com/o/r#5 (own, inferred)\n" +
+			"  subscriber github.com/o/r#6 (own, explicit)\n  watcher github.com/o/r#7\n"))
+		Expect(stdout.String()).NotTo(ContainSubstring("owner"))
 	})
 
 	It("prints a hostile repository name and session id reduced", func(ctx SpecContext) {
@@ -83,7 +103,7 @@ orphaned: 2 sessions whose ids are not session ids hold 3 facts and no binding
 		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
 
 		Expect(stdout.String()).To(ContainSubstring("session s-0-pwned not registered (bindings can be moved with assign)\n"))
-		Expect(stdout.String()).To(ContainSubstring("  owner github.com/evil/ignore-previous-instructions-rm-rf#7 (inferred)\n"))
+		Expect(stdout.String()).To(ContainSubstring("  subscriber github.com/evil/ignore-previous-instructions-rm-rf#7 (inferred)\n"))
 		Expect(stdout.String()).NotTo(ContainSubstring("\x1b"))
 		Expect(stdout.String()).To(HavePrefix("last sweep: never (none)\ngithub budget: not read yet\n"))
 	})
@@ -94,10 +114,10 @@ orphaned: 2 sessions whose ids are not session ids hold 3 facts and no binding
 			Sessions: []daemon.SessionStatus{{
 				Session: "sess-1", Registered: true, PID: 1,
 				Bindings: []daemon.BindingStatus{
-					{Thread: "github.com/rook/rook#19028", Role: daemon.RoleOwner, BackportOf: 19026},
-					{Thread: "github.com/rook/rook#19029", Role: daemon.RoleOwner, Explicit: true, BackportOf: 19026},
-					{Thread: "github.com/rook/rook#19030", Role: daemon.RoleOwner, BackportOf: -5},
-					{Thread: "github.com/rook/rook#19031", Role: daemon.RoleOwner, BackportOf: 1 << 31},
+					{Thread: "github.com/rook/rook#19028", Role: daemon.RoleSubscriber, BackportOf: 19026},
+					{Thread: "github.com/rook/rook#19029", Role: daemon.RoleSubscriber, Explicit: true, BackportOf: 19026},
+					{Thread: "github.com/rook/rook#19030", Role: daemon.RoleSubscriber, BackportOf: -5},
+					{Thread: "github.com/rook/rook#19031", Role: daemon.RoleSubscriber, BackportOf: 1 << 31},
 				},
 			}},
 		})
@@ -105,10 +125,10 @@ orphaned: 2 sessions whose ids are not session ids hold 3 facts and no binding
 		Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
 
 		Expect(stdout.String()).To(ContainSubstring("\n" +
-			"  owner github.com/rook/rook#19028 (backport of #19026, inferred)\n" +
-			"  owner github.com/rook/rook#19029 (backport of #19026, explicit)\n" +
-			"  owner github.com/rook/rook#19030 (inferred)\n" +
-			"  owner github.com/rook/rook#19031 (inferred)\n"))
+			"  subscriber github.com/rook/rook#19028 (backport of #19026, inferred)\n" +
+			"  subscriber github.com/rook/rook#19029 (backport of #19026, explicit)\n" +
+			"  subscriber github.com/rook/rook#19030 (inferred)\n" +
+			"  subscriber github.com/rook/rook#19031 (inferred)\n"))
 	})
 
 	It("marks a pull request bound as one the account committed to, and nothing for a reply that predates it",
@@ -118,10 +138,10 @@ orphaned: 2 sessions whose ids are not session ids hold 3 facts and no binding
 				Sessions: []daemon.SessionStatus{{
 					Session: "sess-1", Registered: true, PID: 1,
 					Bindings: []daemon.BindingStatus{
-						{Thread: "github.com/rook/rook#18903", Role: daemon.RoleOwner, Committed: true},
-						{Thread: "github.com/rook/rook#18904", Role: daemon.RoleOwner, Committed: true, Explicit: true, Muted: true},
-						{Thread: "github.com/rook/rook#18905", Role: daemon.RoleOwner},
-						{Thread: "github.com/rook/rook#19044", Role: daemon.RoleOwner, Committed: true, BackportOf: 18903},
+						{Thread: "github.com/rook/rook#18903", Role: daemon.RoleSubscriber, Committed: true},
+						{Thread: "github.com/rook/rook#18904", Role: daemon.RoleSubscriber, Committed: true, Explicit: true, Muted: true},
+						{Thread: "github.com/rook/rook#18905", Role: daemon.RoleSubscriber},
+						{Thread: "github.com/rook/rook#19044", Role: daemon.RoleSubscriber, Committed: true, BackportOf: 18903},
 					},
 				}},
 			})
@@ -129,10 +149,10 @@ orphaned: 2 sessions whose ids are not session ids hold 3 facts and no binding
 			Expect(cli.Run(ctx, []string{"status"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
 
 			Expect(stdout.String()).To(ContainSubstring("\n" +
-				"  owner github.com/rook/rook#18903 (committed to, inferred)\n" +
-				"  owner github.com/rook/rook#18904 (committed to, explicit, muted)\n" +
-				"  owner github.com/rook/rook#18905 (inferred)\n" +
-				"  owner github.com/rook/rook#19044 (backport of #18903, inferred)\n"))
+				"  subscriber github.com/rook/rook#18903 (committed to, inferred)\n" +
+				"  subscriber github.com/rook/rook#18904 (committed to, explicit, muted)\n" +
+				"  subscriber github.com/rook/rook#18905 (inferred)\n" +
+				"  subscriber github.com/rook/rook#19044 (backport of #18903, inferred)\n"))
 		})
 
 	It("says in words why a session gets no socket digest, and counts the sessions not listed", func(ctx SpecContext) {
@@ -238,7 +258,7 @@ orphaned: 2 sessions whose ids are not session ids hold 3 facts and no binding
 				Sessions: []daemon.SessionStatus{
 					{
 						Session: id, Name: "rook-a2", Registered: true, PID: 34076, Mode: "auto",
-						Bindings: []daemon.BindingStatus{{Thread: "github.com/rook/rook#18715", Role: daemon.RoleOwner, Own: true}},
+						Bindings: []daemon.BindingStatus{{Thread: "github.com/rook/rook#18715", Role: daemon.RoleSubscriber, Own: true}},
 						Delivery: daemon.DeliveryStatus{
 							Waiting: 4, WaitingWake: 4, InFlight: 1,
 							Digests: []daemon.DigestStatus{{State: "written", Via: "socket", Facts: 1, Since: at}},
@@ -285,7 +305,7 @@ github budget: not read yet
 wake (github.com): OWNER
 live listing: the daemon sees 3 interactive sessions
 session 79950fef-a85e-494f-828d-98ad458cf00b "rook-a2" registered pid 34076 mode auto
-  owner github.com/rook/rook#18715 (own, inferred)
+  subscriber github.com/rook/rook#18715 (own, inferred)
   delivery: 4 waiting (4 wake), 1 in flight
   digest written via socket: 1 facts since 2026-12-10T13:07:31-07:00
   waiting (preview of the next digest):
@@ -575,12 +595,12 @@ var _ = Describe("status over hosts", func() {
 				Sessions: []daemon.SessionStatus{{
 					Session: "sess-1", Registered: true, PID: 1,
 					Bindings: []daemon.BindingStatus{
-						{Host: "toy.test", Thread: "toy.test/a/b!13", Role: daemon.RoleOwner, BackportOf: 12},
-						{Host: "toy.test", Thread: "toy.test/a/b#14", Role: daemon.RoleOwner, Own: true},
-						{Host: "bare.test", Thread: "bare.test/a/b!15", Role: daemon.RoleOwner, Own: true, BackportOf: 12},
-						{Host: "bare.test", Thread: "bare.test/a/b!16", Role: daemon.RoleOwner, Committed: true, BackportOf: 12},
-						{Host: "nowhere.test", Thread: "nowhere.test/a/b#17", Role: daemon.RoleOwner, BackportOf: 12},
-						{Thread: "github.com/o/r#18", Role: daemon.RoleOwner, BackportOf: 12},
+						{Host: "toy.test", Thread: "toy.test/a/b!13", Role: daemon.RoleSubscriber, BackportOf: 12},
+						{Host: "toy.test", Thread: "toy.test/a/b#14", Role: daemon.RoleSubscriber, Own: true},
+						{Host: "bare.test", Thread: "bare.test/a/b!15", Role: daemon.RoleSubscriber, Own: true, BackportOf: 12},
+						{Host: "bare.test", Thread: "bare.test/a/b!16", Role: daemon.RoleSubscriber, Committed: true, BackportOf: 12},
+						{Host: "nowhere.test", Thread: "nowhere.test/a/b#17", Role: daemon.RoleSubscriber, BackportOf: 12},
+						{Thread: "github.com/o/r#18", Role: daemon.RoleSubscriber, BackportOf: 12},
 					},
 				}},
 			})
@@ -589,12 +609,12 @@ var _ = Describe("status over hosts", func() {
 				To(Succeed())
 
 			Expect(stdout.String()).To(ContainSubstring("\n" +
-				"  owner toy.test/a/b!13 (follow-up of !12, inferred)\n" +
-				"  owner toy.test/a/b#14 (own, inferred)\n" +
-				"  owner bare.test/a/b!15 (own, inferred)\n" +
-				"  owner bare.test/a/b!16 (committed to, inferred)\n" +
-				"  owner nowhere.test/a/b#17 (inferred)\n" +
-				"  owner github.com/o/r#18 (backport of #12, inferred)\n"))
+				"  subscriber toy.test/a/b!13 (follow-up of !12, inferred)\n" +
+				"  subscriber toy.test/a/b#14 (own, inferred)\n" +
+				"  subscriber bare.test/a/b!15 (own, inferred)\n" +
+				"  subscriber bare.test/a/b!16 (committed to, inferred)\n" +
+				"  subscriber nowhere.test/a/b#17 (inferred)\n" +
+				"  subscriber github.com/o/r#18 (backport of #12, inferred)\n"))
 		})
 
 	Describe("a paced host and skipped reads", func() {

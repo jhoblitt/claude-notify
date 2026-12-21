@@ -24,15 +24,18 @@ var _ = Describe("Bindings", func() {
 	})
 
 	Describe("Bind", func() {
-		It("refuses a second owner for a thread and keeps the first", func() {
+		It("binds two subscribers of one thread, writes them and loads them again", func() {
 			first := binding("s1", 1, registry.Subscriber)
+			second := binding("s2", 1, registry.Subscriber)
+			second.Origin = registry.OriginCommand
 			Expect(s.Bind(first)).To(Succeed())
+			Expect(s.Bind(second)).To(Succeed())
+			Expect(s.Bindings()).To(Equal([]registry.Binding{first, second}))
 
-			Expect(s.Bind(binding("s2", 1, registry.Subscriber))).To(MatchError(registry.ErrOwned))
-			Expect(s.Bindings()).To(Equal([]registry.Binding{first}))
+			Expect(open(dir).Bindings()).To(Equal([]registry.Binding{first, second}))
 		})
 
-		It("allows watchers beside an owner", func() {
+		It("allows watchers beside a subscriber", func() {
 			subscriber := binding("s1", 1, registry.Subscriber)
 			w1 := binding("s2", 1, registry.Watcher)
 			w2 := binding("s3", 1, registry.Watcher)
@@ -56,7 +59,7 @@ var _ = Describe("Bindings", func() {
 			Expect(got).To(Equal(fullDelivered()))
 		})
 
-		It("lets a watcher become the owner of a thread with none", func() {
+		It("lets a session's watcher binding become a subscriber binding", func() {
 			Expect(s.Bind(binding("s1", 1, registry.Watcher))).To(Succeed())
 			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Subscriber)}))
@@ -121,7 +124,7 @@ var _ = Describe("Bindings", func() {
 			Expect(s.OptedOut(ref(1))).To(BeTrue())
 		})
 
-		It("clears the opt-out for an explicit owner binding", func() {
+		It("clears the opt-out for an explicit subscriber binding", func() {
 			b := binding("s2", 1, registry.Subscriber)
 			b.Origin = registry.OriginCommand
 			Expect(s.Bind(b)).To(Succeed())

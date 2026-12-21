@@ -266,7 +266,7 @@ var _ = Describe("Handle", func() {
 			h.regs[s2] = session.Registration{ID: s2, PID: 2}
 		})
 
-		It("resolves the reference and binds the session explicitly as owner, under GitHub's spelling", func(ctx SpecContext) {
+		It("resolves the reference and binds the session explicitly as a subscriber, under GitHub's spelling", func(ctx SpecContext) {
 			resp := h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))
 
 			Expect(resp).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
@@ -314,9 +314,28 @@ var _ = Describe("Handle", func() {
 			Expect(h.store.BindCallCount()).To(BeZero())
 		})
 
-		It("reports a thread another session owns", func(ctx SpecContext) {
-			h.store.BindReturns(fmt.Errorf("binding: %w", registry.ErrOwned))
-			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{Outcome: daemon.OutcomeOwned}))
+		It("subscribes one session and then another to one thread, refusing neither", func(ctx SpecContext) {
+			h.store.BindStub = func(b registry.Binding) error {
+				h.mu.Lock()
+				defer h.mu.Unlock()
+				h.bindings = append(h.bindings, b)
+				return nil
+			}
+
+			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+			Expect(h.d.Handle(ctx, threadReq(control.OpBind, s2, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+			Expect(h.store.BindCallCount()).To(Equal(2))
+			for i, id := range []string{s1, s2} {
+				Expect(h.store.BindArgsForCall(i)).To(SatisfyAll(
+					HaveField("Session", id), HaveField("Role", registry.Subscriber), HaveField("Origin", registry.OriginCommand)))
+			}
+		})
+
+		It("lets a session watch a thread another session is subscribed to", func(ctx SpecContext) {
+			h.bind(s2, 1, registry.Subscriber)
+			Expect(h.d.Handle(ctx, threadReq(control.OpWatch, s1, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+			Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(HaveField("Session", s1), HaveField("Role", registry.Watcher)))
 		})
 
 		It("logs why it refused a binding change the store found not valid", func(ctx SpecContext) {
@@ -334,11 +353,11 @@ var _ = Describe("Handle", func() {
 				h.bindings[0].Thread.Repo = "octo/old-name"
 			})
 
-			It("refuses an owner binding for a node another session owns under the old name, naming the owner", func(ctx SpecContext) {
-				Expect(h.d.Handle(ctx, threadReq(control.OpBind, s2, 1))).To(Equal(control.Response{
-					Outcome: daemon.OutcomeOwned, Body: json.RawMessage(`{"owner":"s1"}`),
-				}))
-				Expect(h.store.BindCallCount()).To(BeZero())
+			It("subscribes another session to the node another session is subscribed to under the old name, "+
+				"under the provider's name", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, threadReq(control.OpBind, s2, 1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+				Expect(h.store.BindArgsForCall(0)).To(SatisfyAll(
+					HaveField("Session", s2), HaveField("Role", registry.Subscriber), HaveField("Thread", resolved.Ref)))
 			})
 
 			It("lets another session watch it", func(ctx SpecContext) {
@@ -393,7 +412,7 @@ var _ = Describe("Handle", func() {
 				HaveField("BackportOf", 19026), HaveField("Origin", registry.OriginCommand), HaveField("Own", false)))
 		})
 
-		It("drops the backport record when the session that owns the backport watches it instead", func(ctx SpecContext) {
+		It("drops the backport record when the session subscribed to the backport watches it instead", func(ctx SpecContext) {
 			h.bind(s1, 1, registry.Subscriber)
 			h.bindings[0].Own, h.bindings[0].BackportOf = false, 19026
 
@@ -706,7 +725,7 @@ var _ = Describe("Handle", func() {
 				{
 					Session: s1, Registered: true, PID: 4242, Mode: "acceptEdits",
 					Bindings: []daemon.BindingStatus{{
-						Thread: "github.com/octo/re-po#1", Role: daemon.RoleOwner, Own: true, Explicit: true,
+						Thread: "github.com/octo/re-po#1", Role: daemon.RoleSubscriber, Own: true, Explicit: true,
 					}},
 					Delivery: daemon.DeliveryStatus{
 						Waiting: 2, WaitingWake: 1,
@@ -732,8 +751,8 @@ var _ = Describe("Handle", func() {
 			got := statusOf(ctx, h.d)
 
 			Expect(got.Sessions).To(HaveExactElements(HaveField("Bindings", []daemon.BindingStatus{
-				{Thread: "github.com/octo/repo#1", Role: daemon.RoleOwner, Explicit: true, BackportOf: 19026},
-				{Thread: "github.com/octo/repo#2", Role: daemon.RoleOwner, Own: true, Explicit: true},
+				{Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber, Explicit: true, BackportOf: 19026},
+				{Thread: "github.com/octo/repo#2", Role: daemon.RoleSubscriber, Own: true, Explicit: true},
 			})))
 		})
 
@@ -749,9 +768,9 @@ var _ = Describe("Handle", func() {
 				got := statusOf(ctx, h.d)
 
 				Expect(got.Sessions).To(HaveExactElements(HaveField("Bindings", []daemon.BindingStatus{
-					{Thread: "github.com/octo/repo#1", Role: daemon.RoleOwner, Committed: true},
-					{Thread: "github.com/octo/repo#2", Role: daemon.RoleOwner, Explicit: true},
-					{Thread: "github.com/octo/repo#3", Role: daemon.RoleOwner, Own: true, Explicit: true},
+					{Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber, Committed: true},
+					{Thread: "github.com/octo/repo#2", Role: daemon.RoleSubscriber, Explicit: true},
+					{Thread: "github.com/octo/repo#3", Role: daemon.RoleSubscriber, Own: true, Explicit: true},
 				})))
 			})
 

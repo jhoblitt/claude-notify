@@ -66,16 +66,19 @@ answer: the hooks confirm its delivery.
   `(backport of pull request #N, which you committed to)` when #N is bound
   as one the account committed to, and
   `(backport of pull request #N, assigned to you)` otherwise. It is bound
-  here because this session owned #N when the backport was found or, for a
-  backport assigned to the account, because it links a #N the account
-  opened, merged or approved; it stays bound here if #N later moves.
-- The *owner* is the only session a change can wake. When the daemon can,
-  it writes the digest to the owner's socket, which starts a turn;
-  otherwise the digest arrives through the hooks at the next turn. A
-  *watcher* is bound too but never woken; its header adds
-  `; watched, owned by session ID` or `; watched, no session owns it`.
-  `; muted` marks a thread that does not wake this session. The rest waits
-  for the session's next turn or wake.
+  here because this session was subscribed to #N when the backport was found
+  or, for a backport assigned to the account, because it links a #N the
+  account opened, merged or approved; it stays bound here if #N later moves.
+- A *subscriber* is a session a change can wake. Any number of sessions can
+  subscribe to one thread, and each is decided and woken through its own
+  binding and budgets. When the daemon can, it writes the digest to the
+  subscriber's socket, which starts a turn; otherwise the digest arrives
+  through the hooks at the next turn. A *watcher* is bound too but never
+  woken; its header adds `; watched, no session subscribed`,
+  `; watched, 1 session subscribed` or `; watched, N sessions subscribed`,
+  counting the sessions subscribed to the thread. `; muted` marks a thread
+  that does not wake this session. The rest waits for the session's next
+  turn or wake.
 - `(this session is no longer bound to it)` follows a thread's name once its
   binding is gone.
 - The receipt lines: the first, `[claude-notify TOKEN] ...`, and the last,
@@ -92,13 +95,14 @@ host is configured, and an issue is `HOST/PATH#N` or its URL; on one
 switched off, its URL. In a session's shell a
 binding command acts for that session.
 
-- `claude-notify subscribe REF`: this session becomes the thread's owner.
-  Refused when another session owns it; the error names that session.
+- `claude-notify subscribe REF`: this session becomes a subscriber of the
+  thread, whatever other sessions are bound to it.
 - `claude-notify watch REF`: this session becomes a watcher.
 - `claude-notify unsubscribe REF`: removes this session's binding and drops
-  the facts waiting for the thread. If this session owned it, claude-notify
-  binds it to no session by itself again unless its repository is renamed;
-  `subscribe` makes an owner again, and `watch` can still add a watcher.
+  the facts waiting for the thread. If this session was subscribed to it,
+  claude-notify binds it to no session by itself again unless its
+  repository is renamed; `subscribe` makes a subscriber again, and `watch`
+  can still add a watcher.
 - `claude-notify mute REF`, `claude-notify unmute REF`: the thread stops, or
   starts again, waking this session; while muted, its facts wait for the
   next turn.
@@ -110,7 +114,7 @@ binding command acts for that session.
   session, by its id or a unique start of it.
 
 A pull request or merge request this session's tools create is usually
-bound to it as owner with no command, whatever created it, once the forge
+bound to it as a subscriber with no command, whatever created it, once the forge
 confirms the account just created it; `status` marks such a binding
 `inferred`.
 Inside a session, `assign` is refused, and so is a binding command whose

@@ -429,7 +429,7 @@ var _ = Describe("daemon", func() {
 		Expect(gh.received()).To(BeEmpty())
 	})
 
-	Context("owner inference", func() {
+	Context("automatic binding", func() {
 		const sessionID = "11111111-1111-1111-1111-111111111111"
 
 		// A Claude Code configuration whose one live session, registered

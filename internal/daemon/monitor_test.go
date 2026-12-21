@@ -374,7 +374,7 @@ var _ = Describe("what a monitor shows", func() {
 			"held|fleet/east!1|for " + nameA + ": wake budget spent; waits for the budget or its next prompt"))
 	})
 
-	It("shows an owner binding inferred, and the cap on them", func(ctx SpecContext) {
+	It("shows a subscriber binding inferred, and the cap on them", func(ctx SpecContext) {
 		w.infer = true
 		w.cfg.InferEvery, w.cfg.MaxInferredPerSession = time.Nanosecond, 1
 		for _, n := range []int{9, 10} {
@@ -391,7 +391,7 @@ var _ = Describe("what a monitor shows", func() {
 		))
 	})
 
-	It("shows a thread bound at its creation, from a tool's output, as an owner binding inferred", func(ctx SpecContext) {
+	It("shows a thread bound at its creation, from a tool's output, as a subscriber binding inferred", func(ctx SpecContext) {
 		w.start()
 		created := fleetDetection(9)
 		created.CreatedAt = w.clock.Now().Add(-5 * time.Minute)

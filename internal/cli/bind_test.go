@@ -154,26 +154,31 @@ var _ = Describe("binding commands", func() {
 
 	It("reports the daemon's refusal and fails", func(ctx SpecContext) {
 		GinkgoT().Setenv(cli.EnvSessionID, "sess-1")
-		startDaemon(func(control.Request) control.Response { return control.Response{Outcome: daemon.OutcomeOwned} })
+		startDaemon(func(control.Request) control.Response { return control.Response{Outcome: daemon.OutcomeWrongHost} })
 
 		err := cli.Run(ctx, []string{"subscribe", "o/r#5"}, nil, &stdout, &stderr)
 
-		Expect(err).To(MatchError("daemon refused the request: another session owns the thread; " +
-			"a person can move it with `claude-notify assign` (owned)"))
+		Expect(err).To(MatchError("daemon refused the request: the thread is on another host (wrong_host)"))
 		Expect(stdout.String()).To(BeEmpty())
 	})
 
-	It("names the owning session, reduced, and how to move the thread", func(ctx SpecContext) {
-		GinkgoT().Setenv(cli.EnvSessionID, "sess-1")
-		startDaemon(func(control.Request) control.Response {
-			return control.Response{Outcome: daemon.OutcomeOwned, Body: json.RawMessage(`{"owner":"sess-\u001b2"}`)}
-		})
+	DescribeTable("says, with no outcome word, that a daemon of an earlier release still allows one subscriber a thread",
+		func(ctx SpecContext, outcome string, args ...string) {
+			GinkgoT().Setenv(cli.EnvSessionID, "")
+			startDaemon(func(control.Request) control.Response {
+				return control.Response{Outcome: outcome, Body: json.RawMessage(`{"owner":"sess-\u001b2"}`)}
+			})
 
-		err := cli.Run(ctx, []string{"subscribe", "o/r#5"}, nil, &stdout, &stderr)
+			err := cli.Run(ctx, args, nil, &stdout, &stderr)
 
-		Expect(err).To(MatchError("daemon refused the request: session sess-2 owns the thread (owned); " +
-			"a person can move it with `claude-notify assign REF SESSION`"))
-	})
+			Expect(err).To(MatchError("daemon refused the request: the daemon is still an earlier release, " +
+				"which allows one subscriber a thread; restart it on this release"))
+			Expect(stdout.String()).To(BeEmpty())
+		},
+		Entry("subscribe to a thread another session is subscribed to", "owned", "subscribe", "o/r#5", "--session", "sess-1"),
+		Entry("assign from a session that holds no subscriber binding", "not_owner", "assign", "o/r#5", "sess-1"),
+		Entry("assign of a thread only watched", "no_owner", "assign", "o/r#5", "sess-1"),
+	)
 
 	DescribeTable("says what a refusal means and where its cause is",
 		func(ctx SpecContext, outcome, want string) {

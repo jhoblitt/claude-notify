@@ -46,7 +46,7 @@ func loudLogs(logs string) []string {
 	return out
 }
 
-var _ = Describe("owner inference", func() {
+var _ = Describe("automatic binding from the transcripts", func() {
 	var (
 		h       *harness
 		created map[string][]forge.ThreadRef
@@ -127,17 +127,11 @@ var _ = Describe("owner inference", func() {
 			}
 			return forge.Detection{}, fmt.Errorf("resolving: %s: %w", secretText, forge.ErrNotFound)
 		}
-		// Bind keeps the registry's rules: one subscriber per thread, and no
-		// inferred binding over an opt-out.
+		// Bind keeps the registry's rule: no inferred binding over an opt-out.
 		h.store.BindStub = func(b registry.Binding) error {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			for _, o := range h.bindings {
-				if o.Thread == b.Thread && o.Role == registry.Subscriber && b.Role == registry.Subscriber && o.Session != b.Session {
-					return registry.ErrOwned
-				}
-			}
 			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
 				return registry.ErrOptedOut
 			}
@@ -161,7 +155,23 @@ var _ = Describe("owner inference", func() {
 			"inference runs before the sweep: %v", calls)
 		_, baselined := h.records[recordKey{s1, ref(1)}]
 		Expect(baselined).To(BeTrue(), "the new binding has a baseline record")
-		Expect(h.logs.String()).To(ContainSubstring(`"msg":"owner inferred"`))
+		Expect(h.logs.String()).To(ContainSubstring(`"msg":"session subscribed automatically"`))
+	})
+
+	It("binds from the transcripts it read when some could not be read, and warns of that once", func(ctx SpecContext) {
+		openPR(1)
+		claim(s1, 1)
+		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
+			return createdLinks(created), errors.New("reading a transcript: " + secretText)
+		}
+
+		round(ctx)
+		round(ctx)
+
+		Expect(bindings()).To(ConsistOf(inferred(s1, 1)))
+		Expect(strings.Count(h.logs.String(),
+			`"level":"WARN","msg":"some session transcripts could not be read; binding from the rest"`)).To(Equal(1))
+		Expect(loudLogs(h.logs.String())).NotTo(ContainElement(ContainSubstring(secretText)))
 	})
 
 	It("binds under the name and node id GitHub returns, not the transcript's spelling", func(ctx SpecContext) {
@@ -259,7 +269,7 @@ var _ = Describe("owner inference", func() {
 			asked = append(asked, r)
 		}
 		Expect(asked).To(Equal([]forge.ThreadRef{spaced("change")}),
-			"the issue is owned by name; the change is read, in its space, once")
+			"the issue is subscribed to by name; the change is read, in its space, once")
 		want := inferred(s1, 1)
 		want.Thread, want.NodeID = det.Ref, det.NodeID
 		Expect(bindings()).To(ConsistOf(subscribed, want))
@@ -287,7 +297,7 @@ var _ = Describe("owner inference", func() {
 		Expect(reads()).To(HaveLen(1), "the opt-out is remembered")
 	})
 
-	DescribeTable("leaves a thread with an owner alone",
+	DescribeTable("leaves a thread a session is subscribed to alone",
 		func(ctx SpecContext, subscriber registry.Binding, wantReads int) {
 			openPR(1)
 			h.bindings = []registry.Binding{subscriber}
@@ -301,9 +311,9 @@ var _ = Describe("owner inference", func() {
 			Expect(bindings()).To(ConsistOf(subscriber))
 			Expect(reads()).To(HaveLen(wantReads))
 		},
-		Entry("an explicit owner under the same name", binding("s0", 1, registry.Subscriber), 0),
-		Entry("an inferred owner under the same name", inferred("s0", 1), 0),
-		Entry("an owner under the name the thread had before a rename", func() registry.Binding {
+		Entry("an explicit subscriber under the same name", binding("s0", 1, registry.Subscriber), 0),
+		Entry("an inferred subscriber under the same name", inferred("s0", 1), 0),
+		Entry("a subscriber under the name the thread had before a rename", func() registry.Binding {
 			b := binding("s0", 1, registry.Subscriber)
 			b.Thread.Repo = "octo/old-name"
 			return b
@@ -322,7 +332,7 @@ var _ = Describe("owner inference", func() {
 		Expect(bindings()).To(ConsistOf(watch))
 	})
 
-	It("does not move an inferred owner to a later claimant, after a restart too", func(ctx SpecContext) {
+	It("does not move an inferred subscriber to a later claimant, after a restart too", func(ctx SpecContext) {
 		openPR(1)
 		claim(s1, 1)
 		round(ctx)
@@ -441,7 +451,7 @@ var _ = Describe("owner inference", func() {
 			Expect(bindings()).To(ConsistOf(explicit, inferred(s1, 1), inferred(s1, 2)),
 				"an explicit binding does not count against the cap")
 			Expect(reads()).To(Equal([]string{"octo/repo#1", "octo/repo#2"}))
-			Expect(strings.Count(h.logs.String(), "inferring no more owners for it")).To(Equal(1))
+			Expect(strings.Count(h.logs.String(), "inferring no more for it")).To(Equal(1))
 		})
 
 	It("makes no read while the budget GitHub last reported is below the floor", func(ctx SpecContext) {

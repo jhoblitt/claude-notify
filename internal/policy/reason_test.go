@@ -84,7 +84,7 @@ var _ = Describe("Explain", func() {
 			b := subscriberBinding(trustedRepo, true)
 			b.Role = registry.Watcher
 			return b
-		}(), fact(differ.CIFailing, trustedRepo, nobody), "watched, not owned"),
+		}(), fact(differ.CIFailing, trustedRepo, nobody), "watched, not subscribed"),
 		Entry("a dismissed review holds", subscriberBinding(trustedRepo, true),
 			value(fact(differ.ReviewStateChanged, trustedRepo, member), "DISMISSED"), "a dismissed review"),
 		Entry("a stranger closing a foreign thread in an untrusted repository holds", subscriberBinding(strangeRepo, false),

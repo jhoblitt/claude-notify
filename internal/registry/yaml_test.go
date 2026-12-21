@@ -292,6 +292,15 @@ var _ = Describe("the YAML files", func() {
 		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).NotTo(ContainSubstring("my bindings"))
 	})
 
+	It("load a version 4 file holding two subscribers of one thread", func() {
+		write("bindings.yaml", strings.Replace(handBindings, "opt_outs:",
+			strings.Replace(handBinding, "session: s1", "session: s2", 1)+"opt_outs:", 1))
+
+		first, second := binding("s1", 1, registry.Subscriber), binding("s2", 1, registry.Subscriber)
+		first.Origin, second.Origin = registry.OriginCommand, registry.OriginCommand
+		Expect(open(dir).Bindings()).To(Equal([]registry.Binding{first, second}))
+	})
+
 	It("load with keys in another order, in block style, with quoted scalars and a value left out", func() {
 		write("bindings.yaml", `version: 3
 opt_outs:
@@ -382,9 +391,6 @@ bindings:
 			"line 4: repo_id is empty; fix that line"),
 		Entry("a binding repeated", strings.Replace(handBindings, "opt_outs:", handBinding+"opt_outs:", 1),
 			"line 13: the session is bound to the thread twice; fix that line"),
-		Entry("a second subscriber", strings.Replace(handBindings, "opt_outs:",
-			strings.Replace(handBinding, "session: s1", "session: s2", 1)+"opt_outs:", 1),
-			"line 13: a second subscriber binding of the thread; fix that line"),
 	)
 
 	DescribeTable("refuse a binding that breaks a rule in fixed words, quoting none of its text",
@@ -435,8 +441,6 @@ bindings:
 			"own: false", "own: true", "muted: false\n", "muted: false\n    committed: true\n"),
 		Entry("a binding repeated", "the session is bound to the thread twice",
 			"opt_outs:", hostileBinding+"opt_outs:"),
-		Entry("a second subscriber", "a second subscriber binding of the thread",
-			"opt_outs:", strings.Replace(hostileBinding, "HOSTILE-SESSION", "HOSTILE-OTHER", 1)+"opt_outs:"),
 	)
 
 	DescribeTable("refuse a state.yaml that does not load, naming what deleting it costs, and leave it as it was",

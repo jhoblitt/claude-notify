@@ -32,11 +32,13 @@ type Config struct {
 // Budgets limits how often wakes reach sessions. A zero field takes its
 // value from DefaultBudgets; a negative one fails Validate.
 type Budgets struct {
+	// ThreadPerHour counts each session's wakes on a thread apart, so one
+	// subscriber's wakes spend none of another's.
 	ThreadPerHour  int
 	SessionPerHour int
 	SessionPerDay  int
-	// ExemptWindow: the first closed, merged or reopened fact per thread in
-	// any window this long is exempt from the two hourly budgets.
+	// ExemptWindow: a session's first closed, merged or reopened fact on a
+	// thread in any window this long is exempt from the two hourly budgets.
 	ExemptWindow time.Duration
 }
 

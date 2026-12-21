@@ -835,14 +835,23 @@ func (d *Deliverer) entry(g *group, bindings []registry.Binding) digest.Entry {
 		return digest.Entry{Binding: g.binding, Facts: g.facts, Unbound: true}
 	}
 	e := digest.Entry{Binding: g.binding, Facts: g.facts, Trusted: d.deps.Trust.Trusted(g.key.Host, g.key.Repo)}
-	if e.Binding.Role != registry.Subscriber {
-		for i := range bindings {
-			if bindings[i].Role == registry.Subscriber && forge.SameThread(bindings[i].Thread, g.key) {
-				e.SubscriberSession = bindings[i].Session
-			}
-		}
+	if e.Binding.Role == registry.Watcher {
+		e.Subscribers = subscribersOf(&g.binding, bindings)
 	}
 	return e
+}
+
+// subscribersOf counts the sessions with a subscriber binding of w's node,
+// under any name of the thread, muted or not.
+func subscribersOf(w *registry.Binding, bindings []registry.Binding) int {
+	sessions := map[string]bool{}
+	for i := range bindings {
+		b := &bindings[i]
+		if b.Role == registry.Subscriber && b.NodeID == w.NodeID && strings.EqualFold(b.Thread.Host, w.Thread.Host) {
+			sessions[b.Session] = true
+		}
+	}
+	return len(sessions)
 }
 
 // Moved follows the registry's move of a cleared session's records from

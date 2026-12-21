@@ -30,7 +30,6 @@ const lockFile = "lock"
 // Errors a caller can match with errors.Is.
 var (
 	ErrInvalid      = errors.New("invalid argument")
-	ErrOwned        = errors.New("thread already has an owner")
 	ErrNotBound     = errors.New("session is not bound to the thread")
 	ErrSessionInUse = errors.New("session already has records")
 	ErrOptedOut     = errors.New("thread has an opt-out")

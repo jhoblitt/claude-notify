@@ -110,7 +110,7 @@ var _ = Describe("bindings.yaml at each version", func() {
 			"role: owner", "role: subscriber"),
 		Entry("a role it does not know", "line 5: the role is not one this version of the file holds",
 			"role: owner", "role: boss"),
-		Entry("two owners of one thread", "line 17: a second subscriber binding of the thread",
+		Entry("two subscribers of one thread", "line 17: a second subscriber binding of the thread",
 			"role: watcher", "role: owner"),
 		Entry("a thread numbered zero", "line 5: the thread's number is not above zero", "number: 1", "number: 0"),
 		Entry("a basis that release did not know", "line 5: backport_basis is not a basis this build knows",
@@ -173,6 +173,33 @@ var _ = Describe("bindings.yaml at each version", func() {
 			Expect(b.IsBackport()).To(BeFalse())
 		}, "    backport_of: 3\n    basis: committed\n", "    basis: fork\n"),
 	)
+
+	It("goes back to version 3 by the reference's steps with two subscribers of one thread, one a backport", func() {
+		a := binding("s1", 4, registry.Subscriber)
+		a.Origin = registry.OriginCommand
+		b := binding("s2", 4, registry.Subscriber)
+		b.Own, b.Origin, b.BackportOf, b.Basis = false, registry.OriginBackport, 3, registry.BasisCommitted
+		s := open(dir)
+		Expect(s.Bind(a)).To(Succeed())
+		Expect(s.Bind(b)).To(Succeed())
+		Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
+		Expect(s.Unbind("s1", ref(2))).To(Succeed())
+		release()
+
+		put(edited(string(readFile(path)),
+			"version: 4", "version: 3",
+			"    session: s1\n    role: subscriber\n", "    session: s1\n    role: owner\n",
+			"    session: s2\n    role: subscriber\n    muted: false\n    origin: backport\n    backport_of: 3\n    basis: committed\n",
+			"    session: s2\n    role: watcher\n    muted: false\n",
+			"    origin: command\n", "    explicit: true\n",
+			"    number: 2\n    session: s1\n", "    number: 2\n"))
+
+		watcher := binding("s2", 4, registry.Watcher)
+		watcher.Own = false
+		r := open(dir)
+		Expect(r.Bindings()).To(Equal([]registry.Binding{a, watcher}))
+		Expect(r.OptedOut(ref(2))).To(BeTrue())
+	})
 
 	It("holds a thread named by an identifier, with no number", func() {
 		b := binding("s1", 1, registry.Subscriber)

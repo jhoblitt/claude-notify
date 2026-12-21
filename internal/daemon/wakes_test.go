@@ -45,13 +45,13 @@ var _ = Describe("a thread's wake budget, which is each session's own", func() {
 			Expect(h.real.CheckWake(session, ref(1), ciFailing, t0.Add(10*time.Minute))).To(BeFalse())
 		}
 
-		It("passes Restore a bound that accepts only an owner of exactly that thread",
+		It("passes Restore a bound that accepts only a subscriber of exactly that thread",
 			func() {
 				h.bindings = []registry.Binding{binding(s1, 1, registry.Subscriber), binding(s2, 1, registry.Watcher)}
 				h.rebuild()
 
 				_, _, bound := h.policy.RestoreArgsForCall(h.policy.RestoreCallCount() - 1)
-				Expect(bound(s1, ref(1))).To(BeTrue(), "the owner")
+				Expect(bound(s1, ref(1))).To(BeTrue(), "a subscriber")
 				Expect(bound(s2, ref(1))).To(BeFalse(), "a watcher")
 				Expect(bound(s1, ref(2))).To(BeFalse(), "a thread the session is not bound to")
 				renamed := ref(1)

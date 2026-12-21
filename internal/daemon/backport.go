@@ -208,8 +208,8 @@ func (d *Daemon) noteSearch(ctx context.Context, h *hostState, res forge.Derived
 // bindBackport binds bp, under the binding lock, as subscriber to the session
 // its original's rule names, recording the original's number and basis, unless
 // leftAlone gives a reason, it is its original's own node, or the original
-// has maxBackportsPerOriginal backports bound; a binding of the session as
-// its subscriber gains the record and keeps its flags. Settled answers are not
+// has maxBackportsPerOriginal backports bound; the session's own subscriber
+// binding of bp gains the record and keeps its flags. Settled answers are not
 // reconsidered in this run; a backport no session is connected with, or
 // one refused for a session only a link connects with it, is reconsidered
 // each round. d.cycleMu must be held.
@@ -243,8 +243,8 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backpor
 		d.log.DebugContext(ctx, "backport not bound: no session is connected with its original", thread, of)
 		return
 	case orig == nil:
-		d.log.DebugContext(ctx, "backport not bound: its original is not an owned pull request the account opened "+
-			"or committed to", thread, of)
+		d.log.DebugContext(ctx, "backport not bound: no session is subscribed to its original as a pull request "+
+			"the account opened or committed to", thread, of)
 		return
 	case orig.node == bp.NodeID:
 		d.inf.backports[k] = true
@@ -294,7 +294,7 @@ func (d *Daemon) bindBackport(ctx context.Context, bp forge.Derived, rd *backpor
 	case orig.assigned:
 		d.log.InfoContext(ctx, "backport assigned to the account bound to the session connected with its original", attrs...)
 	default:
-		d.log.InfoContext(ctx, "backport bound to the session that owns its original", attrs...)
+		d.log.InfoContext(ctx, "backport bound to a session subscribed to its original", attrs...)
 	}
 }
 
@@ -317,7 +317,7 @@ func (d *Daemon) leftAlone(bs []registry.Binding, bp forge.Derived, session stri
 			continue
 		}
 		if b.Role == registry.Subscriber || b.Session == session {
-			return nil, "it has an owner or the session has a binding to it"
+			return nil, "a session is subscribed to it or the session has a binding to it"
 		}
 	}
 	if existing == nil && d.deps.Store.OptedOut(bp.Ref) {

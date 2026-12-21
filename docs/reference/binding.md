@@ -9,7 +9,7 @@ merge request as [Naming a merge request](gitlab.md#naming-a-merge-request) says
 a GitLab issue as [Naming an issue](gitlab.md#naming-an-issue) says.
 
 ```sh
-claude-notify subscribe OWNER/REPO#N     # this session owns the thread
+claude-notify subscribe OWNER/REPO#N     # a change can wake this session
 claude-notify watch OWNER/REPO#N         # this session watches it; watchers never wake
 claude-notify unsubscribe OWNER/REPO#N
 claude-notify mute OWNER/REPO#N          # the thread no longer wakes; its facts wait for the next turn
@@ -19,42 +19,46 @@ claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSIO
 
 These run in any shell that can reach the control socket, which a sandboxed
 session's shell cannot. In a session's own shell they act for that session;
-anywhere else, name the session with `--session`. `subscribe` is refused
-when another session owns the thread; the error names that session and
-says a person can move the thread with `claude-notify assign`.
-`claude-notify status`
-lists the ids of the sessions with bindings or facts, and of up to 20
-sessions without bindings, most recently registered first, each with its
-session's name when the daemon's live listing gives one. `assign`, and
-naming any other session, are refused inside a session: they are for a
-person to run. That refusal is a guard against accidents, not a security
-control: any process running as you outside the sandbox can reach the
-control socket and the state files.
+anywhere else, name the session with `--session`. Neither `subscribe` nor
+`watch` is refused for what other sessions hold: any number of sessions can
+subscribe to one thread, and any number can watch it, each holding one of
+the two roles. A watcher's digest adds to the thread's header
+`; watched, no session subscribed`, `; watched, 1 session subscribed` or
+`; watched, N sessions subscribed`, counting the sessions subscribed to the
+thread, muted ones included, whatever name each holds it by.
+`claude-notify status` lists the ids of the sessions with bindings or facts,
+and of up to 20 sessions without bindings, most recently registered first,
+each with its session's name when the daemon's live listing gives one.
+`assign`, and naming any other session, are refused inside a session: they
+are for a person to run. That refusal is a guard against accidents, not a
+security control: any process running as you outside the sandbox can reach
+the control socket and the state files.
 
 `assign` moves one session's binding of a thread to SESSION as it is: its
 role, whether it is muted, how it was made (so `status` marks it as it did),
 its backport and committed records, and the wakes spent on the thread. When
 one session is bound to the thread, its binding moves; when several are,
-`--from FROM` names the one, and without it `assign` is refused with
-`daemon refused the request: several sessions are bound to the thread; name
-the one to move with --from SESSION (several_bound)`. With no session bound
-it is refused with `daemon refused the request: no session is bound to the
-thread (no_binding)`, and with `--from` naming a session not bound, with
-`daemon refused the request: the session is not bound to the thread
-(not_bound)`. Every binding SESSION already has to the thread, under any
-name, is replaced by the one moved, recording no opt-out, so a watcher's
-binding moved to a session subscribed to the thread makes that session a
-watcher. An inferred binding stays inferred, so it counts toward SESSION's
-`max-inferred-per-session` from then on, and no longer toward the session
-it moved from. Facts already waiting for SESSION about the thread under the
-name the moved binding holds stay queued; when that binding is muted or a
-watcher's, they no longer wake SESSION and wait for its next turn. Those
-waiting under another name of the thread, one SESSION is no longer bound
-by, are dropped before its next digest. The session it moved from is left
-no binding of the thread: one it held under another name is removed too,
-recording no opt-out. It is told that it is no longer bound to the thread,
-and the facts waiting for it about the thread are dropped. Naming as
-SESSION the session that holds the binding changes nothing.
+`--from FROM` names the one, and without it `assign` is refused with `daemon
+refused the request: several sessions are bound to the thread; name the one
+to move with --from SESSION (several_bound)`. With no session bound it is
+refused with `daemon refused the request: no session is bound to the thread
+(no_binding)`, and with `--from` naming a session not bound, with `daemon
+refused the request: the session is not bound to the thread (not_bound)`.
+Every binding SESSION already has to the thread, under any name, is replaced
+by the one moved, recording no opt-out, so a watcher's binding moved to a
+session subscribed to the thread makes that session a watcher. An automatic
+binding stays automatic, so from then on it counts toward SESSION's
+`max-inferred-per-session` as [Automatic binding](#automatic-binding) counts
+that cap, and no longer toward the session it moved from. Facts already
+waiting for SESSION about the thread under the name the moved binding holds
+stay queued; when that binding is muted or a watcher's, they no longer wake
+SESSION and wait for its next turn. Those waiting under another name of the
+thread, one SESSION is no longer bound by, are dropped before its next
+digest. The session it moved from is left no binding of the thread: one it
+held under another name is removed too, recording no opt-out. It is told
+that it is no longer bound to the thread, and the facts waiting for it about
+the thread are dropped. Naming as SESSION the session that holds the binding
+changes nothing.
 
 A binding for a session id that is not registered with the daemon is
 made, with a note: it takes effect when that session next runs a hook or
@@ -75,19 +79,22 @@ binding` with their number as `sessions` and their facts as `facts`, and
 `status` prints `orphaned: N sessions whose ids are not session ids hold M
 facts and no binding`.
 
-### Owner inference
+### Automatic binding
 
-When the daemon reads github.com, a session is also bound, as owner and
-with no command, to the pull requests it creates with `gh pr create`. Every
-`infer-every`, and at the next sweep after a session first registers or
-starts, or after a listing confirms registrations kept from before a
-restart, the daemon reads which pull
-requests the running sessions created and binds each one that is open, that
-GitHub reports your account authored, that no session owns, and that no
-`unsubscribe` opted out, to the session that created it, once that session
-has registered through its hooks; when several did, the one that registered
-most recently gets it. Only running sessions claim: a session that created a
-pull request and exited is bound to it when it is resumed.
+An automatic binding is one made without a command, by any of the ways this
+section gives; this reference also calls it inferred.
+
+When the daemon reads github.com, a session is also bound, as a subscriber
+and with no command, to the pull requests it creates with `gh pr create`.
+Every `infer-every`, and at the next sweep after a session first registers
+or starts, or after a listing confirms registrations kept from before a
+restart, the daemon reads which pull requests the running sessions created
+and binds each one that is open, that GitHub reports your account authored,
+that no session is subscribed to, and that no `unsubscribe` opted out, to
+the session that created it, once that session has registered through its
+hooks; when several did, the one that registered most recently gets it. Only
+running sessions claim: a session that created a pull request and exited is
+bound to it when it is resumed.
 
 A pull request or merge request is also bound to the session whose tool
 created it, when the tool returns, however it was made: `gh pr create`,
@@ -99,14 +106,15 @@ first MiB of the result. A GitLab issue's URL is passed over, neither named
 nor counted toward the 10, and the daemon reads no GitLab issue for a
 nomination: a GitLab issue, like a GitHub issue, is bound only by a command.
 The daemon answers at once, then asks each thread's host about it, one
-thread at a time, and binds it, as owner and inferred, only when all of
-these hold:
+thread at a time, and binds it, as a subscriber and automatically, only
+when all of these hold:
 
 - `infer` is not `false`;
 - the session is one the daemon knows, registered through its hooks (a
   subagent's tool binds to the session that ran the subagent);
 - the reference is valid on a configured host, and that host is available;
-- no session owns the thread and no `unsubscribe` opted out of it;
+- no session is subscribed to the thread and no `unsubscribe` opted out of
+  it;
 - the host reports that your account opened it, that it is an open pull
   request or merge request, and that it was created at most 10 minutes
   before the daemon received the nomination, however long the nomination
@@ -119,7 +127,8 @@ not report is not bound either. They are also its limit: a session whose
 tool merely prints the URL of a pull request or merge request your account
 opened in the last ten minutes, one you opened by hand in a terminal
 included, is bound to it. The first session to name a thread gets it, and
-whichever path binds a thread first owns it: the other finds it owned. At
+only the path that binds a thread first binds it: the others find a
+session subscribed to it. At
 most 10 references are taken from one tool's result, so a single call that
 creates more binds the first 10.
 
@@ -168,21 +177,21 @@ tried again after 1, 2, 4 and 8 rounds, then not until the daemon restarts.
 A round makes at most 20 reads, shared in turn among the sessions, and none
 below `budget-floor`; one session's pull requests take at most four times
 `max-inferred-per-session` reads a run. A session is given at most
-`max-inferred-per-session` inferred bindings (explicit ones do not count);
-at that cap it is given no more, and a pull request it is the most recent
+`max-inferred-per-session` inferred bindings (backports do not count); at
+that cap it is given no more, and a pull request it is the most recent
 claimant of is not offered to another session; inferred bindings made at
 creation count toward that cap. `infer: false` turns inference off, at
 creation as well.
 
 When the daemon reads github.com, inference also binds a pull request
-someone else opened that you committed to from a session. It is bound, as
-owner and inferred, to a running, registered session when all of these hold:
-the session's transcript links it, whether or not the session created it; it
-is open, and your account did not open it; GitHub lists, among its 30 most
-recent commits, one whose committer is your account; and that commit was
-made in the session's own working directory. Made there means that the
-directory's HEAD reflog, among its newest 5000 entries, has an entry for the
-commit whose message git wrote as one of these:
+someone else opened that you committed to from a session. It is bound, as a
+subscriber and automatically, to a running, registered session when all of
+these hold: the session's transcript links it, whether or not the session
+created it; it is open, and your account did not open it; GitHub lists,
+among its 30 most recent commits, one whose committer is your account; and
+that commit was made in the session's own working directory. Made there
+means that the directory's HEAD reflog, among its newest 5000 entries, has
+an entry for the commit whose message git wrote as one of these:
 
 - `commit: `, `commit (initial): `, `commit (amend): ` or `commit (merge): `
   and a subject: a commit, an amend, or a commit concluding a merge;
@@ -219,15 +228,15 @@ this way is not looked at again: it stays if the commit is later
 force-pushed away.
 
 When several sessions qualify, the one that registered most recently gets
-it. Such a binding counts toward `max-inferred-per-session`, is refused by
-an owner, a binding the session already has, and an `unsubscribe` as above,
-counts as a thread you opened wherever that is asked (see
-[What wakes and what is held](waking.md#what-wakes-and-what-is-held)), and `status`
-marks it `committed to`. Each round reads the linked pull requests no
-session owns, up to 20 in one request, at most two requests a round and
-none below `budget-floor`, those read longest ago first, and makes at most
-10 reflog checks, each within 5 seconds, and at most three for one pull
-request. The sessions linking a pull request are checked most recently
+it. Such a binding is refused by a session subscribed to the pull request, a
+binding the session already has, and an `unsubscribe` as above, counts as a
+thread you opened wherever that is asked (see
+[What wakes and what is held](waking.md#what-wakes-and-what-is-held)), and
+`status` marks it `committed to`. Each round reads the linked pull requests
+no session is subscribed to, up to 20 in one request, at most two requests a
+round and none below `budget-floor`, those read longest ago first, and makes
+at most 10 reflog checks, each within 5 seconds, and at most three for one
+pull request. The sessions linking a pull request are checked most recently
 registered first; a pull request whose sessions were not all checked keeps
 its place among those read longest ago and resumes after the last session
 checked, so one linked by N sessions has them all checked after N / 3
@@ -245,7 +254,8 @@ Mergify app opens. Each round, once
 and none below `budget-floor`, it searches every repository for the Mergify
 app's open pull requests assigned to your account, when a session has a
 binding or links a pull request, and then the github.com repositories where
-a session owns a pull request you opened or committed to, taken in order
+a session is subscribed to a pull request you opened or committed to, taken
+in order
 into searches each holding as many as GitHub's query length allows; the
 two share at most five requests a round. An open pull request found is a
 backport of pull request N when GitHub types its author as the bot
@@ -258,12 +268,12 @@ hit of the first search that GitHub does not list as assigned to you is
 left out, whatever the search matched. N is always taken in the backport's
 own repository, the same by GitHub's id as well as its name.
 
-A backport goes, as owner and inferred, to:
+A backport goes, as a subscriber and automatically, to:
 
-1. the session that owns N, when you opened N or N is bound as one you
+1. a session subscribed to N, when you opened N or N is bound as one you
    committed to, whether or not the backport is assigned to you; else, when
    it is assigned to you,
-2. the session that owns a binding to pull request N of any kind; else
+2. a session subscribed to pull request N, however it was bound; else
 3. the running, registered session whose transcript links N, the most
    recently registered when there are several, when GitHub records that
    your account opened N, merged it, or submitted an approving review on
@@ -273,45 +283,47 @@ A backport goes, as owner and inferred, to:
 
 For the third way, N is read from GitHub with your account's login, as one
 of the round's reads, and it must come back as pull request N itself, on
-github.com, in the backport's repository by GitHub's id. A link alone is
-not enough, because it can be stale or arise without the session doing
-anything, and the owner of a repository must not be able to have a backport
-bound to a session that only linked their pull request. Having opened N
-counts, since GitHub lets nobody approve their own pull request; such a
-backport is called `backport of your pull request #N`. So a backport is not
-bound this way when someone else opened N and it was merged by a merge
-queue or by someone else and you did not approve it, or when you only
-commented on it or reviewed it without approving. The read is remembered
-for the daemon's run when N is missing, is not open, or shows you opened,
-merged or approved it; an open N you have not acted on is read again on
-later rounds, so a later approval or merge is seen. A merged or closed N
-you did not act on is not read again until the daemon restarts, since
-nothing you do to it later makes you the one who merged it. At most 10,000
-such reads are remembered in a run; past that, no new one is made until the
-daemon restarts, and a warning says so once. A backport another session
-owns, the session watches, or you unsubscribed costs no read, and on this
-way such a refusal is not remembered: it is looked at again each round, as
-each can change.
+github.com, in the backport's repository by GitHub's id. A link alone is not
+enough, because it can be stale or arise without the session doing anything,
+and the owner of a repository must not be able to have a backport bound to a
+session that only linked their pull request. Having opened N counts, since
+GitHub lets nobody approve their own pull request; such a backport is called
+`backport of your pull request #N`. So a backport is not bound this way when
+someone else opened N and it was merged by a merge queue or by someone else
+and you did not approve it, or when you only commented on it or reviewed it
+without approving. The read is remembered for the daemon's run when N is
+missing, is not open, or shows you opened, merged or approved it; an open N
+you have not acted on is read again on later rounds, so a later approval or
+merge is seen. A merged or closed N you did not act on is not read again
+until the daemon restarts, since nothing you do to it later makes you the
+one who merged it. At most 10,000 such reads are remembered in a run; past
+that, no new one is made until the daemon restarts, and a warning says so
+once. A backport a session is subscribed to, the session watches, or you
+unsubscribed costs no read, and on this way such a refusal is not
+remembered: it is looked at again each round, as each can change.
 
-It is not bound when another session owns it, the session watches it, you
-unsubscribed it, or it is N's own node; if the session already owns it, its
-binding is marked as a backport and otherwise kept as it is. Backports do
-not count toward `max-inferred-per-session`, and one pull request is given
-at most ten. A bound backport stays where it is when its original is
-unbound or moved; later ones go to the original's owner. A digest calls it
-`backport of your pull request #N` when you opened N, `backport of pull
-request #N, which you committed to` when N is bound as one you committed
-to, and `backport of pull request #N, assigned to you` otherwise; `status`
-marks it `backport of #N`. The second way means that when a session
-subscribed to someone else's pull request, a backport of it that Mergify
-assigns to you is bound to that session and counts as one of its own
-threads; so does the third, when you merged or approved a pull request a
-session links. What such a backport reports is still only fixed words and
-reduced names, at most ten backports of one pull request are bound, and
-the wake budgets apply as to any thread. A search request that fails is
-made again the next round. Each request returns at most 100 pull requests,
-so a round reads at most 500; open Mergify pull requests beyond what a
-round reads may not be found.
+When several sessions are subscribed to N, the backport goes to the one
+whose binding of N comes first in `bindings.yaml` among those the way that
+applies accepts, and when that session is refused it, as below, no other
+session is given it. It is not bound when another session is subscribed to
+it, the session watches it, you unsubscribed it, or it is N's own node; if
+the session is already subscribed to it, its binding is marked as a backport
+and otherwise kept as it is. One pull request is given at most ten
+backports. A bound backport stays where it is when its original is unbound
+or moved; later ones go to a session subscribed to the original then. A
+digest calls it `backport of your pull request #N` when you opened N,
+`backport of pull request #N, which you committed to` when N is bound as one
+you committed to, and `backport of pull request #N, assigned to you`
+otherwise; `status` marks it `backport of #N`. The second way means that
+when a session subscribed to someone else's pull request, a backport of it
+that Mergify assigns to you is bound to that session and counts as one of
+its own threads; so does the third, when you merged or approved a pull
+request a session links. What such a backport reports is still only fixed
+words and reduced names, at most ten backports of one pull request are
+bound, and the wake budgets apply as to any thread. A search request that
+fails is made again the next round. Each request returns at most 100 pull
+requests, so a round reads at most 500; open Mergify pull requests beyond
+what a round reads may not be found.
 
 A round of inference makes at most 27 requests: 20 reads, shared by the
 pull requests sessions created and the originals of assigned backports, two

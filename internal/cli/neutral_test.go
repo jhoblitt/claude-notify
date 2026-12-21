@@ -252,7 +252,7 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 		}
 		bindingsFile := func() string { return filepath.Join(stateDir, "bindings.yaml") }
 
-		It("Two subjects on toy.test with path fleet/east/harbor and number 5 are bound to one session as owner: "+
+		It("Two subjects on toy.test with path fleet/east/harbor and number 5 are bound to one session as a subscriber: "+
 			"an issue (space issue) and a change (space change). They have two bindings, two delivered records, "+
 			"and two digest blocks.", func(ctx SpecContext) {
 			put(detection(ticket(5), true), forge.Content{})
@@ -512,9 +512,9 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 				`"opt_outs":[{"host":"toy.test","repo":"fleet/east/harbor","space":"issue","number":5,"session":"` + sidA + `"}]`))
 		})
 
-		It("A derived subject in the toy's own words (D18). The change fleet/east/harbor!5, bound as owner and opened "+
+		It("A derived subject in the toy's own words (D18). The change fleet/east/harbor!5, bound as a subscriber and opened "+
 			"by the account, has a follow-up !14 the toy reports (PutDerived, Of 5), authored by someone else. The "+
-			`inference round binds !14 to the same session as owner, inferred, with "backport_of":5 in bindings.yaml, `+
+			`inference round binds !14 to the same session as a subscriber, inferred, with "backport_of":5 in bindings.yaml, `+
 			"and does not count it toward the session's inferred cap.", func(ctx SpecContext) {
 			inferCap = 1
 			dock := at("fleet/west/dock", "change", 3)
@@ -576,13 +576,13 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 					"  https://toy.test/fleet/east/harbor/-/proposals/14\n"))
 			Expect(blockOf(frame, "fleet/east/harbor!14 ")).To(HaveSuffix(
 				"\n- CI on head eeeeeee: FAILED. 1 check failing so far."))
-			Expect(status(ctx)).To(ContainSubstring("\n  owner toy.test/fleet/east/harbor!14 (follow-up of !5, inferred)\n"))
+			Expect(status(ctx)).To(ContainSubstring("\n  subscriber toy.test/fleet/east/harbor!14 (follow-up of !5, inferred)\n"))
 		})
 
 		It("A proposal the account committed to, in the toy's own words (D19). The proposal fleet/east/harbor!7, "+
 			"opened by someone else and only linked by the session, on which the toy reports an id by the toy account "+
 			"(PutCommits) that the Reflog fake says was made in the session's working directory, binds to the session "+
-			`as owner, inferred, with "committed":true in bindings.yaml, and counts toward the session's inferred cap.`,
+			`as a subscriber, inferred, with "committed":true in bindings.yaml, and counts toward the session's inferred cap.`,
 			func(ctx SpecContext) {
 				inferCap = 1
 				seven := detection(proposal(7), false)
@@ -645,15 +645,15 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 				links[sidA] = append(links[sidA], lookup.Reference{Ref: proposal(6), Created: true})
 				sweep(ctx)
 				Expect(bound()).NotTo(ContainElement(proposal(6)), "!7 holds the session's cap of one")
-				Expect(logs.String()).To(ContainSubstring("session holds as many inferred owner bindings as allowed"))
+				Expect(logs.String()).To(ContainSubstring("session holds as many inferred bindings as allowed"))
 
 				Expect(prompt(ctx, sidA, "go on")).To(ContainSubstring("\n\nfleet/east/harbor!7 (proposal you committed to)\n"))
-				Expect(status(ctx)).To(ContainSubstring("\n  owner toy.test/fleet/east/harbor!7 (committed to, inferred)\n"))
+				Expect(status(ctx)).To(ContainSubstring("\n  subscriber toy.test/fleet/east/harbor!7 (committed to, inferred)\n"))
 			})
 
 		It("A follow-up assigned to the account, in the toy's own words (D18). The toy reports a follow-up !18 of !9, "+
 			"marked Assigned, from its whole-host search; !9 is bound to no session, the session's transcript links it, "+
-			"and the toy's OriginalBy reports the account approved it. !18 binds to the session as owner, inferred, "+
+			"and the toy's OriginalBy reports the account approved it. !18 binds to the session as a subscriber, inferred, "+
 			`with "origin":"backport","backport_of":9,"basis":"assigned" in bindings.yaml; its header reads `+
 			"fleet/east/harbor!18 (follow-up of proposal !9, assigned to you), and status shows (follow-up of !9, "+
 			"inferred). A second session that links github.com's #9 on the same path is never chosen, and the GitHub "+
@@ -689,6 +689,6 @@ var _ = Describe("the core over GitHub and the toy side by side, through the rea
 			Expect(gh.OriginalByCallCount()).To(BeZero(), "the GitHub fake is never asked for the original")
 			Expect(prompt(ctx, sidA, "go on")).To(
 				ContainSubstring("\n\nfleet/east/harbor!18 (follow-up of proposal !9, assigned to you)\n"))
-			Expect(status(ctx)).To(ContainSubstring("\n  owner toy.test/fleet/east/harbor!18 (follow-up of !9, inferred)\n"))
+			Expect(status(ctx)).To(ContainSubstring("\n  subscriber toy.test/fleet/east/harbor!18 (follow-up of !9, inferred)\n"))
 		})
 	})

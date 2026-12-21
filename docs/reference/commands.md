@@ -13,7 +13,7 @@ ids of up to 20 of them, most recently registered first, are listed. With
 `--session` it shows one session; both are described below. One line gives
 github.com's `wake` list, as `wake (github.com): OWNER, MEMBER,
 COLLABORATOR`; with `ANY` it says that any account that can comment on a
-bound thread can wake its session, with `BOT` that bots can too, and an
+bound thread can wake its subscribers, with `BOT` that bots can too, and an
 empty list reads `wake (github.com): none; only its wake-logins can wake a
 session`. Every name from GitHub or GitLab is printed reduced to
 `[A-Za-z0-9._/-]`.
@@ -134,20 +134,20 @@ first eight characters of its id. A monitor never reads the listing itself.
 |---|---|
 | `sweep` | a sweep ended, with its outcome before its state is written (`ok`, `partial`, `budget_floor`, `detect_failed`) and how many threads it read |
 | `fact` | a fact generated for a bound thread, in the line a digest would print for it beside the facts that came with it; one line for each session bound to the thread. A fact a digest prints no line of its own for, such as a new review its review line already tells, or items counted on an earlier line, has no `fact` line and no line for its decision |
-| `queued` | the fact wakes its session and is queued for it, with why it wakes; `(not registered, waiting)` when the session has not run a hook since the daemon started and no registration it had before is confirmed |
+| `queued` | the fact wakes a session and is queued for it, with why it wakes; `(not registered, waiting)` when the session has not run a hook since the daemon started and no registration it had before is confirmed |
 | `held` | the fact waits for the session's next digest, whatever starts it, and why; or the wake budget holds back a thread's wake facts |
 | `dropped` | the fact is the session's or the account's own action coming back, and is never shown |
 | `waiting` | wake facts wait for a session and no frame goes to its socket, and why |
 | `sent` | a digest went to a session over its socket, or through its prompt or session-start hook, and how many facts it carried |
 | `done` | a session completed a digest: its facts leave the queue |
-| `bound` | owner inference bound a thread to a session, or bound one to the session whose tool created it, or recorded a backport on its binding |
+| `bound` | a thread was bound to a session automatically (see [Automatic binding](binding.md#automatic-binding)), or a backport was recorded on its binding |
 | `cap` | a session holds as many inferred bindings as allowed, and no more are inferred for it |
 | `host` | a host is unavailable, its account not read, or available again |
 | `monitor` | the command's own lines: the daemon went away or is back, a session it does not know yet, and `missed N events` |
 
 Why a fact wakes is one of: `the account's own thread`; `its author is in
 the wake list`; `beside a review by an author in the wake list`. Why it is
-held or dropped is one of: `muted thread`; `watched, not owned`; `its
+held or dropped is one of: `muted thread`; `watched, not subscribed`; `its
 author is not in the wake list`; `no author is recorded for it`; `no author
 is recorded for it, and the thread is not the account's own`; `untrusted
 repository, and its author is not in the wake list`; `untrusted

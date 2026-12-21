@@ -739,19 +739,30 @@ func (d *Daemon) countPostponed(threads []*thread) {
 }
 
 // rememberPushes records the push access every review in the sweep's content
-// reads reported, under the host and path as bound, which are the names the
-// policy judges the thread's facts by. A postponed thread's content is not
-// used.
+// reads reported, under each host and path the thread's bindings hold it by,
+// which are the names the policy judges each binding's facts by: after a
+// rename two subscribers can hold one thread under two names. A postponed
+// thread's content is not used.
 func (d *Daemon) rememberPushes(threads []*thread, now time.Time) {
+	type place struct{ host, path string }
 	for _, t := range threads {
 		if t.content == nil || t.postponed != notPostponed {
 			continue
 		}
+		var places []place
+		for i := range t.bindings {
+			p := place{t.bindings[i].Thread.Host, t.bindings[i].Thread.Repo}
+			if !slices.Contains(places, p) {
+				places = append(places, p)
+			}
+		}
 		for i := range t.content.Items {
 			it := &t.content.Items[i]
-			if it.Kind == forge.Review && it.Actor.CanPushKnown {
-				bound := t.bindings[0].Thread
-				d.deps.Policy.RememberPush(bound.Host, bound.Repo, it.Actor.Login, it.Actor.CanPush, now)
+			if it.Kind != forge.Review || !it.Actor.CanPushKnown {
+				continue
+			}
+			for _, p := range places {
+				d.deps.Policy.RememberPush(p.host, p.path, it.Actor.Login, it.Actor.CanPush, now)
 			}
 		}
 	}

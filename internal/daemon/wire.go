@@ -20,7 +20,6 @@ const (
 	OutcomeNotFound     = "not_found"
 	OutcomeUnresolved   = "unresolved"
 	OutcomeWrongHost    = "wrong_host"
-	OutcomeOwned        = "owned"
 	OutcomeNotBound     = "not_bound"
 	// OutcomeSeveralBound: an assign naming no session to move from found
 	// several sessions bound to the thread.
@@ -37,11 +36,16 @@ const (
 	OutcomeAmbiguous = "ambiguous"
 )
 
-// Outcomes only an earlier release's daemon sends, kept so a command can
-// word them.
+// Words only a daemon of an earlier release sends, which allowed one
+// subscriber a thread, kept so a command can word them: its refusals of a
+// second subscriber and of an assign that found no subscriber where it
+// looked, and its word for the subscriber's role. This release never sends
+// them.
 const (
-	OutcomeNotOwner = "not_owner"
-	OutcomeNoOwner  = "no_owner"
+	OutcomeEarlierSubscribed    = "owned"
+	OutcomeEarlierNotSubscribed = "not_owner"
+	OutcomeEarlierNoSubscriber  = "no_owner"
+	RoleEarlierSubscriber       = "owner"
 )
 
 // Outcomes of a sweep, as status shows them.
@@ -58,8 +62,8 @@ const (
 
 // Roles as status shows them.
 const (
-	RoleOwner   = "owner"
-	RoleWatcher = "watcher"
+	RoleSubscriber = "subscriber"
+	RoleWatcher    = "watcher"
 )
 
 // HookBody is the body of a hook request; Request.Session is the session id.
@@ -140,12 +144,6 @@ type BindResult struct {
 	// registered: the binding stands, and takes effect for that session
 	// once it runs a hook or its kept registration is confirmed.
 	NotRegistered bool `json:"not_registered,omitzero"`
-}
-
-// OwnedResult is the body of an owned refusal: the session subscribed to the
-// thread.
-type OwnedResult struct {
-	Owner string `json:"owner"`
 }
 
 // StatusBody is the body of a status request; a request with none asks for

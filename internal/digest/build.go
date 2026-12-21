@@ -43,12 +43,9 @@ type Authors interface {
 	Providers() []forge.Declaration
 }
 
-// The length caps applied to the names the digest caps itself; a
-// declaration caps paths and logins.
-const (
-	maxToken   = 64
-	maxSession = 64
-)
+// maxToken caps the digest's sequence token; a declaration caps paths and
+// logins.
+const maxToken = 64
 
 // The fixed lines.
 const (
@@ -69,9 +66,9 @@ type Entry struct {
 	// shown only when it is; check names only when it is and the binding
 	// treats the thread as the account's own.
 	Trusted bool
-	// SubscriberSession is the session subscribed to the thread, named in a
-	// watcher's copy; empty when no session is.
-	SubscriberSession string
+	// Subscribers counts the sessions subscribed to the thread, told in a
+	// watcher's copy.
+	Subscribers int
 	// Unbound is set when the session is no longer bound to the thread. Its
 	// block is one line naming the thread and saying so, whatever its facts;
 	// Binding then holds only the thread as a fact named it.
@@ -304,10 +301,13 @@ func (r *renderer) header() string {
 		part = kind.Noun + " you committed to"
 	}
 	if b.Role == registry.Watcher {
-		if e.SubscriberSession == "" {
-			part += "; watched, no session owns it"
-		} else {
-			part += "; watched, owned by session " + Reduce(e.SubscriberSession, maxSession)
+		switch {
+		case e.Subscribers <= 0:
+			part += "; watched, no session subscribed"
+		case e.Subscribers == 1:
+			part += "; watched, 1 session subscribed"
+		default:
+			part += "; watched, " + strconv.Itoa(e.Subscribers) + " sessions subscribed"
 		}
 	}
 	if b.Muted {

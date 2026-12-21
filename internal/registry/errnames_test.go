@@ -37,9 +37,6 @@ var _ = Describe("an error the daemon logs", func() {
 			b.Thread.Repo = "o/" + hostileName
 			return s.Bind(b)
 		}, registry.ErrInvalid),
-		Entry("binding an owner to a thread another session owns", func() error {
-			return s.Bind(binding("other", 1, registry.Subscriber))
-		}, registry.ErrOwned),
 		Entry("inferring a binding to a thread with an opt-out", func() error {
 			Expect(s.Unbind("old", ref(1))).To(Succeed())
 			return s.Bind(binding("other", 1, registry.Subscriber))

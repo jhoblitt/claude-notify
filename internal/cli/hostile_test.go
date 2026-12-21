@@ -392,7 +392,7 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 			Expect(shown).NotTo(MatchRegexp(`(?i)review decision|vote|CI on head|draft|CARRIED|STORM|AYE`))
 		})
 
-	Describe("owner inference", func() {
+	Describe("automatic binding", func() {
 		follow := func(n, of int) forge.Derived {
 			return forge.Derived{Ref: proposal(n), NodeID: node(n), RepoID: "R_fleet", Of: of}
 		}

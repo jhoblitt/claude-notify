@@ -76,8 +76,8 @@ To wire the hooks by hand, a settings file's `hooks` holds:
 ```
 
 The `PostToolUse` hook is optional; without it a thread is bound at
-creation only as [Owner inference](binding.md#owner-inference) reads it from the
-transcripts.
+creation only from the transcripts (see
+[Automatic binding](binding.md#automatic-binding)).
 
 The plugin and the hooks in a settings file are alternatives. With both,
 Claude Code runs each hook twice, at the same time: a doubled prompt or

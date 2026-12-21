@@ -90,8 +90,8 @@ func convertedState() string {
 }
 
 // convertedBindings is testdata/bindings.v3.yaml, a version 3 file, as this
-// build writes the same bindings: at version 4, the owner a subscriber made
-// by a command, and the watcher's explicit: false left out.
+// build writes the same bindings: at version 4, the subscriber made by a
+// command, and the watcher's explicit: false left out.
 func convertedBindings() string {
 	GinkgoHelper()
 	out := string(readFile(filepath.Join("testdata", "bindings.v3.yaml")))
@@ -246,7 +246,7 @@ var _ = Describe("two threads differing only in space", func() {
 		s := open(dir)
 		issue, change := toyBinding("s1", "issue", registry.Subscriber), toyBinding("s1", "change", registry.Subscriber)
 		Expect(s.Bind(issue)).To(Succeed())
-		Expect(s.Bind(change)).To(Succeed(), "one owner each")
+		Expect(s.Bind(change)).To(Succeed(), "one subscriber each")
 		closed := differ.Delivered{State: "done"}
 		Expect(s.SetDelivered("s1", issue.Thread, fullDelivered())).To(Succeed())
 		Expect(s.SetDelivered("s1", change.Thread, closed)).To(Succeed())

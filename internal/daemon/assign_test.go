@@ -99,6 +99,30 @@ var _ = Describe("an assign over the real registry, policy and deliverer", func(
 		Expect(w.pol.CheckWake(sidA, proposal(1), failing(proposal(1)), later)).To(BeTrue())
 	})
 
+	It("moves one subscriber's binding onto another subscriber's, which it replaces", func(ctx SpecContext) {
+		Expect(w.store.Bind(registry.Binding{
+			Thread: oldName(), NodeID: fleetNode(1), RepoID: "R_fleet", Kind: forge.Change, Own: true,
+			Session: sidC, Role: registry.Subscriber, Origin: registry.OriginCommand,
+		})).To(Succeed())
+		Expect(waitingWake(sidC)).To(Equal(1))
+		body := toyThreadBody(1, sidC)
+		body.From = sidA
+
+		Expect(w.d.Handle(ctx, request(control.OpAssignFrom, "", body))).
+			To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+		Expect(w.store.Bindings()).To(ConsistOf(
+			registry.Binding{
+				Thread: proposal(1), NodeID: fleetNode(1), RepoID: "R_fleet", Kind: forge.Change, Own: true,
+				Session: sidC, Role: registry.Subscriber, Origin: registry.OriginCreation, Muted: true,
+			},
+			HaveField("Session", sidB),
+		))
+		Expect(w.store.OptedOut(oldName())).To(BeFalse(), "the subscriber binding replaced records no opt-out")
+		Expect(w.store.OptedOut(proposal(1))).To(BeFalse())
+		Expect(waitingWake(sidC)).To(BeZero(), "a fact decided under its old binding no longer wakes it")
+	})
+
 	It("changes nothing when --from names the session it is moved to", func(ctx SpecContext) {
 		before := w.store.Bindings()
 		body := toyThreadBody(1, sidC)

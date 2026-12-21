@@ -325,7 +325,7 @@ func (d *Daemon) readLinked(ctx context.Context) (map[string][]lookup.Reference,
 		return nil, false
 	}
 	if d.warnOnce("transcripts") {
-		d.log.WarnContext(ctx, "some session transcripts could not be read; inferring owners from the rest")
+		d.log.WarnContext(ctx, "some session transcripts could not be read; binding from the rest")
 	}
 	return links, true
 }
@@ -455,7 +455,7 @@ func (d *Daemon) atCap(ctx context.Context, bs []registry.Binding, session strin
 	}
 	if !d.inf.atCap[session] {
 		d.inf.atCap[session] = true
-		d.log.WarnContext(ctx, "session holds as many inferred owner bindings as allowed; inferring no more owners for it",
+		d.log.WarnContext(ctx, "session holds as many inferred bindings as allowed; inferring no more for it",
 			slog.String("session", session), slog.Int("cap", d.cfg.MaxInferredPerSession))
 		d.noteCap(session)
 	}
@@ -582,7 +582,7 @@ func (d *Daemon) bindInferred(ctx context.Context, c *candidate, session string,
 		d.settle(c.key)
 	}
 	if stored {
-		d.log.InfoContext(ctx, "owner inferred", attrs...)
+		d.log.InfoContext(ctx, "session subscribed automatically", attrs...)
 	}
 	return stored
 }
@@ -600,8 +600,8 @@ func (d *Daemon) claimable(bs []registry.Binding, det forge.Detection, ref forge
 
 // storeInferred stores b, a binding inference made, and logs every answer but
 // success. It reports whether b took effect, and whether the answer is final: a
-// binding refused because the thread has a subscriber or an opt-out is not
-// tried again, while one the store failed to write is.
+// binding refused for an opt-out is not tried again, while one the store
+// failed to write is.
 func (d *Daemon) storeInferred(ctx context.Context, b registry.Binding, attrs []any) (stored, final bool) {
 	defer func() { d.noteBound(stored, b) }()
 	err := d.deps.Store.Bind(b)
@@ -611,7 +611,7 @@ func (d *Daemon) storeInferred(ctx context.Context, b registry.Binding, attrs []
 	case errors.Is(err, registry.ErrNotDurable):
 		d.log.WarnContext(ctx, "inferred binding written but not synced", attrs...)
 		return true, true
-	case errors.Is(err, registry.ErrOwned), errors.Is(err, registry.ErrOptedOut):
+	case errors.Is(err, registry.ErrOptedOut):
 		d.log.DebugContext(ctx, "inferred binding refused", append(attrs, slog.Any("error", err))...)
 		return false, true
 	}

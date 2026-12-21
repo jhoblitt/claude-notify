@@ -152,17 +152,12 @@ var _ = Describe("backport discovery", func() {
 			defer h.mu.Unlock()
 			return slices.Contains(optOuts, t)
 		}
-		// Bind keeps the registry's rules: one subscriber per thread, a
-		// session's binding replaced, and no inferred binding over an opt-out.
+		// Bind keeps the registry's rules: a session's binding replaced, and no
+		// inferred binding over an opt-out.
 		h.store.BindStub = func(b registry.Binding) error {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			for _, o := range h.bindings {
-				if o.Thread == b.Thread && o.Role == registry.Subscriber && b.Role == registry.Subscriber && o.Session != b.Session {
-					return registry.ErrOwned
-				}
-			}
 			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
 				return registry.ErrOptedOut
 			}
@@ -199,7 +194,7 @@ var _ = Describe("backport discovery", func() {
 		h.regs[s1] = session.Registration{ID: s1, RegisteredAt: t0.Add(-time.Minute)}
 	})
 
-	It("binds a backport of the account's pull request to the session that owns it, records the number, "+
+	It("binds a backport of the account's pull request to the session subscribed to it, records the number, "+
 		"and says so in fixed words", func(ctx SpecContext) {
 		original(s1, 1)
 		offer(backport(2, 1))
@@ -215,7 +210,7 @@ var _ = Describe("backport discovery", func() {
 		Expect(baselined).To(BeTrue(), "the sweep that follows baselines it")
 		Expect(loudLogs(h.logs.String())).To(ContainElement(SatisfyAll(
 			ContainSubstring(`"level":"INFO"`),
-			ContainSubstring(`"msg":"backport bound to the session that owns its original"`),
+			ContainSubstring(`"msg":"backport bound to a session subscribed to its original"`),
 			ContainSubstring(`"session":"s1"`),
 			ContainSubstring(`"thread":"github.com/octo/repo#2"`),
 			ContainSubstring(`"backport_of":1`),
@@ -269,7 +264,7 @@ var _ = Describe("backport discovery", func() {
 			Expect(bindings()).To(ConsistOf(before))
 			Expect(bound(2)).To(BeZero())
 		},
-		Entry("when another session owns it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Subscriber)) }),
+		Entry("when another session is subscribed to it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Subscriber)) }),
 		Entry("when the session watches it", func() { h.bindings = append(h.bindings, binding(s1, 2, registry.Watcher)) }),
 		Entry("when an opt-out is recorded for it", func() { optOuts = []forge.ThreadRef{ref(2)} }),
 		Entry("when its original is another account's pull request the session subscribed to", func() {
@@ -285,7 +280,7 @@ var _ = Describe("backport discovery", func() {
 		}),
 	)
 
-	DescribeTable("attributes a derived subject only to an owned original in its own space",
+	DescribeTable("attributes a derived subject only to an original a session is subscribed to, in its own space",
 		func(ctx SpecContext, originalSpace string, binds bool) {
 			h.addToy(h.forge, h.account)
 			original(s1, 1)
@@ -506,7 +501,7 @@ var _ = Describe("backport discovery", func() {
 		Expect(bindings()).To(ConsistOf(binding(s1, 1, registry.Subscriber), recorded(s1, 2, 1)))
 	})
 
-	It("leaves a bound backport where it is, and binds new ones to the original's owner, when the original moves",
+	It("leaves a bound backport where it is, and binds new ones to the session subscribed to the original, when the original moves",
 		func(ctx SpecContext) {
 			original(s1, 1)
 			offer(backport(2, 1))

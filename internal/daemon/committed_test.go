@@ -134,11 +134,6 @@ var _ = Describe("binding a pull request the account committed to", func() {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			for _, o := range h.bindings {
-				if o.Thread == b.Thread && o.Role == registry.Subscriber && b.Role == registry.Subscriber && o.Session != b.Session {
-					return registry.ErrOwned
-				}
-			}
 			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
 				return registry.ErrOptedOut
 			}
@@ -333,10 +328,10 @@ var _ = Describe("binding a pull request the account committed to", func() {
 		round(ctx)
 
 		Expect(bindings()).To(ConsistOf(committedTo(s1, 1)))
-		Expect(loudLogs(h.logs.String())).To(ContainElement(ContainSubstring("as many inferred owner bindings as allowed")))
+		Expect(loudLogs(h.logs.String())).To(ContainElement(ContainSubstring("as many inferred bindings as allowed")))
 	})
 
-	DescribeTable("leaves alone one that is already owned or was unsubscribed",
+	DescribeTable("leaves alone one a session is already subscribed to or that was unsubscribed",
 		func(ctx SpecContext, setup func()) {
 			contributorPR(1, pushed)
 			link(s1, 1)
@@ -349,7 +344,7 @@ var _ = Describe("binding a pull request the account committed to", func() {
 			Expect(bindings()).To(ConsistOf(before))
 			Expect(h.store.BindCallCount()).To(BeZero())
 		},
-		Entry("owned by another session", func() { h.bindings = append(h.bindings, binding("s0", 1, registry.Subscriber)) }),
+		Entry("another session is subscribed to it", func() { h.bindings = append(h.bindings, binding("s0", 1, registry.Subscriber)) }),
 		Entry("watched by the session", func() { h.bindings = append(h.bindings, binding(s1, 1, registry.Watcher)) }),
 		Entry("unsubscribed", func() { optOuts = []forge.ThreadRef{ref(1)} }),
 	)

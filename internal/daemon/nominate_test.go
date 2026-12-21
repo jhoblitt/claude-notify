@@ -132,11 +132,6 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			for _, o := range h.bindings {
-				if o.Thread == b.Thread && o.Role == registry.Subscriber && b.Role == registry.Subscriber && o.Session != b.Session {
-					return registry.ErrOwned
-				}
-			}
 			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
 				return registry.ErrOptedOut
 			}
@@ -155,7 +150,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		judge(ctx)
 
 		Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
-		Expect(h.logs.String()).To(ContainSubstring(`"level":"INFO","msg":"owner inferred","session":"s1","thread":"github.com/octo/repo#1"`))
+		Expect(h.logs.String()).To(ContainSubstring(`"level":"INFO","msg":"session subscribed automatically","session":"s1","thread":"github.com/octo/repo#1"`))
 		h.mu.Lock()
 		h.dets[node(1)] = detection(1)
 		h.checks[node(1)] = forge.HeadChecks{HeadOID: head1, Checks: green}
@@ -192,7 +187,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		}),
 	)
 
-	It("is not bound, nor read, when another session owns it", func(ctx SpecContext) {
+	It("is not bound, nor read, when another session is subscribed to it", func(ctx SpecContext) {
 		readableAs(createdAgo(1, time.Minute))
 		h.bind(s2, 1, registry.Subscriber)
 
@@ -203,7 +198,7 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		Expect(bindings()).To(ConsistOf(binding(s2, 1, registry.Subscriber)))
 	})
 
-	It("is not bound when a session owns it under another name", func(ctx SpecContext) {
+	It("is not bound when a session is subscribed to it under another name", func(ctx SpecContext) {
 		readableAs(createdAgo(1, time.Minute))
 		renamed := binding(s2, 1, registry.Subscriber)
 		renamed.Thread.Repo = "octo/old-name"
@@ -746,13 +741,13 @@ var _ = Describe("a thread a tool's output nominated", func() {
 		}))
 	})
 
-	Describe("beside owner inference", func() {
+	Describe("beside automatic binding from the transcripts", func() {
 		BeforeEach(func() {
 			register(s2)
 			readableAs(createdAgo(1, time.Minute))
 		})
 
-		It("leaves inference finding the thread owned when it binds first", func(ctx SpecContext) {
+		It("leaves inference finding a session subscribed to the thread when it binds first", func(ctx SpecContext) {
 			h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
 				return createdLinks(map[string][]forge.ThreadRef{s2: {ref(1)}}), nil
 			}
@@ -761,10 +756,10 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			h.cycle(ctx)
 
 			Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
-			Expect(reads()).To(Equal(1), "inference settles a thread owned by name without a read")
+			Expect(reads()).To(Equal(1), "inference settles a thread subscribed to by name without a read")
 		})
 
-		It("finds the thread owned, without a read, when inference binds first", func(ctx SpecContext) {
+		It("finds a session subscribed to the thread, without a read, when inference binds first", func(ctx SpecContext) {
 			h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
 				return createdLinks(map[string][]forge.ThreadRef{s2: {ref(1)}}), nil
 			}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -46,9 +47,9 @@ func part(e digest.Entry) string {
 
 // addition is what a binding's header adds to that of a plain subscriber
 // binding of a pull request the account opened, as the skill quotes it.
-func addition(b registry.Binding, subscriberSession string) string {
+func addition(b registry.Binding, subscribers int) string {
 	plain := strings.TrimSuffix(part(digest.Entry{Binding: ownPR()}), ")")
-	got := part(digest.Entry{Binding: b, SubscriberSession: subscriberSession})
+	got := part(digest.Entry{Binding: b, Subscribers: subscribers})
 	Expect(got).To(HavePrefix(plain), "the header of %+v starts as a plain one", b)
 	return strings.TrimSuffix(strings.TrimPrefix(got, plain), ")")
 }
@@ -86,7 +87,7 @@ func digestLines(token string) []string {
 func inferredMark() string {
 	raw, err := json.Marshal(daemon.StatusResult{Sessions: []daemon.SessionStatus{{
 		Session:  "s",
-		Bindings: []daemon.BindingStatus{{Thread: "github.com/o/r#7", Role: daemon.RoleOwner}},
+		Bindings: []daemon.BindingStatus{{Thread: "github.com/o/r#7", Role: daemon.RoleSubscriber}},
 	}}})
 	Expect(err).NotTo(HaveOccurred())
 	startDaemon(func(control.Request) control.Response {
@@ -94,7 +95,7 @@ func inferredMark() string {
 	})
 	var out bytes.Buffer
 	Expect(cli.Run(context.Background(), []string{"status"}, nil, &out, &bytes.Buffer{})).To(Succeed())
-	_, after, ok := strings.Cut(out.String(), "owner github.com/o/r#7 (")
+	_, after, ok := strings.Cut(out.String(), "subscriber github.com/o/r#7 (")
 	Expect(ok).To(BeTrue(), "status printed no marks for the binding:\n%s", out.String())
 	mark, _, _ := strings.Cut(after, ")")
 	return mark
@@ -151,20 +152,25 @@ var _ = Describe("the plugin's skill", func() {
 			func() string { return backportPart(registry.BasisCommitted) }),
 		Entry("the header of a backport assigned to the account",
 			func() string { return backportPart(registry.BasisAssigned) }),
-		Entry("a watcher's addition when a session owns the thread", func() string {
+		Entry("a watcher's addition when no session is subscribed to the thread", func() string {
 			b := ownPR()
 			b.Role = registry.Watcher
-			return addition(b, "ID")
+			return addition(b, 0)
 		}),
-		Entry("a watcher's addition when no session owns the thread", func() string {
+		Entry("a watcher's addition when one session is subscribed to the thread", func() string {
 			b := ownPR()
 			b.Role = registry.Watcher
-			return addition(b, "")
+			return addition(b, 1)
+		}),
+		Entry("a watcher's addition when N sessions are subscribed to the thread", func() string {
+			b := ownPR()
+			b.Role = registry.Watcher
+			return strings.Replace(addition(b, 2), "2", "N", 1)
 		}),
 		Entry("a muted thread's addition", func() string {
 			b := ownPR()
 			b.Muted = true
-			return addition(b, "")
+			return addition(b, 0)
 		}),
 		Entry("the line of a thread the session is no longer bound to", func() string {
 			return part(digest.Entry{Binding: registry.Binding{Thread: ownPR().Thread}, Unbound: true})
@@ -176,6 +182,19 @@ var _ = Describe("the plugin's skill", func() {
 			return "`status` marks such a binding `" + inferredMark() + "`"
 		}),
 	)
+
+	It("quotes a watcher's header additions as the reference gives them, which quotes them as the code does", func() {
+		raw, err := os.ReadFile(filepath.Join(repoRoot, "docs/reference/binding.md"))
+		Expect(err).NotTo(HaveOccurred())
+		reference := flat(string(raw))
+		b := ownPR()
+		b.Role = registry.Watcher
+		for _, q := range []string{addition(b, 0), addition(b, 1), strings.Replace(addition(b, 2), "2", "N", 1)} {
+			q = "`" + strings.TrimSpace(q) + "`"
+			Expect(reference).To(ContainSubstring(q), "the reference's binding.md")
+			Expect(skill).To(ContainSubstring(q), "the skill")
+		}
+	})
 
 	// No code gives this text: the pin keeps the rule from being dropped,
 	// since a debug line carries an error's own text.

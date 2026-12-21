@@ -32,8 +32,9 @@ Two terms come up throughout:
 
 - A *thread* is a GitHub pull request or issue, or a GitLab merge request or
   issue.
-  Binding it to a session makes that session its *owner*, the one woken, or
-  a *watcher*, which is never woken.
+  Binding it to a session makes that session a *subscriber*, which a change
+  can wake, or a *watcher*, which is never woken; any number of sessions
+  can hold each role on one thread.
 - A thread *your account opened* is one your account on its host created,
   as in "pull request you opened" above. CI results wake a session only on
   these.
@@ -267,18 +268,17 @@ request, from binding the thread to waking the session.
 
 A pull request or merge request a session's tool creates, whether with
 `gh pr create`, `glab mr create`, a script, an MCP tool or a subagent, is
-bound to it, as owner, by itself, when the `PostToolUse` hook runs and the
-daemon reads its host; without that hook, only a pull request the session
-opened with `gh pr create` is.
-So is a backport the Mergify app opens of such a pull request, or one
-Mergify assigns to you of a pull request a session owns, or links and you
-opened, merged or approved, which then counts as a thread your account
-opened. So is someone else's pull request the session links and committed
-to in its own directory, which counts as yours too. For anything else, bind
-it from a shell:
+bound to it, as a subscriber, by itself, when the `PostToolUse` hook runs
+and the daemon reads its host; without that hook, only a pull request the
+session opened with `gh pr create` is. So is a backport the Mergify app
+opens of such a pull request, or one Mergify assigns to you of a pull
+request a session is subscribed to, or links and you opened, merged or
+approved, which then counts as a thread your account opened. So is someone
+else's pull request the session links and committed to in its own directory,
+which counts as yours too. For anything else, bind it from a shell:
 
 ```sh
-claude-notify subscribe OWNER/REPO#N     # make this session the thread's owner
+claude-notify subscribe OWNER/REPO#N     # a change can wake this session
 claude-notify watch OWNER/REPO#N         # this session watches it; watchers never wake
 claude-notify unsubscribe OWNER/REPO#N
 claude-notify mute OWNER/REPO#N          # the thread no longer wakes; its facts wait for the next turn
@@ -304,9 +304,9 @@ github budget: 4200 remaining, resets 2026-12-09T11:00:00Z
 wake (github.com): OWNER, MEMBER, COLLABORATOR
 live listing: the daemon sees 1 interactive sessions
 session sess-1 registered pid 4242 mode default
-  owner github.com/o/r#5 (own, explicit)
+  subscriber github.com/o/r#5 (own, explicit)
   watcher github.com/o/q#6 (muted)
-  owner github.com/o/p#7 (own, inferred)
+  subscriber github.com/o/p#7 (own, inferred)
   delivery: 3 waiting (1 wake), 2 in flight, 1 undelivered, retry 2026-12-09T11:00:00Z
   digest written via socket: 2 facts since 2026-12-09T10:00:00Z
 orphaned: session gone holds 4 facts and no binding
@@ -350,9 +350,10 @@ releases; the order to upgrade in is in
 
 ### Who can wake a session
 
-Only the session that owns a thread's binding is woken, and not while the
-thread is muted. On a thread your account opened, these wake it, whoever
-caused them:
+Only a session subscribed to a thread is woken, and not while the thread
+is muted for it. When several are subscribed, each is decided and woken
+through its own binding and budgets. On a thread your account opened,
+these wake a subscriber, whoever caused them:
 
 - CI failing on the current head, or turning green;
 - a close, merge or reopen, your own included;
@@ -384,19 +385,18 @@ and [What wakes and what is held](docs/reference/waking.md#what-wakes-and-what-i
 A GitLab host has its own `wake` list, of GitLab roles; see
 [Who can wake a session on GitLab](docs/reference/gitlab.md#who-can-wake-a-session-on-gitlab).
 
-`ANY` means that anyone on GitHub who can comment on a thread a session is
-bound to can wake that session, within the budgets, by commenting or
-reviewing; the author of a thread someone else opened can also wake it by
-closing or reopening that thread. claude-notify never relays what they
-wrote, but a woken session will usually go and read the thread with its own
-tools, so their text reaches the session that way.
+With `ANY`, anyone on GitHub who can comment on a thread can wake a
+session subscribed to it, and what they wrote then reaches that session
+when it reads the thread with its own tools; the exact rule is in
+[Who can wake a session](docs/reference/waking.md#who-can-wake-a-session).
 
 ### Safety
 
 - **It never relays what anyone wrote.** A digest is fixed sentences; from
   GitHub or GitLab it carries only fixed values, such as a CI state, and
   names in which any character outside `[A-Za-z0-9._/-]` becomes `-`, each
-  cut to a length. See
+  cut to a length; a session it wakes can still read the thread itself.
+  See
   [Who is named in a digest](docs/reference/waking.md#who-is-named-in-a-digest).
 - **It only reads.** It never comments, pushes or changes a thread on GitHub
   or GitLab.

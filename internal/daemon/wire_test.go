@@ -84,7 +84,7 @@ var _ = Describe("ThreadBody", func() {
 var _ = Describe("StatusResult", func() {
 	It("encodes a legacy-host binding, and an answer listing no hosts, as before hosts", func() {
 		raw, err := json.Marshal(daemon.StatusResult{Sessions: []daemon.SessionStatus{{
-			Session: "s1", Bindings: []daemon.BindingStatus{{Thread: "github.com/octo/repo#1", Role: daemon.RoleOwner}},
+			Session: "s1", Bindings: []daemon.BindingStatus{{Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber}},
 		}}})
 		Expect(err).NotTo(HaveOccurred())
 
@@ -92,6 +92,6 @@ var _ = Describe("StatusResult", func() {
 		Expect(json.Unmarshal(raw, &keys)).To(Succeed())
 		Expect(keys).NotTo(HaveKey("hosts"))
 		Expect(string(raw)).To(ContainSubstring(
-			`"bindings":[{"thread":"github.com/octo/repo#1","role":"owner","own":false,"explicit":false,"muted":false}]`))
+			`"bindings":[{"thread":"github.com/octo/repo#1","role":"subscriber","own":false,"explicit":false,"muted":false}]`))
 	})
 })

@@ -3,14 +3,15 @@
 ## The daemon
 
 The daemon sweeps the threads sessions are bound to, works out what changed,
-and delivers a digest to each owning session: over the session's messaging
-socket when the session has registered through its hooks and is not in
-bypass-permissions mode, otherwise through its hooks at its next turn. It
-holds its control socket at `$XDG_RUNTIME_DIR/claude-notify/control.sock`
-(it refuses to start without `XDG_RUNTIME_DIR`; one daemon runs per runtime
-directory, and a second exits with `another claude-notify daemon holds the
-control socket`), keeps bindings and state in `$XDG_STATE_HOME/claude-notify`
-(default `~/.local/state/claude-notify`; one daemon runs per state
+and delivers a digest to each session bound to a thread that changed: over
+the session's messaging socket when the session has registered through its
+hooks and is not in bypass-permissions mode, otherwise through its hooks at
+its next turn. It holds its control socket at
+`$XDG_RUNTIME_DIR/claude-notify/control.sock` (it refuses to start without
+`XDG_RUNTIME_DIR`; one daemon runs per runtime directory, and a second exits
+with `another claude-notify daemon holds the control socket`), keeps
+bindings and state in `$XDG_STATE_HOME/claude-notify` (default
+`~/.local/state/claude-notify`; one daemon runs per state
 directory, and a second cannot open one a daemon already holds), and stops
 cleanly on SIGINT or SIGTERM. It
 reads each host's account at start. A daemon of one host exits if it
@@ -125,9 +126,9 @@ no `CLAUDE_CONFIG_DIR`): it must be able to read both its `projects`
 directory, where the transcripts are, and its `sessions` directory, and must
 see the sessions' processes, which it needs to tell a running session from
 one that has exited. The directories are found when the daemon starts; with
-another configuration directory it infers no owners from the transcripts,
+another configuration directory it binds nothing from the transcripts,
 though it still binds a pull request or merge request at creation through
-the `PostToolUse` hook (see [Owner inference](binding.md#owner-inference)).
+the `PostToolUse` hook (see [Automatic binding](binding.md#automatic-binding)).
 
 ### The log
 
@@ -219,24 +220,28 @@ back as it was.
 `bindings.yaml` holds `bindings`, each a binding of one thread to one
 session, and `opt_outs`. A binding holds its `thread`, as below; the
 thread's `node_id` and `repo_id` on its host and its `kind`; `own`, whether
-the account opened it; its `session`; its `role`, `subscriber` for the
-binding a change can wake and `watcher` for one it never wakes; `muted`;
-`origin`, how the binding was made: `command` (`subscribe` or `watch`;
-`assign` keeps the origin of the binding it moves), `creation` (a session's tool created the thread), `transcript`
-(the session's transcript links it), `committed` (the account committed to
-it from the session's working directory), `backport`, or `fork` (made from
-a private fork, which no host of this release reports), and left out when
-the binding was made automatically by a path an earlier version did not
-record; and, only when set, `backport_of`, the number of the pull request a
-backport derives from, `committed`, whether the account committed to it,
-and `basis`, what an automatic binding rests on (on a backport, `committed`
-or `assigned`, and none when the account opened the original). A thread,
-here and wherever the files hold one, is its `host`, its `repo`, its
-`space` when it has one, and its `number`, or in its place an `ident` for a
-subject its host names by an identifier, which no host of this release
-does. An opt-out is a thread's keys and, when it holds for one session
-only, that `session`: an `unsubscribe` of a binding a change can wake
-records one for the session that ran it.
+the account opened it; its `session`; its `role`, `subscriber` for a binding
+a change can wake and `watcher` for one it never wakes, any number of either
+on one thread; `muted`; `origin`, how the binding was made: `command`
+(`subscribe` or `watch`; `assign` keeps the origin of the binding it moves),
+`creation` (a session's tool created the thread), `transcript` (the
+session's transcript links it), `committed` (the account committed to it
+from the session's working directory), `backport`, or `fork` (made from a
+private fork, which no host of this release reports), and left out when the
+binding was made automatically by a path an earlier version did not record;
+and, only when set, `backport_of`, the number of the pull request a backport
+derives from, `committed`, whether the account committed to it, and `basis`,
+what an automatic binding rests on (on a backport, `committed` or
+`assigned`, and none when the account opened the original). A thread, here
+and wherever the files hold one, is its `host`, its `repo`, its `space` when
+it has one, and its `number`, or in its place an `ident` for a subject its
+host names by an identifier, which no host of this release does. An opt-out
+is a thread's keys and the `session` whose `unsubscribe` of a binding a
+change can wake recorded it (an opt-out an earlier version wrote names
+none). This release holds every opt-out for the whole thread, whatever
+session it names: no session is bound to that thread without a command while
+it stands. How a rename of the thread's repository ends it is in
+[Automatic binding](binding.md#automatic-binding).
 
 `bindings.yaml` is written whenever a binding changes. `state.yaml` is
 written at the end of each sweep when anything in it is unsaved (some
@@ -402,17 +407,16 @@ again every 30 seconds, so the first save that loads would start it in the
 middle of your edit, and a start that reads `digests` rewrites the file at
 once. A file does not load when it is not YAML, holds a second document or
 an alias, has a key the file does not have at its version or the same key
-twice, a value of the wrong type, no version, an empty one or one below 3,
-a binding that breaks a rule every binding keeps (an empty session, a role
+twice, a value of the wrong type, no version, an empty one or one below 3, a
+binding that breaks a rule every binding keeps (an empty session, a role
 other than `subscriber` or `watcher`, an `origin` other than the six above,
-a thread with no host or repo, or without exactly one of a number above
-zero and an identifier of 1 to 64 letters, digits and `-`, an empty
-`node_id` or `repo_id`, a `basis` that is not 1 to 32 lowercase letters and
-`_`, `backport_of`, `basis` or `committed` where they cannot be, a session
-bound to a thread twice, or a second binding of a thread in the role a
-change wakes; a binding under a session id that is not one is dropped
-instead, as below), or an opt-out whose `session` is not a session id or
-whose thread has both a number and an identifier, or an identifier of
+a thread with no host or repo, or without exactly one of a number above zero
+and an identifier of 1 to 64 letters, digits and `-`, an empty `node_id` or
+`repo_id`, a `basis` that is not 1 to 32 lowercase letters and `_`,
+`backport_of`, `basis` or `committed` where they cannot be, or a session
+bound to a thread twice; a binding under a session id that is not one is
+dropped instead, as below), or an opt-out whose `session` is not a session
+id or whose thread has both a number and an identifier, or an identifier of
 another form. The error names the file, the line the parser or the check
 reports, what is wrong, and what to do; it never quotes the file:
 
@@ -459,15 +463,30 @@ the request: the daemon could not read the request (bad_body)`, while
 already holds.
 
 Until the daemon is restarted on this release, an earlier release's daemon
-refuses `assign --from` with `daemon refused the request: the daemon does
-not know the request (unknown_op)`, and moves nothing; `assign` without
-`--from` moves the binding that daemon holds as the one a change wakes, as
-that release did; when no binding of the thread is one a change wakes, it
-is refused and moves nothing, and a watcher's binding moves once the
-daemon is restarted on this release. An earlier release's `claude-notify` run against this
-release's daemon has no `--from`: its `assign` of a thread several sessions
-are bound to prints `daemon refused the request: several_bound`, and of a
-thread no session is bound to, `daemon refused the request: no_binding`.
+still allows one subscriber a thread. This release's `claude-notify` run
+against it prints, where that daemon refuses
+a `subscribe` because another session is subscribed to the thread, and
+where it refuses an `assign` because no binding of the thread is one a
+change wakes, `daemon refused the request: the daemon is still an earlier
+release, which allows one subscriber a thread; restart it on this release`,
+and nothing changes. That daemon refuses `assign --from` with `daemon
+refused the request: the daemon does not know the request (unknown_op)`,
+and moves nothing; `assign` without `--from` moves the binding that daemon
+holds as the one a change wakes, as that release did, and a watcher's
+binding moves once the daemon is restarted on this release. `status` shows
+that daemon's subscriber binding as `subscriber`, marked `explicit` or
+`inferred` as before; `watch`, `unsubscribe`, `mute`, `unmute`, `status
+--pending`, `monitor` and the hooks work as with that release.
+
+An earlier release's `claude-notify` run against this release's daemon
+works as with that release, with these differences: its `subscribe` is
+never refused because another session is subscribed to the thread; its
+`status` shows a subscriber binding as `subscriber THREAD`, marked
+`explicit` when a command made it and, when none did, neither `explicit`
+nor `inferred`; it has no `--from`, and its `assign` of a thread several
+sessions are bound to prints `daemon refused the request: several_bound`,
+and of a thread no session is bound to, `daemon refused the request:
+no_binding`.
 
 A `bindings.yaml` at version 3, as earlier releases wrote it, is read with
 the keys and rules version 3 had: `role: owner` is the role this version
@@ -497,13 +516,17 @@ unit such a release keeps restarting and failing. It never falls back to
 `bindings.yaml.bak`. To go back to one, stop the daemon (under the systemd
 unit, `systemctl --user stop claude-notify`), then:
 
-- In `bindings.yaml`, change `version: 4` to `version: 3`; change each
-  `role: subscriber` to `role: owner`; change each `origin: command` to
-  `explicit: true` and remove every other `origin:` line; on a binding with
-  a `backport_of:` line rename `basis:` to `backport_basis:`, and remove a
-  `basis:` line from any other; and remove the `session:` line of each
-  opt-out, which then holds for every session. No `ident:` line and no
-  `origin: fork` can be there, since no host of this release makes one.
+- In `bindings.yaml`, change `version: 4` to `version: 3`. On each thread,
+  keep at most one binding with `role: subscriber` and change it to
+  `role: owner`; change each other one to `role: watcher` and remove its
+  `backport_of:`, `basis:` and `committed:` lines, or remove that binding,
+  since version 3 allows one subscriber a thread and none of those lines on
+  a watcher. Change each `origin: command` to `explicit: true` and remove
+  every other `origin:` line; on a binding with a `backport_of:` line rename
+  `basis:` to `backport_basis:`, and remove a `basis:` line from any other;
+  and remove the `session:` line of each opt-out, which holds for every
+  session there as it does here. No `ident:` line and no `origin: fork` can
+  be there, since no host of this release makes one.
 - In `state.yaml`, change `version: 5` to `version: 4` and remove the
   `threads` and `exempt` lists under `wakes`, which costs each thread's
   wake budget and exemption: they start afresh.

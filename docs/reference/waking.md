@@ -30,7 +30,7 @@ thread, so on a thread someone else opened such an action wakes a session
 only by rules 2 and 3, `ANY`, or push access.
 
 `ANY` means that anyone on GitHub who can comment on a thread a session is
-bound to can wake that session, within the budgets, by commenting or
+subscribed to can wake that session, within the budgets, by commenting or
 reviewing; the author of a thread someone else opened can also wake it by
 closing or reopening that thread. claude-notify never relays what they
 wrote, but a woken session will usually go and read the thread with its own
@@ -38,7 +38,7 @@ tools, so their text reaches the session that way.
 
 ## What wakes and what is held
 
-A session is woken for:
+A session subscribed to a thread is woken for:
 
 - on its own threads: the first CI failure on the current head, a later
   change to the failing set, all-green once per head and again after a later
@@ -54,9 +54,17 @@ A session is woken for:
   comes with a review by an author who can wake it.
 
 A backport that inference bound, and a pull request inference bound as one
-you committed to (see [Owner inference](binding.md#owner-inference)), count as the
-session's own threads, though you did not open them; a digest calls the
-latter `pull request you committed to`.
+you committed to (see [Automatic binding](binding.md#automatic-binding)),
+count as the session's own threads, though you did not open them; a digest
+calls the latter `pull request you committed to`.
+
+Each session subscribed to a thread is decided apart, through its own
+binding and under its own [budgets](#budgets): one change can wake every
+one of them, and two of them can be decided differently, since a pull
+request one session's binding holds as a backport or as one you committed
+to counts as that session's own thread only. A watcher is never woken: its
+copy is held, as `watched, not subscribed`, and so is a muted subscriber's,
+as `muted thread`.
 
 Everything else is held, and the session reads it at the start of its next
 turn; that includes label and draft changes, edits, comments and reviews by

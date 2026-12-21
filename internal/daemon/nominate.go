@@ -478,7 +478,7 @@ func (d *Daemon) notRead(n *nomination) (settled bool, reason string) {
 	bs := d.deps.Store.Bindings()
 	switch {
 	case subscribedByName(bs, n.ref) || d.deps.Store.OptedOut(n.ref):
-		return true, "owned or opted out"
+		return true, "subscribed or opted out"
 	case automaticBindings(bs, n.session) >= d.cfg.MaxInferredPerSession:
 		return false, "session at its cap"
 	case d.noms.readsSpent(n.session, now, d.cfg.MaxNominatedReadsPerHour):
@@ -527,7 +527,7 @@ func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Det
 	thread := slog.String("thread", d.threadName(det.Ref))
 	if !d.claimable(bs, det, n.ref, n.session) {
 		d.noms.settle(n)
-		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", "owned or opted out"))
+		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", "subscribed or opted out"))
 		return
 	}
 	if automaticBindings(bs, n.session) >= d.cfg.MaxInferredPerSession {
@@ -552,6 +552,6 @@ func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Det
 	}
 	d.noms.settle(n)
 	if stored {
-		d.log.InfoContext(ctx, "owner inferred", attrs...)
+		d.log.InfoContext(ctx, "session subscribed automatically", attrs...)
 	}
 }

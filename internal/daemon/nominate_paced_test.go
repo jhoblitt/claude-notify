@@ -188,7 +188,7 @@ var _ = Describe("a merge request nominated on a GitLab host, whose reads go thr
 			Expect(reached()).To(Equal(1))
 			Expect(bound()).To(HaveExactElements(inferredOn(2)))
 			Expect(loudLogs(h.logs.String())).To(HaveExactElements(ContainSubstring(
-				`"msg":"owner inferred","session":"s1","thread":"gitlab.example.test/grp/app!2"`)), "the refusals logged at debug only")
+				`"msg":"session subscribed automatically","session":"s1","thread":"gitlab.example.test/grp/app!2"`)), "the refusals logged at debug only")
 		})
 
 	Describe("while a 429 holds the host", func() {

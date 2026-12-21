@@ -124,7 +124,7 @@ type threadOp struct {
 }
 
 var threadOps = []threadOp{
-	{"subscribe", control.OpBind, "Bind a session to a thread as its owner", "subscribed"},
+	{"subscribe", control.OpBind, "Bind a session to a thread as a subscriber, which a change can wake", "subscribed"},
 	{"watch", control.OpWatch, "Bind a session to a thread as a watcher", "watching"},
 	{"unsubscribe", control.OpUnbind, "Remove a session's binding to a thread", "unsubscribed"},
 	{"mute", control.OpMute, "Stop a thread waking a session; its facts wait for the session's next turn", "muted"},
@@ -307,15 +307,9 @@ func callBody(ctx context.Context, v *viper.Viper, op, session string, tb daemon
 }
 
 // refusal is the error for a refused binding request on a host of the forge
-// title names: the outcome in words, and, for the outcome owned, the session
-// subscribed to the thread and the way to move it. A refusal of a thread as
-// on another host is also errWrongHost.
+// title names: the outcome in words. A refusal of a thread as on another
+// host is also errWrongHost.
 func refusal(resp control.Response, title string) error {
-	var owned daemon.OwnedResult
-	if resp.Outcome == daemon.OutcomeOwned && json.Unmarshal(resp.Body, &owned) == nil && owned.Owner != "" {
-		return fmt.Errorf("%w: session %s owns the thread (%s); a person can move it with "+
-			"`claude-notify assign REF SESSION`", errRefused, digest.Reduce(owned.Owner, maxName), daemon.OutcomeOwned)
-	}
 	err := fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome, title))
 	if resp.Outcome == daemon.OutcomeWrongHost {
 		return wrongHost{err}
@@ -370,10 +364,7 @@ var outcomeText = map[string]string{
 	daemon.OutcomeNoSession:         "no session was named",
 	daemon.OutcomeBadBody:           "the daemon could not read the request",
 	daemon.OutcomeWrongHost:         "the thread is on another host",
-	daemon.OutcomeOwned:             "another session owns the thread; a person can move it with `claude-notify assign`",
 	daemon.OutcomeNotBound:          "the session is not bound to the thread",
-	daemon.OutcomeNotOwner:          "the session does not own the thread",
-	daemon.OutcomeNoOwner:           "no session owns the thread",
 	daemon.OutcomeSeveralBound:      "several sessions are bound to the thread; name the one to move with --from SESSION",
 	daemon.OutcomeNoBinding:         "no session is bound to the thread",
 	daemon.OutcomeInvalid:           "the daemon refused the binding change as not valid; its log has the cause",
@@ -383,6 +374,17 @@ var outcomeText = map[string]string{
 	control.OutcomeUnknownOp:        "the daemon does not know the request",
 	control.OutcomeResponseTooLarge: "the answer was too large",
 	control.OutcomeInternal:         "the daemon failed internally",
+}
+
+// earlierRelease explains, with no outcome word, a refusal only a daemon of
+// an earlier release sends: until it restarts, its rule of one subscriber a
+// thread still holds.
+const earlierRelease = "the daemon is still an earlier release, which allows one subscriber a thread; " +
+	"restart it on this release"
+
+// earlierOutcomes are the outcomes earlierRelease explains.
+var earlierOutcomes = []string{
+	daemon.OutcomeEarlierSubscribed, daemon.OutcomeEarlierNotSubscribed, daemon.OutcomeEarlierNoSubscriber,
 }
 
 // forgeOutcomeText explains the daemon's refusals that name the forge the
@@ -396,6 +398,9 @@ var forgeOutcomeText = map[string]string{
 // names one, or "the host" when title is empty, as for a request that names
 // no thread.
 func describeOutcome(outcome, title string) string {
+	if slices.Contains(earlierOutcomes, outcome) {
+		return earlierRelease
+	}
 	word := digest.Reduce(outcome, maxName)
 	if format, ok := forgeOutcomeText[outcome]; ok {
 		return fmt.Sprintf(format, cmp.Or(title, "the host")) + " (" + word + ")"

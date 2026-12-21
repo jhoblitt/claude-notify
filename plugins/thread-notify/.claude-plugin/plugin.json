@@ -1,7 +1,7 @@
 {
   "name": "thread-notify",
   "displayName": "thread-notify",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Runs claude-notify's SessionStart, UserPromptSubmit and Stop hooks, so the claude-notify daemon knows which sessions exist and can deliver its GitHub and GitLab activity reports, and its PostToolUse hook, which binds to the session a pull request or merge request the account just created that its tool output names; and adds a skill that tells a session what such a report is and which claude-notify commands exist. The claude-notify binary is installed separately; without it on PATH the hooks do nothing",
   "author": {
     "name": "Joshua Hoblitt",

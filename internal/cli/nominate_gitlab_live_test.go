@@ -114,7 +114,7 @@ var _ = Describe("binding at creation on the disposable GitLab", Label("integrat
 		fmt.Fprint(outputs, out.String())
 		var got []string
 		for line := range strings.SplitSeq(out.String(), "\n") {
-			if o, ok := strings.CutPrefix(line, "  owner "); ok {
+			if o, ok := strings.CutPrefix(line, "  subscriber "); ok {
 				got = append(got, o)
 			}
 		}
@@ -237,7 +237,7 @@ var _ = Describe("binding at creation on the disposable GitLab", Label("integrat
 			Should(ConsistOf(inferred(glabMR), inferred(pushMR), inferred(lastMR)))
 
 		By("the log at info and above, and every output, hold no token")
-		Expect(logs.String()).To(ContainSubstring(`"level":"INFO","msg":"owner inferred","session":"` + sid + `"`))
+		Expect(logs.String()).To(ContainSubstring(`"level":"INFO","msg":"session subscribed automatically","session":"` + sid + `"`))
 		Expect(logs.String()).NotTo(ContainSubstring(`"level":"DEBUG"`))
 		for k, file := range env {
 			if !strings.HasPrefix(k, "CLAUDE_NOTIFY_GITLAB_TOKEN_FILE_") {

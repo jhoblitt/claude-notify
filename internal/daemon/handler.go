@@ -108,16 +108,6 @@ func refuse(outcome string) control.Response {
 	return control.Response{Outcome: outcome}
 }
 
-// refuseWith is a refusal carrying body.
-func refuseWith(outcome string, body any) control.Response {
-	resp := reply(outcome, body)
-	if resp.Outcome == control.OutcomeInternal {
-		return resp
-	}
-	resp.OK = false
-	return resp
-}
-
 // hook registers the calling session from the body, follows a cleared
 // session's move to its new id, and hands the event to the deliverer.
 func (d *Daemon) hook(ctx context.Context, r control.Request) control.Response {
@@ -287,12 +277,11 @@ func threadBody(r control.Request) (ThreadBody, bool) {
 }
 
 // bind resolves the thread through its host and binds the calling session
-// to it explicitly. Bindings are matched by host and node id, since a
-// rename leaves them under the old name: another session subscribed to the node
-// refuses a subscriber binding, and a binding the session already has keeps
-// its stored name, and as a subscriber binding its backport and committed
-// records, so it is updated rather than doubled. A new binding takes the
-// provider's name.
+// to it explicitly, whatever other sessions hold. Bindings are matched by
+// host and node id, since a rename leaves them under the old name: a binding
+// the session already has keeps its stored name, and as a subscriber binding
+// its backport and committed records, so it is updated rather than doubled.
+// A new binding takes the provider's name.
 func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role) control.Response {
 	if r.Session == "" {
 		return refuse(OutcomeNoSession)
@@ -319,16 +308,13 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 		Origin:  registry.OriginCommand,
 	}
 	for _, b := range d.deps.Store.Bindings() {
-		switch {
-		case boundNode(&b) != k:
-		case b.Session == r.Session:
-			nb.Thread = b.Thread
-			if role == registry.Subscriber {
-				nb.BackportOf, nb.Basis = b.BackportOf, b.Basis
-				nb.Committed = b.Committed && !nb.Own
-			}
-		case role == registry.Subscriber && b.Role == registry.Subscriber:
-			return refuseWith(OutcomeOwned, OwnedResult{Owner: b.Session})
+		if boundNode(&b) != k || b.Session != r.Session {
+			continue
+		}
+		nb.Thread = b.Thread
+		if role == registry.Subscriber {
+			nb.BackportOf, nb.Basis = b.BackportOf, b.Basis
+			nb.Committed = b.Committed && !nb.Own
 		}
 	}
 	return d.boundFor(r.Session, d.stored(ctx, d.deps.Store.Bind(nb)))
@@ -416,8 +402,6 @@ func (d *Daemon) stored(ctx context.Context, err error) control.Response {
 	case errors.Is(err, registry.ErrNotDurable):
 		d.log.WarnContext(ctx, "binding change written but not synced", slog.Any("error", err))
 		return reply(OutcomeOK, nil)
-	case errors.Is(err, registry.ErrOwned):
-		return refuse(OutcomeOwned)
 	case errors.Is(err, registry.ErrNotBound):
 		return refuse(OutcomeNotBound)
 	case errors.Is(err, registry.ErrInvalid):
@@ -911,7 +895,7 @@ func (d *Daemon) orphaned(bindings []registry.Binding) ([]OrphanedPending, Orpha
 func (d *Daemon) bindingStatus(b registry.Binding) BindingStatus {
 	role := RoleWatcher
 	if b.Role == registry.Subscriber {
-		role = RoleOwner
+		role = RoleSubscriber
 	}
 	s := BindingStatus{Thread: d.threadName(b.Thread), Role: role, Own: b.Own, Explicit: b.Explicit(), Muted: b.Muted}
 	if l := d.legacy(); l == nil || !strings.EqualFold(b.Thread.Host, l.Name) {

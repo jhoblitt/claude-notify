@@ -29,7 +29,7 @@ var _ = Describe("two references that differ only in the identifier", func() {
 		Expect(daemon.CompareRefs(two, one)).To(Equal(1))
 	})
 
-	It("are told apart when a binding names one as its owner", func() {
+	It("are told apart when a subscriber binding names one", func() {
 		bs := []registry.Binding{{Thread: one, Session: s1, Role: registry.Subscriber}}
 
 		Expect(daemon.SubscribedByName(bs, one)).To(BeTrue())

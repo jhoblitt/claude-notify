@@ -16,7 +16,8 @@ import (
 // Role is a session's part in a thread. The zero value is unknown.
 type Role int
 
-// The roles. A thread has at most one subscriber and any number of watchers.
+// The roles. A thread has any number of subscribers and of watchers, and a
+// session holds one role on it.
 const (
 	Subscriber Role = iota + 1
 	Watcher
@@ -249,13 +250,6 @@ func (d bindingsDoc) find(session string, t forge.ThreadRef) int {
 	})
 }
 
-// subscriber returns the index of t's subscriber binding, or -1.
-func (d bindingsDoc) subscriber(t forge.ThreadRef) int {
-	return slices.IndexFunc(d.Bindings, func(b Binding) bool {
-		return b.Role == Subscriber && b.Thread == t
-	})
-}
-
 // validate checks the invariants Bind enforces, so a file that breaks them
 // is not used, holding a file of legacyKeys to the rules of the releases
 // that wrote it. It returns the index of the first binding that breaks one
@@ -283,7 +277,7 @@ func (d bindingsDoc) validate(keys keySet) (index int, reason string) {
 			return i, "the session is bound to the thread twice"
 		}
 		seen[p] = true
-		if b.Role == Subscriber {
+		if b.Role == Subscriber && keys == legacyKeys {
 			if subscribed[b.Thread] {
 				return i, "a second subscriber binding of the thread"
 			}
@@ -316,11 +310,11 @@ func (s *Store) Bindings() []Binding {
 	return slices.Clone(s.bindings.Bindings)
 }
 
-// Bind adds b, or replaces the binding b.Session already has to b.Thread.
-// It refuses a subscriber binding for a thread another session is subscribed
-// to, and a binding not made by a command for a thread with an opt-out of
-// any session; an explicit subscriber binding clears every opt-out of the
-// thread. A new binding has no delivered record.
+// Bind adds b, or replaces the binding b.Session already has to b.Thread,
+// whatever other sessions hold. It refuses a binding not made by a command
+// for a thread with an opt-out of any session; an explicit subscriber
+// binding clears every opt-out of the thread. A new binding has no delivered
+// record.
 func (s *Store) Bind(b Binding) error {
 	if !b.valid() {
 		return fmt.Errorf("binding a thread: %w", ErrInvalid)
@@ -329,11 +323,6 @@ func (s *Store) Bind(b Binding) error {
 	defer s.mu.Unlock()
 	doc := s.bindings.clone()
 	i := doc.find(b.Session, b.Thread)
-	if b.Role == Subscriber {
-		if o := doc.subscriber(b.Thread); o >= 0 && o != i {
-			return fmt.Errorf("binding a thread: %w", ErrOwned)
-		}
-	}
 	if doc.optedOut(b.Thread) {
 		if !b.Explicit() {
 			return fmt.Errorf("binding a thread: %w", ErrOptedOut)

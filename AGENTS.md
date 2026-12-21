@@ -68,7 +68,7 @@ pin parts of this; extend them with each new output.
 - `internal/cli`: the cobra command tree and viper configuration.
 - `internal/control`: the control socket; one JSON-line request and reply,
   or, for a monitor, a reply and then a line per event.
-- `internal/daemon`: the sweep loop, owner inference, the judging of threads a tool's output nominated, and the control handler.
+- `internal/daemon`: the sweep loop, automatic binding, the judging of threads a tool's output nominated, and the control handler.
 - `internal/deliver`: per-session fact queues, digests over the socket or hooks, receipts, previews, and the digests in flight a clean stop keeps for the next start.
 - `internal/differ`: last-told state against current state, as facts; no I/O, no clock.
 - `internal/digest`: facts into the text a session reads, and into a monitor's fact lines; `Reduce`.

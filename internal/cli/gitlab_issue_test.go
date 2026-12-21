@@ -282,7 +282,7 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 		Expect(err).NotTo(HaveOccurred())
 		var got []string
 		for line := range strings.SplitSeq(out, "\n") {
-			if o, ok := strings.CutPrefix(line, "  owner "); ok {
+			if o, ok := strings.CutPrefix(line, "  subscriber "); ok {
 				got = append(got, o)
 			}
 		}

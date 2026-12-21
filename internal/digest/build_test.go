@@ -126,16 +126,25 @@ var _ = Describe("Build", func() {
 			},
 				"example-org/widget#9 (issue you did not open)",
 				"https://github.com/example-org/widget/issues/9"),
-			Entry("a watcher copy names the owning session, reduced", func(e *digest.Entry) {
+			Entry("a watcher copy of a thread no session is subscribed to", func(e *digest.Entry) {
 				e.Binding.Role = registry.Watcher
-				e.SubscriberSession = "owner session\n1"
 			},
-				"example-org/widget#9 (pull request you opened; watched, owned by session owner-session-1)",
+				"example-org/widget#9 (pull request you opened; watched, no session subscribed)",
 				"https://github.com/example-org/widget/pull/9"),
-			Entry("a watcher copy of a thread no session owns", func(e *digest.Entry) {
-				e.Binding.Role = registry.Watcher
+			Entry("a watcher copy of a thread one session is subscribed to", func(e *digest.Entry) {
+				e.Binding.Role, e.Subscribers = registry.Watcher, 1
 			},
-				"example-org/widget#9 (pull request you opened; watched, no session owns it)",
+				"example-org/widget#9 (pull request you opened; watched, 1 session subscribed)",
+				"https://github.com/example-org/widget/pull/9"),
+			Entry("a watcher copy of a thread two sessions are subscribed to", func(e *digest.Entry) {
+				e.Binding.Role, e.Subscribers = registry.Watcher, 2
+			},
+				"example-org/widget#9 (pull request you opened; watched, 2 sessions subscribed)",
+				"https://github.com/example-org/widget/pull/9"),
+			Entry("a subscriber's copy, which counts no subscribers", func(e *digest.Entry) {
+				e.Subscribers = 2
+			},
+				"example-org/widget#9 (pull request you opened)",
 				"https://github.com/example-org/widget/pull/9"),
 			Entry("a muted binding", func(e *digest.Entry) { e.Binding.Muted = true },
 				"example-org/widget#9 (pull request you opened; muted)",

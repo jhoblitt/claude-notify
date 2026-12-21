@@ -472,7 +472,7 @@ var _ = Describe("a daemon reading two hosts", func() {
 					Expect(plain.Calls()).NotTo(ContainElement(HavePrefix("OriginalBy")))
 				})
 
-			It("binds each host's derived subject to the owner of its original on that host", func(ctx SpecContext) {
+			It("binds each host's derived subject to the session subscribed to its original on that host", func(ctx SpecContext) {
 				toyOrig := toySubscriber(s2, 1)
 				toyOrig.RepoID = "R_repo"
 				h.bindings = append(h.bindings, toyOrig)

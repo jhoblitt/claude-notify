@@ -40,7 +40,7 @@ const (
 
 var reasonWords = map[Reason]string{
 	ReasonUnconfigured:      "its host is not configured",
-	ReasonWatched:           "watched, not owned",
+	ReasonWatched:           "watched, not subscribed",
 	ReasonMuted:             "muted thread",
 	ReasonDismissal:         "a dismissed review",
 	ReasonUntrustedAuthor:   "untrusted repository, and its author is not in the wake list",

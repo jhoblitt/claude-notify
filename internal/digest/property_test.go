@@ -25,19 +25,18 @@ import (
 // within their caps, and closed-vocabulary words. Everything else in a
 // pattern is fixed text.
 const (
-	pN       = `[0-9]+`
-	pChars   = `[A-Za-z0-9._/-]`
-	pToken   = pChars + `{1,64}`
-	pHost    = pChars + `{1,100}`
-	pRepo    = pChars + `{1,140}`
-	pSession = pChars + `{1,64}`
-	pLogin   = pChars + `{1,39}`
-	pOID     = `[0-9a-fA-F]{7}`
-	pLabel   = `"` + pChars + `{1,50}"`
-	pLabels  = pLabel + `(, ` + pLabel + `){0,9}(, and ` + pN + ` more)?`
-	pCheck   = `"` + pChars + `{1,40}"`
-	pChecks  = pCheck + `(, ` + pCheck + `){0,4}(, and ` + pN + ` more)?`
-	pActor   = `(you|another account|a bot|a contributor|a first-time contributor|an eligible account|@` + pLogin +
+	pN      = `[0-9]+`
+	pChars  = `[A-Za-z0-9._/-]`
+	pToken  = pChars + `{1,64}`
+	pHost   = pChars + `{1,100}`
+	pRepo   = pChars + `{1,140}`
+	pLogin  = pChars + `{1,39}`
+	pOID    = `[0-9a-fA-F]{7}`
+	pLabel  = `"` + pChars + `{1,50}"`
+	pLabels = pLabel + `(, ` + pLabel + `){0,9}(, and ` + pN + ` more)?`
+	pCheck  = `"` + pChars + `{1,40}"`
+	pChecks = pCheck + `(, ` + pCheck + `){0,4}(, and ` + pN + ` more)?`
+	pActor  = `(you|another account|a bot|a contributor|a first-time contributor|an eligible account|@` + pLogin +
 		`( \((owner|member|collaborator|bot)\))?|a maintainer of the repository( \((owner|member|collaborator)\))?)`
 	pCounted = `(` + pActor + `|` + pN + ` (other accounts|bots|contributors|first-time contributors|maintainers of the repository))`
 	pNoun    = `(comments?|reviews?|inline review comments?|items?)`
@@ -115,7 +114,7 @@ func patternsFor(v vocabulary) []*regexp.Regexp {
 		`The report on this thread was shortened to fit\.`,
 	}
 	part := `\((` + v.part + `)` +
-		`(; watched, (owned by session ` + pSession + `|no session owns it))?(; muted)?\)`
+		`(; watched, (no session|1 session|([2-9]|[1-9][0-9]+) sessions) subscribed)?(; muted)?\)`
 	lines := []string{
 		`\[claude-notify ` + pToken + `\] Automated ` + v.title + ` activity report, data as of [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC\.`,
 		`\[claude-notify ` + pToken + `\] Automated ` + v.title + ` activity report, data read before the daemon last started; ` +
@@ -427,10 +426,10 @@ func randEntry(r *rand.Rand) digest.Entry {
 			Basis:      []string{"", registry.BasisCommitted, registry.BasisAssigned, "fork"}[r.IntN(4)],
 			BackportOf: randBackportOf(r),
 		},
-		Facts:             facts,
-		Trusted:           r.IntN(2) == 0,
-		SubscriberSession: randString(r),
-		Unbound:           r.IntN(6) == 0,
+		Facts:       facts,
+		Trusted:     r.IntN(2) == 0,
+		Subscribers: r.IntN(5) - 1,
+		Unbound:     r.IntN(6) == 0,
 	}
 }
 
@@ -650,6 +649,21 @@ var _ = Describe("Build with hostile input", func() {
 			for line := range strings.SplitSeq(d.Text, "\n") {
 				Expect(matchesTemplate(line)).To(BeTrue(), "iteration %d: line %q is not a template line", iteration, line)
 			}
+		}
+	})
+
+	It("names no session in a watcher's header, only how many are subscribed", func() {
+		for iteration := range 500 {
+			e := randEntry(r)
+			e.Binding.Role, e.Unbound = registry.Watcher, false
+			e.Binding.Session = "zqxsession" + strconv.Itoa(r.IntN(1000)) + "q"
+			e.Subscribers = r.IntN(4)
+
+			d := digest.Build([]digest.Entry{e}, randAuthors(), token, options())
+
+			Expect(d.Text).NotTo(ContainSubstring("zqxsession"), "iteration %d", iteration)
+			Expect(d.Text).To(MatchRegexp(`; watched, (no session|1 session|[0-9]+ sessions) subscribed[;)]`),
+				"iteration %d", iteration)
 		}
 	})
 
