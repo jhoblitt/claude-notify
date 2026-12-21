@@ -17,6 +17,24 @@ claude-notify unmute OWNER/REPO#N        # let it wake again
 claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSION; --from FROM names it
 ```
 
+`subscribe`, `watch`, `unsubscribe`, `mute` and `unmute` take one or more
+references (`REF...`); `assign` takes one. Each reference is handled in
+turn, in the order given, as it would be alone, and one given twice is
+handled twice. Every reference is attempted, unless the configuration cannot
+be read or names no host, when that error alone is printed, as with one
+reference; a failure leaves the others done. A success prints its line on
+standard output, and a refusal or a reference in no accepted form prints its
+error on standard error, each as it is handled, so where both streams reach
+one terminal the lines appear in the order the references were given. With
+one reference the error's line is `claude-notify: ERROR`. With several, each
+failure's line names its reference, `claude-notify: REF: ERROR`, REF being
+the reference as typed, reduced as
+[Names in the commands' output](commands.md#names-in-the-commands-output)
+says: `o/r#2` is named `o/r-2`, and two references can be named alike, as
+`a;b` and `a b` are. Then, when any failed, a last line on standard error,
+`claude-notify: N of M references failed`. The command exits 0 only when
+every reference succeeded, and 1 otherwise.
+
 These run in any shell that can reach the control socket, which a sandboxed
 session's shell cannot. In a session's own shell they act for that session;
 anywhere else, name the session with `--session`. Neither `subscribe` nor

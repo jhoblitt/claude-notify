@@ -248,11 +248,14 @@ and its withdrawal count as reviews, and there is no review decision change.
 A login is shown for a `wake-logins` login, a `bot-logins` bot (as a bot),
 and, on a trusted path, an author who is not a bot and whose role is owner,
 maintainer or developer: `@bob (maintainer)`. Everyone else is described by
-role: `a member of the project (reporter)`, with the role's word; `another
-account`, for no membership; or `a bot`. Label names, and job names on your
-own merge requests, are shown only on trusted paths. A login is cut to 255
-bytes and a path to 1,024, so a digest's link is never cut; the commands
-print names cut to 200.
+role: `a member of the project (reporter)`, with the role's word;
+`another account`, for no membership; or `a bot`. Label names, and job names
+on your own merge requests, are shown only on trusted paths. A login is cut
+to 255 bytes and a path to 1,024, so a digest's link is never cut; outside a
+digest's text, `status` and the binding commands cut a login or a path they
+print as
+[Names in the commands' output](commands.md#names-in-the-commands-output)
+says.
 
 ### Pace
 

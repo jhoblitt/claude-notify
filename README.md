@@ -285,11 +285,14 @@ claude-notify unmute OWNER/REPO#N        # let it wake again
 claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSION (--from FROM when several are bound); run it outside any session
 ```
 
-A thread can also be named by its URL. In a session's shell, a command acts
-for that session; anywhere else, add `--session ID`. `assign`, and naming
-another session, are refused inside a session. A sandboxed session cannot
-reach the daemon, so run these outside the sandbox. What an `unsubscribe`
-opts out of, and for which session, is in
+A thread can also be named by its URL. `subscribe`, `watch`, `unsubscribe`,
+`mute` and `unmute` take several threads at once,
+`claude-notify watch o/r#1 o/r#2`, handle each in turn, and fail if any of
+them fails. In a session's shell, a command acts for that session; anywhere
+else, add `--session ID`. `assign`, and naming another session, are refused
+inside a session. A sandboxed session cannot reach the daemon, so run these
+outside the sandbox. What an `unsubscribe` opts out of, and for which
+session, is in
 [Automatic binding](docs/reference/binding.md#automatic-binding). The full
 rules are in [Binding threads](docs/reference/binding.md#binding-threads).
 

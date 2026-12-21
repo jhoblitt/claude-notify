@@ -135,13 +135,14 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 	cmds := make([]*cobra.Command, 0, len(threadOps)+1)
 	for _, t := range threadOps {
 		cmd := &cobra.Command{
-			Use:   t.use + " REF",
+			Use:   t.use + " REF...",
 			Short: t.short,
 			Long: t.short + ". On github.com, when the hosts block has an entry for it, REF is a pull request or " +
 				"issue URL, or OWNER/REPO#N. On a GitLab host that is on, it is a merge request or issue URL, " +
 				"HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured; on one switched off, its URL. " +
-				"The session is the calling one, $" + envSessionID + ", unless --session names another.",
-			Args: cobra.ExactArgs(1),
+				"The session is the calling one, $" + envSessionID + ", unless --session names another. " +
+				"Each REF is handled in turn; the command fails if any of them does.",
+			Args: cobra.MinimumNArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				reg, hosts, off, err := e.configuredHosts(v)
 				if err != nil {
@@ -150,27 +151,30 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 				if len(hosts) == 0 {
 					return noHost(v)
 				}
-				ref, err := parseRef(reg, hosts, off, args[0])
-				if err != nil {
-					return err
-				}
-				known := slices.Concat(hosts, off)
-				session, err := actingSession(v.GetString("session"))
-				if err != nil {
-					return err
-				}
-				res, err := callThread(cmd.Context(), v, t.op, session, ref, "", declarationOf(reg, known, ref.Host).Title)
-				if errors.Is(err, errWrongHost) {
-					if hint := gitLabIssueForms(hosts, off, ref, args[0]); hint != "" {
-						err = fmt.Errorf("%w%s", err, hint)
+				one := func(arg string) error {
+					ref, err := parseRef(reg, hosts, off, arg)
+					if err != nil {
+						return err
 					}
+					known := slices.Concat(hosts, off)
+					session, err := actingSession(v.GetString("session"))
+					if err != nil {
+						return err
+					}
+					res, err := callThread(cmd.Context(), v, t.op, session, ref, "", declarationOf(reg, known, ref.Host).Title)
+					if errors.Is(err, errWrongHost) {
+						if hint := gitLabIssueForms(hosts, off, ref, arg); hint != "" {
+							err = fmt.Errorf("%w%s", err, hint)
+						}
+					}
+					if err != nil {
+						return err
+					}
+					fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(reg, known, ref), digest.Reduce(session, maxName))
+					noteUnregistered(cmd.OutOrStdout(), res, session)
+					return nil
 				}
-				if err != nil {
-					return err
-				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(reg, known, ref), digest.Reduce(session, maxName))
-				noteUnregistered(cmd.OutOrStdout(), res, session)
-				return nil
+				return eachRef(cmd, args, one)
 			},
 		}
 		cmd.Flags().String("session", "", "session to act for (default $"+envSessionID+")")
@@ -247,6 +251,33 @@ func newAssignCmd(v *viper.Viper, e edges) *cobra.Command {
 	}
 	assign.Flags().String("from", "", "session whose binding moves (needed when several are bound)")
 	return assign
+}
+
+// errSomeRefsFailed reports a command given several references some of
+// which failed; each failure was printed where it happened.
+var errSomeRefsFailed = errors.New("references failed")
+
+// eachRef runs one for every reference in args, in order. With one
+// reference its error is the command's, as main prints it. With several, a
+// failure is printed on stderr at once in main's form, after the reference
+// as typed, reduced and cut to maxName as the session these commands name
+// is, so the results stay in the order given; the command's error counts
+// the failures.
+func eachRef(cmd *cobra.Command, args []string, one func(string) error) error {
+	if len(args) == 1 {
+		return one(args[0])
+	}
+	failed := 0
+	for _, arg := range args {
+		if err := one(arg); err != nil {
+			failed++
+			fmt.Fprintf(cmd.ErrOrStderr(), "%s: %s: %v\n", cmd.Root().Name(), digest.Reduce(arg, maxName), err)
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d %w", failed, len(args), errSomeRefsFailed)
+	}
+	return nil
 }
 
 // actingSession is the session a binding command acts for: the caller's,
