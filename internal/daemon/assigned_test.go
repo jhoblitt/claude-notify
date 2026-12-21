@@ -44,6 +44,14 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		return b
 	}
 
+	// automaticBinding is session's subscriber binding of thread n that its
+	// tool's creation of it made.
+	automaticBinding := func(session string, n int) registry.Binding {
+		b := binding(session, n, registry.Subscriber)
+		b.Origin = registry.OriginCreation
+		return b
+	}
+
 	offer := func(bps ...forge.Derived) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -273,6 +281,44 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		Expect(bindings()).To(ConsistOf(recordedAs(s1, 2, 1, registry.BasisAssigned)))
 	})
 
+	It("binds it to every session subscribed to an original the account neither opened nor committed to, "+
+		"as assigned", func(ctx SpecContext) {
+		own(s1, 1, func(b *registry.Binding) { b.Own = false })
+		own(s2, 1, func(b *registry.Binding) { b.Own, b.Origin = false, registry.OriginTranscript })
+		offer(assigned(2, 1))
+
+		h.cycle(ctx)
+
+		Expect(bindings()).To(ContainElements(
+			recordedAs(s1, 2, 1, registry.BasisAssigned), recordedAs(s2, 2, 1, registry.BasisAssigned)))
+		Expect(originalReads()).To(BeEmpty())
+	})
+
+	It("binds it through a linked original beside a binding another session made of it by command", func(ctx SpecContext) {
+		link(s1, 1)
+		merged(1)
+		offer(assigned(2, 1))
+		byHand := binding("s0", 2, registry.Subscriber)
+		h.bindings = append(h.bindings, byHand)
+
+		h.cycle(ctx)
+
+		Expect(bindings()).To(ConsistOf(byHand, recordedAs(s1, 2, 1, registry.BasisAssigned)))
+	})
+
+	It("binds it through a linked original beside a session that holds it as a backport of the same original",
+		func(ctx SpecContext) {
+			link(s1, 1)
+			merged(1)
+			offer(assigned(2, 1))
+			former := recordedAs("s0", 2, 1, registry.BasisAssigned)
+			h.bindings = append(h.bindings, former)
+
+			h.cycle(ctx)
+
+			Expect(bindings()).To(ConsistOf(former, recordedAs(s1, 2, 1, registry.BasisAssigned)))
+		})
+
 	It("prefers a session subscribed to the original over one that links it", func(ctx SpecContext) {
 		register(s2, t0)
 		own(s1, 1, func(b *registry.Binding) { b.Own = false })
@@ -354,7 +400,9 @@ var _ = Describe("binding a backport assigned to the account", func() {
 		Entry("when the session that links the original is not registered", func() {
 			links = map[string][]lookup.Reference{"gone": {{Ref: ref(1)}}}
 		}),
-		Entry("when another session is subscribed to it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Subscriber)) }),
+		Entry("when another session is subscribed to it automatically", func() {
+			h.bindings = append(h.bindings, automaticBinding("s0", 2))
+		}),
 		Entry("when the session watches it", func() { h.bindings = append(h.bindings, binding(s1, 2, registry.Watcher)) }),
 		Entry("when an opt-out is recorded for it", func() { optOuts = []forge.ThreadRef{ref(2)} }),
 		Entry("when it is the original's own node", func() { found[0].NodeID = node(1) }),
@@ -542,7 +590,9 @@ var _ = Describe("binding a backport assigned to the account", func() {
 			Expect(originalReads()).To(BeEmpty())
 			Expect(h.store.BindCallCount()).To(BeZero())
 		},
-		Entry("another session is subscribed to it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Subscriber)) }),
+		Entry("another session is subscribed to it automatically", func() {
+			h.bindings = append(h.bindings, automaticBinding("s0", 2))
+		}),
 		Entry("the session watches it", func() { h.bindings = append(h.bindings, binding(s1, 2, registry.Watcher)) }),
 		Entry("an opt-out is recorded for it", func() { optOuts = []forge.ThreadRef{ref(2)} }),
 	)

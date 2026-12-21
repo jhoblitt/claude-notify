@@ -88,22 +88,23 @@ facts and no binding`.
 An automatic binding is one made without a command, by any of the ways this
 section gives; this reference also calls it inferred.
 
-Except a backport, which is bound as the paragraphs on backports below say,
-an automatic binding of a thread to a session is refused for every session
-while a session, this one included, holds a subscriber binding of the thread
-that was made automatically, under any name; one made as a backport counts,
-and so does one an earlier version made without a command by a way it did
-not record. A way that has bound a thread automatically, or found it so
-bound, binds it to no session again until the daemon restarts, or, for a
-tool's result, until it forgets the thread (below), even after that binding
-is removed or made by command; another way that has not judged the thread
-can still bind it, and after a restart each way judges it by the bindings
-then held. It is refused for that session alone when the session already has
-a binding to the thread, of either role, or the session's own opt-out of it
-holds (below): the session is passed over, and the thread goes to the
-session that way would choose next. No other binding refuses it: a binding
-another session made with `subscribe` or `watch`, and a watcher's binding
-however it was made, leave the thread to be bound beside them.
+Every way below but the backports' is held to this paragraph; a backport is
+bound as the paragraphs on backports below say. An automatic binding of a
+thread to a session is refused for every session while a session, this one
+included, holds a subscriber binding of the thread that was made
+automatically, under any name; one made as a backport counts, and so does
+one an earlier version made without a command by a way it did not record. A
+way that has bound a thread automatically, or found it so bound, binds it to
+no session again until the daemon restarts, or, for a tool's result, until
+it forgets the thread (below), even after that binding is removed or made by
+command; another way that has not judged the thread can still bind it, and
+after a restart each way judges it by the bindings then held. It is refused
+for that session alone when the session already has a binding to the thread,
+of either role, or the session's own opt-out of it holds (below): the
+session is passed over, and the thread goes to the session that way would
+choose next. No other binding refuses it: a binding another session made
+with `subscribe` or `watch`, and a watcher's binding however it was made,
+leave the thread to be bound beside them.
 
 An `unsubscribe` of a subscriber's binding records an opt-out of the thread
 for the session whose binding it removes: that session is not bound to the
@@ -307,16 +308,34 @@ own repository, the same by GitHub's id as well as its name.
 
 A backport goes, as a subscriber and automatically, to:
 
-1. a session subscribed to N, when you opened N or N is bound as one you
+1. every session subscribed to N, when you opened N or N is bound as one you
    committed to, whether or not the backport is assigned to you; else, when
    it is assigned to you,
-2. a session subscribed to pull request N, however it was bound; else
+2. every session subscribed to pull request N, however each was bound; else
 3. the running, registered session whose transcript links N, the most
-   recently registered when there are several, when GitHub records that
-   your account opened N, merged it, or submitted an approving review on
-   it; else
+   recently registered when there are several, when GitHub records that your
+   account opened N, merged it, or submitted an approving review on it; else
 4. nobody: it is left unbound and looked at again on later rounds while it
    stays open.
+
+Each session the way that applies names is judged apart: one refused leaves
+the others to be given the backport. A session that muted its binding of N
+is among them, and is given the backport unmuted. It is not given to a
+session that already has another binding to it, as a watcher or as a
+subscriber whose binding records a backport, or whose opt-out of it holds
+(above); a session's own subscriber binding of it that records no backport
+is marked as a backport, even while its opt-out of it holds, and otherwise
+kept as it is. It is given to none of them while a session the way does not
+name holds a subscriber binding of it made without a command, other than one
+that records it as a backport of N, when it is N's own node, or when ten
+other backports of N are recorded already: one pull request is given at most
+ten backports, each counted once however many sessions hold it, and counted
+from the bindings held, so the count holds across a restart. A session that
+is no longer subscribed to N thus keeps its binding of the backport without
+keeping it from those that are; a binding another session made of it with
+`subscribe` or `watch`, or a watcher's binding however it was made, refuses
+nothing. Past the ten, a backport is looked at again each round, and a
+warning says so once a run.
 
 For the third way, N is read from GitHub with your account's login, as one
 of the round's reads, and it must come back as pull request N itself, on
@@ -324,43 +343,46 @@ github.com, in the backport's repository by GitHub's id. A link alone is not
 enough, because it can be stale or arise without the session doing anything,
 and the owner of a repository must not be able to have a backport bound to a
 session that only linked their pull request. Having opened N counts, since
-GitHub lets nobody approve their own pull request; such a backport is called
-`backport of your pull request #N`. So a backport is not bound this way when
-someone else opened N and it was merged by a merge queue or by someone else
-and you did not approve it, or when you only commented on it or reviewed it
-without approving. The read is remembered for the daemon's run when N is
-missing, is not open, or shows you opened, merged or approved it; an open N
-you have not acted on is read again on later rounds, so a later approval or
-merge is seen. A merged or closed N you did not act on is not read again
-until the daemon restarts, since nothing you do to it later makes you the
-one who merged it. At most 10,000 such reads are remembered in a run; past
-that, no new one is made until the daemon restarts, and a warning says so
-once. A backport a session is subscribed to, the session watches, or the
-session opted out of (above) costs no read, and on this way such a refusal
-is not remembered: it is looked at again each round, as each can change.
+GitHub lets nobody approve their own pull request. So a backport is not
+bound this way when someone else opened N and it was merged by a merge queue
+or by someone else and you did not approve it, or when you only commented on
+it or reviewed it without approving. The read is remembered for the daemon's
+run when N is missing, is not open, or shows you opened, merged or approved
+it; an open N you have not acted on is read again on later rounds, so a
+later approval or merge is seen. A merged or closed N you did not act on is
+not read again until the daemon restarts, since nothing you do to it later
+makes you the one who merged it. At most 10,000 such reads are remembered in
+a run; past that, no new one is made until the daemon restarts, and a
+warning says so once. On this way, a backport refused to the session (above)
+for a binding or an opt-out costs no read, and that refusal is not
+remembered: it is looked at again each round, as each can change.
 
-When several sessions are subscribed to N, the backport goes to the one
-whose binding of N comes first in `bindings.yaml` among those the way that
-applies accepts, and when that session is refused it, as below, no other
-session is given it. It is not bound when another session is subscribed to
-it, the session watches it, the session opted out of it (above), or it is
-N's own node; if the session is already subscribed to it, its binding is
-marked as a backport and otherwise kept as it is. One pull request is given
-at most ten backports. A bound backport stays where it is when its original
-is unbound or moved; later ones go to a session subscribed to the original
-then. A digest calls it `backport of your pull request #N` when you opened
-N, `backport of pull request #N, which you committed to` when N is bound as
-one you committed to, and `backport of pull request #N, assigned to you`
-otherwise; `status` marks it `backport of #N`. The second way means that
-when a session subscribed to someone else's pull request, a backport of it
-that Mergify assigns to you is bound to that session and counts as one of
-its own threads; so does the third, when you merged or approved a pull
-request a session links. What such a backport reports is still only fixed
-words and reduced names, at most ten backports of one pull request are
-bound, and the wake budgets apply as to any thread. A search request that
-fails is made again the next round. Each request returns at most 100 pull
-requests, so a round reads at most 500; open Mergify pull requests beyond
-what a round reads may not be found.
+Once a backport is bound or refused to every session the way names, it is
+not looked at again until the daemon restarts, except as the paragraphs
+above say for the third way and past the ten, and when a binding could not
+be stored, which is tried again the next round. So a session that subscribes
+to N later in the run is not given a backport already settled; after a
+restart, a backport still open is judged again, and a session subscribed to
+N by then that has no binding to it and has not opted out of it is bound to
+it. A session subscribed to N that has exited is still among those a
+backport goes to, and its binding serves it when it is resumed. A bound
+backport stays where it is when its original is unbound or moved; later ones
+go to the sessions subscribed to the original then.
+
+A digest calls it `backport of your pull request #N` when you opened N,
+`backport of pull request #N, which you committed to` when N is bound as one
+you committed to, and `backport of pull request #N, assigned to you`
+otherwise, the same for every session given it; `status` marks it
+`backport of #N`. The second way means that a backport Mergify assigns to
+you of someone else's pull request a session is subscribed to is bound to
+that session, and wakes it as
+[What wakes and what is held](waking.md#what-wakes-and-what-is-held) says of
+a backport; so does the third, when you merged or approved a pull request a
+session links. What such a backport reports is still only fixed words and
+reduced names, and the wake budgets apply as to any thread. A search request
+that fails is made again the next round. Each request returns at most 100
+pull requests, so a round reads at most 500; open Mergify pull requests
+beyond what a round reads may not be found.
 
 A round of inference makes at most 27 requests: 20 reads, shared by the
 pull requests sessions created and the originals of assigned backports, two

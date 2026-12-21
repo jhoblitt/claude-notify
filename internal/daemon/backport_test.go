@@ -3,6 +3,7 @@ package daemon_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -55,7 +56,12 @@ var _ = Describe("backport discovery", func() {
 		failing map[string]bool
 		unread  []string
 		optOuts []forge.ThreadRef
-		created map[string][]forge.ThreadRef
+		// ownOptOuts holds each session's own opt-outs; optOuts hold for
+		// every session.
+		ownOptOuts map[string][]forge.ThreadRef
+		// failBinds counts, for each session, the binds of it that fail.
+		failBinds map[string]int
+		created   map[string][]forge.ThreadRef
 	)
 
 	repoOf := func(n int, repo string) forge.ThreadRef {
@@ -143,14 +149,15 @@ var _ = Describe("backport discovery", func() {
 		h.account = "me"
 		h.rebuild()
 		found, failing, unread, optOuts = nil, map[string]bool{}, nil, nil
+		ownOptOuts, failBinds = map[string][]forge.ThreadRef{}, map[string]int{}
 		created = map[string][]forge.ThreadRef{}
 		h.lookup.LinkedStub = func(context.Context) (map[string][]lookup.Reference, error) {
 			return createdLinks(created), nil
 		}
-		h.store.OptedOutStub = func(_ string, t forge.ThreadRef) bool {
+		h.store.OptedOutStub = func(s string, t forge.ThreadRef) bool {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			return slices.Contains(optOuts, t)
+			return slices.Contains(optOuts, t) || slices.Contains(ownOptOuts[s], t)
 		}
 		// Bind keeps the registry's rules: a session's binding replaced, and no
 		// inferred binding over an opt-out.
@@ -158,7 +165,11 @@ var _ = Describe("backport discovery", func() {
 			h.log("bind:%s", b.Session)
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			if !b.Explicit() && slices.Contains(optOuts, b.Thread) {
+			if failBinds[b.Session] > 0 {
+				failBinds[b.Session]--
+				return errors.New("disk full")
+			}
+			if !b.Explicit() && (slices.Contains(optOuts, b.Thread) || slices.Contains(ownOptOuts[b.Session], b.Thread)) {
 				return registry.ErrOptedOut
 			}
 			h.bindings = slices.DeleteFunc(h.bindings, func(o registry.Binding) bool {
@@ -264,8 +275,13 @@ var _ = Describe("backport discovery", func() {
 			Expect(bindings()).To(ConsistOf(before))
 			Expect(bound(2)).To(BeZero())
 		},
-		Entry("when another session is subscribed to it", func() { h.bindings = append(h.bindings, binding("s0", 2, registry.Subscriber)) }),
+		Entry("when a session not subscribed to its original is subscribed to it automatically", func() {
+			b := binding("s0", 2, registry.Subscriber)
+			b.Origin = registry.OriginCreation
+			h.bindings = append(h.bindings, b)
+		}),
 		Entry("when the session watches it", func() { h.bindings = append(h.bindings, binding(s1, 2, registry.Watcher)) }),
+		Entry("when the session's own opt-out of it is recorded", func() { ownOptOuts[s1] = []forge.ThreadRef{ref(2)} }),
 		Entry("when an opt-out is recorded for it", func() { optOuts = []forge.ThreadRef{ref(2)} }),
 		Entry("when its original is another account's pull request the session subscribed to", func() {
 			h.bindings[0].Own = false
@@ -623,4 +639,337 @@ var _ = Describe("backport discovery", func() {
 				Expect(loud).NotTo(ContainElement(ContainSubstring(text)), "text %q", text)
 			}
 		})
+
+	Context("with several sessions subscribed to its original", func() {
+		const s3, s4, s5, s6 = "s3", "s4", "s5", "s6"
+
+		// holders returns the sessions holding a subscriber binding of thread n
+		// recorded as a backport.
+		holders := func(n int) []string {
+			var out []string
+			for _, b := range bindings() {
+				if b.Thread.Number == n && b.Role == registry.Subscriber && b.BackportOf != 0 {
+					out = append(out, b.Session)
+				}
+			}
+			return out
+		}
+
+		// detected counts the detection reads that asked for node n.
+		detected := func(n int) int {
+			c := 0
+			for i := range h.forge.DetectCallCount() {
+				_, ids := h.forge.DetectArgsForCall(i)
+				c += len(slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id != node(n) }))
+			}
+			return c
+		}
+
+		boundLines := func(session string) int {
+			return loudCount(`"msg":"backport bound to a session subscribed to its original","session":"` + session + `"`)
+		}
+
+		notBound := func(session string, n int, reason string) string {
+			return `"msg":"backport not bound","session":"` + session + `","thread":"github.com/octo/repo#` +
+				strconv.Itoa(n) + `","backport_of":1,"reason":"` + reason + `"`
+		}
+
+		const ownBinding = "another session is bound to it automatically, or the session has a binding to it"
+
+		It("binds each backport to each session subscribed to the original once, with one basis, and nothing "+
+			"more the next round; a subscriber whose session is not running is one of them", func(ctx SpecContext) {
+			original(s1, 1)
+			original(s2, 1)
+			original(s3, 1)
+			offer(backport(2, 1), backport(3, 1))
+
+			h.cycle(ctx)
+
+			Expect(bindings()).To(ConsistOf(
+				binding(s1, 1, registry.Subscriber), binding(s2, 1, registry.Subscriber), binding(s3, 1, registry.Subscriber),
+				recorded(s1, 2, 1), recorded(s2, 2, 1), recorded(s3, 2, 1),
+				recorded(s1, 3, 1), recorded(s2, 3, 1), recorded(s3, 3, 1),
+			))
+			for _, s := range []string{s1, s2, s3} {
+				Expect(boundLines(s)).To(Equal(2), "session %s", s)
+			}
+			Expect(h.forge.DerivedCallCount()).To(Equal(1))
+			Expect(detected(2)).To(Equal(1), "three bindings of a backport cost one read of it")
+			Expect(detected(3)).To(Equal(1))
+			Expect(h.forge.DetectCallCount()).To(Equal(1))
+			Expect(h.forge.ChecksCallCount()).To(Equal(1))
+			Expect(h.forge.ContentCallCount()).To(Equal(3), "one for each of the original and its two backports")
+			Expect(h.forge.ResolveCallCount() + h.forge.OriginalByCallCount()).To(BeZero())
+
+			binds := h.store.BindCallCount()
+			round(ctx)
+			Expect(h.store.BindCallCount()).To(Equal(binds), "the next round binds nothing more")
+			Expect(detected(2)).To(Equal(2))
+		})
+
+		It("records the account's basis on every session's backport, whatever its own binding of the original records",
+			func(ctx SpecContext) {
+				original(s1, 1)
+				original(s2, 1)
+				h.mu.Lock()
+				h.bindings[0].Own, h.bindings[0].Origin, h.bindings[0].Committed = false, registry.OriginCommitted, true
+				h.bindings[1].Own = false
+				det := h.dets[node(1)]
+				det.ViewerIsAuthor = false
+				h.dets[node(1)] = det
+				h.mu.Unlock()
+				offer(backport(2, 1))
+
+				h.cycle(ctx)
+
+				committed := func(s string) registry.Binding {
+					b := recorded(s, 2, 1)
+					b.Basis = registry.BasisCommitted
+					return b
+				}
+				Expect(bindings()).To(ContainElements(committed(s1), committed(s2)))
+			})
+
+		It("passes over a session that opted out of a backport and binds it to the others", func(ctx SpecContext) {
+			original(s1, 1)
+			original(s2, 1)
+			original(s3, 1)
+			offer(backport(2, 1), backport(3, 1))
+			ownOptOuts[s2] = []forge.ThreadRef{ref(3)}
+
+			h.cycle(ctx)
+
+			Expect(holders(2)).To(ConsistOf(s1, s2, s3))
+			Expect(holders(3)).To(ConsistOf(s1, s3))
+			Expect(h.logs.String()).To(ContainSubstring(notBound(s2, 3, "it was unsubscribed")))
+		})
+
+		It("leaves a session's own binding of a backport to it, and binds the others beside what sessions "+
+			"not subscribed to the original hold by command or as watchers", func(ctx SpecContext) {
+			original(s1, 1)
+			original(s4, 1)
+			original(s5, 1)
+			h.mu.Lock()
+			for i := range h.bindings {
+				h.bindings[i].Own = false
+			}
+			h.bindings[0].Origin, h.bindings[0].Committed = registry.OriginCommitted, true
+			det := h.dets[node(1)]
+			det.ViewerIsAuthor = false
+			h.dets[node(1)] = det
+			h.mu.Unlock()
+			offer(backport(2, 1), backport(3, 1))
+			watching := binding(s4, 2, registry.Watcher)
+			byHand := binding(s5, 3, registry.Subscriber)
+			byHand.Own, byHand.Muted = false, true
+			outsideByHand := binding(s6, 2, registry.Subscriber)
+			outsideWatching := binding("s0", 3, registry.Watcher)
+			outsideWatching.Origin = registry.OriginCreation
+			h.bindings = append(h.bindings, watching, byHand, outsideByHand, outsideWatching)
+
+			h.cycle(ctx)
+
+			recordedByHand := byHand
+			recordedByHand.BackportOf, recordedByHand.Basis = 1, registry.BasisCommitted
+			Expect(bindings()).To(ContainElements(watching, recordedByHand, outsideByHand, outsideWatching))
+			Expect(holders(2)).To(ConsistOf(s1, s5), "the watcher is given no subscriber binding")
+			Expect(holders(3)).To(ConsistOf(s1, s4, s5))
+			Expect(loudLogs(h.logs.String())).To(ContainElement(SatisfyAll(
+				ContainSubstring(`"msg":"backport recorded on the session's binding to it"`),
+				ContainSubstring(`"session":"s5"`), ContainSubstring(`"thread":"github.com/octo/repo#3"`))))
+			Expect(h.logs.String()).To(ContainSubstring(notBound(s4, 2, ownBinding)))
+		})
+
+		It("binds a backport to none of them while a session not subscribed to the original holds it automatically",
+			func(ctx SpecContext) {
+				original(s1, 1)
+				original(s2, 1)
+				offer(backport(2, 1))
+				outside := binding(s6, 2, registry.Subscriber)
+				outside.Origin = registry.OriginCreation
+				h.bindings = append(h.bindings, outside)
+
+				round(ctx)
+				round(ctx)
+
+				Expect(bound(2)).To(BeZero())
+				Expect(holders(2)).To(BeEmpty())
+				for _, s := range []string{s1, s2} {
+					Expect(h.logs.String()).To(ContainSubstring(notBound(s, 2, ownBinding)))
+				}
+			})
+
+		// leave moves session's binding of the original, thread 1, to session to,
+		// or removes it when to is empty.
+		leave := func(session, to string) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			i := slices.IndexFunc(h.bindings, func(b registry.Binding) bool {
+				return b.Session == session && b.Thread == ref(1)
+			})
+			Expect(i).NotTo(BeNumerically("<", 0))
+			if to == "" {
+				h.bindings = slices.Delete(h.bindings, i, i+1)
+				return
+			}
+			h.bindings[i].Session = to
+		}
+
+		DescribeTable("gives a backport, after a restart, to a session subscribed to the original beside one that "+
+			"holds it and is no longer subscribed to the original, whose binding it leaves alone",
+			func(ctx SpecContext, newcomer string, gone func()) {
+				original(s1, 1)
+				original(s3, 1)
+				offer(backport(2, 1))
+				round(ctx)
+				Expect(holders(2)).To(ConsistOf(s1, s3))
+
+				gone()
+				former := bindings()[slices.IndexFunc(bindings(), func(b registry.Binding) bool {
+					return b.Session == s1 && b.NodeID == node(2)
+				})]
+				h.rebuild()
+				if newcomer != s5 {
+					original(newcomer, 1)
+				}
+				round(ctx)
+
+				Expect(holders(2)).To(ConsistOf(s1, s3, newcomer))
+				Expect(bindings()).To(ContainElement(former))
+				Expect(bound(2)).To(Equal(3), "only the newcomer is bound")
+			},
+			Entry("when it unsubscribed from the original and another session subscribed", s4,
+				func() { leave(s1, "") }),
+			Entry("when its binding of the original was moved to another session", s5,
+				func() { leave(s1, s5) }),
+			Entry("when it unsubscribed from the original and holds the backport under its repository's old name",
+				s4, func() {
+					leave(s1, "")
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					i := slices.IndexFunc(h.bindings, func(b registry.Binding) bool {
+						return b.Session == s1 && b.NodeID == node(2)
+					})
+					h.bindings[i].Thread.Repo = "octo/old-name"
+				}),
+		)
+
+		It("binds a session whose binding could not be stored at the next round, beside a session that holds the "+
+			"backport and is no longer subscribed to the original", func(ctx SpecContext) {
+			original(s2, 1)
+			original(s3, 1)
+			h.bindings = append(h.bindings, recorded(s1, 2, 1))
+			offer(backport(2, 1))
+			failBinds[s3] = 1
+
+			round(ctx)
+			Expect(holders(2)).To(ConsistOf(s1, s2))
+
+			round(ctx)
+			Expect(holders(2)).To(ConsistOf(s1, s2, s3))
+		})
+
+		It("binds a backport to none of them while a session not subscribed to the original holds it as a backport "+
+			"of another pull request", func(ctx SpecContext) {
+			original(s1, 1)
+			original(s2, 1)
+			offer(backport(2, 1))
+			h.bindings = append(h.bindings, recorded(s6, 2, 7))
+
+			round(ctx)
+			round(ctx)
+
+			Expect(bound(2)).To(BeZero())
+			Expect(holders(2)).To(ConsistOf(s6))
+			Expect(h.logs.String()).To(ContainSubstring(notBound(s1, 2, ownBinding)))
+		})
+
+		It("counts backports, not bindings, toward an original's ten: a tenth is bound, an eleventh is not, "+
+			"saying so once a run, and a restart counts what the bindings hold", func(ctx SpecContext) {
+			original(s1, 1)
+			original(s2, 1)
+			original(s3, 1)
+			for n := 100; n <= 108; n++ {
+				offer(backport(n, 1))
+			}
+			round(ctx)
+			Expect(bindings()).To(HaveLen(3 + 27))
+
+			offer(backport(109, 1))
+			round(ctx)
+			Expect(holders(109)).To(ConsistOf(s1, s2, s3), "nine bound: a tenth is")
+			Expect(bindings()).To(HaveLen(3 + 30))
+
+			offer(backport(110, 1))
+			round(ctx)
+			round(ctx)
+			Expect(holders(110)).To(BeEmpty())
+			Expect(loudCount("as many backports bound as allowed")).To(Equal(1))
+
+			h.rebuild()
+			round(ctx)
+			round(ctx)
+			Expect(holders(110)).To(BeEmpty(), "after a restart the store's bindings still count ten")
+			Expect(bindings()).To(HaveLen(3 + 30))
+			Expect(loudCount("as many backports bound as allowed")).To(Equal(2))
+		})
+
+		It("does not give a backport settled in the run to a session that subscribes to the original later, "+
+			"and gives it after a restart while it is open", func(ctx SpecContext) {
+			original(s1, 1)
+			original(s2, 1)
+			offer(backport(2, 1))
+			round(ctx)
+			Expect(holders(2)).To(ConsistOf(s1, s2))
+
+			original(s3, 1)
+			round(ctx)
+			Expect(holders(2)).To(ConsistOf(s1, s2), "settled for the run")
+
+			h.rebuild()
+			round(ctx)
+			Expect(holders(2)).To(ConsistOf(s1, s2, s3))
+			Expect(bound(2)).To(Equal(3), "the sessions already holding it are not bound again")
+		})
+
+		It("binds the others when storing one session's binding fails, and that session the next round",
+			func(ctx SpecContext) {
+				original(s1, 1)
+				original(s2, 1)
+				original(s3, 1)
+				offer(backport(2, 1))
+				failBinds[s2] = 1
+
+				round(ctx)
+				Expect(holders(2)).To(ConsistOf(s1, s3))
+				Expect(loudLogs(h.logs.String())).To(ContainElement(SatisfyAll(
+					ContainSubstring(`"level":"ERROR"`),
+					ContainSubstring(`"msg":"storing an inferred binding failed; trying again next round"`),
+					ContainSubstring(`"session":"s2"`))))
+
+				round(ctx)
+				Expect(holders(2)).To(ConsistOf(s1, s2, s3))
+				Expect(bound(2)).To(Equal(4))
+			})
+
+		It("keeps the other ways from binding a backport several sessions hold", func(ctx SpecContext) {
+			original(s1, 1)
+			original(s2, 1)
+			offer(backport(2, 1))
+			round(ctx)
+			Expect(holders(2)).To(ConsistOf(s1, s2))
+
+			h.mu.Lock()
+			h.regs[s4] = session.Registration{ID: s4, RegisteredAt: t0}
+			h.mu.Unlock()
+			created[s4] = []forge.ThreadRef{ref(2)}
+			h.forge.ResolveStub = func(_ context.Context, r forge.ThreadRef) (forge.Detection, error) {
+				return detection(r.Number), nil
+			}
+			round(ctx)
+
+			Expect(bindings()).NotTo(ContainElement(HaveField("Session", s4)))
+			Expect(h.forge.ResolveCallCount()).To(BeZero(), "refused before any read")
+		})
+	})
 })

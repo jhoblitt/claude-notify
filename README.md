@@ -270,12 +270,11 @@ A pull request or merge request a session's tool creates, whether with
 `gh pr create`, `glab mr create`, a script, an MCP tool or a subagent, is
 bound to it, as a subscriber, by itself, when the `PostToolUse` hook runs
 and the daemon reads its host; without that hook, only a pull request the
-session opened with `gh pr create` is. So is a backport the Mergify app
-opens of such a pull request, or one Mergify assigns to you of a pull
-request a session is subscribed to, or links and you opened, merged or
-approved, which then counts as a thread your account opened. So is someone
-else's pull request the session links and committed to in its own directory,
-which counts as yours too. For anything else, bind it from a shell:
+session opened with `gh pr create` is. So is someone else's pull request the
+session links and committed to in its own directory, which counts as yours
+too. A backport the Mergify app opens can be bound by itself as well, as
+[Automatic binding](docs/reference/binding.md#automatic-binding) says. For
+anything else, bind it from a shell:
 
 ```sh
 claude-notify subscribe OWNER/REPO#N     # a change can wake this session
