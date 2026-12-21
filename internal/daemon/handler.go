@@ -72,7 +72,9 @@ func (d *Daemon) Handle(ctx context.Context, r control.Request) control.Response
 	case control.OpUnmute:
 		return d.flushedAfter(ctx, func() control.Response { return d.mute(ctx, r, false) })
 	case control.OpAssign:
-		return d.assign(ctx, r)
+		return d.assign(ctx, r, false)
+	case control.OpAssignFrom:
+		return d.assign(ctx, r, true)
 	case control.OpNominate:
 		return d.nominate(ctx, r)
 	case control.OpStatus:
@@ -418,8 +420,6 @@ func (d *Daemon) stored(ctx context.Context, err error) control.Response {
 		return refuse(OutcomeOwned)
 	case errors.Is(err, registry.ErrNotBound):
 		return refuse(OutcomeNotBound)
-	case errors.Is(err, registry.ErrNotOwner):
-		return refuse(OutcomeNotOwner)
 	case errors.Is(err, registry.ErrInvalid):
 		// The registry's errors name no session and no thread.
 		d.log.WarnContext(ctx, "binding change refused as not valid", slog.Any("error", err))
@@ -524,18 +524,20 @@ func (d *Daemon) mute(ctx context.Context, r control.Request, muted bool) contro
 	return resp
 }
 
-// assign moves a thread's subscriber binding to body.Target, whichever session
-// holds it now, drops the former subscriber's waiting facts for it and tells
-// it: its binding was moved by a request naming another session. The notice is
-// written before the answer, since nothing would make it again after a
-// crash; when it cannot be, the answer says so. Naming the current subscriber
-// changes nothing.
-func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response {
+// assign moves one session's binding of a thread, as it is, to body.Target:
+// the binding of body.From when named, which only an assign_from carries,
+// else the binding of the only session bound to the thread. It drops the
+// moved-from session's waiting facts for the thread, under each name the
+// move removed, and tells it: its binding was moved by a request naming
+// another session. The notice is written before the answer, since nothing
+// would make it again after a crash; when it cannot be, the answer says so.
+// A move to the session that already holds the binding changes nothing.
+func (d *Daemon) assign(ctx context.Context, r control.Request, named bool) control.Response {
 	body, ok := threadBody(r)
-	if !ok || body.Target == "" {
+	if !ok || body.Target == "" || named != (body.From != "") {
 		return refuse(OutcomeBadBody)
 	}
-	if !session.ValidID(body.Target) {
+	if !session.ValidID(body.Target) || named && !session.ValidID(body.From) {
 		return d.refuseSessionID(ctx)
 	}
 	node, outcome := d.nodeOf(ctx, body)
@@ -544,33 +546,34 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 	}
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
-	bs := d.deps.Store.Bindings()
-	i := slices.IndexFunc(bs, func(b registry.Binding) bool { return boundNode(&b) == node && b.Role == registry.Subscriber })
-	if i < 0 {
-		return refuse(OutcomeNoOwner)
-	}
-	former := bs[i]
-	if former.Session == body.Target {
-		return d.boundFor(body.Target, reply(OutcomeOK, nil))
-	}
-	// Rebind replaces a watcher binding the target has under the subscriber's
-	// name; one under another name, left by a rename, would stay beside the
-	// moved subscriber binding. A watcher's unbind records no opt-out.
-	for _, b := range bs {
-		if boundNode(&b) == node && b.Session == body.Target && b.Role == registry.Watcher && b.Thread != former.Thread {
-			if resp := d.stored(ctx, d.deps.Store.Unbind(b.Session, b.Thread)); !resp.OK {
-				return resp
-			}
+	var bound []registry.Binding
+	for _, b := range d.deps.Store.Bindings() {
+		if boundNode(&b) == node {
+			bound = append(bound, b)
 		}
 	}
-	if resp := d.stored(ctx, d.deps.Store.Rebind(former.Thread, former.Session, body.Target)); !resp.OK {
+	moving, outcome := pickMoved(bound, body.From)
+	if outcome != "" {
+		return refuse(outcome)
+	}
+	if moving.Session == body.Target {
+		return d.boundFor(body.Target, reply(OutcomeOK, nil))
+	}
+	if resp := d.stored(ctx, d.deps.Store.Rebind(moving.Thread, moving.Session, body.Target)); !resp.OK {
 		return resp
 	}
-	d.deps.Policy.MoveWakes(former.Session, body.Target, &former.Thread)
-	d.dropQueued(ctx, former)
-	if err := d.tellBindingChanged(ctx, former); err != nil {
+	d.deps.Policy.MoveWakes(moving.Session, body.Target, &moving.Thread)
+	if moving.Muted || moving.Role == registry.Watcher {
+		d.holdMoved(ctx, body.Target, moving.Thread, bound)
+	}
+	for _, b := range bound {
+		if b.Session == moving.Session {
+			d.dropQueued(ctx, b)
+		}
+	}
+	if err := d.tellBindingChanged(ctx, moving); err != nil {
 		d.log.ErrorContext(ctx, "queueing binding change failed",
-			slog.String("session", former.Session), slog.String("thread", d.threadName(former.Thread)), slog.Any("error", err))
+			slog.String("session", moving.Session), slog.String("thread", d.threadName(moving.Thread)), slog.Any("error", err))
 		d.flushState(ctx, false)
 		return d.boundFor(body.Target, reply(OutcomeNoticeFailed, nil))
 	}
@@ -578,6 +581,46 @@ func (d *Daemon) assign(ctx context.Context, r control.Request) control.Response
 		return d.boundFor(body.Target, reply(OutcomeNoticeFailed, nil))
 	}
 	return d.boundFor(body.Target, reply(OutcomeOK, nil))
+}
+
+// pickMoved returns, of bound, the bindings of one node, the one an assign
+// moves: from's when from is named, else the binding of the only session
+// bound; or the outcome that refuses the assign.
+func pickMoved(bound []registry.Binding, from string) (moved registry.Binding, outcome string) {
+	if from != "" {
+		i := slices.IndexFunc(bound, func(b registry.Binding) bool { return b.Session == from })
+		if i < 0 {
+			return registry.Binding{}, OutcomeNotBound
+		}
+		return bound[i], ""
+	}
+	switch {
+	case len(bound) == 0:
+		return registry.Binding{}, OutcomeNoBinding
+	case slices.ContainsFunc(bound, func(b registry.Binding) bool { return b.Session != bound[0].Session }):
+		return registry.Binding{}, OutcomeSeveralBound
+	}
+	return bound[0], ""
+}
+
+// holdMoved holds target's waiting facts of the node a moved binding of
+// thread t holds, under t and under every other name target was bound to it
+// by (bound), as a mute holds them: they were decided under target's old
+// binding, and the one it now holds is muted or never wakes. A failure is
+// logged: the move stands.
+func (d *Daemon) holdMoved(ctx context.Context, target string, t forge.ThreadRef, bound []registry.Binding) {
+	names := []forge.ThreadRef{t}
+	for _, b := range bound {
+		if b.Session == target && !slices.Contains(names, b.Thread) {
+			names = append(names, b.Thread)
+		}
+	}
+	for _, name := range names {
+		if err := d.deps.Deliverer.Hold(ctx, target, name); err != nil {
+			d.log.ErrorContext(ctx, "holding the facts of a thread moved to a session failed",
+				slog.String("session", target), slog.String("thread", d.threadName(name)), slog.Any("error", err))
+		}
+	}
 }
 
 // tellBindingChanged offers b's session a binding-changed fact, decided by

@@ -176,7 +176,7 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 		Expect(s.MoveSession("s1", "s3")).To(Succeed())
 
 		moved := committed()
-		moved.Session, moved.Origin = "s2", registry.OriginCommand
+		moved.Session = "s2"
 		bp := backport(registry.BasisAssigned)
 		bp.Session = "s3"
 		Expect(open(dir).Bindings()).To(ConsistOf(moved, bp))

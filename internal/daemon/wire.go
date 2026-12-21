@@ -22,16 +22,26 @@ const (
 	OutcomeWrongHost    = "wrong_host"
 	OutcomeOwned        = "owned"
 	OutcomeNotBound     = "not_bound"
-	OutcomeNotOwner     = "not_owner"
-	OutcomeNoOwner      = "no_owner"
-	OutcomeInvalid      = "invalid"
-	OutcomeStoreFailed  = "store_failed"
+	// OutcomeSeveralBound: an assign naming no session to move from found
+	// several sessions bound to the thread.
+	OutcomeSeveralBound = "several_bound"
+	// OutcomeNoBinding: an assign found no session bound to the thread.
+	OutcomeNoBinding   = "no_binding"
+	OutcomeInvalid     = "invalid"
+	OutcomeStoreFailed = "store_failed"
 	// OutcomeNoMatch: no session's id is or begins with the one a status
 	// request named.
 	OutcomeNoMatch = "no_match"
 	// OutcomeAmbiguous: more than one session's id begins with the one a
 	// status request named, and none is it.
 	OutcomeAmbiguous = "ambiguous"
+)
+
+// Outcomes only an earlier release's daemon sends, kept so a command can
+// word them.
+const (
+	OutcomeNotOwner = "not_owner"
+	OutcomeNoOwner  = "no_owner"
 )
 
 // Outcomes of a sweep, as status shows them.
@@ -105,7 +115,8 @@ type HookResult struct {
 // ThreadBody is the body of a bind, watch, unbind, mute, unmute or assign
 // request. Space is the space of the thread's number or identifier, empty
 // for every GitHub thread; Ident names the thread in place of Number in a
-// named space. Target is the session an assign moves the thread to.
+// named space. Target is the session an assign moves a binding to; From,
+// which only an assign_from carries, the session whose binding it moves.
 type ThreadBody struct {
 	Host   string `json:"host,omitzero"`
 	Repo   string `json:"repo"`
@@ -113,6 +124,7 @@ type ThreadBody struct {
 	Number int    `json:"number"`
 	Ident  string `json:"ident,omitzero"`
 	Target string `json:"target,omitzero"`
+	From   string `json:"from,omitzero"`
 }
 
 // ref returns the thread b names, on host.

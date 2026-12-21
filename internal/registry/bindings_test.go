@@ -176,43 +176,107 @@ var _ = Describe("Bindings", func() {
 	})
 
 	Describe("Rebind", func() {
+		// renamed is thread 1 under the name its repository had before a
+		// rename: the same node.
+		renamed := func() forge.ThreadRef {
+			t := ref(1)
+			t.Repo = "octo/old-name"
+			return t
+		}
+		// elsewhere is a binding of another node.
+		elsewhere := func() registry.Binding {
+			b := binding("s2", 2, registry.Watcher)
+			b.NodeID = "PR_other"
+			return b
+		}
+
 		BeforeEach(func() {
 			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 		})
 
-		It("moves ownership to another session, which starts with no delivered record", func() {
+		It("moves the binding to another session, which starts with no delivered record", func() {
 			Expect(s.Rebind(ref(1), "s1", "s2")).To(Succeed())
 
 			want := binding("s2", 1, registry.Subscriber)
-			want.Origin = registry.OriginCommand
 			Expect(s.Bindings()).To(Equal([]registry.Binding{want}))
 			_, ok := s.Delivered("s2", ref(1))
-			Expect(ok).To(BeFalse(), "new owner")
+			Expect(ok).To(BeFalse(), "the session moved to")
 			_, ok = s.Delivered("s1", ref(1))
-			Expect(ok).To(BeFalse(), "former owner")
+			Expect(ok).To(BeFalse(), "the session moved from")
 			Expect(open(dir).Bindings()).To(Equal([]registry.Binding{want}), "after reopen")
 		})
 
-		It("replaces the new owner's watcher binding and keeps its cursor", func() {
-			Expect(s.Bind(binding("s2", 1, registry.Watcher))).To(Succeed())
-			watched := differ.Delivered{State: "OPEN", HeadOID: "def456"}
-			Expect(s.SetDelivered("s2", ref(1), watched)).To(Succeed())
+		It("moves the binding as it is: its role, mute, origin, basis and records", func() {
+			moved := binding("s1", 1, registry.Subscriber)
+			moved.Own, moved.Muted, moved.Origin = false, true, registry.OriginCreation
+			moved.Committed, moved.BackportOf, moved.Basis = true, 19026, registry.BasisCommitted
+			Expect(s.Bind(moved)).To(Succeed())
 
 			Expect(s.Rebind(ref(1), "s1", "s2")).To(Succeed())
-			Expect(s.Bindings()).To(HaveLen(1))
-			Expect(s.Bindings()[0].Session).To(Equal("s2"))
-			Expect(s.Bindings()[0].Role).To(Equal(registry.Subscriber))
-			got, ok := s.Delivered("s2", ref(1))
-			Expect(ok).To(BeTrue())
-			Expect(got).To(Equal(watched))
+
+			moved.Session = "s2"
+			Expect(open(dir).Bindings()).To(Equal([]registry.Binding{moved}))
 		})
 
-		It("refuses when the session moved from is not the owner", func() {
+		It("moves a watcher binding as a watcher", func() {
+			Expect(s.Bind(binding("s3", 1, registry.Watcher))).To(Succeed())
+
+			Expect(s.Rebind(ref(1), "s3", "s2")).To(Succeed())
+
+			Expect(open(dir).Bindings()).To(ConsistOf(binding("s1", 1, registry.Subscriber), binding("s2", 1, registry.Watcher)))
+		})
+
+		DescribeTable("replaces every binding the session moved to has of the node, recording no opt-out for it",
+			func(name forge.ThreadRef, role registry.Role) {
+				Expect(s.Rebind(ref(1), "s1", "s3")).To(Succeed())
+				b := binding("s1", 1, role)
+				b.Thread = name
+				Expect(s.Bind(b)).To(Succeed())
+				Expect(s.SetDelivered("s1", name, fullDelivered())).To(Succeed())
+				Expect(s.Bind(elsewhere())).To(Succeed())
+
+				Expect(s.Rebind(ref(1), "s3", "s1")).To(Succeed())
+
+				for _, st := range []*registry.Store{s, open(dir)} {
+					Expect(st.Bindings()).To(ConsistOf(binding("s1", 1, registry.Subscriber), elsewhere()))
+					Expect(st.OptedOut(ref(1))).To(BeFalse())
+					Expect(st.OptedOut(name)).To(BeFalse())
+					got, ok := st.Delivered("s1", ref(1))
+					Expect(ok).To(BeTrue(), "the delivered record of the session moved to is kept")
+					Expect(got).To(Equal(fullDelivered()))
+				}
+			},
+			Entry("a watcher under the same name", ref(1), registry.Watcher),
+			Entry("a watcher under the name before a rename", renamed(), registry.Watcher),
+			Entry("a subscriber under the name before a rename", renamed(), registry.Subscriber),
+		)
+
+		It("leaves the session moved from no binding of the node, when it held the node under two names", func() {
+			also := binding("s1", 1, registry.Watcher)
+			also.Thread = renamed()
+			Expect(s.Bind(also)).To(Succeed())
+			Expect(s.SetDelivered("s1", renamed(), fullDelivered())).To(Succeed())
+
+			Expect(s.Rebind(ref(1), "s1", "s2")).To(Succeed())
+
+			for _, st := range []*registry.Store{s, open(dir)} {
+				Expect(st.Bindings()).To(Equal([]registry.Binding{binding("s2", 1, registry.Subscriber)}))
+				Expect(st.OptedOut(ref(1))).To(BeFalse())
+				Expect(st.OptedOut(renamed())).To(BeFalse())
+				for _, name := range []forge.ThreadRef{ref(1), renamed()} {
+					_, ok := st.Delivered("s1", name)
+					Expect(ok).To(BeFalse(), "the moved-from session's record under %s", name.Repo)
+				}
+			}
+		})
+
+		It("refuses a session not bound to the thread under that name", func() {
 			Expect(s.Bind(binding("s2", 1, registry.Watcher))).To(Succeed())
 
-			Expect(s.Rebind(ref(1), "s2", "s3")).To(MatchError(registry.ErrNotOwner))
-			Expect(s.Rebind(ref(2), "s1", "s3")).To(MatchError(registry.ErrNotOwner))
+			Expect(s.Rebind(ref(1), "s3", "s4")).To(MatchError(registry.ErrNotBound))
+			Expect(s.Rebind(ref(2), "s1", "s3")).To(MatchError(registry.ErrNotBound))
+			Expect(s.Rebind(renamed(), "s1", "s3")).To(MatchError(registry.ErrNotBound))
 			Expect(s.Bindings()).To(Equal([]registry.Binding{
 				binding("s1", 1, registry.Subscriber),
 				binding("s2", 1, registry.Watcher),
@@ -224,14 +288,20 @@ var _ = Describe("Bindings", func() {
 			Expect(s.Rebind(ref(1), "s1", "s1")).To(MatchError(registry.ErrInvalid))
 		})
 
-		It("moves a backport record with the binding", func() {
-			bp := binding("s1", 1, registry.Subscriber)
-			bp.Own, bp.BackportOf = false, 19026
-			Expect(s.Bind(bp)).To(Succeed())
+		It("replaces the binding the session moved to holds under the same name of another node, and drops "+
+			"that node's delivered record", func() {
+			other := binding("s2", 1, registry.Watcher)
+			other.NodeID = "PR_other"
+			Expect(s.Bind(other)).To(Succeed())
+			Expect(s.SetDelivered("s2", ref(1), fullDelivered())).To(Succeed())
 
 			Expect(s.Rebind(ref(1), "s1", "s2")).To(Succeed())
 
-			Expect(open(dir).Bindings()).To(ConsistOf(HaveField("BackportOf", 19026)))
+			for _, st := range []*registry.Store{s, open(dir)} {
+				Expect(st.Bindings()).To(Equal([]registry.Binding{binding("s2", 1, registry.Subscriber)}))
+				_, ok := st.Delivered("s2", ref(1))
+				Expect(ok).To(BeFalse(), "the other node's record is not the moved binding's")
+			}
 		})
 	})
 

@@ -373,7 +373,7 @@ var _ = Describe("Handle", func() {
 				Expect(time.Since(start)).To(BeNumerically("<", time.Second))
 			}, SpecTimeout(2*time.Second))
 
-			It("finds the owner stored under the old name when assigning by the new one", func(ctx SpecContext) {
+			It("finds the binding stored under the old name when assigning by the new one", func(ctx SpecContext) {
 				req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2})
 				Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
 				t, from, to := h.store.RebindArgsForCall(0)
@@ -512,8 +512,25 @@ var _ = Describe("Handle", func() {
 	})
 
 	Describe("assign", func() {
+		const (
+			s3 = "s3"
+			s4 = "s4"
+		)
+		// oldName is thread 1 under the name its repository had before a
+		// rename.
+		oldName := func() forge.ThreadRef {
+			t := ref(1)
+			t.Repo = "octo/old-name"
+			return t
+		}
+		assign := func(target string) control.Request {
+			return request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: target})
+		}
+		assignFrom := func(from, target string) control.Request {
+			return request(control.OpAssignFrom, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: target, From: from})
+		}
+
 		BeforeEach(func() {
-			h.bind(s1, 1, registry.Subscriber)
 			h.regs[s1] = session.Registration{ID: s1, PID: 1}
 			h.regs[s2] = session.Registration{ID: s2, PID: 2}
 			h.store.RebindStub = func(t forge.ThreadRef, from, to string) error {
@@ -524,52 +541,143 @@ var _ = Describe("Handle", func() {
 				h.log("drop:%s", sess)
 				return nil
 			}
+			h.deliverer.HoldStub = func(_ context.Context, sess string, t forge.ThreadRef) error {
+				h.log("hold:%s:%s", sess, t.Repo)
+				return nil
+			}
+			h.policy.MoveWakesStub = func(from, to string, _ *forge.ThreadRef) { h.log("wakes:%s->%s", from, to) }
 		})
 
-		It("moves the thread, drops the former owner's waiting facts and offers it a binding-changed fact", func(ctx SpecContext) {
-			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2})
+		Describe("of a thread one session is bound to", func() {
+			BeforeEach(func() { h.bind(s1, 1, registry.Subscriber) })
 
-			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+			It("moves the binding, drops the moved-from session's waiting facts and offers it a binding-changed fact",
+				func(ctx SpecContext) {
+					Expect(h.d.Handle(ctx, assign(s2))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
 
-			t, from, to := h.store.RebindArgsForCall(0)
-			Expect([]any{t, from, to}).To(Equal([]any{ref(1), s1, s2}))
-			Expect(h.called()).To(Equal([]string{"rebind:s1->s2", "drop:s1", "decide:s1", "offer:s1"}))
-			Expect(h.offered(s1)).To(Equal([][]policy.Decision{{{
-				Fact: differ.Fact{Kind: differ.BindingChanged, Thread: ref(1)}, Disposition: policy.Hold,
-			}}}))
-			Expect(h.offered(s2)).To(BeEmpty(), "the request named the new owner")
+					t, from, to := h.store.RebindArgsForCall(0)
+					Expect([]any{t, from, to}).To(Equal([]any{ref(1), s1, s2}))
+					Expect(h.called()).To(Equal([]string{"rebind:s1->s2", "wakes:s1->s2", "drop:s1", "decide:s1", "offer:s1"}))
+					Expect(h.offered(s1)).To(Equal([][]policy.Decision{{{
+						Fact: differ.Fact{Kind: differ.BindingChanged, Thread: ref(1)}, Disposition: policy.Hold,
+					}}}))
+					Expect(h.offered(s2)).To(BeEmpty(), "the request named the session moved to")
+				})
+
+			It("moves it from the session --from names", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, assignFrom(s1, s2))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+				Expect(h.called()).To(Equal([]string{"rebind:s1->s2", "wakes:s1->s2", "drop:s1", "decide:s1", "offer:s1"}))
+			})
+
+			It("holds the waiting facts of the session moved to when the binding is muted", func(ctx SpecContext) {
+				h.bindings[0].Muted = true
+
+				Expect(h.d.Handle(ctx, assign(s2))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+				Expect(h.called()).To(Equal([]string{
+					"rebind:s1->s2", "wakes:s1->s2", "hold:s2:octo/repo", "drop:s1", "decide:s1", "offer:s1",
+				}))
+			})
+
+			It("says so when the binding changed but the notice could not be queued", func(ctx SpecContext) {
+				h.deliverer.OfferStub = nil
+				h.deliverer.OfferReturns(errors.New("disk full"))
+				Expect(h.d.Handle(ctx, assign(s2))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeNoticeFailed}))
+			})
+
+			It("answers ok and changes nothing when the session named already holds the binding", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, assign(s1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+				Expect(h.d.Handle(ctx, assignFrom(s1, s1))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+				Expect(h.called()).To(BeEmpty())
+				Expect(h.store.RebindCallCount()).To(BeZero())
+				Expect(h.deliverer.OfferCallCount()).To(BeZero())
+			})
+
+			It("moves the binding to a session it has not seen register, and says so", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, assign("s-typo"))).To(Equal(control.Response{
+					OK: true, Outcome: daemon.OutcomeOK, Body: json.RawMessage(`{"not_registered":true}`),
+				}))
+				_, _, to := h.store.RebindArgsForCall(0)
+				Expect(to).To(Equal("s-typo"))
+			})
+
+			It("refuses --from naming a session not bound to the thread", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, assignFrom(s4, s2))).To(Equal(control.Response{Outcome: daemon.OutcomeNotBound}))
+				Expect(h.called()).To(BeEmpty())
+			})
+
+			DescribeTable("refuses a body that does not fit its op",
+				func(ctx SpecContext, op, from string) {
+					req := request(op, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2, From: from})
+					Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeBadBody}))
+					Expect(h.called()).To(BeEmpty())
+				},
+				Entry("an assign naming a session to move from", control.OpAssign, s1),
+				Entry("an assign_from naming none", control.OpAssignFrom, ""),
+			)
 		})
 
-		It("says so when the binding changed but the notice could not be queued", func(ctx SpecContext) {
-			h.deliverer.OfferStub = nil
-			h.deliverer.OfferReturns(errors.New("disk full"))
-			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2})
-			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeNoticeFailed}))
+		It("moves the only binding, a watcher's, as it is, holding the waiting facts of the session moved to",
+			func(ctx SpecContext) {
+				h.bind(s1, 1, registry.Watcher)
+
+				Expect(h.d.Handle(ctx, assign(s2))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+				t, from, to := h.store.RebindArgsForCall(0)
+				Expect([]any{t, from, to}).To(Equal([]any{ref(1), s1, s2}))
+				Expect(h.called()).To(ContainElement("hold:s2:octo/repo"))
+			})
+
+		Describe("of a thread several sessions are bound to", func() {
+			// s1 is subscribed, muted, bound at creation; s3 watches; s2, the
+			// session moved to, watches under the name before a rename.
+			BeforeEach(func() {
+				h.bind(s1, 1, registry.Subscriber)
+				h.bindings[0].Muted, h.bindings[0].Origin = true, registry.OriginCreation
+				h.bind(s3, 1, registry.Watcher)
+				h.bind(s2, 1, registry.Watcher)
+				h.bindings[2].Thread = oldName()
+			})
+
+			It("refuses an assign that does not name the session to move from, and moves nothing", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, assign(s2))).To(Equal(control.Response{Outcome: daemon.OutcomeSeveralBound}))
+
+				Expect(h.called()).To(BeEmpty())
+				Expect(h.store.UnbindCallCount()).To(BeZero())
+			})
+
+			It("moves the binding --from names, holding every waiting fact of the session moved to", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, assignFrom(s1, s2))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+
+				t, from, to := h.store.RebindArgsForCall(0)
+				Expect([]any{t, from, to}).To(Equal([]any{ref(1), s1, s2}))
+				Expect(h.called()).To(Equal([]string{
+					"rebind:s1->s2", "wakes:s1->s2", "hold:s2:octo/repo", "hold:s2:octo/old-name",
+					"drop:s1", "decide:s1", "offer:s1",
+				}))
+				_, _, moved := h.policy.MoveWakesArgsForCall(0)
+				Expect(moved).To(Equal(new(ref(1))))
+				Expect(h.store.UnbindCallCount()).To(BeZero(), "the binding replaced records no opt-out")
+				Expect(h.offered(s3)).To(BeEmpty(), "the watcher not named")
+			})
+
+			It("refuses --from naming a session not bound to the thread", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, assignFrom(s4, s2))).To(Equal(control.Response{Outcome: daemon.OutcomeNotBound}))
+				Expect(h.called()).To(BeEmpty())
+			})
+
+			It("answers ok and changes nothing when --from names the session moved to", func(ctx SpecContext) {
+				Expect(h.d.Handle(ctx, assignFrom(s2, s2))).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
+				Expect(h.called()).To(BeEmpty())
+			})
 		})
 
-		It("answers ok and changes nothing when the target already owns the thread", func(ctx SpecContext) {
-			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s1})
-
-			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
-			Expect(h.store.RebindCallCount()).To(BeZero())
-			Expect(h.deliverer.OfferCallCount()).To(BeZero())
-			Expect(h.deliverer.DropCallCount()).To(BeZero())
-		})
-
-		It("moves the thread to a session it has not seen register, and says so", func(ctx SpecContext) {
-			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: "s-typo"})
-
-			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{
-				OK: true, Outcome: daemon.OutcomeOK, Body: json.RawMessage(`{"not_registered":true}`),
-			}))
-			_, _, to := h.store.RebindArgsForCall(0)
-			Expect(to).To(Equal("s-typo"))
-		})
-
-		It("moves nothing when the thread has no owner", func(ctx SpecContext) {
+		It("moves nothing when no session is bound to the thread", func(ctx SpecContext) {
 			h.forge.ResolveReturns(detection(2), nil)
 			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 2, Target: s2})
-			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeNoOwner}))
+			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{Outcome: daemon.OutcomeNoBinding}))
 			Expect(h.store.RebindCallCount()).To(BeZero())
 			Expect(h.deliverer.OfferCallCount()).To(BeZero())
 		})
@@ -1122,7 +1230,7 @@ func decodeStatus(resp control.Response) daemon.StatusResult {
 }
 
 var _ = Describe("assign after a rename, over the real registry", func() {
-	It("leaves the target exactly one binding to the node, as owner", func(ctx SpecContext) {
+	It("leaves the session moved to exactly one binding to the node, the one moved", func(ctx SpecContext) {
 		h := newHarness()
 		h.regs[s2] = session.Registration{ID: s2, PID: 2}
 		store, _, err := registry.Open(filepath.Join(GinkgoT().TempDir(), "state"))
@@ -1137,7 +1245,7 @@ var _ = Describe("assign after a rename, over the real registry", func() {
 		d, err := daemon.New(deps, h.cfg)
 		Expect(err).NotTo(HaveOccurred())
 
-		resp := d.Handle(ctx, request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2}))
+		resp := d.Handle(ctx, request(control.OpAssignFrom, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s2, From: s1}))
 
 		Expect(resp).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))
 		var forNode []registry.Binding

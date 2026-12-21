@@ -40,7 +40,7 @@ var (
 	// errNoSession reports a binding command with no session to act for.
 	errNoSession = errors.New("no session: run inside a Claude Code session or pass --session")
 	// errNoTarget reports an assign naming no session to assign to.
-	errNoTarget = errors.New("assign needs the session to make the owner")
+	errNoTarget = errors.New("assign needs the session to move the binding to")
 	// errTooLarge reports a request refused before it was sent.
 	errTooLarge = errors.New("request too large for the control socket; nothing was sent")
 	// errAnswerTooLarge reports an answer over the size limit, to a request
@@ -176,10 +176,18 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 		cmd.Flags().String("session", "", "session to act for (default $"+envSessionID+")")
 		cmds = append(cmds, cmd)
 	}
-	return append(cmds, &cobra.Command{
+	return append(cmds, newAssignCmd(v, e))
+}
+
+// newAssignCmd is the assign command. It sends OpAssign, or OpAssignFrom
+// when --from names the session whose binding moves, so that a daemon of an
+// earlier release refuses the request rather than moving another binding.
+func newAssignCmd(v *viper.Viper, e edges) *cobra.Command {
+	assign := &cobra.Command{
 		Use:   "assign REF SESSION",
-		Short: "Make SESSION the owner of a thread, whoever owns it now",
-		Long: "Make SESSION the owner of a thread, whoever owns it now. " +
+		Short: "Move a session's binding of a thread to SESSION",
+		Long: "Move a session's binding of a thread to SESSION, keeping its role and whether it is muted. " +
+			"When several sessions are bound to the thread, --from names the one whose binding moves. " +
 			"Only a person runs this, outside any Claude Code session.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -205,7 +213,20 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			if target == "" {
 				return errNoTarget
 			}
-			res, err := callThread(cmd.Context(), v, control.OpAssign, "", ref, target, declarationOf(reg, known, ref.Host).Title)
+			// Flags alone, not viper: no environment variable may choose
+			// whose binding assign moves.
+			from, err := cmd.Flags().GetString("from")
+			if err != nil {
+				return fmt.Errorf("reading --from: %w", err)
+			}
+			op := control.OpAssign
+			if from != "" {
+				op = control.OpAssignFrom
+			}
+			body := daemon.ThreadBody{
+				Host: ref.Host, Repo: ref.Repo, Space: ref.Space, Number: ref.Number, Ident: ref.Ident, Target: target, From: from,
+			}
+			res, err := callBody(cmd.Context(), v, op, "", body, declarationOf(reg, known, ref.Host).Title)
 			if errors.Is(err, errWrongHost) {
 				if hint := gitLabIssueForms(hosts, off, ref, args[0]); hint != "" {
 					err = fmt.Errorf("%w%s", err, hint)
@@ -213,7 +234,7 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			}
 			switch {
 			case errors.Is(err, errNoticeFailed):
-				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s; the former owner could not be told\n",
+				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s; the session it moved from could not be told\n",
 					refName(reg, known, ref), digest.Reduce(target, maxName))
 			case err != nil:
 				return err
@@ -223,7 +244,9 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			noteUnregistered(cmd.OutOrStdout(), res, target)
 			return nil
 		},
-	})
+	}
+	assign.Flags().String("from", "", "session whose binding moves (needed when several are bound)")
+	return assign
 }
 
 // actingSession is the session a binding command acts for: the caller's,
@@ -244,16 +267,22 @@ func actingSession(flag string) (string, error) {
 	return "", errNoSession
 }
 
-var errNoticeFailed = errors.New("binding changed; the former owner could not be told")
+var errNoticeFailed = errors.New("binding changed; the session it moved from could not be told")
 
 // callThread sends one binding request and returns what the daemon said of
 // a binding it made. A refusal is an error naming the daemon's outcome, and
 // title, the forge of ref's host, where the outcome names one.
 func callThread(ctx context.Context, v *viper.Viper, op, session string, ref forge.ThreadRef, target, title string,
 ) (daemon.BindResult, error) {
-	body, err := json.Marshal(daemon.ThreadBody{
+	return callBody(ctx, v, op, session, daemon.ThreadBody{
 		Host: ref.Host, Repo: ref.Repo, Space: ref.Space, Number: ref.Number, Ident: ref.Ident, Target: target,
-	})
+	}, title)
+}
+
+// callBody is callThread with the request's body given whole.
+func callBody(ctx context.Context, v *viper.Viper, op, session string, tb daemon.ThreadBody, title string,
+) (daemon.BindResult, error) {
+	body, err := json.Marshal(tb)
 	if err != nil {
 		return daemon.BindResult{}, fmt.Errorf("encoding %s request: %w", op, err)
 	}
@@ -345,6 +374,8 @@ var outcomeText = map[string]string{
 	daemon.OutcomeNotBound:          "the session is not bound to the thread",
 	daemon.OutcomeNotOwner:          "the session does not own the thread",
 	daemon.OutcomeNoOwner:           "no session owns the thread",
+	daemon.OutcomeSeveralBound:      "several sessions are bound to the thread; name the one to move with --from SESSION",
+	daemon.OutcomeNoBinding:         "no session is bound to the thread",
 	daemon.OutcomeInvalid:           "the daemon refused the binding change as not valid; its log has the cause",
 	daemon.OutcomeStoreFailed:       "the daemon could not save the change; its log has the cause",
 	control.OutcomeMalformed:        "the daemon could not read the request",

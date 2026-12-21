@@ -76,7 +76,7 @@ var _ = Describe("a thread's wake budget, which is each session's own", func() {
 				Expect(t).To(Equal(new(ref(1))))
 			})
 
-		It("moves no wakes when an assign names the thread's owner", func(ctx SpecContext) {
+		It("moves no wakes when an assign names the session that holds the binding", func(ctx SpecContext) {
 			h.bind(s1, 1, registry.Subscriber)
 			req := request(control.OpAssign, "", daemon.ThreadBody{Repo: "octo/repo", Number: 1, Target: s1})
 			Expect(h.d.Handle(ctx, req)).To(Equal(control.Response{OK: true, Outcome: daemon.OutcomeOK}))

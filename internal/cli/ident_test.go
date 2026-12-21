@@ -126,4 +126,24 @@ var _ = Describe("a binding command naming a subject by its identifier", func() 
 		Expect(body).To(Equal(daemon.ThreadBody{Host: "toy.test", Repo: "a/b", Space: "notice", Ident: "n-1"}))
 		Expect(stdout.String()).To(Equal("subscribed toy.test/a/b~n-1 for session sess-1\n"))
 	})
+
+	It("sends the identifier in an assign too", func(ctx SpecContext) {
+		GinkgoT().Setenv(cli.EnvSessionID, "")
+		h := startDaemon(func(control.Request) control.Response {
+			return control.Response{OK: true, Outcome: daemon.OutcomeOK}
+		})
+		var stdout strings.Builder
+
+		Expect(cli.RunWith(ctx, cli.TestEdges{Providers: namedToyTable},
+			[]string{"assign", "--from", "sess-1", "toy.test/a/b~n-1", "sess-2"}, nil, &stdout, io.Discard)).To(Succeed())
+
+		Expect(requests(h)).To(HaveLen(1))
+		Expect(requests(h)[0].Op).To(Equal(control.OpAssignFrom))
+		var body daemon.ThreadBody
+		Expect(json.Unmarshal(requests(h)[0].Body, &body)).To(Succeed())
+		Expect(body).To(Equal(daemon.ThreadBody{
+			Host: "toy.test", Repo: "a/b", Space: "notice", Ident: "n-1", Target: "sess-2", From: "sess-1",
+		}))
+		Expect(stdout.String()).To(Equal("assigned toy.test/a/b~n-1 to session sess-2\n"))
+	})
 })

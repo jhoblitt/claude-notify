@@ -44,8 +44,11 @@ var reachingCommands = map[string]reachingCommand{
 	"mute":        {args: []string{"mute", "octo/repo#1", "--session", "s1"}, op: control.OpMute},
 	"unmute":      {args: []string{"unmute", "octo/repo#1", "--session", "s1"}, op: control.OpUnmute},
 	"assign":      {args: []string{"assign", "octo/repo#1", "s2"}, op: control.OpAssign},
-	"monitor":     {args: []string{"monitor", "--replay", "0"}, op: control.OpMonitor},
-	"doctor":      {args: []string{"doctor"}, op: control.OpStatus},
+	"assign --from": {
+		args: []string{"assign", "octo/repo#1", "s2", "--from", "s1"}, op: control.OpAssignFrom,
+	},
+	"monitor": {args: []string{"monitor", "--replay", "0"}, op: control.OpMonitor},
+	"doctor":  {args: []string{"doctor"}, op: control.OpStatus},
 	"the session-start hook": {
 		args: []string{"hook", deliver.EventSessionStart}, stdin: `{"session_id":"s1"}`, op: control.OpHook,
 	},

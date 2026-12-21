@@ -14,7 +14,7 @@ claude-notify watch OWNER/REPO#N         # this session watches it; watchers nev
 claude-notify unsubscribe OWNER/REPO#N
 claude-notify mute OWNER/REPO#N          # the thread no longer wakes; its facts wait for the next turn
 claude-notify unmute OWNER/REPO#N        # let it wake again
-claude-notify assign OWNER/REPO#N SESSION   # move ownership to SESSION
+claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSION; --from FROM names it
 ```
 
 These run in any shell that can reach the control socket, which a sandboxed
@@ -30,6 +30,31 @@ naming any other session, are refused inside a session: they are for a
 person to run. That refusal is a guard against accidents, not a security
 control: any process running as you outside the sandbox can reach the
 control socket and the state files.
+
+`assign` moves one session's binding of a thread to SESSION as it is: its
+role, whether it is muted, how it was made (so `status` marks it as it did),
+its backport and committed records, and the wakes spent on the thread. When
+one session is bound to the thread, its binding moves; when several are,
+`--from FROM` names the one, and without it `assign` is refused with
+`daemon refused the request: several sessions are bound to the thread; name
+the one to move with --from SESSION (several_bound)`. With no session bound
+it is refused with `daemon refused the request: no session is bound to the
+thread (no_binding)`, and with `--from` naming a session not bound, with
+`daemon refused the request: the session is not bound to the thread
+(not_bound)`. Every binding SESSION already has to the thread, under any
+name, is replaced by the one moved, recording no opt-out, so a watcher's
+binding moved to a session subscribed to the thread makes that session a
+watcher. An inferred binding stays inferred, so it counts toward SESSION's
+`max-inferred-per-session` from then on, and no longer toward the session
+it moved from. Facts already waiting for SESSION about the thread under the
+name the moved binding holds stay queued; when that binding is muted or a
+watcher's, they no longer wake SESSION and wait for its next turn. Those
+waiting under another name of the thread, one SESSION is no longer bound
+by, are dropped before its next digest. The session it moved from is left
+no binding of the thread: one it held under another name is removed too,
+recording no opt-out. It is told that it is no longer bound to the thread,
+and the facts waiting for it about the thread are dropped. Naming as
+SESSION the session that holds the binding changes nothing.
 
 A binding for a session id that is not registered with the daemon is
 made, with a note: it takes effect when that session next runs a hook or

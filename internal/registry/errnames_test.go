@@ -45,10 +45,10 @@ var _ = Describe("an error the daemon logs", func() {
 			return s.Bind(binding("other", 1, registry.Subscriber))
 		}, registry.ErrOptedOut),
 		Entry("unbinding a session not bound", func() error { return s.Unbind("other", ref(1)) }, registry.ErrNotBound),
-		Entry("moving a thread to its owner", func() error { return s.Rebind(ref(1), "old", "old") }, registry.ErrInvalid),
-		Entry("moving a thread from a session that does not own it", func() error {
+		Entry("moving a binding to the session that holds it", func() error { return s.Rebind(ref(1), "old", "old") }, registry.ErrInvalid),
+		Entry("moving a binding from a session not bound", func() error {
 			return s.Rebind(ref(1), "other", "new")
-		}, registry.ErrNotOwner),
+		}, registry.ErrNotBound),
 		Entry("recording a record of a thread not bound", func() error {
 			return s.SetDelivered(hostileName, forge.ThreadRef{Host: "github.com", Repo: "o/" + hostileName, Number: 1}, fullDelivered())
 		}, registry.ErrNotBound),

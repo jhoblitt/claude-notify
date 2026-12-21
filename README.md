@@ -283,7 +283,7 @@ claude-notify watch OWNER/REPO#N         # this session watches it; watchers nev
 claude-notify unsubscribe OWNER/REPO#N
 claude-notify mute OWNER/REPO#N          # the thread no longer wakes; its facts wait for the next turn
 claude-notify unmute OWNER/REPO#N        # let it wake again
-claude-notify assign OWNER/REPO#N SESSION   # make SESSION the owner; run it outside any session
+claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSION (--from FROM when several are bound); run it outside any session
 ```
 
 A thread can also be named by its URL. In a session's shell, a command acts

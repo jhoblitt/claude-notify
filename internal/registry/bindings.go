@@ -7,6 +7,7 @@ import (
 	"math"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
@@ -388,38 +389,70 @@ func (s *Store) OptedOut(t forge.ThreadRef) bool {
 	return s.bindings.optedOut(t)
 }
 
-// Rebind moves t's subscriber binding from session from to session to. It fails
-// unless from is subscribed to t. The moved binding is made by a command and
-// unmuted; a watcher binding to already has is replaced, keeping its
-// delivered record, and from's delivered record for t is dropped. If the
-// bindings are saved but the state is not, the error says so and the move
-// stands.
+// sameNode reports whether a and b bind the same subject: the same node id
+// on the same host, compared without case, whatever name each holds it by.
+func sameNode(a, b *Binding) bool {
+	return a.NodeID == b.NodeID && strings.EqualFold(a.Thread.Host, b.Thread.Host)
+}
+
+// Rebind moves session from's binding of t to session to as it is: its
+// role, mute, origin, basis and records. It fails with ErrNotBound unless
+// from is bound to t under that name. Every other binding either session
+// has of the same node, under any name and in either role, is removed
+// without recording an opt-out, so from is left no binding of the node; so
+// is a binding to holds under t of another node, and its delivered record
+// with it. to's delivered record of the node is kept, under t when it was
+// under another name; from's delivered records of the node are dropped. If
+// the bindings are saved but the state is not, the error says so and the
+// move stands.
 func (s *Store) Rebind(t forge.ThreadRef, from, to string) error {
 	if !validSessionID(to) || to == from {
-		return fmt.Errorf("moving a thread: %w", ErrInvalid)
+		return fmt.Errorf("moving a binding: %w", ErrInvalid)
 	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	doc := s.bindings.clone()
-	i := doc.subscriber(t)
-	if i < 0 || doc.Bindings[i].Session != from {
-		return fmt.Errorf("moving a thread: %w", ErrNotOwner)
+	i := doc.find(from, t)
+	if i < 0 {
+		return fmt.Errorf("moving a binding: %w", ErrNotBound)
 	}
-	watcher := doc.find(to, t)
-	doc.Bindings[i].Session = to
-	doc.Bindings[i].Origin = OriginCommand
-	doc.Bindings[i].Muted = false
-	if watcher >= 0 {
-		doc.Bindings = slices.Delete(doc.Bindings, watcher, watcher+1)
+	moved := doc.Bindings[i]
+	delivered := maps.Clone(s.delivered)
+	kept := deliveredKey{to, t}
+	var replaced []forge.ThreadRef
+	doc.Bindings = slices.DeleteFunc(doc.Bindings, func(b Binding) bool {
+		switch {
+		case b.Session == to && b.Thread == t && !sameNode(&b, &moved):
+			delete(delivered, kept)
+			return true
+		case !sameNode(&b, &moved):
+			return false
+		case b.Session == from:
+			delete(delivered, deliveredKey{from, b.Thread})
+			return b.Thread != t
+		case b.Session == to:
+			replaced = append(replaced, b.Thread)
+			return true
+		}
+		return false
+	})
+	for _, name := range replaced {
+		old := deliveredKey{to, name}
+		if rec, ok := delivered[old]; ok && name != t {
+			if _, has := delivered[kept]; !has {
+				delivered[kept] = rec
+			}
+			delete(delivered, old)
+		}
 	}
+	moved.Session = to
+	doc.Bindings[doc.find(from, t)] = moved
 	written, err := s.saveBindings(doc)
 	if !written {
 		return err
 	}
-	delivered := maps.Clone(s.delivered)
-	delete(delivered, deliveredKey{from, t})
 	return errors.Join(err, s.followBindings(delivered, s.pending))
 }
 

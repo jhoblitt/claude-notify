@@ -57,8 +57,8 @@ session's next hook registers it as before, whatever the file held. A
 `/clear` in a session while the daemon is down, or before its kept
 registration is confirmed, leaves the old session's bindings under its old
 id: `status` shows that id as `not registered
-(bindings can be moved with assign)`, and `claude-notify assign` moves each
-thread to the new id. A file
+(bindings can be moved with assign)`, and `claude-notify assign REF NEW
+--from OLD` moves each binding to the new id. A file
 that is not a regular file of yours with mode 0600, in a directory of yours
 that no one else may enter, or that does not read as this version's, is
 removed with the warning `session registrations file did not load; removed`,
@@ -221,8 +221,8 @@ session, and `opt_outs`. A binding holds its `thread`, as below; the
 thread's `node_id` and `repo_id` on its host and its `kind`; `own`, whether
 the account opened it; its `session`; its `role`, `subscriber` for the
 binding a change can wake and `watcher` for one it never wakes; `muted`;
-`origin`, how the binding was made: `command` (`subscribe`, `watch` or
-`assign`), `creation` (a session's tool created the thread), `transcript`
+`origin`, how the binding was made: `command` (`subscribe` or `watch`;
+`assign` keeps the origin of the binding it moves), `creation` (a session's tool created the thread), `transcript`
 (the session's transcript links it), `committed` (the account committed to
 it from the session's working directory), `backport`, or `fork` (made from
 a private fork, which no host of this release reports), and left out when
@@ -251,11 +251,12 @@ write: the next start goes on from what `state.yaml` held then, the records
 and what the daemon had learned with them, so a thread that changed since
 is read again and one that did not is not, a fact made since is made again,
 and one delivered since may be delivered a second time. No fact
-is lost but one: the change of owner an `assign` tells the former owner is
-made by nothing that is read again, so it is written before `assign`
-answers, and a crash between the `assign`'s rebinding and that write loses
-it. When it cannot be written, `assign` fails with `binding changed; the
-former owner could not be told`.
+is lost but one: the binding change an `assign` tells the session it moved
+from is made by nothing that is read again, so it is written before
+`assign` answers, and a crash between the `assign`'s move and that write
+loses it. When it cannot be written, the binding still moves and `assign`
+prints `assigned REF to session SESSION; the session it moved from could not
+be told`.
 
 What the daemon learned while it ran is kept in `state.yaml` with the
 records, so that a stop and a start lose none of it:
@@ -456,6 +457,17 @@ new command binding an issue, `subscribe` or `watch`, with `daemon refused
 the request: the daemon could not read the request (bad_body)`, while
 `unsubscribe`, `mute`, `unmute` and `assign` act on an issue binding it
 already holds.
+
+Until the daemon is restarted on this release, an earlier release's daemon
+refuses `assign --from` with `daemon refused the request: the daemon does
+not know the request (unknown_op)`, and moves nothing; `assign` without
+`--from` moves the binding that daemon holds as the one a change wakes, as
+that release did; when no binding of the thread is one a change wakes, it
+is refused and moves nothing, and a watcher's binding moves once the
+daemon is restarted on this release. An earlier release's `claude-notify` run against this
+release's daemon has no `--from`: its `assign` of a thread several sessions
+are bound to prints `daemon refused the request: several_bound`, and of a
+thread no session is bound to, `daemon refused the request: no_binding`.
 
 A `bindings.yaml` at version 3, as earlier releases wrote it, is read with
 the keys and rules version 3 had: `role: owner` is the role this version

@@ -31,7 +31,6 @@ const lockFile = "lock"
 var (
 	ErrInvalid      = errors.New("invalid argument")
 	ErrOwned        = errors.New("thread already has an owner")
-	ErrNotOwner     = errors.New("session is not the thread's owner")
 	ErrNotBound     = errors.New("session is not bound to the thread")
 	ErrSessionInUse = errors.New("session already has records")
 	ErrOptedOut     = errors.New("thread has an opt-out")
