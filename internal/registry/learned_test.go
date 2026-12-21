@@ -514,6 +514,7 @@ var _ = Describe("what the daemon learned, in state.yaml", func() {
 			facts := []differ.Fact{generated[differ.Fact](g), generated[differ.Fact](g)}
 			for j := range facts {
 				facts[j].Actor.BotUnknown = false
+				facts[j].Thread.Ident = "" // no file holds a thread's identifier yet
 			}
 			dg := []registry.OpenDigest{{
 				Token: g.nonEmpty(), Via: g.next(), State: g.next(), At: generated[time.Time](g),

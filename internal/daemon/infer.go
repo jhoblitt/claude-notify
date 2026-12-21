@@ -100,19 +100,21 @@ func newInference() inference {
 type retry struct{ fails, next int }
 
 // refKey is a transcript's reference as inference remembers it, host and
-// repository case-folded as GitHub compares them, space and number exact.
+// repository case-folded as GitHub compares them, space, number and
+// identifier exact.
 type refKey struct {
 	host, repo, space string
 	number            int
+	ident             string
 }
 
 func keyOf(r forge.ThreadRef) refKey {
-	return refKey{strings.ToLower(r.Host), strings.ToLower(r.Repo), r.Space, r.Number}
+	return refKey{strings.ToLower(r.Host), strings.ToLower(r.Repo), r.Space, r.Number, r.Ident}
 }
 
 func compareKeys(a, b refKey) int {
 	return cmp.Or(strings.Compare(a.host, b.host), strings.Compare(a.repo, b.repo),
-		strings.Compare(a.space, b.space), cmp.Compare(a.number, b.number))
+		strings.Compare(a.space, b.space), cmp.Compare(a.number, b.number), strings.Compare(a.ident, b.ident))
 }
 
 // claimant is a registered session that created or links a pull request.
@@ -434,12 +436,11 @@ func (d *Daemon) warnOnce(key string) bool {
 	return true
 }
 
-// ownedByName reports whether a binding names t, comparing host and
-// repository without case and space exactly, as its owner.
+// ownedByName reports whether a binding names t (forge.SameThread) as its
+// owner.
 func ownedByName(bs []registry.Binding, t forge.ThreadRef) bool {
 	return slices.ContainsFunc(bs, func(b registry.Binding) bool {
-		return b.Role == registry.Owner && b.Thread.Number == t.Number && b.Thread.Space == t.Space &&
-			strings.EqualFold(b.Thread.Repo, t.Repo) && strings.EqualFold(b.Thread.Host, t.Host)
+		return b.Role == registry.Owner && forge.SameThread(b.Thread, t)
 	})
 }
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -158,14 +157,15 @@ func openState(decl *forge.Declaration, v string) bool {
 }
 
 // threadName renders t with every part the provider named reduced, as a
-// digest shows it, and its space's sigil; "#" on a host not in the table
-// or in a space its declaration does not declare.
+// digest shows it, then its declaration's Tail of it; a host not in the
+// table has the unconfigured declaration.
 func (d *Daemon) threadName(t forge.ThreadRef) string {
-	sigil := "#"
+	var decl *forge.Declaration
 	if h := d.host(t.Host); h != nil {
-		if sp, ok := h.decl.SpaceOf(t.Space); ok {
-			sigil = sp.Sigil
-		}
+		decl = &h.decl
+	} else {
+		unconfigured := forge.Unconfigured()
+		decl = &unconfigured
 	}
-	return digest.Reduce(t.Host, maxNameLen) + "/" + digest.Reduce(t.Repo, maxNameLen) + sigil + strconv.Itoa(t.Number)
+	return digest.Reduce(t.Host, maxNameLen) + "/" + digest.Reduce(t.Repo, maxNameLen) + decl.Tail(t)
 }

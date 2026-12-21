@@ -330,7 +330,10 @@ func (c *client) thread(ctx context.Context, d *forge.Detection) string {
 		return "Detection.Ref.Repo"
 	case !c.spaceFits(d.Kind, d.Ref.Space):
 		return "Detection.Ref.Space"
-	case !inRange(d.Ref.Number):
+	case !c.decl.WellFormed(d.Ref):
+		if sp, _ := c.decl.SpaceOf(d.Ref.Space); sp.Named {
+			return "Detection.Ref.Ident"
+		}
 		return "Detection.Ref.Number"
 	case !forge.ValidCommit(d.HeadOID):
 		return "Detection.HeadOID"
@@ -360,7 +363,8 @@ func (c *client) thread(ctx context.Context, d *forge.Detection) string {
 	return ""
 }
 
-// inRange reports whether n is a number a subject can have.
+// inRange reports whether n is a number a derived subject, always a
+// change and so numbered, can have.
 func inRange(n int) bool { return n >= 1 && n <= math.MaxInt32 }
 
 // optional accepts "", forge.Unknown and the values of set.
@@ -578,6 +582,8 @@ func (c *client) derivedFault(f forge.Derived, asked map[string]bool, account st
 		return "Derived.Ref.Repo"
 	case f.Ref.Space != change.Space:
 		return "Derived.Ref.Space"
+	case f.Ref.Ident != "":
+		return "Derived.Ref.Ident"
 	case !inRange(f.Ref.Number) || !inRange(f.Of) || f.Ref.Number == f.Of:
 		return "Derived.Of"
 	case !forge.ValidID(f.NodeID):

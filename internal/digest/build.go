@@ -287,21 +287,17 @@ func (r *renderer) header() string {
 	e, d := r.entry, &r.words.decl
 	b := e.Binding
 	path := reducePath(b.Thread.Repo, d.MaxPath)
-	sigil := "#"
-	if sp, ok := d.SpaceOf(b.Thread.Space); ok {
-		sigil = sp.Sigil
-	}
 	if e.Unbound {
-		if b.Thread.Number <= 0 {
+		if !b.Thread.Known() {
 			return path + ", thread number unknown " + noLongerBound
 		}
-		return path + sigil + strconv.Itoa(b.Thread.Number) + " " + noLongerBound
+		return path + d.Tail(b.Thread) + " " + noLongerBound
 	}
 	kind := d.KindOf(b.Kind)
 	part := kind.Noun + " you did not open"
 	switch {
 	case b.IsBackport() && d.Derived != nil:
-		part = derivedPart(d.Derived, sigil, b)
+		part = derivedPart(d.Derived, d.SigilOf(b.Thread.Space), b)
 	case b.Own:
 		part = kind.Noun + " you opened"
 	case b.IsCommitted():
@@ -317,17 +313,16 @@ func (r *renderer) header() string {
 	if b.Muted {
 		part += "; muted"
 	}
-	if b.Thread.Number <= 0 {
+	if !b.Thread.Known() {
 		return path + ", thread number unknown (" + part + ")\n  No link: the thread number is unknown.\n"
 	}
-	n := strconv.Itoa(b.Thread.Number)
-	head := path + sigil + n + " (" + part + ")\n"
+	head := path + d.Tail(b.Thread) + " (" + part + ")\n"
 	linkPath := d.LinkPathOf(b.Kind, b.Thread.Space)
 	// Only the unconfigured declaration has a kind with no link path.
 	if linkPath == "" || !forge.ValidWeb(r.words.web) {
 		return head + "  No link: the host is not configured.\n"
 	}
-	return head + "  " + r.words.web + "/" + path + "/" + linkPath + "/" + n + "\n"
+	return head + "  " + r.words.web + "/" + path + "/" + linkPath + "/" + b.Thread.Subject() + "\n"
 }
 
 var (

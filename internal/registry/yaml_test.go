@@ -481,6 +481,7 @@ bindings:
 				for j := range facts {
 					facts[j] = generated[differ.Fact](g)
 					facts[j].Actor.BotUnknown = false // held in memory only
+					facts[j].Thread.Ident = ""        // no file holds a thread's identifier yet
 				}
 				pending["p-"+strconv.Itoa(k)] = facts
 			}

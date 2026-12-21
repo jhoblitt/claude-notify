@@ -117,6 +117,72 @@ var _ = Describe("Provider", func() {
 		Entry("a number of zero", forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "change", Number: 0}, false),
 	)
 
+	Describe("once amended with a named space of sigil ~", func() {
+		BeforeEach(func() {
+			p.Amend(func(d *forge.Declaration) {
+				d.Spaces = append(d.Spaces, forge.Space{Name: "notice", Sigil: "~", Named: true})
+			})
+		})
+
+		DescribeTable("Recognize reads an identifier in it",
+			func(s string, want forge.ThreadRef) {
+				got, ok := p.Recognize(s, []forge.Host{host})
+
+				Expect(ok).To(Equal(want != forge.ThreadRef{}), "ref %q", s)
+				Expect(got).To(Equal(want), "ref %q", s)
+			},
+			Entry("an identifier", "toy.test/a/b/c~n-1",
+				forge.ThreadRef{Host: "toy.test", Repo: "a/b/c", Space: "notice", Ident: "n-1"}),
+			Entry("an identifier of digits alone", "toy.test/a/b~1",
+				forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "notice", Ident: "1"}),
+			Entry("a ticket, as before", "toy.test/a/b#4",
+				forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "issue", Number: 4}),
+			Entry("an identifier with an underscore", "toy.test/a/b~n_1", forge.ThreadRef{}),
+			Entry("no identifier", "toy.test/a/b~", forge.ThreadRef{}),
+			Entry("a one-segment path", "toy.test/a~n-1", forge.ThreadRef{}),
+			Entry("another host", "toy2.test/a/b~n-1", forge.ThreadRef{}),
+		)
+
+		DescribeTable("ValidRef",
+			func(ref forge.ThreadRef, want bool) {
+				Expect(p.ValidRef(ref)).To(Equal(want), "ref %+v", ref)
+			},
+			Entry("an identifier in it", forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "notice", Ident: "n-1"}, true),
+			Entry("a number in it", forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "notice", Number: 1}, false),
+			Entry("both in it", forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "notice", Number: 1, Ident: "n-1"}, false),
+			Entry("an identifier of the wrong form", forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "notice", Ident: "a b"}, false),
+			Entry("an identifier in a numbered space",
+				forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "change", Number: 1, Ident: "n-1"}, false),
+		)
+
+		It("tells a detection put in it from another of the same path at Resolve", func(ctx SpecContext) {
+			r := p.Reader("toy.test")
+			one := forge.Detection{Ref: forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "notice", Ident: "n-1"}, NodeID: "N1"}
+			two := one
+			two.Ref.Ident, two.NodeID = "n-2", "N2"
+			r.Put(one, forge.Content{})
+			r.Put(two, forge.Content{})
+
+			Expect(r.Resolve(ctx, two.Ref)).To(Equal(two))
+			Expect(r.Resolve(ctx, one.Ref)).To(Equal(one))
+		})
+
+		It("writes an identifier in a call's reference", func(ctx SpecContext) {
+			r := p.Reader("toy.test")
+
+			_, err := r.OriginalBy(ctx, forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "notice", Ident: "n-1"}, "me")
+
+			Expect(err).To(MatchError(forge.ErrNotFound))
+			Expect(r.Calls()).To(ContainElement("OriginalBy:toy.test/a/b~n-1@me"))
+		})
+	})
+
+	It("refuses an identifier while no amendment declares a named space", func() {
+		Expect(p.ValidRef(forge.ThreadRef{Host: "toy.test", Repo: "a/b", Space: "notice", Ident: "n-1"})).To(BeFalse())
+		_, ok := p.Recognize("toy.test/a/b~n-1", []forge.Host{host})
+		Expect(ok).To(BeFalse())
+	})
+
 	It("puts every path in one group, in order", func() {
 		Expect(p.DerivedGroups([]string{"b/b", "a/a"})).To(Equal([][]string{{"b/b", "a/a"}}))
 		Expect(p.DerivedGroups(nil)).To(BeEmpty())

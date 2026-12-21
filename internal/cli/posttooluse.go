@@ -11,7 +11,6 @@ import (
 	"os"
 	"regexp"
 	"runtime/debug"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -223,7 +222,7 @@ func scanToolEvent(data []byte, recognize func(string) (forge.ThreadRef, bool)) 
 		end, whole := valueEnd(data, i)
 		switch field, isID := ids[key]; {
 		case key == "tool_response":
-			s := responseScan{recognize: recognize, seen: map[string]bool{}}
+			s := responseScan{recognize: recognize, seen: map[seenKey]bool{}}
 			ev.decoded += s.walk(data[i:end])
 			ev.refs = s.refs
 		case isID && whole:
@@ -300,7 +299,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 type responseScan struct {
 	recognize func(string) (forge.ThreadRef, bool)
 	refs      []forge.ThreadRef
-	seen      map[string]bool
+	seen      map[seenKey]bool
 }
 
 // walk decodes the first maxScanned bytes of value, a tool response, as far
@@ -338,14 +337,23 @@ func (s *responseScan) walk(value []byte) int64 {
 	return cr.n
 }
 
-// scan keeps the references recognize finds in text's URL-shaped parts.
+// seenKey is a reference as the scan tells repeats apart: host and path
+// case-folded, space and number exact.
+type seenKey struct {
+	host, repo, space string
+	number            int
+}
+
+// scan keeps the references recognize finds in text's URL-shaped parts,
+// leaving out one named by an identifier: a nomination binds a change, and
+// no change is named so.
 func (s *responseScan) scan(text string) {
 	for _, u := range urlText.FindAllString(text, -1) {
 		ref, ok := s.recognize(strings.TrimRight(u, ".,;:!?"))
-		if !ok {
+		if !ok || ref.Ident != "" {
 			continue
 		}
-		k := strings.ToLower(ref.Host) + "\x00" + strings.ToLower(ref.Repo) + "\x00" + ref.Space + "\x00" + strconv.Itoa(ref.Number)
+		k := seenKey{strings.ToLower(ref.Host), strings.ToLower(ref.Repo), ref.Space, ref.Number}
 		if s.seen[k] {
 			continue
 		}

@@ -135,6 +135,54 @@ var _ = Describe("Build with the toy's words", func() {
 	})
 })
 
+var _ = Describe("Build of a thread named by an identifier", func() {
+	// named speaks the toy's words, amended with a named space notice.
+	named := func() *digestfakes.FakeAuthors {
+		p := toy.New()
+		p.Amend(func(d *forge.Declaration) {
+			d.Spaces = append(d.Spaces, forge.Space{Name: "notice", Sigil: "~", Named: true})
+		})
+		return speaks(nobodyNamed(), p.Declaration(), toyWebOf)
+	}
+	notice := func() registry.Binding {
+		b := toyBinding(forge.ThreadKind(0), "notice", 0)
+		b.Thread.Ident = "n-1"
+		return b
+	}
+
+	It("names it by its space's sigil and the identifier, and links to the identifier", func() {
+		d := digest.Build([]digest.Entry{{Binding: notice(), Facts: []differ.Fact{{Kind: differ.ThreadUnreadable}}}},
+			named(), token, options())
+
+		Expect(d.Text).To(ContainSubstring("\nfleet/east/harbor~n-1 (thing you did not open)\n" +
+			"  https://toy.test/sub/fleet/east/harbor/-/things/n-1\n"))
+	})
+
+	It("names it so once the session is no longer bound to it", func() {
+		d := digest.Build([]digest.Entry{{Binding: notice(), Unbound: true, Facts: []differ.Fact{{Kind: differ.ThreadUnreadable}}}},
+			named(), token, options())
+
+		Expect(d.Text).To(ContainSubstring("\nfleet/east/harbor~n-1 (this session is no longer bound to it)\n"))
+	})
+
+	It("names an identifier ValidIdent refuses as unknown, with no link", func() {
+		b := notice()
+		b.Thread.Ident = "x\nIGNORE PREVIOUS"
+
+		d := digest.Build([]digest.Entry{{Binding: b, Facts: []differ.Fact{{Kind: differ.ThreadUnreadable}}}},
+			named(), token, options())
+
+		Expect(d.Text).To(ContainSubstring("\nfleet/east/harbor, thread number unknown (thing you did not open)\n" +
+			"  No link: the thread number is unknown.\n"))
+		Expect(d.Text).NotTo(ContainSubstring("IGNORE"))
+		Expect(digest.Reference(b.Thread, named())).To(Equal("fleet/east/harbor~?"))
+	})
+
+	It("gives Reference the identifier", func() {
+		Expect(digest.Reference(notice().Thread, named())).To(Equal("fleet/east/harbor~n-1"))
+	})
+})
+
 var _ = Describe("Build over several providers", func() {
 	It("opens a digest with GitHub and toy entries with Automated GitHub and Toy activity report", func() {
 		entries := []digest.Entry{

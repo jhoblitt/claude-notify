@@ -1,8 +1,6 @@
 package digest
 
 import (
-	"strconv"
-
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
@@ -24,17 +22,12 @@ func Line(e Entry, i int, authors Authors) (line string, ok bool) {
 }
 
 // Reference renders t as a digest's header names it: its path reduced under
-// its host's cap, its space's sigil, '#' where none is declared, and its
-// number, or '?' for a number that is not known.
+// its host's cap, then its space's sigil, '#' where none is declared, and
+// its identifier or number, or '?' for a subject that is not known.
 func Reference(t forge.ThreadRef, authors Authors) string {
 	d := wordingOf(authors, t.Host).decl
-	sigil := "#"
-	if sp, ok := d.SpaceOf(t.Space); ok {
-		sigil = sp.Sigil
+	if !t.Known() {
+		return reducePath(t.Repo, d.MaxPath) + d.SigilOf(t.Space) + "?"
 	}
-	n := "?"
-	if t.Number > 0 {
-		n = strconv.Itoa(t.Number)
-	}
-	return reducePath(t.Repo, d.MaxPath) + sigil + n
+	return reducePath(t.Repo, d.MaxPath) + d.Tail(t)
 }

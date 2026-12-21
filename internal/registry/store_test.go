@@ -238,6 +238,8 @@ var _ = Describe("Store", func() {
 		d := filled[differ.Delivered](&n)
 		f := filled[differ.Fact](&n)
 		f.Actor.BotUnknown = false // held in memory only, as the next spec shows
+		// No file holds a thread's identifier yet.
+		b.Thread.Ident, f.Thread.Ident = "", ""
 		s := open(dir)
 		Expect(s.Bind(b)).To(Succeed())
 		Expect(s.SetDelivered(b.Session, b.Thread, d)).To(Succeed())

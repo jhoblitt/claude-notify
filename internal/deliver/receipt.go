@@ -216,7 +216,7 @@ func (d *Deliverer) onStart(ctx context.Context, e HookEvent, s *sessionState, n
 
 func (s *sessionState) levelWaiting(t forge.ThreadRef) bool {
 	return slices.ContainsFunc(s.queue, func(e queued) bool {
-		return e.waiting() && e.fact.Kind == differ.LevelStated && sameThread(e.fact.Thread, t)
+		return e.waiting() && e.fact.Kind == differ.LevelStated && forge.SameThread(e.fact.Thread, t)
 	})
 }
 
