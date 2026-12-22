@@ -23,6 +23,10 @@ import (
 // named by its GHSA id.
 const AdvisorySpace = "advisory"
 
+// AdvisoryCollaborator is the standing of a comment's author whom the
+// advisory names as its creator or as a collaborating user.
+const AdvisoryCollaborator = "ADVISORY_COLLABORATOR"
+
 // ghsaPattern is a GHSA id in any case: GHSA and three groups of four
 // characters of GitHub's alphabet.
 var ghsaPattern = regexp.MustCompile(`^(?i)ghsa(-[23456789cfghjmpqrvwx]{4}){3}$`)
@@ -590,8 +594,10 @@ func fingerprint(comments []advisoryComment) string {
 
 // advisoryContent answers Content of the advisory d names, with no
 // request, from what Detect last read of it: its last window comments,
-// oldest first, and how many were read. An advisory Detect holds no whole
-// read of is forge.ErrDeferred.
+// oldest first, each author's standing judged against the advisory as last
+// read, so a page a 304 kept follows a change in its collaborators, and how
+// many were read. An advisory Detect holds no whole read of is
+// forge.ErrDeferred.
 func (c *Client) advisoryContent(d forge.Detection, window int) (forge.Content, error) {
 	c.mu.Lock()
 	r := c.advisories[d.NodeID]
@@ -607,21 +613,38 @@ func (c *Client) advisoryContent(d forge.Detection, window int) (forge.Content, 
 		Overflow: len(comments) > window,
 	}
 	for _, cm := range shown {
-		out.Items = append(out.Items, cm.item(r.viewer))
+		out.Items = append(out.Items, cm.item(r.viewer, &r.advisory))
 	}
 	slices.SortStableFunc(out.Items, func(a, b forge.Item) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	return out, nil
 }
 
-// item is cm as a comment item: edited when updated after it was created.
-func (cm advisoryComment) item(viewer string) forge.Item {
+// item is cm, a comment on a, as a comment item: its author's standing
+// AdvisoryCollaborator when a names them as its creator or a collaborating
+// user, else their association; edited when updated after it was created.
+func (cm advisoryComment) item(viewer string, a *advisory) forge.Item {
 	it := forge.Item{ID: strconv.FormatInt(cm.ID, 10), Kind: forge.Comment, CreatedAt: cm.CreatedAt}
-	if cm.User != nil {
-		it.Actor = forge.Actor{Login: cm.User.Login, IsViewer: strings.EqualFold(cm.User.Login, viewer), IsBot: cm.User.Type == "Bot"}
-	}
 	it.Actor.Standing = known(cm.AuthorAssociation, Associations)
+	if cm.User != nil {
+		it.Actor.Login, it.Actor.IsViewer, it.Actor.IsBot = cm.User.Login, strings.EqualFold(cm.User.Login, viewer), cm.User.Type == "Bot"
+		if a.collaborates(cm.User.Login) {
+			it.Actor.Standing = AdvisoryCollaborator
+		}
+	}
 	if cm.UpdatedAt.After(cm.CreatedAt) {
 		it.EditedAt = cm.UpdatedAt
 	}
 	return it
+}
+
+// collaborates reports whether login, compared without regard to case, is
+// a's creator's or one of its collaborating users'.
+func (a *advisory) collaborates(login string) bool {
+	if login == "" {
+		return false
+	}
+	if a.Author != nil && strings.EqualFold(a.Author.Login, login) {
+		return true
+	}
+	return slices.ContainsFunc(a.CollaboratingUsers, func(u advisoryUser) bool { return strings.EqualFold(u.Login, login) })
 }

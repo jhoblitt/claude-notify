@@ -137,7 +137,8 @@ const referenceRule = "Pass a reference only in one of these shapes, each ending
 	"on github.com, `https://github.com/OWNER/REPO/pull/N`, `https://github.com/OWNER/REPO/issues/N` or " +
 	"`OWNER/REPO#N`, or for a security advisory, GHSA-ID being `GHSA` and three groups of four characters of " +
 	"`23456789cfghjmpqrvwx`, joined by `-`, in upper or lower case, " +
-	"`https://github.com/OWNER/REPO/security/advisories/GHSA-ID` or `OWNER/REPO#GHSA-ID`; " +
+	"`https://github.com/OWNER/REPO/security/advisories/GHSA-ID`, `OWNER/REPO#GHSA-ID`, or `GHSA-ID` alone when a " +
+	"thread bound on github.com is in its private fork; " +
 	"on a GitLab host, WEB being the host's web base (its `web`, by default `https://` and its name) and HOST " +
 	"its name in the `hosts` block, `WEB/PATH/-/merge_requests/N`, `WEB/PATH/-/issues/N`, " +
 	"`WEB/PATH/-/issues/incident/N`, `WEB/PATH/-/work_items/N`, `HOST/PATH!N`, `HOST/PATH#N`, or `PATH!N` " +
@@ -244,6 +245,17 @@ func committedSentence() string {
 		"threads, though you did not open them; a digest calls the latter " +
 		code(part(digest.Entry{Binding: b})) + "."
 }
+
+// advisoryWaking is the reference's rule on what can wake a session
+// subscribed to a security advisory.
+const advisoryWaking = "Every state change of a security advisory, publication and withdrawal included, can wake " +
+	"a session subscribed to it, and so can a comment by one of the advisory's collaborators, its creator included."
+
+// bareIDOrder is the reference's rule on where, in one command, an
+// advisory's id alone goes.
+const bareIDOrder = "A command completes `GHSA-ID` alone only from the threads bound when it reaches that " +
+	"reference, so in one `subscribe` or `watch` give the reference of a thread in the advisory's private fork " +
+	"before it, in one `unsubscribe` after it, or name the advisory with its repository."
 
 // noteRequest is the reference's sentence on what the standing note is,
 // which commands.md renders before quoting the note.
@@ -433,6 +445,7 @@ var _ = Describe("the plugin's skill", func() {
 				"`claude-notify watch -- REF...` to follow them without being woken."),
 		Entry("a reference is passed only in a stated shape and character set, quoted, after --", "binding.md",
 			referenceRule),
+		Entry("where an advisory's id alone goes in one command", "advisories.md", bareIDOrder),
 		Entry("the rule that recognizes the standing note", "install.md", noteRecognition),
 		Entry("the commands run outside the sandbox", "binding.md",
 			"The commands reach the daemon through its control socket, which a sandboxed shell cannot reach: run them "+
@@ -450,6 +463,7 @@ var _ = Describe("the plugin's skill", func() {
 			"`assign`, and a binding command naming any other session, are refused inside a session: they are for a "+
 				"person to run."),
 		Entry("that a watcher is never woken", "waking.md", "A watcher is never woken."),
+		Entry("what can wake a session on a security advisory", "advisories.md", advisoryWaking),
 		Entry("what a digest carries from a forge", "waking.md",
 			"A digest's sentences are fixed, and it never relays text anyone wrote on GitHub or GitLab.",
 			"From either it carries only numbers, values from closed vocabularies such as a CI state or a review "+
@@ -490,7 +504,7 @@ var _ = Describe("the plugin's skill", func() {
 				return control.Response{OK: true, Outcome: daemon.OutcomeOK}
 			})
 			shapes := referenceShape.FindAllStringSubmatch(referenceRule, -1)
-			Expect(shapes).To(HaveLen(12))
+			Expect(shapes).To(HaveLen(13))
 			args := []string{"subscribe", "--"}
 			for _, m := range shapes {
 				ref := strings.NewReplacer("GHSA-ID", "GHSA-2c3m-9v4x-q7rw", "OWNER", "o", "REPO", "r", "WEB", web,

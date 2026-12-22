@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -759,5 +761,267 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 			Expect(stdout.String()).To(MatchRegexp(`(?m)^fail control socket: `))
 			Expect(stdout.String()).NotTo(ContainSubstring("budget"))
 		})
+	})
+})
+
+// The advisories lines doctor prints, as commands.md quotes them.
+const (
+	// accessAdvice ends the could-not-be-read line after a reason an access
+	// failure gives.
+	accessAdvice = "; GitHub documents that reading them takes a classic token with repo, which can also write, " +
+		"or repository_advisories:read, or a fine-grained token with read access to them, and an account that " +
+		"administers the repository, is its security manager or collaborates on the advisory"
+	unreadAdvisories     = "warn advisories: 1 of 2 bound advisories could not be read (status 403)" + accessAdvice + "\n"
+	unreadAdvisoriesBare = "warn advisories: 1 of 2 bound advisories could not be read (other)\n"
+	shortAdvisories      = "warn advisories: 1 of 2 bound advisories show fewer comments than they count; the token " +
+		"may not see unpublished comments\n"
+	// noAdvisoryScope is what the token scopes line says, while an advisory
+	// is bound, of a token that holds no scope reading advisories.
+	noAdvisoryScope = "cannot read unpublished security advisories: GitHub documents that a classic token needs " +
+		"repo, which can also write, or repository_advisories:read\n"
+	advisoryNonReader = "warn token scopes: " + noAdvisoryScope
+	todaysReadOnly    = "ok   token scopes: read-only\n"
+)
+
+// advisoryWriter is the token scopes line for a token that can write, with
+// scopes, and reads advisories, while an advisory is bound.
+func advisoryWriter(scopes string) string {
+	return "warn token scopes: can write (" + scopes + "); claude-notify only reads, but has been tried only " +
+		"with a classic token with repo: GitHub documents reading unpublished security advisories with " +
+		"repository_advisories:read or with a fine-grained token's read access to them, neither of which writes, " +
+		"and that a caller without write access to an unpublished advisory is shown none of its comments\n"
+}
+
+// writerNonReader is the token scopes line for a token that can write, with
+// scopes, and reads no advisory, while an advisory is bound.
+func writerNonReader(scopes string) string {
+	return "warn token scopes: can write (" + scopes + "), though claude-notify only reads, and " + noAdvisoryScope
+}
+
+// todaysWriter is the token scopes line for a token that can write, with
+// scopes, while no advisory is bound.
+func todaysWriter(scopes string) string {
+	return "warn token scopes: can write (" + scopes + "); claude-notify only reads, a read-only token is enough\n"
+}
+
+// advisoryBudgetReset is when the budget the daemon serves to the advisories'
+// doctor specs resets.
+var advisoryBudgetReset = time.Date(2026, 12, 9, 11, 0, 0, 0, time.UTC)
+
+var _ = Describe("doctor with security advisories bound", func() {
+	var (
+		stdout   bytes.Buffer
+		settings string
+	)
+
+	// serveHosts has the daemon answer status with hosts, a budget read and
+	// a live listing of two sessions.
+	serveHosts := func(hosts ...daemon.HostStatus) {
+		GinkgoHelper()
+		raw, err := json.Marshal(daemon.StatusResult{
+			Sweep: daemon.SweepStatus{Outcome: daemon.SweepOK, BudgetRemaining: 4000, BudgetResetAt: advisoryBudgetReset},
+			Live:  daemon.LiveStatus{Read: true, Interactive: 2},
+			Hosts: hosts,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		startDaemon(func(control.Request) control.Response {
+			return control.Response{OK: true, Outcome: daemon.OutcomeOK, Body: raw}
+		})
+	}
+	onGitHub := func(kinds ...daemon.KindStatus) daemon.HostStatus {
+		return daemon.HostStatus{
+			Host: "github.com", Provider: "github", Account: "octo-cat", Available: true, Outcome: daemon.SweepOK,
+			BudgetRemaining: 4000, BudgetResetAt: advisoryBudgetReset, Kinds: kinds,
+		}
+	}
+	advisories := func(ks daemon.KindStatus) daemon.KindStatus {
+		ks.Kind = int(forge.Advisory)
+		return ks
+	}
+	// doctor runs doctor over a GitHub that reports scopes for the token, or
+	// none when scopes is nil, and returns what it printed.
+	doctor := func(ctx context.Context, scopes *string) string {
+		GinkgoHelper()
+		gh := newFakeGitHub(scopes)
+		Expect(cli.RunWith(ctx, cli.TestEdges{Run: fakeRunner(listing), GitHubAPI: gh.URL},
+			[]string{"doctor"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+		return stdout.String()
+	}
+	// whole is doctor's output with the token scopes line and the lines
+	// after the budget line given.
+	whole := func(scopes, afterBudget string) string {
+		return "ok   config: loaded\nok   token: reads as octo-cat\n" + scopes +
+			"ok   control socket: the daemon answered\n" + defaultDirectories() +
+			"ok   budget: 4000 remaining, resets 2026-12-09T11:00:00Z\n" + afterBudget +
+			"ok   hooks: all four present in " + settings + "\n" +
+			"ok   live listing: parsed, 2 live sessions\n" +
+			"ok   daemon's live listing: the daemon sees 2 interactive sessions\n"
+	}
+	scopes := func(s string) *string { return &s }
+
+	BeforeEach(func() {
+		stdout.Reset()
+		settings = filepath.Join(home, ".claude", "settings.json")
+		writeSettingsFile(settings, allHooks)
+	})
+
+	It("says every bound advisory was read, after the budget, and words a classic token with repo",
+		func(ctx SpecContext) {
+			serveHosts(onGitHub(advisories(daemon.KindStatus{Bound: 2})))
+
+			Expect(doctor(ctx, scopes("repo, read:org"))).To(Equal(whole(advisoryWriter("repo"),
+				"ok   advisories: 2 bound, all read\n")))
+		})
+
+	DescribeTable("warns of the advisories it could not read and of those read short, in that order",
+		func(ctx SpecContext, ks daemon.KindStatus, want string) {
+			serveHosts(onGitHub(advisories(ks)))
+
+			Expect(doctor(ctx, scopes("read:org, repo"))).To(Equal(whole(advisoryWriter("repo"), want)))
+		},
+		Entry("one unread", daemon.KindStatus{Bound: 2, Unread: 1, Reason: "status 403"}, unreadAdvisories),
+		Entry("one read short", daemon.KindStatus{Bound: 2, Partial: 1}, shortAdvisories),
+		Entry("both", daemon.KindStatus{Bound: 2, Unread: 1, Reason: "status 403", Partial: 1},
+			unreadAdvisories+shortAdvisories),
+		Entry("one unread for a reason no access failure gives, without the advice",
+			daemon.KindStatus{Bound: 2, Unread: 1, Reason: "other", Partial: 1}, unreadAdvisoriesBare+shortAdvisories),
+		Entry("counts below zero from a broken daemon, as none", daemon.KindStatus{Bound: 2, Unread: -1, Partial: -3},
+			"ok   advisories: 2 bound, all read\n"),
+	)
+
+	DescribeTable("follows the reason with the advice only when an access failure gives it",
+		func(ctx SpecContext, reason string, advised bool) {
+			serveHosts(onGitHub(advisories(daemon.KindStatus{Bound: 2, Unread: 1, Reason: reason})))
+			want := "warn advisories: 1 of 2 bound advisories could not be read (" + reason + ")"
+			if advised {
+				want += accessAdvice
+			}
+
+			Expect(doctor(ctx, scopes("repo"))).To(Equal(whole(advisoryWriter("repo"), want+"\n")))
+		},
+		Entry(nil, "not_found", true),
+		Entry(nil, "status 401", true),
+		Entry(nil, "status 403", true),
+		Entry(nil, "status 404", true),
+		Entry(nil, "other", false),
+		Entry(nil, "batch_failed", false),
+		Entry(nil, "timeout", false),
+		Entry(nil, "deferred", false),
+		Entry(nil, "status 500", false),
+		Entry(nil, "graphql FORBIDDEN", false),
+	)
+
+	DescribeTable("words the token scopes line by the scopes reported and whether an advisory is bound",
+		func(ctx SpecContext, reported *string, bound bool, want string) {
+			after := ""
+			if bound {
+				serveHosts(onGitHub(advisories(daemon.KindStatus{Bound: 1})))
+				after = "ok   advisories: 1 bound, all read\n"
+			} else {
+				serveHosts(onGitHub())
+			}
+
+			Expect(doctor(ctx, reported)).To(Equal(whole(want, after)))
+		},
+		Entry("repo, none bound", scopes("repo"), false, todaysWriter("repo")),
+		Entry("repo, bound", scopes("repo"), true, advisoryWriter("repo")),
+		Entry("repository_advisories:read alone, none bound", scopes("repository_advisories:read"), false,
+			todaysReadOnly),
+		Entry("repository_advisories:read alone, bound", scopes("repository_advisories:read"), true, todaysReadOnly),
+		Entry("repository_advisories:read with read:org, none bound", scopes("repository_advisories:read, read:org"),
+			false, todaysReadOnly),
+		Entry("repository_advisories:read with read:org, bound", scopes("repository_advisories:read, read:org"),
+			true, todaysReadOnly),
+		// A scope is printed reduced as a name, its colon a dash.
+		Entry("repository_advisories:write, none bound", scopes("repository_advisories:write"), false,
+			todaysWriter("repository_advisories-write")),
+		Entry("repository_advisories:write, bound", scopes("repository_advisories:write"), true,
+			advisoryWriter("repository_advisories-write")),
+		Entry("repository_advisories:read with a write scope, none bound",
+			scopes("repository_advisories:read, admin:org"), false, todaysWriter("admin-org")),
+		Entry("repository_advisories:read with a write scope, bound",
+			scopes("repository_advisories:read, admin:org"), true, advisoryWriter("admin-org")),
+		Entry("other write scopes, none bound", scopes("public_repo, workflow"), false,
+			todaysWriter("public_repo, workflow")),
+		Entry("other write scopes, bound", scopes("public_repo, workflow"), true, writerNonReader("public_repo, workflow")),
+		Entry("a write scope beside read: scopes, bound", scopes("read:org, admin:org"), true,
+			writerNonReader("admin-org")),
+		Entry("read: scopes only, none bound", scopes("read:org, read:user"), false, todaysReadOnly),
+		Entry("read: scopes only, bound", scopes("read:org, read:user"), true, advisoryNonReader),
+		Entry("an empty header, none bound", scopes(""), false, todaysReadOnly),
+		Entry("an empty header, bound", scopes(""), true, advisoryNonReader),
+		Entry("no header, none bound", nil, false,
+			"warn token scopes: not available: GitHub reported no scopes (a fine-grained token?)\n"),
+		Entry("no header, bound", nil, true,
+			"warn token scopes: not available: GitHub reported no scopes (a fine-grained token?)\n"),
+	)
+
+	DescribeTable("words a GitLab host's token scopes line as today while an advisory is bound on github.com",
+		func(ctx SpecContext, reported []string, want string) {
+			gl := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer GinkgoRecover()
+				switch r.URL.Path {
+				case "/api/v4/user":
+					Expect(json.NewEncoder(w).Encode(map[string]any{"username": "notify"})).To(Succeed())
+				case "/api/v4/personal_access_tokens/self":
+					Expect(json.NewEncoder(w).Encode(map[string]any{"scopes": reported})).To(Succeed())
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			DeferCleanup(gl.Close)
+			ca := writeFile(filepath.Join(home, "gitlab-ca.pem"),
+				string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: gl.Certificate().Raw})))
+			GinkgoT().Setenv("GITLAB_NOTIFY_TOKEN", "made-up-gitlab-token")
+			writeFile(configPath(), "hosts:\n  github.com: {provider: github}\n  gitlab.example.test: {provider: gitlab, "+
+				"web: '"+gl.URL+"', ca-file: "+ca+", token-env: GITLAB_NOTIFY_TOKEN}\n")
+			serveHosts(onGitHub(advisories(daemon.KindStatus{Bound: 1})))
+
+			Expect(doctor(ctx, scopes("repo"))).To(ContainSubstring("\n" + advisoryWriter("repo") +
+				"ok   token (gitlab.example.test): reads as notify; token from the variable GITLAB_NOTIFY_TOKEN\n" + want))
+		},
+		Entry("a token that can write", []string{"api"},
+			"warn token scopes (gitlab.example.test): can write (api); claude-notify only reads, a read-only token is "+
+				"enough\n"),
+		Entry("a read-only token", []string{"read_api"}, "ok   token scopes (gitlab.example.test): read-only\n"),
+	)
+
+	DescribeTable("prints today's lines when no advisory is bound on github.com",
+		func(ctx SpecContext, reported *string, scopesLine string, hosts ...daemon.HostStatus) {
+			serveHosts(hosts...)
+
+			Expect(doctor(ctx, reported)).To(Equal(whole(scopesLine, "")))
+		},
+		Entry("with no kinds", scopes("read:org"), todaysReadOnly, onGitHub()),
+		Entry("with no kinds, a token that can write", scopes("repo, read:org"), todaysWriter("repo"), onGitHub()),
+		Entry("with none of them bound", scopes("public_repo"), todaysWriter("public_repo"),
+			onGitHub(advisories(daemon.KindStatus{}))),
+		Entry("with another kind's counts", scopes("repo"), todaysWriter("repo"),
+			onGitHub(daemon.KindStatus{Kind: int(forge.Issue), Bound: 2, Unread: 2, Reason: "not_found"})),
+	)
+
+	It("has each of these lines quoted once in the reference, in the words doctor prints", func() {
+		raw, err := os.ReadFile(commandsReference)
+		Expect(err).NotTo(HaveOccurred())
+		text := flat(string(raw))
+		placeholders := strings.NewReplacer("1 of 2", "M of N", "(status 403)", "(REASON)", "(other)", "(REASON)",
+			"(repo);", "(SCOPES);", "(repo),", "(SCOPES),", "2 bound", "N bound")
+		for _, line := range []string{
+			"ok advisories: 2 bound, all read", unreadAdvisories, unreadAdvisoriesBare, shortAdvisories,
+			advisoryWriter("repo"), advisoryNonReader, writerNonReader("repo"),
+		} {
+			quoted := "`" + placeholders.Replace(strings.TrimSuffix(line, "\n")) + "`"
+			Expect(strings.Count(text, quoted)).To(Equal(1), "commands.md quotes %s once", quoted)
+		}
+	})
+
+	It("prints today's token scopes line when the daemon is not reached", func(ctx SpecContext) {
+		gh := newFakeGitHub(scopes("repo"))
+
+		Expect(cli.RunWith(ctx, cli.TestEdges{Run: fakeRunner(listing), GitHubAPI: gh.URL},
+			[]string{"doctor"}, nil, &stdout, &bytes.Buffer{})).NotTo(Succeed())
+
+		Expect(stdout.String()).To(ContainSubstring("\n" + todaysWriter("repo")))
+		Expect(stdout.String()).NotTo(ContainSubstring("advisories"))
 	})
 })

@@ -507,6 +507,22 @@ bindings:
 			Expect(r.Pending("s1")).To(Equal(pending))
 		})
 
+	It("keep a pending comment by a collaborator on an advisory with that standing as its association", func() {
+		advisory := forge.ThreadRef{Host: "github.com", Repo: "octo/demo", Space: "advisory", Ident: "GHSA-2c3m-9v4x-q7rw"}
+		pending := []differ.Fact{{
+			Kind: differ.ItemsAdded, Thread: advisory, ItemKind: forge.Comment, Count: 1,
+			Actor: forge.Actor{Login: "reporter", Standing: "ADVISORY_COLLABORATOR"},
+		}}
+
+		s := open(dir)
+		Expect(s.SetPending("s1", pending)).To(Succeed())
+		Expect(s.Flush()).To(Succeed())
+
+		Expect(flatYAML(readFile(filepath.Join(dir, "state.yaml")))).
+			To(ContainSubstring("actor: login: reporter is_viewer: false is_bot: false association: ADVISORY_COLLABORATOR "))
+		Expect(open(dir).Pending("s1")).To(Equal(pending))
+	})
+
 	It("gives back every awkward string as it was, in every string field and key but a session's id", func() {
 		for i, text := range awkward {
 			s := open(filepath.Join(dir, strconv.Itoa(i)))

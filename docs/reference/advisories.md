@@ -18,7 +18,9 @@ github.com, an advisory is named by:
 - its URL, `https://github.com/OWNER/REPO/security/advisories/GHSA-ID`, with
   or without a page, query or fragment after the id;
 - `OWNER/REPO#GHSA-ID`, told from `OWNER/REPO#N` because an advisory's id
-  begins with a letter and a number never does.
+  begins with a letter and a number never does;
+- `GHSA-ID` alone, when a thread bound on github.com is in the advisory's
+  private fork, as below.
 
 GHSA-ID is the advisory's id: `GHSA` and three groups of four characters of
 `23456789cfghjmpqrvwx`, joined by `-`, in upper or lower case. It is written
@@ -26,16 +28,53 @@ as GitHub writes it, `GHSA-` and the rest in lower case, so `ghsa-…` copied
 from elsewhere names the same advisory. `status`, the commands and a digest
 name an advisory `OWNER/REPO#GHSA-ID`, as
 `subscribed github.com/OWNER/REPO#GHSA-ID for session S`. These are not
-references, and a command refuses them with the forms above: an id alone; an
-id outside that alphabet or of another length; an organisation's security
-page, under `https://github.com/orgs/`; the global advisory page,
+references, and a command refuses them with an error that names, for an
+advisory, the two forms above that give its repository: an id outside that
+alphabet or of another length; an organisation's security page, under
+`https://github.com/orgs/`; the global advisory page,
 `https://github.com/advisories/GHSA-ID`, which names no repository; and an
 advisory's private fork, `OWNER/REPO-ghsa-…`, which is a repository.
 
+An id alone names no repository, so the daemon completes it from the
+threads bound on github.com, by any session and in either role, and from
+nothing else: it reads no list of advisories and makes no search. GitHub
+names an advisory's private fork `OWNER/REPO-ghsa-…`, the repository's name
+followed by `-ghsa-` and the advisory's id. A bound thread in a repository
+named so for this id, compared without regard to case, is taken to be in the
+advisory's private fork, and the advisory to be `OWNER/REPO#GHSA-ID`. The
+command then reads the advisory as it reads one named in that form, and acts
+only when the advisory, as read, names the repository of one of those
+threads as its private fork; it then binds the same advisory, under the same
+name, as `OWNER/REPO#GHSA-ID` would, and prints that name, as
+`subscribed github.com/OWNER/REPO#GHSA-ID for session S`. An
+`unsubscribe`, `mute`, `unmute` or `assign` whose completed name is one an
+advisory is already bound under acts on that binding without reading the
+advisory, as it does for any name. When no thread bound on github.com is in
+a repository named as the advisory's private fork, when the advisory names
+none of their repositories as its private fork, or when GitHub does not show
+the advisory under the completed name, the command is refused with
+`daemon refused the request: no thread bound on github.com is in this
+advisory's private fork, so its repository is not known; name it as
+https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx or
+OWNER/REPO#GHSA-xxxx-xxxx-xxxx (no_repository)`, and when bound threads are
+in repositories named as the advisory's private fork for more than one
+repository, with `daemon refused the request: threads bound on github.com in
+more than one repository are named as this advisory's private fork, so its
+repository is not known; name it as
+https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx or
+OWNER/REPO#GHSA-xxxx-xxxx-xxxx (ambiguous_repository)`. Neither names a
+repository or a thread. A command completes `GHSA-ID` alone only from the
+threads bound when it reaches that reference, so in one `subscribe` or
+`watch` give the reference of a thread in the advisory's private fork
+before it, in one `unsubscribe` after it, or name the advisory with its
+repository. What the `PostToolUse` hook passes over is in
+[Automatic binding](binding.md#automatic-binding).
+
 A command that binds an advisory reads it once first: one GraphQL query for
-its repository and one REST GET of the advisory. One the token cannot see is
-refused with `daemon refused the request: GitHub does not show that thread
-(not_found)`, as a missing pull request is.
+its repository and one REST GET of the advisory. One named with its
+repository that the token cannot see is refused with `daemon refused the
+request: GitHub does not show that thread (not_found)`, as a missing pull
+request is.
 
 ### What is read
 
@@ -44,7 +83,8 @@ Each sweep reads every bound advisory inside github.com's detection read
 the advisory, and one for each page of its comments, 100 to a page, as many
 pages as the advisory's count of comments spans, oldest comment first. When
 those pages hold fewer comments than that count, the advisory is read with
-the comments they hold, and nothing yet tells you that some were missing.
+the comments they hold, and [doctor](commands.md#doctor) counts it as read
+short.
 Its repository is read by its node id in the GraphQL query that reads the
 pull requests and issues bound on github.com, so the advisory is read under
 the repository's current name; with nothing else bound there, that query is
@@ -145,13 +185,54 @@ advisory gives, so a comment is told deleted when it is gone from GitHub's
 list of comments. Whether a comment deleted by hand leaves that list has
 not been tried: until it has, such a deletion may go untold.
 
-A comment on an advisory and a change of its state wake a session as they do
-on any thread, by
-[What wakes and what is held](waking.md#what-wakes-and-what-is-held), which
-says what a change of an advisory's state counts as. The association GitHub
-reports for an advisory's reporter, which
-[Who can wake a session](waking.md#who-can-wake-a-session) weighs, is often
-`NONE`.
+### Who can wake a session on an advisory
+
+Every state change of a security advisory, publication and withdrawal
+included, can wake a session subscribed to it, and so can a comment by one
+of the advisory's collaborators, its creator included.
+
+A comment on an advisory is judged by the rules of
+[Who can wake a session](waking.md#who-can-wake-a-session), with one more,
+which comes before rule 4 there: a collaborator on the advisory always can.
+A collaborator on an advisory is an author whose login, compared without
+regard to case, is that of the account that created the advisory or of a
+user the advisory lists as collaborating on it, as the advisory's last read
+gave them. It is a standing on the advisory alone, and gives the author none
+in the repository: the creator is often a reporter from outside it, whose
+association GitHub reports as `NONE`, so that without this rule their
+comment would wake nobody on the default `wake`. The rule holds whatever
+`wake` holds: it is not an entry `wake` takes, and no list turns it off.
+Rules 1 to 3 come first, so your own account's comment never wakes, and a
+bot's only when `wake` has `BOT`.
+
+An advisory can also list teams as its collaborators; the daemon does not
+read a team's members, so a member of such a team is a collaborator on the
+advisory only when the advisory also lists them as a user. Otherwise their
+comment falls to rule 4 of
+[Who can wake a session](waking.md#who-can-wake-a-session), where a member
+of the organisation that owns the repository has the association `MEMBER`,
+which the default `wake` has.
+
+The rule gives an advisory's reporter the reach that `ANY` gives anyone, as
+[Who can wake a session](waking.md#who-can-wake-a-session) describes it.
+
+[Who is named in a digest](waking.md#who-is-named-in-a-digest) says whom a
+digest names, and it names a collaborator on the advisory as it names an
+owner, member or collaborator, by login in a trusted repository. A
+collaborator it does not name, other than a bot, it describes as `a
+collaborator on the advisory`, or `collaborators on the advisory` when it
+counts several. A comment's author is judged by the advisory's collaborators
+as the sweep that tells the comment read them, and a comment whose author
+alone gained or lost that standing since is not told again.
+
+Every session subscribed to an advisory is decided as its own thread,
+whoever created the advisory, by every rule that asks, so each change of the
+advisory's state wakes it as a close, merge or reopen of its own thread does
+([What wakes and what is held](waking.md#what-wakes-and-what-is-held)). The
+header still says `you opened` only for an advisory the account created.
+`monitor` gives a wake by the advisory's rule as `its author's standing on
+the thread always wakes`, and one for a state change as `the account's own
+thread`.
 
 ### The token
 
@@ -159,19 +240,18 @@ Reading an advisory before it is published takes an account that may see it
 and a token that may read repository security advisories. The account must
 administer the repository, be its security manager, or collaborate on the
 advisory. A classic token reads advisories with `repo`, which can also
-write; GitHub's classic scopes have none for advisories alone. GitHub
-documents that a fine-grained token reads them with the repository
-permission "Repository security advisories" at read, which cannot write;
-whether that is enough has not yet been tried. GitHub reports no scopes for
+write. GitHub's REST reference names a second scope that reads them,
+`repository_advisories:read`, while GitHub's list of OAuth scopes names no
+such scope. GitHub documents that a fine-grained token reads them with the
+repository permission "Repository security advisories" at read, which cannot
+write; whether that is enough has not yet been tried. Of these, only a
+classic token with `repo` has been tried here. GitHub reports no scopes for
 a fine-grained token, so `doctor` cannot check one before it is used, and
-gives the warning [doctor](commands.md#doctor) states for a github.com token
-with no scopes. GitHub documents that a caller without write access to an
+gives the warning [doctor](commands.md#doctor) states for an answer without
+a scopes header. GitHub documents that a caller without write access to an
 advisory is shown only the comments made after it was published, so none on
 one not yet published; which tokens it counts as such a caller is not yet
 known.
 
-`doctor`'s `token scopes` line, which [doctor](commands.md#doctor) states,
-does not yet weigh advisories: its advice to a classic token with `repo`,
-that a read-only token is enough, does not hold for a token that reads
-advisories with `repo`; and the `read-only` it gives a classic token without
-`repo` does not say that the token reads them.
+What `doctor` says of bound advisories and of the token is in
+[doctor](commands.md#doctor).

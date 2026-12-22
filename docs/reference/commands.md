@@ -36,8 +36,11 @@ session; both are described below. One line gives github.com's `wake` list,
 as `wake (github.com): OWNER, MEMBER, COLLABORATOR`; with `ANY` it says that
 any account that can comment on a bound thread can wake its subscribers,
 with `BOT` that bots can too, and an empty list reads
-`wake (github.com): none; only its wake-logins can wake a session`. Every
-name from GitHub or GitLab is printed reduced, as
+`wake (github.com): none; only its wake-logins can wake a session`. That
+line leaves out a security advisory, where a collaborator's comment can
+still wake a session by the advisory's own rule, in
+[Who can wake a session on an advisory](advisories.md#who-can-wake-a-session-on-an-advisory).
+Every name from GitHub or GitLab is printed reduced, as
 [Names in the commands' output](#names-in-the-commands-output) says.
 
 The `github budget` and `wake (github.com)` lines are github.com's: a
@@ -171,17 +174,19 @@ listing itself.
 | `monitor` | the command's own lines: the daemon went away or is back, a session it does not know yet, and `missed N events` |
 
 Why a fact wakes is one of: `the account's own thread`; `its author is in
-the wake list`; `beside a review by an author in the wake list`. Why it is
-held or dropped is one of: `muted thread`; `watched, not subscribed`; `its
-author is not in the wake list`; `no author is recorded for it`; `no author
-is recorded for it, and the thread is not the account's own`; `untrusted
-repository, and its author is not in the wake list`; `untrusted
-repository, and no author is recorded for it`; `by the account itself`; `a
-dismissed review`; `the account's own push or review caused it`; `no review
-by an author in the wake list beside it`; `not the account's own thread`;
-`untrusted repository`; `this kind of change never wakes`; `its host is not
-configured`; `the session's own push`; `the account's own change coming
-back`.
+the wake list`; `beside a review by an author in the wake list`; `its
+author's standing on the thread always wakes`, which
+[Who can wake a session on an advisory](advisories.md#who-can-wake-a-session-on-an-advisory)
+explains. Why it is held or dropped is one of: `muted thread`; `watched, not
+subscribed`; `its author is not in the wake list`; `no author is recorded
+for it`; `no author is recorded for it, and the thread is not the account's
+own`; `untrusted repository, and its author is not in the wake list`;
+`untrusted repository, and no author is recorded for it`; `by the account
+itself`; `a dismissed review`; `the account's own push or review caused it`;
+`no review by an author in the wake list beside it`; `not the account's own
+thread`; `untrusted repository`; `this kind of change never wakes`; `its
+host is not configured`; `the session's own push`; `the account's own change
+coming back`.
 
 Why wake facts wait is one of: the session is not registered; its
 bypass-permissions mode gets no socket digest; a frame written to it is not
@@ -246,15 +251,17 @@ only when standard output is a terminal and `NO_COLOR` is not set.
 ## doctor
 
 `claude-notify doctor` checks the configuration, the token and whether it
-can write, the daemon's control socket, the budget, the hooks or the
-plugin that supplies them in a Claude Code settings file (`--settings`,
-default `settings.json` in `$CLAUDE_CONFIG_DIR` or `~/.claude`), that
-`claude agents --json` parses, and that the daemon's own live listing sees
-the sessions doctor's does. Each check prints `ok`, `warn` or `fail`; doctor
-exits non-zero if any failed. It never edits the settings file and makes no
-request that changes anything. A configuration that reads no host fails the
-`config` check with the error in [hosts](configuration.md#hosts), and doctor checks no
-token but runs the other checks.
+can write, the daemon's control socket, the budget, the security advisories
+bound on github.com that the daemon could not read or read short, the hooks
+or the plugin that supplies them in a Claude Code settings file
+(`--settings`, default `settings.json` in `$CLAUDE_CONFIG_DIR` or
+`~/.claude`), that `claude agents --json` parses, and that the daemon's own
+live listing sees the sessions doctor's does. Each check prints `ok`, `warn`
+or `fail`; doctor exits non-zero if any failed. It never edits the settings
+file and makes no request that changes anything. A configuration that reads
+no host fails the `config` check with the error in
+[hosts](configuration.md#hosts), and doctor checks no token but runs the
+other checks.
 
 It checks the token of each host the configuration reads, the first host's
 as `token` and `token scopes` and any other's with its name after; its
@@ -276,6 +283,41 @@ The `budget` line gives the budget github.com's last detection read
 reported: its GraphQL budget, or its REST budget when
 [What is read](advisories.md#what-is-read) says so. It warns while that is
 below `budget-floor`.
+
+While the daemon reports security advisories bound on github.com, the
+`advisories` line follows the `budget` line, naming no advisory. It is `ok
+advisories: N bound, all read`, N the advisories bound, unless the last
+sweep that judged one of them left it unreadable or read it short. Then
+`warn advisories: M of N bound advisories could not be read (REASON)` counts
+those whose own read failed or that were told `The thread could not be
+read.`, which [What a sweep reads](daemon.md#what-a-sweep-reads) says when
+it is, REASON the reason most of them share, the first bound of those that
+tie, in the form [The log](daemon.md#the-log) gives, `other` for one told so
+because its reads were put off. When REASON is `not_found`, `status 401`,
+`status 403` or `status 404`, which a token or an account that may not read
+an advisory gives, the line goes on with what reading one takes: `warn
+advisories: M of N bound advisories could not be read (REASON); GitHub
+documents that reading them takes a classic token with repo, which can also
+write, or repository_advisories:read, or a fine-grained token with read
+access to them, and an account that administers the repository, is its
+security manager or collaborates on the advisory`. And `warn advisories: M
+of N bound advisories show fewer comments than they count; the token may not
+see unpublished comments` counts those whose last read held fewer comments
+than the advisory counts. Both warnings are printed when both apply, in that
+order. The `advisories` line, and whether the token scopes line speaks of
+advisories, are as of the daemon's last sweep, which counts the advisories
+bound as it began: after the first `subscribe` or `watch` of an advisory,
+doctor prints neither until a sweep begun since has ended, and an advisory
+unbound is counted until then. A sweep that puts an advisory's reads off, or
+whose read of it fails with its batch or its host's whole detection read
+before it is told it could not be read, leaves it counted as an earlier
+sweep left it. One that reads its detection but makes no content read of it
+for the floor leaves it counted unreadable or not as an earlier sweep left
+it, but counts it read short only if that detection read is short. The
+daemon keeps these counts in memory only, and forgets an advisory's when it
+is no longer bound: after the daemon starts, no `advisories` line is printed
+until its first sweep, and an advisory counts as read until a sweep has
+judged it otherwise since the daemon started.
 
 The `directories` line names the configuration file doctor read, the one
 `--config` or `CLAUDE_NOTIFY_CONFIG` names or else the default file, or
@@ -315,25 +357,39 @@ file), or the daemon runs without this account's CLAUDE_CONFIG_DIR`. It
 names no session the daemon does list.
 
 The daemon never writes to a forge, so doctor warns of a github.com token
-that can write: when GitHub reports for it any scope but `user:email` and
-those beginning `read:`, its scopes line is `warn token scopes: can write
-(SCOPES); claude-notify only reads, a read-only token is enough`, SCOPES
-being those scopes, each reduced as
-[Names in the commands' output](#names-in-the-commands-output) says, and
-when it reports scopes and none of them can write,
-`ok token scopes: read-only`. When GitHub reports no scopes for github.com's
-token, its scopes line is `warn token scopes: not available: GitHub reported
-no scopes (a fine-grained token?)`. A host other than github.com names where
-its token came from, `the variable NAME`, `the file PATH` or
-`GitLab's default source`, never the token; when it reports no scopes, its
-scopes line is
-`warn token scopes (HOST): not available: GitLab reported no scopes`. A host
-the daemon reads at a pace gets a `pace (HOST)` check,
-`warn pace (HOST): held back by the host until TIME` while GitLab holds it
-back, and a host the daemon reports unavailable `warn host HOST: the daemon
-has not read its account since TIME; its threads are not read`. There is no
-`budget` check when the daemon, or with no daemon to ask the configuration,
-does not read github.com.
+that can write. GitHub gives a token's scopes in a header of its answer to
+doctor's read of the account. When that header names any scope but
+`user:email`, `repository_advisories:read` and those beginning `read:`, the
+scopes line is `warn token scopes: can write (SCOPES); claude-notify only
+reads, a read-only token is enough`, SCOPES being those scopes, each reduced
+as [Names in the commands' output](#names-in-the-commands-output) says; when
+it names none of them, an empty header included, it is `ok token scopes:
+read-only`. When the answer has no such header, the line is `warn token
+scopes: not available: GitHub reported no scopes (a fine-grained token?)`.
+While the daemon reports a security advisory bound on github.com, a header
+naming neither `repo` nor a scope beginning `repository_advisories:`, an
+empty one included, gives instead `warn token scopes: cannot read
+unpublished security advisories: GitHub documents that a classic token needs
+repo, which can also write, or repository_advisories:read`, or, when it also
+names a scope that can write, `warn token scopes: can write (SCOPES), though
+claude-notify only reads, and cannot read unpublished security advisories:
+GitHub documents that a classic token needs repo, which can also write, or
+repository_advisories:read`; and one naming either and a scope that can
+write gives instead `warn token scopes: can write (SCOPES); claude-notify
+only reads, but has been tried only with a classic token with repo: GitHub
+documents reading unpublished security advisories with
+repository_advisories:read or with a fine-grained token's read access to
+them, neither of which writes, and that a caller without write access to an
+unpublished advisory is shown none of its comments`. A host other than
+github.com names where its token came from, `the variable NAME`, `the file
+PATH` or `GitLab's default source`, never the token; when it reports no
+scopes, its scopes line is `warn token scopes (HOST): not available: GitLab
+reported no scopes`. A host the daemon reads at a pace gets a `pace (HOST)`
+check, `warn pace (HOST): held back by the host until TIME` while GitLab
+holds it back, and a host the daemon reports unavailable `warn host HOST:
+the daemon has not read its account since TIME; its threads are not read`.
+There is no `budget` check when the daemon, or with no daemon to ask the
+configuration, does not read github.com.
 
 A token that cannot be found fails with `fail token: not found (REASON)`, an
 account that cannot be read with `fail token: found, but the account could

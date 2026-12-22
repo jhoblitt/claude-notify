@@ -46,6 +46,13 @@ type threadMemory struct {
 	// postponed counts the consecutive sweeps whose reads of the thread were
 	// skipped or deferred.
 	postponed int
+
+	// What the last sweep that judged the thread found, for status: whether
+	// it left the thread unreadable and why, and whether its detection read
+	// fewer items than the subject counts.
+	unread  bool
+	failure forge.Failure
+	partial bool
 }
 
 // see notes the head and rollup det shows, and when either changed.

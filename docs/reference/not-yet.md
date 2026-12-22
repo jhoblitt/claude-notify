@@ -81,10 +81,9 @@
     [What is read](advisories.md#what-is-read));
   - whether a comment is internal: nothing the daemon reads says so, and
     every comment the token sees is told alike;
-  - fewer comments read than an advisory counts: nothing yet tells you so
-    (see [What is read](advisories.md#what-is-read));
-  - `doctor`'s advice on the token: its `token scopes` line does not yet
-    weigh advisories (see [The token](advisories.md#the-token)).
+  - reading advisories with a fine-grained token, or with a classic token's
+    `repository_advisories:read`: not yet tried (see
+    [The token](advisories.md#the-token)).
 - Mixed versions: a `claude-notify` command from a release before GitLab
   support, talking to a daemon that does not read github.com, prints `github
   budget: not read yet` and `wake-associations: none; only the wake-logins

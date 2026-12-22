@@ -24,6 +24,7 @@ type Provider struct{}
 
 var (
 	_ forge.Provider = (*Provider)(nil)
+	_ forge.Forking  = (*Provider)(nil)
 	_ forge.Client   = (*Client)(nil)
 )
 
@@ -37,10 +38,10 @@ func (*Provider) Declaration() forge.Declaration { return Declaration() }
 // bases, with or without anything after the number, or OWNER/REPO#N, which
 // names github.com and is read only when github.com is among hosts. On
 // github.com alone it also reads a security advisory's URL, with or without
-// anything after its id, and OWNER/REPO#GHSA-ID, told from OWNER/REPO#N by
-// the id's leading letter. A URL is judged on its path as written, so an
-// escaped character is refused rather than decoded into a different
-// reference.
+// anything after its id, OWNER/REPO#GHSA-ID, told from OWNER/REPO#N by the
+// id's leading letter, and GHSA-ID alone, with no repository. A URL is
+// judged on its path as written, so an escaped character is refused rather
+// than decoded into a different reference.
 func (*Provider) Recognize(s string, hosts []forge.Host) (forge.ThreadRef, bool) {
 	if len(s) > maxRef {
 		return forge.ThreadRef{}, false
@@ -88,11 +89,17 @@ func recognizeURL(u *url.URL, h forge.Host) (forge.ThreadRef, bool) {
 	return threadRef(h.Name, parts[0], parts[1], parts[3])
 }
 
-// recognizeShort reads s as OWNER/REPO#N, or OWNER/REPO#GHSA-ID, on host.
+// recognizeShort reads s as OWNER/REPO#N, or OWNER/REPO#GHSA-ID, on host,
+// or as GHSA-ID alone, an advisory with no repository, which only the
+// daemon can complete.
 func recognizeShort(s, host string) (forge.ThreadRef, bool) {
 	name, tail, ok := strings.Cut(s, "#")
 	if !ok {
-		return forge.ThreadRef{}, false
+		ghsa, isID := CanonicalGHSA(s)
+		if !isID {
+			return forge.ThreadRef{}, false
+		}
+		return forge.ThreadRef{Host: host, Space: AdvisorySpace, Ident: ghsa}, true
 	}
 	owner, repo, ok := strings.Cut(name, "/")
 	if !ok {
@@ -127,6 +134,25 @@ func (*Provider) ValidRef(t forge.ThreadRef) bool {
 		return validAdvisoryRef(t)
 	}
 	return false
+}
+
+// ForkSubject reads path as an advisory's private fork on host, which is
+// github.com, the one host whose advisories are read: OWNER/NAME, NAME
+// ending in "-" and an advisory's id, which GitHub writes there in lower
+// case and which is matched without regard to case, read from the right,
+// and the rest of NAME a repository's name. It returns the advisory,
+// OWNER/REST and its id in canonical case.
+func (*Provider) ForkSubject(host, path string) (forge.ThreadRef, bool) {
+	owner, name, ok := strings.Cut(path, "/")
+	if !ok || !strings.EqualFold(host, DefaultHost) || !ValidRepoName(name) {
+		return forge.ThreadRef{}, false
+	}
+	// ValidRepoName keeps name ASCII, so the cut falls between characters.
+	i := len(name) - ghsaLen - 1
+	if i < 1 || name[i] != '-' {
+		return forge.ThreadRef{}, false
+	}
+	return advisoryRef(host, owner, name[:i], name[i+1:])
 }
 
 // DerivedGroups splits paths into the requests of one backport search.

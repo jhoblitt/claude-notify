@@ -40,6 +40,9 @@ type Kind struct {
 	// States are the values of the declaration's states the kind takes;
 	// empty for every one.
 	States []string
+	// DecidedAsOwn is set when every subscriber binding of the kind is
+	// decided as the account's own thread, whoever opened it.
+	DecidedAsOwn bool
 }
 
 // State is one value of a subject's state, with the words the digest
@@ -63,6 +66,9 @@ type Standing struct {
 	Description Nouns
 	// Named is set when an author of this standing may be shown by login.
 	Named bool
+	// Wakes is set when an author of this standing can wake a session
+	// whatever the configured wake list holds.
+	Wakes bool
 }
 
 // Access says what push access does on a provider that reports it: an

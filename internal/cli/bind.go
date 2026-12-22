@@ -140,8 +140,9 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			Use:   t.use + " REF...",
 			Short: t.short,
 			Long: t.short + ". On github.com, when the hosts block has an entry for it, REF is a pull request or " +
-				"issue URL, or OWNER/REPO#N. On github.com it may also be a security advisory's URL or " +
-				"OWNER/REPO#GHSA-ID. On a GitLab host that is on, it is a merge request or issue URL, " +
+				"issue URL, or OWNER/REPO#N. On github.com it may also be a security advisory's URL, " +
+				"OWNER/REPO#GHSA-ID, or GHSA-ID alone when a thread bound on github.com is in the advisory's " +
+				"private fork. On a GitLab host that is on, it is a merge request or issue URL, " +
 				"HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured; on one switched off, its URL. " +
 				"The session is the calling one, $" + envSessionID + ", unless --session names another. " +
 				"Each REF is handled in turn; the command fails if any of them does.",
@@ -173,7 +174,8 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 					if err != nil {
 						return err
 					}
-					fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(reg, known, ref), digest.Reduce(session, maxName))
+					fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, boundName(reg, known, ref, arg, res),
+						digest.Reduce(session, maxName))
 					noteUnregistered(cmd.OutOrStdout(), res, session)
 					return nil
 				}
@@ -239,14 +241,14 @@ func newAssignCmd(v *viper.Viper, e edges) *cobra.Command {
 					err = fmt.Errorf("%w%s", err, hint)
 				}
 			}
-			switch {
+			switch name := boundName(reg, known, ref, args[0], res); {
 			case errors.Is(err, errNoticeFailed):
 				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s; the session it moved from could not be told\n",
-					refName(reg, known, ref), digest.Reduce(target, maxName))
+					name, digest.Reduce(target, maxName))
 			case err != nil:
 				return err
 			default:
-				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s\n", refName(reg, known, ref), digest.Reduce(target, maxName))
+				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s\n", name, digest.Reduce(target, maxName))
 			}
 			noteUnregistered(cmd.OutOrStdout(), res, target)
 			return nil
@@ -254,6 +256,20 @@ func newAssignCmd(v *viper.Viper, e edges) *cobra.Command {
 	}
 	assign.Flags().String("from", "", "session whose binding moves (needed when several are bound)")
 	return assign
+}
+
+// boundName is ref as a binding command's success line names it: as
+// refName does, and for a thread named by its identifier alone, with the
+// path the daemon completed it with, or, when the answer gives none, as
+// typed was, reduced.
+func boundName(reg *forge.Registry, known []forge.Host, ref forge.ThreadRef, typed string, res daemon.BindResult) string {
+	if ref.Repo == "" {
+		if res.Repo == "" {
+			return digest.Reduce(typed, maxName)
+		}
+		ref.Repo = res.Repo
+	}
+	return refName(reg, known, ref)
 }
 
 // errSomeRefsFailed reports a command given several references some of
@@ -395,20 +411,29 @@ func call(ctx context.Context, v *viper.Viper, r control.Request) (control.Respo
 
 // outcomeText explains the daemon's refusals.
 var outcomeText = map[string]string{
-	daemon.OutcomeNoSession:         "no session was named",
-	daemon.OutcomeBadBody:           "the daemon could not read the request",
-	daemon.OutcomeWrongHost:         "the thread is on another host",
-	daemon.OutcomeNotBound:          "the session is not bound to the thread",
-	daemon.OutcomeSeveralBound:      "several sessions are bound to the thread; name the one to move with --from SESSION",
-	daemon.OutcomeNoBinding:         "no session is bound to the thread",
-	daemon.OutcomeInvalid:           "the daemon refused the binding change as not valid; its log has the cause",
-	daemon.OutcomeStoreFailed:       "the daemon could not save the change; its log has the cause",
+	daemon.OutcomeNoSession:    "no session was named",
+	daemon.OutcomeBadBody:      "the daemon could not read the request",
+	daemon.OutcomeWrongHost:    "the thread is on another host",
+	daemon.OutcomeNotBound:     "the session is not bound to the thread",
+	daemon.OutcomeSeveralBound: "several sessions are bound to the thread; name the one to move with --from SESSION",
+	daemon.OutcomeNoBinding:    "no session is bound to the thread",
+	daemon.OutcomeInvalid:      "the daemon refused the binding change as not valid; its log has the cause",
+	daemon.OutcomeStoreFailed:  "the daemon could not save the change; its log has the cause",
+	daemon.OutcomeNoRepository: "no thread bound on github.com is in this advisory's private fork, " +
+		"so its repository is not known; name it as " + advisoryForms,
+	daemon.OutcomeAmbiguousRepository: "threads bound on github.com in more than one repository are named as " +
+		"this advisory's private fork, so its repository is not known; name it as " + advisoryForms,
 	control.OutcomeMalformed:        "the daemon could not read the request",
 	control.OutcomeTooLarge:         "the request was too large",
 	control.OutcomeUnknownOp:        "the daemon does not know the request",
 	control.OutcomeResponseTooLarge: "the answer was too large",
 	control.OutcomeInternal:         "the daemon failed internally",
 }
+
+// advisoryForms are the forms that name an advisory with its repository,
+// which a refusal to complete an advisory's id alone points to.
+const advisoryForms = "https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx or " +
+	"OWNER/REPO#GHSA-xxxx-xxxx-xxxx"
 
 // earlierRelease explains, with no outcome word, a refusal only a daemon of
 // an earlier release sends: until it restarts, its rule of one subscriber a

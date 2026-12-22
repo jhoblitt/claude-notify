@@ -40,21 +40,22 @@ type hostState struct {
 	memoryKept uint64
 	// log takes the error line of a check of the provider's own that panics.
 	log *slog.Logger
-	// validRefTold and groupsTold are set once a panic of ValidRef or of
-	// DerivedGroups has been logged at error level since the last sweep
-	// began (recoverCheck); Cycle clears them.
-	validRefTold, groupsTold atomic.Bool
+	// validRefTold, groupsTold and forkTold are set once a panic of
+	// ValidRef, of DerivedGroups or of ForkSubject has been logged at error
+	// level since the last sweep began (recoverCheck); Cycle clears them.
+	validRefTold, groupsTold, forkTold atomic.Bool
 
-	// d.mu guards account, unavailable, since, outcome, budget and skipped.
-	// account is what the reads that name an account send; unavailable is
-	// set, and since holds since when, while the account has not been read;
-	// outcome, budget and skipped are the last sweep's.
+	// d.mu guards account, unavailable, since, outcome, budget, skipped and
+	// kinds. account is what the reads that name an account send;
+	// unavailable is set, and since holds since when, while the account has
+	// not been read; outcome, budget, skipped and kinds are the last sweep's.
 	account     string
 	unavailable bool
 	since       time.Time
 	outcome     string
 	budget      forge.Budget
 	skipped     int
+	kinds       []KindStatus
 
 	// skipStreak counts the consecutive sweeps that skipped a due read of
 	// the host; only Cycle touches it, under d.cycleMu.

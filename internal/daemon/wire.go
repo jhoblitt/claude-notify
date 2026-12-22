@@ -34,6 +34,15 @@ const (
 	// OutcomeAmbiguous: more than one session's id begins with the one a
 	// status request named, and none is it.
 	OutcomeAmbiguous = "ambiguous"
+	// OutcomeNoRepository: a thread named by its identifier alone was not
+	// completed: no bound thread is in a repository its host names as the
+	// thread's private fork, or the thread, read, does not name that
+	// repository as its private fork.
+	OutcomeNoRepository = "no_repository"
+	// OutcomeAmbiguousRepository: a thread named by its identifier alone
+	// was not completed: bound threads are in repositories its host names
+	// as private forks of the thread in more than one repository.
+	OutcomeAmbiguousRepository = "ambiguous_repository"
 )
 
 // Words only a daemon of an earlier release sends, which allowed one
@@ -121,8 +130,9 @@ type HookResult struct {
 
 // ThreadBody is the body of a bind, watch, unbind, mute, unmute or assign
 // request. Space is the space of the thread's number or identifier, empty
-// for every GitHub thread; Ident names the thread in place of Number in a
-// named space. Target is the session an assign moves a binding to; From,
+// for a GitHub pull request or issue; Ident names the thread in place of
+// Number in a named space. Repo is empty only beside an Ident, for a thread
+// the daemon completes from a bound thread in its private fork. Target is the session an assign moves a binding to; From,
 // which only an assign_from carries, the session whose binding it moves.
 type ThreadBody struct {
 	Host   string `json:"host,omitzero"`
@@ -147,6 +157,9 @@ type BindResult struct {
 	// registered: the binding stands, and takes effect for that session
 	// once it runs a hook or its kept registration is confirmed.
 	NotRegistered bool `json:"not_registered,omitzero"`
+	// Repo is the path the daemon completed a thread named by its
+	// identifier alone with; empty for a request that named its path.
+	Repo string `json:"repo,omitzero"`
 }
 
 // StatusBody is the body of a status request; a request with none asks for
@@ -216,19 +229,34 @@ type StatusResult struct {
 // its last detection read reported. Pace is a paced host's requests a
 // minute, and HeldUntil when the hold a 429 set on it ends, while it does.
 // Skipped counts the threads whose due reads the host's last sweep skipped
-// for its pace, a hold or its share of the sweep, each thread once.
+// for its pace, a hold or its share of the sweep, each thread once. Kinds
+// counts, for each kind the host declares in a named space, the nodes of it
+// bound as of the last sweep; none when no such node is bound.
 type HostStatus struct {
-	Host            string    `json:"host"`
-	Provider        string    `json:"provider"`
-	Account         string    `json:"account,omitzero"`
-	Available       bool      `json:"available"`
-	Since           time.Time `json:"since,omitzero"`
-	Outcome         string    `json:"outcome"`
-	BudgetRemaining int       `json:"budget_remaining,omitzero"`
-	BudgetResetAt   time.Time `json:"budget_reset_at,omitzero"`
-	Pace            int       `json:"pace,omitzero"`
-	HeldUntil       time.Time `json:"held_until,omitzero"`
-	Skipped         int       `json:"skipped,omitzero"`
+	Host            string       `json:"host"`
+	Provider        string       `json:"provider"`
+	Account         string       `json:"account,omitzero"`
+	Available       bool         `json:"available"`
+	Since           time.Time    `json:"since,omitzero"`
+	Outcome         string       `json:"outcome"`
+	BudgetRemaining int          `json:"budget_remaining,omitzero"`
+	BudgetResetAt   time.Time    `json:"budget_reset_at,omitzero"`
+	Pace            int          `json:"pace,omitzero"`
+	HeldUntil       time.Time    `json:"held_until,omitzero"`
+	Skipped         int          `json:"skipped,omitzero"`
+	Kinds           []KindStatus `json:"kinds,omitzero"`
+}
+
+// KindStatus is one kind's bound nodes on a host: how many are bound, how
+// many the last sweep that judged each left unreadable, Reason the
+// forge.Failure most of those share, ties going to the first bound, and how
+// many that sweep read with fewer items than the subject counts.
+type KindStatus struct {
+	Kind    int    `json:"kind"`
+	Bound   int    `json:"bound"`
+	Unread  int    `json:"unread,omitzero"`
+	Reason  string `json:"reason,omitzero"`
+	Partial int    `json:"partial,omitzero"`
 }
 
 // PendingPreview is a session's deliver.Preview: the thread sections of the

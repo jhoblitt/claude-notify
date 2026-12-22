@@ -26,6 +26,8 @@ var ownerPhrases = []struct{ file, phrase string }{
 	{"README.md", "the repository's owner, its"},
 	{"docs/demo.md", "OWNER/REPO"},
 	{"docs/reference/advisories.md", "OWNER/REPO"},
+	{"docs/reference/advisories.md", "that owns the repository has the association"},
+	{"docs/reference/advisories.md", "as it names an owner, member or collaborator"},
 	{"docs/reference/binding.md", "OWNER/REPO"},
 	{"docs/reference/binding.md", "the owner of a repository"},
 	{"docs/reference/commands.md", "OWNER/REPO"},

@@ -132,7 +132,13 @@ var _ = Describe("recognizing an advisory", func() {
 		Entry("the private fork's name", "octo/demo-ghsa-2c3m-9v4x-q7rw", forge.ThreadRef{}),
 		Entry("an id one character short", "octo/demo#GHSA-2c3m-9v4x-q7r", forge.ThreadRef{}),
 		Entry("an id with a letter outside the alphabet", "octo/demo#GHSA-2c3m-9v4x-q7ra", forge.ThreadRef{}),
-		Entry("a bare id", ghsa, forge.ThreadRef{}),
+		Entry("a bare id, with no repository", ghsa, forge.ThreadRef{Host: "github.com", Space: github.AdvisorySpace, Ident: ghsa}),
+		Entry("a bare id in lower case", "ghsa-2c3m-9v4x-q7rw",
+			forge.ThreadRef{Host: "github.com", Space: github.AdvisorySpace, Ident: ghsa}),
+		Entry("a bare id one character short", "GHSA-2c3m-9v4x-q7r", forge.ThreadRef{}),
+		Entry("a bare id outside the alphabet", "GHSA-2c3m-9v4x-q7ra", forge.ThreadRef{}),
+		Entry("a bare id with a long s", "ghſa-2c3m-9v4x-q7rw", forge.ThreadRef{}),
+		Entry("a bare id after a hash", "#"+ghsa, forge.ThreadRef{}),
 		Entry("the URL's words in another case", "https://github.com/octo/demo/Security/Advisories/"+ghsa,
 			forge.ThreadRef{}),
 		Entry("the URL with no id", "https://github.com/octo/demo/security/advisories/", forge.ThreadRef{}),
@@ -150,6 +156,14 @@ var _ = Describe("recognizing an advisory", func() {
 
 	It("does not read the short form when github.com is not a host", func() {
 		_, ok := p.Recognize("octo/demo#"+ghsa, []forge.Host{gl})
+
+		Expect(ok).To(BeFalse())
+	})
+
+	It("does not read a bare id when github.com is not a host", func() {
+		ghe := forge.Host{Name: "ghe.example", Provider: "github", Web: "https://ghe.example"}
+
+		_, ok := p.Recognize(ghsa, []forge.Host{gl, ghe})
 
 		Expect(ok).To(BeFalse())
 	})
@@ -486,7 +500,7 @@ var _ = Describe("Client.Detect of an advisory", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(server.takeAdvisoryRequests()).To(BeEmpty())
 		Expect(server.received()).To(HaveLen(queries))
-		helper := forge.Actor{Login: "octo-helper", Standing: "NONE"}
+		helper := forge.Actor{Login: "octo-helper", Standing: github.AdvisoryCollaborator}
 		Expect(c).To(Equal(forge.Content{
 			Items: []forge.Item{
 				{ID: "1001", Kind: forge.Comment, Actor: helper, CreatedAt: adv.Comments[0].Created},

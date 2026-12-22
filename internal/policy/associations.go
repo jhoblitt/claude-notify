@@ -23,13 +23,16 @@ var ErrInvalidAssociation = errors.New("invalid wake association")
 
 // ParseWakeList returns entries in the spelling decl declares, AnyAccount
 // and AnyBot, without duplicates, in their first order, or an error naming
-// every entry that is not one of decl's standings, AnyAccount or AnyBot.
-// An entry matches a value whose upper case is its own. An empty list is
-// valid.
+// every entry that is not one of decl's standings, AnyAccount or AnyBot. A
+// standing decl marks Wakes is no entry: its authors wake whatever the list
+// holds. An entry matches a value whose upper case is its own. An empty
+// list is valid.
 func ParseWakeList(decl forge.Declaration, entries []string) ([]string, error) {
-	standings := make([]string, len(decl.Standings))
-	for i, s := range decl.Standings {
-		standings[i] = s.Value
+	standings := make([]string, 0, len(decl.Standings))
+	for _, s := range decl.Standings {
+		if !s.Wakes {
+			standings = append(standings, s.Value)
+		}
 	}
 	declared := strings.Join(standings, ", ")
 	vocabulary := slices.Concat(standings, []string{AnyAccount, AnyBot})

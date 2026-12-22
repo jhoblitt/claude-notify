@@ -11,8 +11,9 @@ its advisory id: on github.com, `https://github.com/OWNER/REPO/pull/N`,
 `https://github.com/OWNER/REPO/issues/N` or `OWNER/REPO#N`, or for a
 security advisory, GHSA-ID being `GHSA` and three groups of four characters
 of `23456789cfghjmpqrvwx`, joined by `-`, in upper or lower case,
-`https://github.com/OWNER/REPO/security/advisories/GHSA-ID` or
-`OWNER/REPO#GHSA-ID`; on a GitLab host, WEB being the host's web base (its
+`https://github.com/OWNER/REPO/security/advisories/GHSA-ID`,
+`OWNER/REPO#GHSA-ID`, or `GHSA-ID` alone when a thread bound on github.com
+is in its private fork; on a GitLab host, WEB being the host's web base (its
 `web`, by default `https://` and its name) and HOST its name in the `hosts`
 block, `WEB/PATH/-/merge_requests/N`, `WEB/PATH/-/issues/N`,
 `WEB/PATH/-/issues/incident/N`, `WEB/PATH/-/work_items/N`, `HOST/PATH!N`,
@@ -39,6 +40,10 @@ claude-notify unmute [--session ID] -- REF...        # let it wake again
 Neither `subscribe` nor `watch` is refused for what other sessions hold: any
 number of sessions can subscribe to one thread, and any number can watch it,
 each holding one of the two roles.
+
+Every state change of a security advisory, publication and withdrawal
+included, can wake a session subscribed to it, and so can a comment by one
+of the advisory's collaborators, its creator included.
 
 An `unsubscribe` of a subscriber's binding records an opt-out of the thread
 for the session whose binding it removes: that session is not given the
@@ -76,7 +81,11 @@ for that session alone. `status` marks a binding made from a tool's result
 
 To register several threads, give them to one command,
 `claude-notify subscribe -- REF...`, or `claude-notify watch -- REF...` to
-follow them without being woken.
+follow them without being woken. A command completes `GHSA-ID` alone only
+from the threads bound when it reaches that reference, so in one
+`subscribe` or `watch` give the reference of a thread in the advisory's
+private fork before it, in one `unsubscribe` after it, or name the advisory
+with its repository.
 
 ## The standing note
 

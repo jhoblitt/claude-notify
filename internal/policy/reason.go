@@ -36,6 +36,7 @@ const (
 	ReasonOwnThread
 	ReasonAuthorListed
 	ReasonListedReview
+	ReasonStandingWakes
 )
 
 var reasonWords = map[Reason]string{
@@ -59,6 +60,7 @@ var reasonWords = map[Reason]string{
 	ReasonOwnThread:         "the account's own thread",
 	ReasonAuthorListed:      "its author is in the wake list",
 	ReasonListedReview:      "beside a review by an author in the wake list",
+	ReasonStandingWakes:     "its author's standing on the thread always wakes",
 }
 
 // String is the reason in fixed words; empty for ReasonNone.
@@ -111,10 +113,11 @@ func (p *Policy) Explain(decided []Decision, b registry.Binding) []Reason {
 			c.eligibleReview = true
 		}
 	}
-	own := b.TreatedAsOwn()
+	own := decidedAsOwn(decl, b)
 	for i := range decided {
 		f := &decided[i].Fact
-		d, r := judge(decl, f, b, p.Class(f.Actor, host, path), ownHeads[i], own, trusted, c)
+		class, byStanding := p.classify(f.Actor, host, path)
+		d, r := judge(decl, f, b, author{class, byStanding}, ownHeads[i], own, trusted, c)
 		if d == decided[i].Disposition {
 			out[i] = r
 		}
@@ -122,13 +125,21 @@ func (p *Policy) Explain(decided []Decision, b registry.Binding) []Reason {
 	return out
 }
 
+// author is a fact's author as classify classed them.
+type author struct {
+	class AuthorClass
+	// byStanding is set when a standing marked Wakes made them wake-eligible.
+	byStanding bool
+}
+
 // judge decides one of b's facts, f, by its author's class, whether a head
-// change is the session's own, whether b treats the thread as the account's
-// own, whether its path is trusted, and what the facts beside it show, and
-// says why.
-func judge(decl *forge.Declaration, f *differ.Fact, b registry.Binding, class AuthorClass, ownHead, own, trusted bool,
+// change is the session's own, whether the thread is decided as the
+// account's own, whether its path is trusted, and what the facts beside it
+// show, and says why.
+func judge(decl *forge.Declaration, f *differ.Fact, b registry.Binding, a author, ownHead, own, trusted bool,
 	c cause,
 ) (Disposition, Reason) {
+	class := a.class
 	switch {
 	case echo(*f, class, ownHead) && f.Kind == differ.HeadChanged:
 		return Suppress, ReasonOwnPush
@@ -146,18 +157,20 @@ func judge(decl *forge.Declaration, f *differ.Fact, b registry.Binding, class Au
 		return Hold, ReasonUntrustedAuthor
 	}
 	d := table(f.Kind, own, trusted, class, c)
-	return d, tableReason(d, f, own, class, c)
+	return d, tableReason(d, f, own, a, c)
 }
 
 // unauthored reports whether f records no author.
 func unauthored(f *differ.Fact) bool { return f.Actor.Login == "" && !f.Actor.IsViewer }
 
-// tableReason says why table decided d for f, by an author of class.
-func tableReason(d Disposition, f *differ.Fact, own bool, class AuthorClass, c cause) Reason {
-	wake := d == Wake
+// tableReason says why table decided d for f, by a.
+func tableReason(d Disposition, f *differ.Fact, own bool, a author, c cause) Reason {
+	wake, class := d == Wake, a.class
 	switch f.Kind {
 	case differ.ItemsAdded, differ.ReviewStateChanged, differ.StateChanged:
 		switch {
+		case wake && class == WakeEligible && a.byStanding:
+			return ReasonStandingWakes
 		case wake && class == WakeEligible:
 			return ReasonAuthorListed
 		case wake:

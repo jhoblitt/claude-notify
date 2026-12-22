@@ -91,6 +91,14 @@ type Provider interface {
 	Client(h HostConfig) (Client, error)
 }
 
+// Forking is a provider that knows a subject's private fork by its path.
+// ForkSubject reads path, on host, as the private fork of a subject, and
+// returns that subject on host. It does no I/O, so what it returns is only
+// what the name claims: a read of the subject proves it.
+type Forking interface {
+	ForkSubject(host, path string) (ThreadRef, bool)
+}
+
 // Host is one host the program reads and the provider that reads it.
 type Host struct {
 	Name, Provider string

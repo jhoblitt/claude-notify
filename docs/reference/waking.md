@@ -20,14 +20,19 @@ block; the first rule that fits decides:
    a review within the last 90 days, unless the item itself reports that
    they cannot.
 
+On a security advisory a rule of its own comes before rule 4, as
+[Who can wake a session on an advisory](advisories.md#who-can-wake-a-session-on-an-advisory)
+says.
+
 An association describes the author's standing in the repository: `OWNER`
 owns it, `MEMBER` is a member of the organisation that owns it (every
 member, whether or not they can write to that repository), `COLLABORATOR`
 was added to it, `CONTRIBUTOR` has committed to it before, and
 `FIRST_TIME_CONTRIBUTOR`, `FIRST_TIMER`, `MANNEQUIN` and `NONE` are the
 rest. GitHub reports no association for whoever closed, merged or reopened a
-thread, so on a thread someone else opened such an action wakes a session
-only by rules 2 and 3, `ANY`, or push access.
+thread, so on a thread someone else opened that does not count as the
+session's own ([What wakes and what is held](#what-wakes-and-what-is-held))
+such an action wakes a session only by rules 2 and 3, `ANY`, or push access.
 
 `ANY` means that anyone on GitHub who can comment on a thread a session is
 subscribed to can wake that session, within the budgets, by commenting or
@@ -56,14 +61,16 @@ A session subscribed to a thread is woken for:
 A change of a
 [security advisory](advisories.md#github-security-advisories)'s state,
 whichever of its five states it moves to, counts as a close, merge or reopen
-does, here and for `exempt-window` in [Budgets](#budgets). No one is named
-as having made it, so it wakes a session subscribed to an advisory the
-account created, and is held on any other.
+does, here and for `exempt-window` in [Budgets](#budgets).
 
 A backport that inference bound, and a pull request inference bound as one
 you committed to (see [Automatic binding](binding.md#automatic-binding)),
 count as the session's own threads, though you did not open them; a digest
-calls the latter `pull request you committed to`.
+calls the latter `pull request you committed to`. A security advisory a
+session is subscribed to counts as its own thread too, whoever created it,
+though it has no head, CI or review decision, as
+[Who can wake a session on an advisory](advisories.md#who-can-wake-a-session-on-an-advisory)
+says.
 
 Each session subscribed to a thread is decided apart, through its own
 binding and under its own [budgets](#budgets): one change can wake every
@@ -130,18 +137,20 @@ paced instead (see [Pace](gitlab.md#pace)).
 ## Who is named in a digest
 
 This section is github.com's; a GitLab host's rules are in
-[Who is named on GitLab](gitlab.md#who-is-named-on-gitlab).
-Who is named in a digest is decided apart from who can wake, so allowing an
-author to wake never makes their login appear. A login is shown only for a
-`wake-logins` login, a `bot-logins` bot (as a bot), or, in a trusted
-repository, an author who is not a bot and whom GitHub reports on the item
-as owner, member or collaborator or as able to push, or reported able to
-push to it within the last 90 days unless the item itself reports that they
-cannot: the naming v0.1.0 had there. In other repositories only those two
-lists are named. Everyone else is described by the item's association: "a
-maintainer of the repository" (owner, member, collaborator or able to push,
-with the standing word), "a contributor", "a first-time contributor",
-"another account", or "a bot"; authors described alike are counted together.
+[Who is named on GitLab](gitlab.md#who-is-named-on-gitlab). Who is named in
+a digest is decided apart from who can wake, so allowing an author to wake
+never makes their login appear. A login is shown only for a `wake-logins`
+login, a `bot-logins` bot (as a bot), or, in a trusted repository, an author
+who is not a bot and whom GitHub reports on the item as owner, member or
+collaborator or as able to push, or reported able to push to it within the
+last 90 days unless the item itself reports that they cannot: the naming
+v0.1.0 had there. In other repositories only those two lists are named.
+Everyone else is described by the item's association: "a maintainer of the
+repository" (owner, member, collaborator or able to push, with the standing
+word), "a contributor", "a first-time contributor", "another account", or "a
+bot"; authors described alike are counted together. How a digest names or
+describes a collaborator on a security advisory is in
+[Who can wake a session on an advisory](advisories.md#who-can-wake-a-session-on-an-advisory).
 Label names, and check names on your own threads, are shown only for trusted
 repositories.
 

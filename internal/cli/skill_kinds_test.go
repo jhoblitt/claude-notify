@@ -217,6 +217,7 @@ var skillSentenceKinds = map[string]sentenceKinds{
 			referenceRuleSentences[3],
 			"Neither `subscribe` nor `watch` is refused for what other sessions hold: any number of sessions can " +
 				"subscribe to one thread, and any number can watch it, each holding one of the two roles.",
+			advisoryWaking,
 			"An `unsubscribe` of a subscriber's binding records an opt-out of the thread for the session whose " +
 				"binding it removes: that session is not given the thread again without a command, though " +
 				"another session still can be; a watcher's `unsubscribe` records none.",
@@ -241,6 +242,7 @@ var skillSentenceKinds = map[string]sentenceKinds{
 			noteRecognitionSentences[2],
 			"To register several threads, give them to one command, `claude-notify subscribe -- REF...`, or " +
 				"`claude-notify watch -- REF...` to follow them without being woken.",
+			bareIDOrder,
 		},
 		quotation: []string{
 			"claude-notify subscribe [--session ID] -- REF... # a change can wake this session",

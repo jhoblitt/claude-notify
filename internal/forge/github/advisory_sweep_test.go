@@ -202,7 +202,7 @@ var _ = Describe("a daemon sweeping an advisory through the client", func() {
 			HaveField("Kind", differ.ItemsDeleted), HaveField("Count", 1), HaveField("ItemKind", forge.Comment))))
 	})
 
-	It("offers a state change with no actor, held on an advisory another account created", func(ctx SpecContext) {
+	It("wakes for a state change with no actor on an advisory another account created", func(ctx SpecContext) {
 		start(ctx)
 		adv.State, adv.UpdatedAt = "closed", adv.UpdatedAt.Add(time.Hour)
 
@@ -210,7 +210,7 @@ var _ = Describe("a daemon sweeping an advisory through the client", func() {
 
 		Expect(got).To(HaveExactElements(SatisfyAll(
 			HaveField("Fact.Kind", differ.StateChanged), HaveField("Fact.Value", "CLOSED"),
-			HaveField("Fact.Actor", forge.Actor{}), HaveField("Disposition", policy.Hold))))
+			HaveField("Fact.Actor", forge.Actor{}), HaveField("Disposition", policy.Wake))))
 	})
 
 	It("tells an advisory counting more comments than one sweep reads unreadable", func(ctx SpecContext) {
