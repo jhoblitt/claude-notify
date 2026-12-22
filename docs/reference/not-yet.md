@@ -4,8 +4,9 @@
 
 - Health notifications: a failing wake path, failing sweeps, stranded wake
   facts, and sessions that never registered are not reported to you.
-- Control from inside the sandbox: the binding commands need the control
-  socket, which a sandboxed session cannot reach.
+- Control from inside the sandbox: see
+  [Binding threads](binding.md#binding-threads) for why the commands run
+  outside it.
 - Retirement of bindings to closed threads and to sessions that are gone.
 - A tool that creates a thread without printing its URL: the `PostToolUse`
   hook finds a thread only by a URL in the tool's result, so such a thread

@@ -62,7 +62,7 @@ Each session subscribed to a thread is decided apart, through its own
 binding and under its own [budgets](#budgets): one change can wake every
 one of them, and two of them can be decided differently, since a pull
 request one session's binding holds as a backport or as one you committed
-to counts as that session's own thread only. A watcher is never woken: its
+to counts as that session's own thread only. A watcher is never woken. Its
 copy is held, as `watched, not subscribed`, and so is a muted subscriber's,
 as `muted thread`.
 
@@ -123,8 +123,8 @@ A digest's sentences are fixed, and it never relays text anyone wrote on
 GitHub or GitLab. From either it carries only numbers, values from closed
 vocabularies such as a CI state or a review decision, the first 7 hex digits
 of a commit, and names. In a name every character outside `[A-Za-z0-9._/-]`
-becomes `-`, and each kind is cut to a length: a login to 39 bytes, a check
-name to 40, a label to 50, a session id to 64, a host to 100 and a
+becomes `-`, and each kind is cut to a length. A login is cut to 39 bytes,
+a check name to 40, a label to 50, a session id to 64, a host to 100 and a
 repository to 140 (on a GitLab host, a login to 255 and a project's path to
 1,024). Logins, labels, check names and session ids also have runs of `-`
 collapsed to one and `-` trimmed from both ends. At most 5 check names and

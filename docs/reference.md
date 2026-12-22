@@ -49,6 +49,7 @@ Moved to [Configuration](reference/configuration.md#configuration).
 
 Moved to [Binding threads](reference/binding.md#binding-threads).
 
+- [Registering what a session follows](reference/binding.md#registering-what-a-session-follows)
 - [Automatic binding](reference/binding.md#automatic-binding)
 
 ## GitLab

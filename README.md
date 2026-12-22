@@ -36,8 +36,9 @@ Two terms come up throughout:
   can wake, or a *watcher*, which is never woken; any number of sessions
   can hold each role on one thread.
 - A thread *your account opened* is one your account on its host created,
-  as in "pull request you opened" above. CI results wake a session only on
-  these.
+  as in "pull request you opened" above. Which threads CI results wake a
+  session on is in
+  [What wakes and what is held](docs/reference/waking.md#what-wakes-and-what-is-held).
 
 How it works:
 
@@ -104,8 +105,8 @@ in this repository. In Claude Code, run:
 ```
 
 The plugin runs the four hooks, and adds a
-[skill](plugins/thread-notify/skills/claude-notify/SKILL.md) that tells a
-session what a digest is and which `claude-notify` commands exist. Its
+[skill](plugins/thread-notify/skills/claude-notify/SKILL.md), whose scope
+[Install details](docs/reference/install.md#install-details) gives. Its
 hooks do nothing when `claude-notify` is not on the `PATH` Claude Code runs
 hooks with.
 
@@ -285,16 +286,12 @@ claude-notify unmute OWNER/REPO#N        # let it wake again
 claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSION (--from FROM when several are bound); run it outside any session
 ```
 
-A thread can also be named by its URL. `subscribe`, `watch`, `unsubscribe`,
-`mute` and `unmute` take several threads at once,
-`claude-notify watch o/r#1 o/r#2`, handle each in turn, and fail if any of
-them fails. In a session's shell, a command acts for that session; anywhere
-else, add `--session ID`. `assign`, and naming another session, are refused
-inside a session. A sandboxed session cannot reach the daemon, so run these
-outside the sandbox. What an `unsubscribe` opts out of, and for which
-session, is in
-[Automatic binding](docs/reference/binding.md#automatic-binding). The full
-rules are in [Binding threads](docs/reference/binding.md#binding-threads).
+A thread can also be named by its URL. The full rules, among them several
+threads in one command, the session a command acts for and why it runs
+outside the sandbox, are in
+[Binding threads](docs/reference/binding.md#binding-threads); what an
+`unsubscribe` opts out of, and for which session, is in
+[Automatic binding](docs/reference/binding.md#automatic-binding).
 
 ### Checking status
 
@@ -396,12 +393,10 @@ when it reads the thread with its own tools; the exact rule is in
 
 ### Safety
 
-- **It never relays what anyone wrote.** A digest is fixed sentences; from
-  GitHub or GitLab it carries only fixed values, such as a CI state, and
-  names in which any character outside `[A-Za-z0-9._/-]` becomes `-`, each
-  cut to a length; a session it wakes can still read the thread itself.
-  See
-  [Who is named in a digest](docs/reference/waking.md#who-is-named-in-a-digest).
+- **It never relays what anyone wrote.** What a digest carries from GitHub
+  or GitLab is in
+  [Who is named in a digest](docs/reference/waking.md#who-is-named-in-a-digest);
+  a session it wakes can still read the thread itself.
 - **It only reads.** It never comments, pushes or changes a thread on GitHub
   or GitLab.
 - **Wakes are budgeted**, by default 4 per thread per hour for each

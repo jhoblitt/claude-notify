@@ -119,8 +119,8 @@ sets them.
 
 `claude-notify monitor` shows, as it happens, what the daemon generates,
 decides, queues and delivers, for every session: one line per event, until
-you interrupt it (Ctrl-C ends it with no error). It is for a person at a
-terminal: no hook and no skill gives its output to a session, and the
+you interrupt it (Ctrl-C ends it with no error). `monitor` is for a person
+at a terminal. No hook and no skill gives its output to a session, and the
 daemon composes each of its lines, as the end of this section says.
 
 ```text

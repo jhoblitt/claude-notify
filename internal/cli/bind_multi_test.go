@@ -12,6 +12,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/cli"
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
+	"github.com/jhoblitt/claude-notify/internal/digest"
 )
 
 // streams records the lines written to a command's stdout and stderr in the
@@ -104,6 +105,54 @@ var _ = Describe("binding commands with several references", func() {
 				"stdout: " + done + " github.com/o/r#3 for session sess-1",
 			}))
 			Expect(requests(h)).To(HaveLen(2))
+		},
+		Entry("subscribe", "subscribe", "subscribed"),
+		Entry("watch", "watch", "watching"),
+		Entry("unsubscribe", "unsubscribe", "unsubscribed"),
+		Entry("mute", "mute", "muted"),
+		Entry("unmute", "unmute", "unmuted"),
+	)
+
+	DescribeTable("take the references after --, a reference beginning with - included, as references and not flags",
+		func(ctx SpecContext, command, done string) {
+			h := startDaemon(refuseTwo)
+			var s streams
+
+			code := s.exit(cli.Run(ctx, []string{command, "--", "o/r#1", "-o/r#3", "--session"}, nil, s.out(), s.err()))
+
+			Expect(s.lines).To(Equal([]string{
+				"stdout: " + done + " github.com/o/r#1 for session sess-1",
+				"stderr: claude-notify: " + digest.Reduce("-o/r#3", 200) + ": " + bad,
+				"stderr: claude-notify: " + digest.Reduce("--session", 200) + ": " + bad,
+				"stderr: claude-notify: 2 of 3 references failed",
+			}))
+			Expect(code).To(Equal(1))
+			Expect(requests(h)).To(HaveLen(1), "only the reference in an accepted form reaches the daemon")
+		},
+		Entry("subscribe", "subscribe", "subscribed"),
+		Entry("watch", "watch", "watching"),
+		Entry("unsubscribe", "unsubscribe", "unsubscribed"),
+		Entry("mute", "mute", "muted"),
+		Entry("unmute", "unmute", "unmuted"),
+	)
+
+	DescribeTable("take --session before --, and the references after it",
+		func(ctx SpecContext, command, done string) {
+			GinkgoT().Setenv(cli.EnvSessionID, "")
+			h := startDaemon(refuseTwo)
+			var s streams
+
+			code := s.exit(cli.Run(ctx, []string{command, "--session", "sess-2", "--", "o/r#1", "o/r#3"}, nil, s.out(), s.err()))
+
+			Expect(code).To(Equal(0))
+			Expect(s.lines).To(Equal([]string{
+				"stdout: " + done + " github.com/o/r#1 for session sess-2",
+				"stdout: " + done + " github.com/o/r#3 for session sess-2",
+			}))
+			Expect(requests(h)).To(HaveLen(2))
+			for _, r := range requests(h) {
+				Expect(r.Session).To(Equal("sess-2"))
+			}
 		},
 		Entry("subscribe", "subscribe", "subscribed"),
 		Entry("watch", "watch", "watching"),

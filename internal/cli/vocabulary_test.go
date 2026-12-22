@@ -49,19 +49,20 @@ var ownerPhrases = []struct{ file, phrase string }{
 	{"docs/reference/waking.md", "that owns it (every member"},
 	{"docs/reference/waking.md", "as owner, member or collaborator"},
 	{"docs/reference/waking.md", "(owner, member, collaborator"},
-	{"plugins/thread-notify/skills/claude-notify/SKILL.md", "OWNER/REPO"},
+	{"plugins/thread-notify/skills/claude-notify/commands.md", "OWNER/REPO"},
 }
 
 // userDocuments are the files, relative to the repository, whose words a
 // user or a session reads: README.md, AGENTS.md, every document under
-// docs, the skill and the plugin's manifests. marketplace.json is not
-// among them: its owner key is the marketplace's, and required.
+// docs, the skill's two files and the plugin's manifests. marketplace.json
+// is not among them: its owner key is the marketplace's, and required.
 func userDocuments() []string {
 	GinkgoHelper()
 	files := []string{
 		"README.md",
 		"AGENTS.md",
 		"plugins/thread-notify/skills/claude-notify/SKILL.md",
+		"plugins/thread-notify/skills/claude-notify/commands.md",
 		"plugins/thread-notify/hooks/hooks.json",
 		"plugins/thread-notify/.claude-plugin/plugin.json",
 	}

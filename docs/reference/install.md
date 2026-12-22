@@ -55,16 +55,23 @@ the `PATH`: the three context hooks each with a 10-second timeout, and
 `claude-notify hook post-tool-use` under `PostToolUse`, with no matcher, in
 the background (`"async": true`), its output discarded so that a binary
 older than the subcommand prints its help to no one. The redirection
-discards the hook's own debug log too: to see it, run `claude-notify hook
-post-tool-use --log-level debug` by hand with an event on standard input. It
-has no timeout, since Claude Code applies none to a background hook; its
-own 2-second deadline bounds it. A provider whose recognition of a
-reference panics in it recognizes nothing there, the next host's provider
-is asked, and the hook still prints nothing and exits 0. When `claude-notify` is not on that
-`PATH`, each of them exits 0 and prints nothing. Its skill,
+discards the hook's own debug log too: to see it, run
+`claude-notify hook post-tool-use --log-level debug` by hand with an event
+on standard input. It has no timeout, since Claude Code applies none to a
+background hook; its own 2-second deadline bounds it. A provider whose
+recognition of a reference panics in it recognizes nothing there, the next
+host's provider is asked, and the hook still prints nothing and exits 0.
+When `claude-notify` is not on that `PATH`, each of them exits 0 and prints
+nothing. Its skill is
 [`claude-notify`](../../plugins/thread-notify/skills/claude-notify/SKILL.md),
-renders this reference's rules for a session that receives a digest: what
-a digest is and which commands exist.
+on what a digest is, how to run the commands, and how a session registers
+the threads its task follows. This skill renders rules of
+[the reference](../reference.md) for a session, in the reference's words,
+and adds a few instructions for a session alone that the reference does not
+state. `SKILL.md` holds what every session that loads the skill needs, and
+[`commands.md`](../../plugins/thread-notify/skills/claude-notify/commands.md)
+beside it what a session reads before it runs a command or registers a
+thread.
 
 To wire the hooks by hand, a settings file's `hooks` holds:
 
