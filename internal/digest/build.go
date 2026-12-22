@@ -292,9 +292,12 @@ func (r *renderer) header() string {
 	}
 	kind := d.KindOf(b.Kind)
 	part := kind.Noun + " you did not open"
+	basisPart, listed := kind.BasisPart(b.Basis)
 	switch {
 	case b.IsBackport() && d.Derived != nil:
 		part = derivedPart(d.Derived, d.SigilOf(b.Thread.Space), b)
+	case listed && b.Role == registry.Subscriber && !b.IsBackport():
+		part = kind.Noun + "; " + basisPart
 	case b.Own:
 		part = kind.Noun + " you opened"
 	case b.IsCommitted():

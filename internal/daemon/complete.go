@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"github.com/jhoblitt/claude-notify/internal/control"
@@ -88,7 +87,7 @@ func (d *Daemon) resolveCompleted(ctx context.Context, body ThreadBody, c comple
 		return forge.Detection{}, OutcomeNoRepository
 	case outcome != "":
 		return forge.Detection{}, outcome
-	case det.ForkRepoID == "" || !slices.Contains(c.forks, det.ForkRepoID):
+	case !namesFork(det, c.forks):
 		d.log.DebugContext(ctx, "thread named by its identifier alone does not name the bound thread's repository "+
 			"as its private fork", slog.String("thread", d.threadName(det.Ref)))
 		return forge.Detection{}, OutcomeNoRepository

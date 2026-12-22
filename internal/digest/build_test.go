@@ -262,6 +262,46 @@ var _ = Describe("Build", func() {
 			Expect(d.Text).To(ContainSubstring("\nocto/demo#GHSA-2c3m-9v4x-q7rw (security advisory you opened)\n"))
 		})
 
+		DescribeTable("names the private fork for a binding whose basis is fork, whatever its origin and owner",
+			func(mutate func(*registry.Binding), header string) {
+				e := advisory(differ.Fact{Kind: differ.ThreadUnreadable})
+				e.Binding.Basis = registry.BasisFork
+				mutate(&e.Binding)
+
+				d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
+
+				Expect(threadBlock(d.Text)).To(HavePrefix("\n" + header + "\n" +
+					"  https://github.com/octo/demo/security/advisories/GHSA-2c3m-9v4x-q7rw\n"))
+			},
+			Entry("one a command made, given the basis later", func(b *registry.Binding) { b.Origin = registry.OriginCommand },
+				"octo/demo#GHSA-2c3m-9v4x-q7rw (security advisory; its private fork held a pull request this session subscribed to)"),
+			Entry("one the private fork made, of an advisory the account created",
+				func(b *registry.Binding) { b.Origin, b.Own = registry.OriginFork, true },
+				"octo/demo#GHSA-2c3m-9v4x-q7rw (security advisory; its private fork held a pull request this session subscribed to)"),
+			Entry("a muted one", func(b *registry.Binding) { b.Origin, b.Muted = registry.OriginFork, true },
+				"octo/demo#GHSA-2c3m-9v4x-q7rw (security advisory; its private fork held a pull request this session subscribed to; muted)"),
+		)
+
+		DescribeTable("gives no words for a basis the kind does not list",
+			func(mutate func(*registry.Binding), header string) {
+				e := advisory(differ.Fact{Kind: differ.ThreadUnreadable})
+				mutate(&e.Binding)
+
+				d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
+
+				Expect(threadBlock(d.Text)).To(HavePrefix("\n" + header + "\n"))
+			},
+			Entry("an advisory's own binding with no basis", func(b *registry.Binding) { b.Own = true },
+				"octo/demo#GHSA-2c3m-9v4x-q7rw (security advisory you opened)"),
+			Entry("an advisory with a basis its kind does not list",
+				func(b *registry.Binding) { b.Basis = registry.BasisAssigned },
+				"octo/demo#GHSA-2c3m-9v4x-q7rw (security advisory you did not open)"),
+			Entry("a pull request, not a backport, with the basis fork", func(b *registry.Binding) {
+				b.Thread = forge.ThreadRef{Host: "github.com", Repo: "octo/demo-ghsa-2c3m-9v4x-q7rw", Number: 4}
+				b.Kind, b.Basis = forge.Change, registry.BasisFork
+			}, "octo/demo-ghsa-2c3m-9v4x-q7rw#4 (pull request you did not open)"),
+		)
+
 		Describe("a comment by a collaborator on it, decided and named by github.com's policy for the account octo",
 			func() {
 				collaborator := func(login string) forge.Actor {

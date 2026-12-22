@@ -57,6 +57,11 @@ type inference struct {
 
 	// backports holds the backports discovery has its answer for.
 	backports map[refKey]bool
+	// forkGaveUp holds the subjects the fork rule gave up after failed reads,
+	// and forkJudged the sessions it has its answer for of each subject: a
+	// subject is read again only for a session it has none for.
+	forkGaveUp map[refKey]bool
+	forkJudged map[pairKey]bool
 	// searches counts the backport searches made on each host, by its key;
 	// it picks each search's first group.
 	searches map[string]int
@@ -94,6 +99,8 @@ func newInference() inference {
 		atReadBound:  map[string]bool{},
 		warned:       map[string]bool{},
 		backports:    map[refKey]bool{},
+		forkGaveUp:   map[refKey]bool{},
+		forkJudged:   map[pairKey]bool{},
 		searches:     map[string]int{},
 		touched:      map[refKey]touched{},
 		touchedCap:   maxTouched,
@@ -210,9 +217,10 @@ func (d *Daemon) takeInferDue() bool {
 // infer runs one round: it reads the transcripts, binds the pull requests
 // the sessions created (inferCreated), then those the account committed to
 // in a linking session's directory (inferCommitted), then the backports of
-// the account's bound pull requests (inferBackports), each link through its
-// own host. A round whose transcript read ran out of time still looks for
-// backports. d.cycleMu must be held.
+// the account's bound pull requests (inferBackports), then the subjects
+// whose private forks hold bound pull requests (inferForks), each link
+// through its own host. A round whose transcript read ran out of time still
+// looks for backports and private forks. d.cycleMu must be held.
 func (d *Daemon) infer(ctx context.Context) {
 	d.inf.round++
 	d.inf.gitChecks = 0
@@ -229,6 +237,10 @@ func (d *Daemon) infer(ctx context.Context) {
 		return
 	}
 	d.inferBackports(ctx, links, rd)
+	if ctx.Err() != nil {
+		return
+	}
+	d.inferForks(ctx, rd)
 }
 
 // inferRound counts the reads one round makes: in all, which created-subject
@@ -237,10 +249,12 @@ func (d *Daemon) infer(ctx context.Context) {
 // availability as they stood when the round began, so a host that becomes
 // available during a round is read from the next one.
 type inferRound struct {
-	reads    int
-	byHost   map[*hostState]int
-	accounts map[*hostState]string
-	down     map[*hostState]bool
+	reads int
+	// forkReads counts the reads of the fork rule, which maxForkReads bounds.
+	forkReads int
+	byHost    map[*hostState]int
+	accounts  map[*hostState]string
+	down      map[*hostState]bool
 }
 
 // newRound starts a round's count of reads, with each host's account and
@@ -518,8 +532,8 @@ func boundByName(bs []registry.Binding, t forge.ThreadRef, session string) bool 
 }
 
 // atCap reports whether session holds Config.MaxInferredPerSession inferred
-// subscriber bindings in bs, backports aside, logging it once each time the
-// session reaches the cap. d.cycleMu must be held.
+// subscriber bindings in bs, as automaticBindings counts them, logging it
+// once each time the session reaches the cap. d.cycleMu must be held.
 func (d *Daemon) atCap(ctx context.Context, bs []registry.Binding, session string) bool {
 	if automaticBindings(bs, session) < d.cfg.MaxInferredPerSession {
 		delete(d.inf.atCap, session)
@@ -535,12 +549,12 @@ func (d *Daemon) atCap(ctx context.Context, bs []registry.Binding, session strin
 }
 
 // automaticBindings counts the subscriber bindings made for session in bs
-// without a command, backports aside, binding at creation's included: what
-// Config.MaxInferredPerSession caps.
+// without a command, backports and those made from a private fork aside,
+// binding at creation's included: what Config.MaxInferredPerSession caps.
 func automaticBindings(bs []registry.Binding, session string) int {
 	n := 0
 	for _, b := range bs {
-		if b.Session == session && automaticSubscriber(&b) && !b.IsBackport() {
+		if b.Session == session && automaticSubscriber(&b) && !b.IsBackport() && b.Origin != registry.OriginFork {
 			n++
 		}
 	}
@@ -606,21 +620,34 @@ func (d *Daemon) inferRead(ctx context.Context, c *candidate) (forge.Detection, 
 
 // readFailed counts a failed read of c and sets when it is read again.
 func (d *Daemon) readFailed(ctx context.Context, c *candidate, thread slog.Attr) {
-	rt := d.inf.retries[c.key]
-	rt.fails++
-	if rt.fails >= maxReadFailures {
+	fails, again := d.failRead(c.key)
+	if !again {
 		d.settle(c.key)
 		d.log.WarnContext(ctx, "reading a created pull request failed too often; not tried again until the daemon restarts",
-			thread, slog.Int("failures", rt.fails))
+			thread, slog.Int("failures", fails))
 		return
 	}
-	rt.next = d.inf.round + min(1<<(rt.fails-1), maxRetryGap)
-	d.inf.retries[c.key] = rt
 	if d.warnOnce("read " + thread.Value.String()) {
 		d.log.WarnContext(ctx, readFailedMsg, thread)
 	} else {
-		d.log.DebugContext(ctx, readFailedMsg, thread, slog.Int("failures", rt.fails))
+		d.log.DebugContext(ctx, readFailedMsg, thread, slog.Int("failures", fails))
 	}
+}
+
+// failRead counts a failed read of k, the fails-th in a row, and sets the
+// round it is read again in, after a gap that doubles with each failure up
+// to maxRetryGap; again is false at the maxReadFailures-th, which forgets
+// the count, for the caller to settle k.
+func (d *Daemon) failRead(k refKey) (fails int, again bool) {
+	rt := d.inf.retries[k]
+	rt.fails++
+	if rt.fails >= maxReadFailures {
+		delete(d.inf.retries, k)
+		return rt.fails, false
+	}
+	rt.next = d.inf.round + min(1<<(rt.fails-1), maxRetryGap)
+	d.inf.retries[k] = rt
+	return rt.fails, true
 }
 
 // bindInferred binds det, under the binding lock and the provider's name, as

@@ -273,8 +273,11 @@ and the daemon reads its host; without that hook, only a pull request the
 session opened with `gh pr create` is. So is someone else's pull request the
 session links and committed to in its own directory, which counts as yours
 too. A backport the Mergify app opens can be bound by itself as well, as
-[Automatic binding](docs/reference/binding.md#automatic-binding) says. For
-anything else, bind it from a shell:
+[Automatic binding](docs/reference/binding.md#automatic-binding) says, and
+so is a GitHub security advisory, to each session subscribed to a pull
+request in its private fork, as
+[Binding from the private fork](docs/reference/advisories.md#binding-from-the-private-fork)
+says. For anything else, bind it from a shell:
 
 ```sh
 claude-notify subscribe OWNER/REPO#N     # a change can wake this session

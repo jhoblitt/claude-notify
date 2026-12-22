@@ -168,7 +168,7 @@ listing itself.
 | `waiting` | wake facts wait for a session and no frame goes to its socket, and why |
 | `sent` | a digest went to a session over its socket, or through its prompt or session-start hook, and how many facts it carried |
 | `done` | a session completed a digest: its facts leave the queue |
-| `bound` | a thread was bound to a session automatically, or a backport was recorded on its binding, with how that binding was made in the words `status` marks it with (both in [Automatic binding](binding.md#automatic-binding)) |
+| `bound` | a thread was bound to a session automatically, or a backport was recorded on its binding, or a private fork on its binding to a security advisory, with how that binding was made in the words `status` marks it with (in [Automatic binding](binding.md#automatic-binding) and [Binding from the private fork](advisories.md#binding-from-the-private-fork)) |
 | `cap` | a session holds as many inferred bindings as allowed, and no more are inferred for it |
 | `host` | a host is unavailable, its account not read, or available again |
 | `monitor` | the command's own lines: the daemon went away or is back, a session it does not know yet, and `missed N events` |

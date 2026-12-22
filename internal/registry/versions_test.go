@@ -152,7 +152,7 @@ var _ = Describe("bindings.yaml at each version", func() {
 			"    number: 2\n", "    ident: a_b\n"),
 	)
 
-	DescribeTable("keeps an origin and a basis no path of this build writes, writing them back unchanged",
+	DescribeTable("keeps on a pull request an origin and a basis no path of this build writes there, writing them back unchanged",
 		func(check func(registry.Binding), edits ...string) {
 			body := edited(goldenBindings(), edits...)
 			put(body)

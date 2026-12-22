@@ -43,7 +43,14 @@ type Kind struct {
 	// DecidedAsOwn is set when every subscriber binding of the kind is
 	// decided as the account's own thread, whoever opened it.
 	DecidedAsOwn bool
+	// Bases are the header words of each basis a subscriber binding of the
+	// kind may record, other than a derived subject's.
+	Bases []BasisWords
 }
+
+// BasisWords is a digest header's words for a subscriber binding that
+// records Basis: the kind's noun, "; " and Part.
+type BasisWords struct{ Basis, Part string }
 
 // State is one value of a subject's state, with the words the digest
 // prints for it.
@@ -301,6 +308,17 @@ func (d *Declaration) LinkPathOf(k ThreadKind, space string) string {
 	return d.OtherKind.LinkPath
 }
 
+// ValidBasis reports whether w is a basis a binding may record: 1 to 32
+// lowercase letters and "_".
+func ValidBasis(w string) bool { return basisPattern.MatchString(w) }
+
+// BasisPart returns the header words k gives a subscriber binding that
+// records basis, and whether k lists it.
+func (k Kind) BasisPart(basis string) (string, bool) {
+	w, ok := find(k.Bases, func(b BasisWords) bool { return b.Basis == basis })
+	return w.Part, ok
+}
+
 // SpaceOf returns the space named name.
 func (d *Declaration) SpaceOf(name string) (Space, bool) {
 	return find(d.Spaces, func(s Space) bool { return s.Name == name })
@@ -373,6 +391,7 @@ var (
 	sentencePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ,.;:()'_-]{0,199}$`)
 	valuePattern    = regexp.MustCompile(`^[A-Za-z0-9_]{1,40}$`)
 	linkPathPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
+	basisPattern    = regexp.MustCompile(`^[a-z_]{1,32}$`)
 	sigils          = []string{"#", "!", "~"}
 )
 
@@ -503,6 +522,15 @@ func (d *Declaration) validateKinds(v *validator) {
 			v.fail(field+".Change", "only forge.Change may be marked Change")
 		}
 		d.validateKind(v, field, k)
+		for j, b := range k.Bases {
+			sub := fmt.Sprintf("%s.Bases[%d]", field, j)
+			if !ValidBasis(b.Basis) {
+				v.fail(sub+".Basis", "not a valid basis")
+			} else if slices.ContainsFunc(k.Bases[:j], func(o BasisWords) bool { return o.Basis == b.Basis }) {
+				v.fail(sub+".Basis", "duplicate")
+			}
+			v.word(sub+".Part", b.Part)
+		}
 		for j, s := range k.States {
 			if _, ok := d.StateOf(s); !ok {
 				v.fail(fmt.Sprintf("%s.States[%d]", field, j), "names no declared state")
@@ -523,6 +551,9 @@ func (d *Declaration) validateKinds(v *validator) {
 	}
 	if len(o.States) > 0 {
 		v.fail("OtherKind.States", "the other kind has no states")
+	}
+	if len(o.Bases) > 0 {
+		v.fail("OtherKind.Bases", "the other kind has no bases")
 	}
 	d.validateKind(v, "OtherKind", o)
 }

@@ -29,6 +29,7 @@ func Declaration() forge.Declaration {
 				Kind: forge.Advisory, Space: AdvisorySpace, Noun: "security advisory", LinkPath: "security/advisories",
 				States:       []string{"TRIAGE", "DRAFT", "PUBLISHED", "CLOSED", "WITHDRAWN"},
 				DecidedAsOwn: true,
+				Bases:        []forge.BasisWords{{Basis: "fork", Part: "its private fork held a pull request this session subscribed to"}},
 			},
 		},
 		OtherKind: forge.Kind{Noun: "thread", LinkPath: "issues", Reviews: true},

@@ -4,11 +4,13 @@
 
 claude-notify reads a GitHub repository security advisory as a thread, as it
 reads a pull request or an issue, but not the global advisories GitHub keeps
-apart from any repository. A session is bound to an advisory only by a
-command, `subscribe` or `watch` as
-[Binding threads](binding.md#binding-threads) says. An advisory is read as
-anything else on GitHub is, as [Install details](install.md#install-details)
-says.
+apart from any repository. A session is bound to an advisory by a command,
+`subscribe` or `watch` as [Binding threads](binding.md#binding-threads)
+says, or, while it is subscribed to a pull request in the advisory's private
+fork, without one, as
+[Binding from the private fork](#binding-from-the-private-fork) says. An
+advisory is read as anything else on GitHub is, as
+[Install details](install.md#install-details) says.
 
 ### Naming an advisory
 
@@ -131,15 +133,19 @@ advisory reads it whatever the budget.
 An answer of `429`, or of `403` with `retry-after` or with
 `x-ratelimit-remaining: 0`, is a rate limit. That advisory and every one
 after it in the sweep are put off, and advisory reads are held: neither a
-sweep nor a command starts an advisory's read until the time `retry-after`
-gives, as a number of seconds or as a date; without one that can be read,
-when no requests remain, until `x-ratelimit-reset`; otherwise for a minute,
-doubled for each rate-limited answer in a row, a run that a `200` or `304`
-ends; never for more than an hour. A later answer never ends a hold sooner.
-An advisory's read already started when a hold begins still asks for the
-rest of its comments. A sweep puts every advisory off while they are held,
-and a command naming an advisory is refused with `daemon refused the
-request: the thread could not be read from GitHub (unresolved)`. The hold
+sweep, a command nor an inference round starts an advisory's read until the
+time `retry-after` gives, as a number of seconds or as a date; without one
+that can be read, when no requests remain, until `x-ratelimit-reset`;
+otherwise for a minute, doubled for each rate-limited answer in a row, a run
+that a `200` or `304` ends; never for more than an hour. A later answer
+never ends a hold sooner. An advisory's read already started when a hold
+begins still asks for the rest of its comments. A sweep puts every advisory
+off while they are held, a command naming an advisory is refused with
+`daemon refused the request: the thread could not be read from GitHub
+(unresolved)`, and an inference round puts its read of an advisory from its
+private fork off to the next round and reads no other advisory from a
+private fork that round
+([Binding from the private fork](#binding-from-the-private-fork)). The hold
 itself stops only the advisory requests: the same sweep's other reads are
 made as they would be without it, and `status` shows no hold for the host.
 An answer whose rate-limit headers show the REST budget spent, though, also
@@ -168,13 +174,16 @@ told is told again.
 
 A digest heads an advisory's block `OWNER/REPO#GHSA-ID (security advisory
 you opened)` for one the account created, or `(security advisory you did not
-open)`, with a watcher's and a muted thread's additions as on any thread,
+open)`, or, for a subscriber binding that records its private fork, the
+words [Binding from the private fork](#binding-from-the-private-fork) gives,
 over a link to its page,
-`https://github.com/OWNER/REPO/security/advisories/GHSA-ID`. An advisory's
-state is one of five, each with its words for a change into it: `TRIAGE`,
-`Returned to triage.`; `DRAFT`, `Moved to draft.`; `PUBLISHED`,
-`Published.`; `CLOSED`, `Closed.`; and `WITHDRAWN`, `Withdrawn.`. A change
-names no one who made it. A digest gives an
+`https://github.com/OWNER/REPO/security/advisories/GHSA-ID`. A muted
+thread's addition joins any of the three, and a watcher's either of the
+first two, as on any thread: a watcher's binding never records the private
+fork. An advisory's state is one of five, each with its words for a change
+into it: `TRIAGE`, `Returned to triage.`; `DRAFT`, `Moved to draft.`;
+`PUBLISHED`, `Published.`; `CLOSED`, `Closed.`; and `WITHDRAWN`,
+`Withdrawn.`. A change names no one who made it. A digest gives an
 advisory's state when it is bound as it does a thread's, as
 `Current level: DRAFT.`, with any of the five.
 
@@ -233,6 +242,85 @@ header still says `you opened` only for an advisory the account created.
 `monitor` gives a wake by the advisory's rule as `its author's standing on
 the thread always wakes`, and one for a state change as `the account's own
 thread`.
+
+### Binding from the private fork
+
+When the daemon reads github.com, each inference round (see
+[Automatic binding](binding.md#automatic-binding)) also binds a security
+advisory, with no command, to the sessions subscribed to a pull request in
+its private fork. A session's subscriber binding to a pull request on
+github.com in a repository named as an advisory's private fork, as
+[Naming an advisory](#naming-an-advisory) says GitHub names one, makes that
+advisory a candidate. The name proves nothing, since anyone can name a
+repository so: the daemon reads the advisory as a command does, and binds it
+only when its state is `TRIAGE` or `DRAFT` and it names as its private fork
+the repository, by GitHub's id, of a pull request a session is subscribed to
+there. An advisory that is published, closed or withdrawn, that GitHub does
+not show, or that names another repository or none as its private fork is
+bound to no session; the daemon logs why at debug level only, as
+`subject from a private fork not bound` with a `reason`, and
+[The log](daemon.md#the-log) says how to see such lines.
+
+The advisory is then bound, as a subscriber, to every session subscribed to
+a pull request in the repository it names as its private fork, a session
+that has exited included, whose binding serves it when it is resumed. A
+session that only watches such a pull request is not given it. A session
+whose binding to such a pull request is muted is given the advisory unmuted,
+since a session mutes thread by thread and can mute the advisory too. A
+session is passed over when it already has a binding to the advisory that is
+a watcher's or records its private fork, or, when it has no subscriber
+binding to the advisory, while its opt-out of the advisory holds, under the
+advisory's name or the one its fork's name gives
+([Automatic binding](binding.md#automatic-binding) says what records and
+ends an opt-out and whom it holds for). A session's own subscriber binding
+to the advisory that records no private fork, one `subscribe` made included,
+is marked as resting on the private fork even while its opt-out of the
+advisory holds, and keeps its origin, its mute and its other flags. The
+advisory is bound to none of them while a session not among them holds a
+subscriber binding to it made without a command that does not record the
+private fork; a binding to it another session made by command, a watcher's,
+and one that records the private fork, which a session keeps after it leaves
+the fork, refuse nothing. `infer: false` keeps the rule off with the rest of
+[Automatic binding](binding.md#automatic-binding), and a session's
+`unsubscribe` of the advisory keeps it from that session by the opt-out that
+section gives.
+
+`status` marks a binding made this way `inferred from a private fork`, and
+`bindings.yaml` records it with `origin: fork` and `basis: fork`, as
+[The state files](daemon.md#the-state-files) says. It is a subscription like
+one `subscribe` makes, and wakes its session as
+[Who can wake a session on an advisory](#who-can-wake-a-session-on-an-advisory)
+says; how it counts toward `max-inferred-per-session` is in
+[Automatic binding](binding.md#automatic-binding). A digest heads an
+advisory whose subscriber binding records the private fork, whoever created
+the advisory or opened the pull request and however the binding was made,
+`OWNER/REPO#GHSA-ID (security advisory; its private fork held a pull request
+this session subscribed to)`, with a muted thread's addition as on any
+thread. The header gives why the binding was made or marked, and stays as it
+is when that pull request is later unbound, merged or moved, and when
+`assign` moves the binding to another session.
+
+These reads of advisories are among inference's reads, whose bound
+[Automatic binding](binding.md#automatic-binding) gives; a read that fails
+is tried again as a created pull request's is there, and the lines the
+daemon logs when one fails and when it gives one up are in
+[The log](daemon.md#the-log). A read the hold puts off, as
+[What is read](#what-is-read) says, is neither one of those reads nor a
+failure. The advisory is judged again whenever a session it has not been
+judged for is subscribed to a pull request in its fork: it is read and
+proved afresh, since it may have been published or closed since, and bound
+by the rules above, so a session that comes to work in the fork later in the
+run is given it while it is open. Within one run of the daemon, a session
+already bound or passed over, or subscribed there when a read found the
+advisory not to be bound, costs no read; nor, in any run, does one passed
+over before a read for its opt-out or its other binding under the name the
+fork's name gives. An advisory given up after failed reads is not read
+again until the daemon restarts, and a binding that could not be stored is
+tried again the next round. A pull request a session's tool creates in the
+fork
+([Automatic binding](binding.md#automatic-binding)) makes the next round
+due. A bound advisory stays bound when the fork's pull requests are unbound,
+merged or moved.
 
 ### The token
 

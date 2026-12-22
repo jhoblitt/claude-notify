@@ -77,6 +77,7 @@ Moved to [GitHub security advisories](reference/advisories.md#github-security-ad
 - [What is read](reference/advisories.md#what-is-read)
 - [What a session is told](reference/advisories.md#what-a-session-is-told)
 - [Who can wake a session on an advisory](reference/advisories.md#who-can-wake-a-session-on-an-advisory)
+- [Binding from the private fork](reference/advisories.md#binding-from-the-private-fork)
 - [The token](reference/advisories.md#the-token)
 
 ## status
