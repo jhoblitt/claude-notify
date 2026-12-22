@@ -537,6 +537,21 @@ var _ = Describe("a thread a tool's output nominated", func() {
 			Expect(h.d.Queued()).To(BeZero())
 		})
 
+	It("is queued and read once for one session's two nominations of it at once, as a doubled hook sends them, "+
+		"and not again once judged", func(ctx SpecContext) {
+		readableAs(createdAgo(1, time.Minute))
+
+		nominate(ctx, s1, 1)
+		nominate(ctx, s1, 1)
+		Expect(h.d.Queued()).To(Equal(1))
+		judge(ctx)
+
+		Expect(reads()).To(Equal(1))
+		Expect(bindings()).To(ConsistOf(nominated(s1, 1)))
+		nominate(ctx, s1, 1)
+		Expect(h.d.Queued()).To(BeZero())
+	})
+
 	It("is not queued for a session the daemon does not know", func(ctx SpecContext) {
 		readableAs(createdAgo(1, time.Minute))
 

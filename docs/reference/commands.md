@@ -401,16 +401,30 @@ line ends with `; --log-level debug shows the cause`: doctor run with
 `--log-level debug` logs each error to standard error.
 
 The hooks check reads that one settings file: its hooks, and whether its
-`enabledPlugins` has `"thread-notify@MARKETPLACE": true`, which is how a
-user-scope install of the thread-notify plugin is recorded. Any marketplace
-name counts, so a fork or a mirror of this one is recognised too. It says:
+`enabledPlugins` has `"notify@claude-notify": true`, which is how a
+user-scope install of the plugin, `notify`, is recorded, or
+`"thread-notify@MARKETPLACE": true`, the plugin under its old name. The
+new name counts only from the marketplace named `claude-notify`, the name
+in this repository's marketplace file, which a fork or a mirror that keeps
+the file keeps too; the old name counts from any marketplace. A plugin
+named `notify` from any other marketplace may be another program's: it is
+not the plugin in the table, and when `notify@claude-notify` is not
+enabled, it adds, after the hooks line, `warn hooks: a plugin named
+"notify" is enabled in PATH from a marketplace other than "claude-notify";
+doctor cannot tell whether it is this program's plugin`. No line names
+that marketplace. In the table, the plugin is either name,
+and its line names the one enabled; PATH is the settings file, and the
+section the two lines on the old name point to is
+[The plugin's old name](install.md#the-plugins-old-name). It says:
 
 | The settings file has | Result |
 |---|---|
+| the plugin under both names, with or without the hooks | `warn hooks: the plugin is enabled in PATH under both its names, "notify" and "thread-notify", so every hook runs twice (see "The plugin's old name" in the reference)` |
 | all four hooks, and not the plugin | `ok`: all four present |
 | the three context hooks and not `PostToolUse`, and not the plugin | `warn`: without it, a pull request is bound to the session that created it only when that session's own `gh pr create` printed it, and a merge request never is; add `claude-notify hook post-tool-use >/dev/null 2>&1 || exit 0` under `PostToolUse`, with no matcher and `"async": true` |
 | all four hooks, `PostToolUse` under a matcher other than none, empty, `*` or `.*`, and not the plugin | `warn`: it runs only for the tools its matcher names, so a thread another tool creates is missed; remove the matcher |
-| the plugin, and none of the hooks | `ok` |
+| the plugin under its old name alone, and none of the hooks | `warn hooks: the plugin is enabled in PATH under its old name, "thread-notify"; it is now named "notify" (see "The plugin's old name" in the reference)` |
+| the plugin under its new name, and none of the hooks | `ok` |
 | the plugin and some or all of the hooks | `warn`: those hooks run twice; remove them or the plugin |
 | none of the three context hooks, with or without `PostToolUse`, and not the plugin | `warn`: doctor reads only this file, so a plugin enabled elsewhere, or hooks in another settings file, are not seen |
 | some of the three context hooks but not all, and not the plugin | `fail` |

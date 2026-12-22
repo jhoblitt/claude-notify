@@ -70,8 +70,9 @@ command an absolute path with the demonstration's config:
 `/absolute/path/to/claude-notify hook session-start --config /absolute/path/to/demo/config.yaml`,
 and the same for `user-prompt-submit`, `stop` and `post-tool-use`. `--settings` adds to your
 own settings, so if they already install the claude-notify hooks, or you
-have the thread-notify plugin, remove those hooks or disable the plugin for
-the demonstration, or give the session a separate `CLAUDE_CONFIG_DIR`;
+have the plugin under its name, `notify`, or its old one, `thread-notify`,
+remove those hooks or disable the plugin for the demonstration, or give the
+session a separate `CLAUDE_CONFIG_DIR`;
 otherwise it registers with your own daemon too. Then:
 
 ```sh

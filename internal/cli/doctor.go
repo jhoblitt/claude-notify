@@ -148,7 +148,8 @@ func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 	case reached:
 		daemonListing = checkDaemonListing(st.Live, len(ownLive), listed)
 	}
-	return append(checks, checkHooks(v), listingCheck, daemonListing)
+	checks = append(checks, checkHooks(v)...)
+	return append(checks, listingCheck, daemonListing)
 }
 
 // staticToken is a token already found.
@@ -310,20 +311,47 @@ type hookEntry struct {
 	Command string `json:"command"`
 }
 
-// pluginName is the plugin's name in plugins/thread-notify's plugin.json.
-// doctor accepts it under any marketplace, since a fork or a mirror
-// publishes it under another.
-const pluginName = "thread-notify"
+// pluginName is the plugin's name in plugins/notify's plugin.json.
+// doctor accepts it only from marketplaceName: the name is generic, so the
+// same name from another marketplace may be another program's plugin.
+const pluginName = "notify"
 
-// pluginEnabled reports whether plugins, a settings file's enabledPlugins,
-// enables the thread-notify plugin from any marketplace.
-func pluginEnabled(plugins map[string]any) bool {
+// marketplaceName is the name in .claude-plugin/marketplace.json, which a
+// fork or a mirror that keeps the file keeps too.
+const marketplaceName = "claude-notify"
+
+// oldPluginName is the name the plugin had until 0.4.0. doctor still
+// recognizes it, to point to how to move to the new name.
+const oldPluginName = "thread-notify"
+
+// seeOldName ends a line about the plugin's old name: the reference's
+// section on moving to the new name.
+const seeOldName = ` (see "The plugin's old name" in the reference)`
+
+// foreignPlugin is the line for a settings file that enables a plugin named
+// pluginName from another marketplace than marketplaceName, and not from
+// that one. It names no marketplace: whoever owns one chooses its name.
+const foreignPlugin = `a plugin named "` + pluginName + `" is enabled in %s from a marketplace other than "` +
+	marketplaceName + `"; doctor cannot tell whether it is this program's plugin`
+
+// enabledPlugins reports what plugins, a settings file's enabledPlugins,
+// enables: the plugin from marketplaceName (current), a plugin of its name
+// from any other marketplace (foreign), and the plugin under its old name
+// from any marketplace (old).
+func enabledPlugins(plugins map[string]any) (current, foreign, old bool) {
 	for key, on := range plugins {
-		if name, _, ok := strings.Cut(key, "@"); ok && name == pluginName && on == true {
-			return true
+		name, marketplace, ok := strings.Cut(key, "@")
+		switch {
+		case !ok || on != true:
+		case name == oldPluginName:
+			old = true
+		case name == pluginName && marketplace == marketplaceName:
+			current = true
+		case name == pluginName:
+			foreign = true
 		}
 	}
-	return false
+	return current, foreign, old
 }
 
 // postToolUseEvent is the optional fourth hook's name in a settings file.
@@ -350,25 +378,39 @@ const readsOneFile = "doctor reads only this file, so hooks from a plugin enable
 	"or from another settings file are not seen"
 
 // checkHooks reports whether the settings file runs the three hook
-// commands, and the optional fourth, enables the thread-notify plugin that
-// runs them, or both. It only reads the file, and claims nothing about any
-// other.
-func checkHooks(v *viper.Viper) check {
+// commands, and the optional fourth, enables the plugin that runs them,
+// under its name or its old one, or both; and, on a line of its own, a
+// plugin of the same name from another marketplace, which counts as none
+// when the plugin itself is not enabled there. It only reads the file, and
+// claims nothing about any other.
+func checkHooks(v *viper.Viper) []check {
 	name, err := settingsFile(v)
 	if err != nil {
-		return check{"hooks", checkFail, err.Error()}
+		return []check{{"hooks", checkFail, err.Error()}}
 	}
 	data, err := os.ReadFile(name) //nolint:gosec // the settings file the person pointed doctor at
 	switch {
 	case errors.Is(err, fs.ErrNotExist) && v.GetString("settings") == "":
-		return check{"hooks", checkWarn, "no file " + name + "; " + readsOneFile}
+		return []check{{"hooks", checkWarn, "no file " + name + "; " + readsOneFile}}
 	case err != nil:
-		return check{"hooks", checkFail, "cannot read " + name + ": " + err.Error()}
+		return []check{{"hooks", checkFail, "cannot read " + name + ": " + err.Error()}}
 	}
 	var doc settingsDoc
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return check{"hooks", checkFail, name + " is not a settings file: " + err.Error()}
+		return []check{{"hooks", checkFail, name + " is not a settings file: " + err.Error()}}
 	}
+	current, foreign, old := enabledPlugins(doc.EnabledPlugins)
+	checks := []check{hooksInFile(name, doc, current, old)}
+	if foreign && !current {
+		checks = append(checks, check{"hooks", checkWarn, fmt.Sprintf(foreignPlugin, name)})
+	}
+	return checks
+}
+
+// hooksInFile is the hooks line for doc, the settings file at name, with
+// the plugin enabled there under its name when current and its old one
+// when old.
+func hooksInFile(name string, doc settingsDoc, current, old bool) check {
 	runs := func(event, sub string, everyTool bool) bool {
 		return slices.ContainsFunc(doc.Hooks[event], func(m hookMatcher) bool {
 			return (!everyTool || m.everyTool()) && slices.ContainsFunc(m.Hooks, func(h hookEntry) bool {
@@ -389,19 +431,28 @@ func checkHooks(v *viper.Viper) check {
 	if fourth {
 		all = "all four"
 	}
-	plugin := pluginEnabled(doc.EnabledPlugins)
+	plugin, enabled := current || old, `the plugin "`+pluginName+`"`
+	if !current {
+		enabled = `the plugin, under its old name "` + oldPluginName + `",`
+	}
 	switch {
+	case current && old:
+		return check{"hooks", checkWarn, "the plugin is enabled in " + name + ` under both its names, "` + pluginName +
+			`" and "` + oldPluginName + `", so every hook runs twice` + seeOldName}
 	case plugin && len(missing) == 0:
-		return check{"hooks", checkWarn, all + " are in " + name + " and the thread-notify plugin is enabled there, " +
+		return check{"hooks", checkWarn, all + " are in " + name + " and " + enabled + " is enabled there, " +
 			"so every hook runs twice; remove the hooks or the plugin"}
 	case plugin && (len(present) > 0 || fourth):
 		if fourth {
 			present = append(present, postToolUseEvent)
 		}
 		return check{"hooks", checkWarn, strings.Join(present, ", ") + " in " + name +
-			" and the thread-notify plugin is enabled there, so those run twice; remove them or the plugin"}
+			" and " + enabled + " is enabled there, so those run twice; remove them or the plugin"}
+	case old:
+		return check{"hooks", checkWarn, "the plugin is enabled in " + name + ` under its old name, "` + oldPluginName +
+			`"; it is now named "` + pluginName + `"` + seeOldName}
 	case plugin:
-		return check{"hooks", checkOK, "the thread-notify plugin is enabled in " + name}
+		return check{"hooks", checkOK, enabled + " is enabled in " + name}
 	case len(missing) == 0 && fourth && !runs(postToolUseEvent, postToolUse, true):
 		return check{"hooks", checkWarn, "all four present in " + name + narrowPostToolUse}
 	case len(missing) == 0 && fourth:
@@ -410,7 +461,7 @@ func checkHooks(v *viper.Viper) check {
 		return check{"hooks", checkWarn, "all three present in " + name + addPostToolUse}
 	case len(present) == 0:
 		return check{"hooks", checkWarn, "none of the three in " + name +
-			" and the thread-notify plugin is not enabled in it; " + readsOneFile}
+			` and the plugin "` + pluginName + `" is not enabled in it; ` + readsOneFile}
 	}
 	return check{"hooks", checkFail, "missing from " + name + ": " + strings.Join(missing, ", ")}
 }

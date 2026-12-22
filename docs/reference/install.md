@@ -46,12 +46,11 @@ Releases v0.1.0 to v0.6.0
 word that line "claude-notify is unreachable; GitHub thread state is
 unknown." instead.
 
-The thread-notify plugin, in
-[`plugins/thread-notify`](../../plugins/thread-notify) and listed by the
-marketplace in
+The plugin, `notify`, in [`plugins/notify`](../../plugins/notify) and
+listed by the marketplace, `claude-notify`, in
 [`.claude-plugin/marketplace.json`](../../.claude-plugin/marketplace.json),
 declares the same hook commands in
-[`hooks/hooks.json`](../../plugins/thread-notify/hooks/hooks.json), run from
+[`hooks/hooks.json`](../../plugins/notify/hooks/hooks.json), run from
 the `PATH`: the three context hooks each with a 10-second timeout, and
 `claude-notify hook post-tool-use` under `PostToolUse`, with no matcher, in
 the background (`"async": true`), its output discarded so that a binary
@@ -64,13 +63,13 @@ recognition of a reference panics in it recognizes nothing there, the next
 host's provider is asked, and the hook still prints nothing and exits 0.
 When `claude-notify` is not on that `PATH`, each of them exits 0 and prints
 nothing. Its skill is
-[`claude-notify`](../../plugins/thread-notify/skills/claude-notify/SKILL.md),
+[`claude-notify`](../../plugins/notify/skills/claude-notify/SKILL.md),
 on what a digest is, how to run the commands, and how a session registers
 the threads its task follows. This skill renders rules of
 [the reference](../reference.md) for a session, in the reference's words,
 and adds a few instructions for a session alone that the reference does not
 state. `SKILL.md` holds what every session that loads the skill needs, and
-[`commands.md`](../../plugins/thread-notify/skills/claude-notify/commands.md)
+[`commands.md`](../../plugins/notify/skills/claude-notify/commands.md)
 beside it what a session reads before it runs a command or registers a
 thread.
 
@@ -89,16 +88,53 @@ creation only from the transcripts (see
 
 The plugin and the hooks in a settings file are alternatives. With both,
 Claude Code runs each hook twice, at the same time: a doubled prompt or stop
-hook is harmless, since the second finds nothing to offer, but a doubled
-session start gives the session its start digest twice under two tokens,
-though the standing note once, and after a `/clear` the daemon logs a
-warning that the cleared session's bindings were not moved although they
-were.
+hook is harmless, since the second finds nothing to offer; a doubled
+`PostToolUse` hook names each thread twice, and the daemon queues and reads
+it once for the session; but a doubled session start gives the session its
+start digest twice under two tokens, though the standing note once, and
+after a `/clear` the daemon logs a warning that the cleared session's
+bindings were not moved although they were.
+
+### The plugin's old name
+
+The plugin was named `thread-notify` before its version 0.4.0, and is now
+`notify`. The marketplace file records the rename in its `renames` map,
+`"thread-notify": "notify"`. Claude Code's documentation says that for a
+user who has a renamed plugin enabled, Claude Code rewrites the old name to
+the new one in `enabledPlugins` and `pluginConfigs` in the user, project
+and local settings, and that `claude plugin list` and the plugin's details
+under `/plugin` then show, once,
+`Renamed to "notify" in the "claude-notify" marketplace`. It gives no
+moment for the rewrite, and this project has not tried it. Refreshing the
+marketplace, with `/plugin marketplace update claude-notify` in Claude
+Code, is what brings the map to your copy of the marketplace; the
+documentation adds `/reload-plugins`, run in a session, for a user who
+still sees trouble with a renamed plugin.
+
+While `claude-notify doctor` still prints its line on the plugin's old
+name, the move has not happened. Then move it by hand, in a shell, with the
+commands the documentation gives:
+
+```sh
+claude plugin uninstall thread-notify@claude-notify
+claude plugin install notify@claude-notify
+```
+
+When both names are enabled, the first command alone, the uninstall of the
+old name, is the remedy.
+
+Until it is moved, the binary still accepts the old plugin's hooks and the
+mark its session-start hook sets from 0.3.4, so its sessions are still
+given [the standing note](#the-standing-note). Do not enable both: each
+hook would run twice, as with the plugin and the hooks in a settings file,
+and, since both session-start hooks carry the mark, the standing note too
+would be given twice. [doctor](commands.md#doctor) warns when the settings
+file it reads enables the old name, alone or beside the new one.
 
 ### The standing note
 
 At every start of a session, whatever its source (a new session, a resume, a
-clear or a compaction), when the daemon answers, the thread-notify plugin's
+clear or a compaction), when the daemon answers, the plugin's
 session-start hook gives the session this paragraph, after any digest the
 start brings and a blank line:
 
@@ -116,8 +152,10 @@ the daemon and the hook decide only whether it is given. It holds no `[`, so
 neither of a digest's receipt lines can be read in it, and a digest it
 follows is acknowledged as one given alone. It is not given with a prompt,
 with the unreachable line, when the daemon or the hook is of an earlier
-release, or by a plugin earlier than 0.3.4, whose hooks do not mark
-themselves. The harness cuts hook context at 9,000 characters; the hook
+release, by a plugin earlier than 0.3.4, whose hooks do not mark
+themselves, or by the plugin from 0.4.0 run with a binary released before
+the plugin's rename, which knows only the mark the plugin set as
+thread-notify. The harness cuts hook context at 9,000 characters; the hook
 counts the digest, the blank line and the note in bytes, which are never
 fewer than characters, and leaves the note out when they would pass 9,000
 bytes, so that the digest is never cut: the note is 471 bytes, and follows a

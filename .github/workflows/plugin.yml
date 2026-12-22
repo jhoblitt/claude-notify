@@ -48,7 +48,7 @@ jobs:
       - name: Validate marketplace and plugin
         run: |
           claude plugin validate --strict .
-          claude plugin validate --strict plugins/thread-notify
+          claude plugin validate --strict plugins/notify
 
       # An installed plugin is kept under its version, so a change that leaves
       # the version as it was does not reach the people who installed it.
@@ -58,7 +58,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           base="origin/$BASE_REF"
-          dir=plugins/thread-notify
+          dir=plugins/notify
           manifest="$dir/.claude-plugin/plugin.json"
           status=0
           git diff --quiet "$base...HEAD" -- "$dir" || status=$?
