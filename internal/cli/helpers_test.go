@@ -18,6 +18,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/jhoblitt/claude-notify/internal/cli"
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/control/controlfakes"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
@@ -54,7 +55,8 @@ const gitHubOnly = "hosts:\n  github.com: {provider: github}\n"
 var _ = BeforeEach(func() {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "CLAUDE_NOTIFY_") || strings.HasPrefix(k, "CLAUDE_CODE_") || k == "CLAUDE_CONFIG_DIR" {
+		if strings.HasPrefix(k, "CLAUDE_NOTIFY_") || strings.HasPrefix(k, "CLAUDE_CODE_") || k == "CLAUDE_CONFIG_DIR" ||
+			k == cli.EnvPluginHook {
 			GinkgoT().Setenv(k, "")
 			Expect(os.Unsetenv(k)).To(Succeed())
 		}

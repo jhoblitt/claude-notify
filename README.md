@@ -127,10 +127,9 @@ Or add the hooks to a Claude Code settings file, such as
 The `PostToolUse` hook is optional; [Binding threads](#binding-threads)
 says what is bound without it.
 
-Use one way, not both. With both, Claude Code runs each hook twice, at the
-same time: a doubled prompt or stop hook is harmless, but a session is
-given its start digest twice, and after a `/clear` the daemon logs a
-misleading warning about bindings it did move, so remove one of the two.
+Use one way, not both:
+[Install details](docs/reference/install.md#install-details) says what
+running both does.
 
 `claude-notify` must be on the `PATH` Claude Code runs hooks with; in a
 settings file you can put its absolute path in each command instead. The
@@ -292,6 +291,12 @@ outside the sandbox, are in
 [Binding threads](docs/reference/binding.md#binding-threads); what an
 `unsubscribe` opts out of, and for which session, is in
 [Automatic binding](docs/reference/binding.md#automatic-binding).
+
+At its start, a session whose hooks the plugin runs is given claude-notify's
+standing note, one paragraph in fixed words asking it to register, with
+these commands, the threads its task follows;
+[The standing note](docs/reference/install.md#the-standing-note) says when
+it is given and how to turn it off.
 
 ### Checking status
 

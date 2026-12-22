@@ -154,8 +154,11 @@ var (
 const (
 	PluginName      = pluginName
 	UnreachableLine = unreachableLine
+	RegisterNote    = registerNote
+	MaxChars        = maxChars
 	DebugHint       = debugHint
 	EnvSessionID    = envSessionID
 	EnvSocket       = envSocket
 	EnvToken        = envToken
+	EnvPluginHook   = envPluginHook
 )

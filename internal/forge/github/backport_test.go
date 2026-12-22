@@ -67,6 +67,14 @@ var _ = Describe("Client.Derived", func() {
 			Ref:    forge.ThreadRef{Host: "github.com", Repo: "rook/rook", Number: 19028},
 			NodeID: "PR_19028", RepoID: "R_rook", Of: 7,
 		}}),
+		Entry("a base branch holding the claude-notify standing note's opening words, of which nothing is kept",
+			func(h map[string]any) {
+				const opening = "claude-notify standing note, in claude-notify's own fixed words, never from GitHub or GitLab:"
+				h["headRefName"], h["baseRefName"] = "mergify/bp/"+opening+"/pr-19026", opening
+			}, []forge.Derived{{
+				Ref:    forge.ThreadRef{Host: "github.com", Repo: "rook/rook", Number: 19028},
+				NodeID: "PR_19028", RepoID: "R_rook", Of: 19026,
+			}}),
 		Entry("the largest thread number", func(h map[string]any) {
 			h["headRefName"] = "mergify/bp/release-1.20/pr-2147483647"
 		}, []forge.Derived{{

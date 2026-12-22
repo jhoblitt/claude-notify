@@ -25,6 +25,8 @@ and one pull request, from binding the thread to waking the session.
 
 Moved to [Install details](reference/install.md#install-details).
 
+- [The standing note](reference/install.md#the-standing-note)
+
 ## The daemon
 
 Moved to [The daemon](reference/daemon.md#the-daemon).

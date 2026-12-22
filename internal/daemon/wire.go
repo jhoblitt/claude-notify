@@ -110,10 +110,13 @@ func redacted(secret string) string {
 }
 
 // HookResult is the body of a hook response: what the hook prints, and the
-// token it acknowledges with once it has.
+// token it acknowledges with once it has. RegisterNote asks the hook to add
+// its standing note after Context; a daemon that predates the note never
+// sets it, and a hook that predates it ignores it.
 type HookResult struct {
-	Context string `json:"context,omitzero"`
-	Token   string `json:"token,omitzero"`
+	Context      string `json:"context,omitzero"`
+	Token        string `json:"token,omitzero"`
+	RegisterNote bool   `json:"register_note,omitzero"`
 }
 
 // ThreadBody is the body of a bind, watch, unbind, mute, unmute or assign

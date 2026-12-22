@@ -137,7 +137,10 @@ func (d *Daemon) hook(ctx context.Context, r control.Request) control.Response {
 		Session: r.Session, Event: body.Event, Prompt: body.Prompt, Mode: body.Mode,
 		Source: body.Source, AckToken: body.AckToken, At: now,
 	})
-	return reply(OutcomeOK, HookResult{Context: got.Context, Token: got.Token})
+	return reply(OutcomeOK, HookResult{
+		Context: got.Context, Token: got.Token,
+		RegisterNote: body.Event == deliver.EventSessionStart && !d.cfg.RegisterNoteOff,
+	})
 }
 
 // registration builds id's registration from body; a field the body leaves

@@ -339,6 +339,9 @@ type Config struct {
 	// rounds, which bind created pull requests, committed ones and backports,
 	// and binding at creation from what a tool's output names.
 	InferOff bool
+	// RegisterNoteOff leaves the standing note out of what the session-start
+	// hook gives a session.
+	RegisterNoteOff bool
 	// MaxNominatedReadsPerHour bounds the reads judging the threads one
 	// session's tools nominated makes in any hour; zero takes 60.
 	MaxNominatedReadsPerHour int
