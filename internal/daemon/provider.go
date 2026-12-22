@@ -20,6 +20,24 @@ func (h *hostState) validRef(ctx context.Context, t forge.ThreadRef) (ok bool) {
 	return h.Provider.ValidRef(t)
 }
 
+// forking reports whether h's provider knows a subject's private fork.
+func (h *hostState) forking() bool {
+	_, ok := h.Provider.(forge.Forking)
+	return ok
+}
+
+// forkSubject returns the subject on h whose private fork h's provider
+// reads path as; none when the provider knows no private fork, and none,
+// logged by recoverCheck, when its reading panics.
+func (h *hostState) forkSubject(ctx context.Context, path string) (subject forge.ThreadRef, ok bool) {
+	f, forking := h.Provider.(forge.Forking)
+	if !forking {
+		return forge.ThreadRef{}, false
+	}
+	defer h.recoverCheck(ctx, "ForkSubject", &h.forkTold)
+	return f.ForkSubject(h.Name, path)
+}
+
 // derivedGroups returns h's provider's grouping of paths for its search
 // for derived subjects; a grouping that panics is none, and is logged by
 // recoverCheck.
@@ -49,4 +67,5 @@ func (h *hostState) recoverCheck(ctx context.Context, method string, told *atomi
 func (h *hostState) newSweep() {
 	h.validRefTold.Store(false)
 	h.groupsTold.Store(false)
+	h.forkTold.Store(false)
 }

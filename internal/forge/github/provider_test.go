@@ -75,6 +75,53 @@ var _ = Describe("Provider", func() {
 		Entry("a space", forge.ThreadRef{Host: "github.com", Repo: "o/r", Space: "issue", Number: 1}, false),
 	)
 
+	DescribeTable("ForkSubject",
+		func(path string, want forge.ThreadRef) {
+			got, ok := p.ForkSubject("github.com", path)
+
+			Expect(got).To(Equal(want), "path %q", path)
+			Expect(ok).To(Equal(want != forge.ThreadRef{}), "path %q", path)
+		},
+		Entry("a private fork", "octo/demo-ghsa-2c3m-9v4x-q7rw",
+			forge.ThreadRef{Host: "github.com", Repo: "octo/demo", Space: github.AdvisorySpace, Ident: "GHSA-2c3m-9v4x-q7rw"}),
+		Entry("one named in upper case", "Octo/Demo-GHSA-2C3M-9V4X-Q7RW",
+			forge.ThreadRef{Host: "github.com", Repo: "Octo/Demo", Space: github.AdvisorySpace, Ident: "GHSA-2c3m-9v4x-q7rw"}),
+		Entry("one of a repository whose name holds a hyphen", "octo/x-y-ghsa-2c3m-9v4x-q7rw",
+			forge.ThreadRef{Host: "github.com", Repo: "octo/x-y", Space: github.AdvisorySpace, Ident: "GHSA-2c3m-9v4x-q7rw"}),
+		Entry("one whose name holds an earlier -ghsa- run, the id read from the right",
+			"octo/a-ghsa-2c3m-9v4x-q7rw-ghsa-cfgh-jmpq-rvwx",
+			forge.ThreadRef{
+				Host: "github.com", Repo: "octo/a-ghsa-2c3m-9v4x-q7rw", Space: github.AdvisorySpace,
+				Ident: "GHSA-cfgh-jmpq-rvwx",
+			}),
+		Entry("an earlier -ghsa- run with no id at the right", "octo/a-ghsa-2c3m-9v4x-q7rw-ghsa-cfgh-jmpq-rvw",
+			forge.ThreadRef{}),
+		Entry("nothing before the id", "octo/-ghsa-2c3m-9v4x-q7rw", forge.ThreadRef{}),
+		Entry("an id one character short", "octo/demo-ghsa-2c3m-9v4x-q7r", forge.ThreadRef{}),
+		Entry("an id one character long", "octo/demo-ghsa-2c3m-9v4x-q7rwx", forge.ThreadRef{}),
+		Entry("no hyphen before the id", "octo/demoghsa-2c3m-9v4x-q7rw", forge.ThreadRef{}),
+		Entry("an id outside the alphabet", "octo/demo-ghsa-2c3m-9v4x-q7ra", forge.ThreadRef{}),
+		Entry("a repository's own name", "octo/demo", forge.ThreadRef{}),
+		Entry("no owner", "demo-ghsa-2c3m-9v4x-q7rw", forge.ThreadRef{}),
+		Entry("a path of three segments", "octo/x/demo-ghsa-2c3m-9v4x-q7rw", forge.ThreadRef{}),
+		Entry("a dot before the id", "octo/.-ghsa-2c3m-9v4x-q7rw", forge.ThreadRef{}),
+		Entry("the owner orgs", "orgs/demo-ghsa-2c3m-9v4x-q7rw", forge.ThreadRef{}),
+		Entry("an empty path", "", forge.ThreadRef{}),
+	)
+
+	It("reads no private fork on a host other than github.com, where no advisory is read", func() {
+		_, ok := p.ForkSubject("ghe.example.com", "octo/demo-ghsa-2c3m-9v4x-q7rw")
+
+		Expect(ok).To(BeFalse())
+	})
+
+	It("names the host as it was given", func() {
+		got, ok := p.ForkSubject("GitHub.com", "octo/demo-ghsa-2c3m-9v4x-q7rw")
+
+		Expect(ok).To(BeTrue())
+		Expect(got.Host).To(Equal("GitHub.com"))
+	})
+
 	It("groups paths into requests", func() {
 		Expect(p.DerivedGroups([]string{"o/a", "o/b"})).To(Equal([][]string{{"o/a", "o/b"}}))
 	})

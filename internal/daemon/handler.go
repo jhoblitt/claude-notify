@@ -269,11 +269,16 @@ func (d *Daemon) forget(id string) {
 	delete(d.registered, id)
 }
 
-// threadBody decodes r's body and checks it names a thread.
+// threadBody decodes r's body and checks it names a thread: by its path
+// and its number or identifier, or by its identifier alone, which complete
+// then judges.
 func threadBody(r control.Request) (ThreadBody, bool) {
 	var body ThreadBody
 	if err := json.Unmarshal(r.Body, &body); err != nil {
 		return ThreadBody{}, false
+	}
+	if body.Repo == "" {
+		return body, body.Ident != ""
 	}
 	owner, name, ok := strings.Cut(body.Repo, "/")
 	return body, ok && owner != "" && name != "" && (body.Number > 0 || body.Ident != "")
@@ -284,7 +289,8 @@ func threadBody(r control.Request) (ThreadBody, bool) {
 // host and node id, since a rename leaves them under the old name: a binding
 // the session already has keeps its stored name, and as a subscriber binding
 // its backport and committed records, so it is updated rather than doubled.
-// A new binding takes the provider's name.
+// A new binding takes the provider's name. A thread named by its
+// identifier alone is completed and proved first (complete).
 func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role) control.Response {
 	if r.Session == "" {
 		return refuse(OutcomeNoSession)
@@ -293,7 +299,11 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 	if !ok {
 		return refuse(OutcomeBadBody)
 	}
-	det, outcome := d.resolve(ctx, body)
+	body, c, outcome := d.complete(ctx, body)
+	if outcome != "" {
+		return refuse(outcome)
+	}
+	det, outcome := d.resolveCompleted(ctx, body, c)
 	if outcome != "" {
 		return refuse(outcome)
 	}
@@ -320,7 +330,7 @@ func (d *Daemon) bind(ctx context.Context, r control.Request, role registry.Role
 			nb.Committed = b.Committed && !nb.Own
 		}
 	}
-	return d.boundFor(r.Session, d.stored(ctx, d.deps.Store.Bind(nb)))
+	return c.carried(d.boundFor(r.Session, d.stored(ctx, d.deps.Store.Bind(nb))))
 }
 
 // boundFor adds to resp, when it is a success, whether id is a session that
@@ -427,8 +437,9 @@ func (d *Daemon) stored(ctx context.Context, err error) control.Response {
 // identifier exactly (forge.SameThread), else the
 // ones its host resolves the name to, so a name typed after a rename finds
 // a binding stored under the old one. A body naming no host on a daemon
-// with no legacy host matches no binding, and resolve refuses it.
-func (d *Daemon) nodeOf(ctx context.Context, body ThreadBody) (node nodeKey, outcome string) {
+// with no legacy host matches no binding, and resolve refuses it. A name c
+// completed is proved when it is resolved (resolveCompleted).
+func (d *Daemon) nodeOf(ctx context.Context, body ThreadBody, c completion) (node nodeKey, outcome string) {
 	host := body.Host
 	if l := d.legacy(); host == "" && l != nil {
 		host = l.Name
@@ -438,21 +449,27 @@ func (d *Daemon) nodeOf(ctx context.Context, body ThreadBody) (node nodeKey, out
 			return boundNode(&b), ""
 		}
 	}
-	det, outcome := d.resolve(ctx, body)
+	det, outcome := d.resolveCompleted(ctx, body, c)
 	return keyNode(det.Ref.Host, det.NodeID), outcome
 }
 
 // target checks r names a session and a thread, and returns the thread's
-// host and node id.
-func (d *Daemon) target(ctx context.Context, r control.Request) (node nodeKey, outcome string) {
+// host and node id, and the completion of a thread named by its identifier
+// alone.
+func (d *Daemon) target(ctx context.Context, r control.Request) (node nodeKey, c completion, outcome string) {
 	if r.Session == "" {
-		return nodeKey{}, OutcomeNoSession
+		return nodeKey{}, completion{}, OutcomeNoSession
 	}
 	body, ok := threadBody(r)
 	if !ok {
-		return nodeKey{}, OutcomeBadBody
+		return nodeKey{}, completion{}, OutcomeBadBody
 	}
-	return d.nodeOf(ctx, body)
+	body, c, outcome = d.complete(ctx, body)
+	if outcome != "" {
+		return nodeKey{}, completion{}, outcome
+	}
+	node, outcome = d.nodeOf(ctx, body, c)
+	return node, c, outcome
 }
 
 // bindingTo returns id's binding to node. d.bindMu must be held.
@@ -465,18 +482,19 @@ func (d *Daemon) bindingTo(id string, node nodeKey) (registry.Binding, bool) {
 	return bs[i], true
 }
 
-func (d *Daemon) unbind(ctx context.Context, r control.Request) control.Response {
-	node, outcome := d.target(ctx, r)
+func (d *Daemon) unbind(ctx context.Context, r control.Request) (resp control.Response) {
+	node, c, outcome := d.target(ctx, r)
 	if outcome != "" {
 		return refuse(outcome)
 	}
+	defer func() { resp = c.carried(resp) }()
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	b, ok := d.bindingTo(r.Session, node)
 	if !ok {
 		return refuse(OutcomeNotBound)
 	}
-	resp := d.stored(ctx, d.deps.Store.Unbind(b.Session, b.Thread))
+	resp = d.stored(ctx, d.deps.Store.Unbind(b.Session, b.Thread))
 	if resp.OK {
 		d.dropQueued(ctx, b)
 	}
@@ -494,11 +512,12 @@ func (d *Daemon) dropQueued(ctx context.Context, b registry.Binding) {
 
 // mute parks or resumes the calling session's binding by binding it again
 // with Muted changed.
-func (d *Daemon) mute(ctx context.Context, r control.Request, muted bool) control.Response {
-	node, outcome := d.target(ctx, r)
+func (d *Daemon) mute(ctx context.Context, r control.Request, muted bool) (resp control.Response) {
+	node, c, outcome := d.target(ctx, r)
 	if outcome != "" {
 		return refuse(outcome)
 	}
+	defer func() { resp = c.carried(resp) }()
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	b, ok := d.bindingTo(r.Session, node)
@@ -506,7 +525,7 @@ func (d *Daemon) mute(ctx context.Context, r control.Request, muted bool) contro
 		return refuse(OutcomeNotBound)
 	}
 	b.Muted = muted
-	resp := d.stored(ctx, d.deps.Store.Bind(b))
+	resp = d.stored(ctx, d.deps.Store.Bind(b))
 	if resp.OK && muted {
 		if err := d.deps.Deliverer.Hold(ctx, b.Session, b.Thread); err != nil {
 			d.log.ErrorContext(ctx, "holding the facts of a muted thread failed",
@@ -524,7 +543,7 @@ func (d *Daemon) mute(ctx context.Context, r control.Request, muted bool) contro
 // another session. The notice is written before the answer, since nothing
 // would make it again after a crash; when it cannot be, the answer says so.
 // A move to the session that already holds the binding changes nothing.
-func (d *Daemon) assign(ctx context.Context, r control.Request, named bool) control.Response {
+func (d *Daemon) assign(ctx context.Context, r control.Request, named bool) (resp control.Response) {
 	body, ok := threadBody(r)
 	if !ok || body.Target == "" || named != (body.From != "") {
 		return refuse(OutcomeBadBody)
@@ -532,7 +551,12 @@ func (d *Daemon) assign(ctx context.Context, r control.Request, named bool) cont
 	if !session.ValidID(body.Target) || named && !session.ValidID(body.From) {
 		return d.refuseSessionID(ctx)
 	}
-	node, outcome := d.nodeOf(ctx, body)
+	body, c, outcome := d.complete(ctx, body)
+	if outcome != "" {
+		return refuse(outcome)
+	}
+	defer func() { resp = c.carried(resp) }()
+	node, outcome := d.nodeOf(ctx, body, c)
 	if outcome != "" {
 		return refuse(outcome)
 	}

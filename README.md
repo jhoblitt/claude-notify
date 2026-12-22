@@ -286,7 +286,8 @@ claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSIO
 ```
 
 A thread can also be named by its URL. A GitHub security advisory is named
-by its URL or `OWNER/REPO#GHSA-ID`, as
+by its URL, `OWNER/REPO#GHSA-ID`, or `GHSA-ID` alone when a thread bound on
+github.com is in its private fork, as
 [GitHub security advisories](docs/reference/advisories.md#github-security-advisories)
 says. The full rules, among them several threads in one command, the
 session a command acts for and why it runs outside the sandbox, are in

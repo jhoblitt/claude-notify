@@ -18,7 +18,9 @@ github.com, an advisory is named by:
 - its URL, `https://github.com/OWNER/REPO/security/advisories/GHSA-ID`, with
   or without a page, query or fragment after the id;
 - `OWNER/REPO#GHSA-ID`, told from `OWNER/REPO#N` because an advisory's id
-  begins with a letter and a number never does.
+  begins with a letter and a number never does;
+- `GHSA-ID` alone, when a thread bound on github.com is in the advisory's
+  private fork, as below.
 
 GHSA-ID is the advisory's id: `GHSA` and three groups of four characters of
 `23456789cfghjmpqrvwx`, joined by `-`, in upper or lower case. It is written
@@ -26,16 +28,53 @@ as GitHub writes it, `GHSA-` and the rest in lower case, so `ghsa-…` copied
 from elsewhere names the same advisory. `status`, the commands and a digest
 name an advisory `OWNER/REPO#GHSA-ID`, as
 `subscribed github.com/OWNER/REPO#GHSA-ID for session S`. These are not
-references, and a command refuses them with the forms above: an id alone; an
-id outside that alphabet or of another length; an organisation's security
-page, under `https://github.com/orgs/`; the global advisory page,
+references, and a command refuses them with an error that names, for an
+advisory, the two forms above that give its repository: an id outside that
+alphabet or of another length; an organisation's security page, under
+`https://github.com/orgs/`; the global advisory page,
 `https://github.com/advisories/GHSA-ID`, which names no repository; and an
 advisory's private fork, `OWNER/REPO-ghsa-…`, which is a repository.
 
+An id alone names no repository, so the daemon completes it from the
+threads bound on github.com, by any session and in either role, and from
+nothing else: it reads no list of advisories and makes no search. GitHub
+names an advisory's private fork `OWNER/REPO-ghsa-…`, the repository's name
+followed by `-ghsa-` and the advisory's id. A bound thread in a repository
+named so for this id, compared without regard to case, is taken to be in the
+advisory's private fork, and the advisory to be `OWNER/REPO#GHSA-ID`. The
+command then reads the advisory as it reads one named in that form, and acts
+only when the advisory, as read, names the repository of one of those
+threads as its private fork; it then binds the same advisory, under the same
+name, as `OWNER/REPO#GHSA-ID` would, and prints that name, as
+`subscribed github.com/OWNER/REPO#GHSA-ID for session S`. An
+`unsubscribe`, `mute`, `unmute` or `assign` whose completed name is one an
+advisory is already bound under acts on that binding without reading the
+advisory, as it does for any name. When no thread bound on github.com is in
+a repository named as the advisory's private fork, when the advisory names
+none of their repositories as its private fork, or when GitHub does not show
+the advisory under the completed name, the command is refused with
+`daemon refused the request: no thread bound on github.com is in this
+advisory's private fork, so its repository is not known; name it as
+https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx or
+OWNER/REPO#GHSA-xxxx-xxxx-xxxx (no_repository)`, and when bound threads are
+in repositories named as the advisory's private fork for more than one
+repository, with `daemon refused the request: threads bound on github.com in
+more than one repository are named as this advisory's private fork, so its
+repository is not known; name it as
+https://github.com/OWNER/REPO/security/advisories/GHSA-xxxx-xxxx-xxxx or
+OWNER/REPO#GHSA-xxxx-xxxx-xxxx (ambiguous_repository)`. Neither names a
+repository or a thread. A command completes `GHSA-ID` alone only from the
+threads bound when it reaches that reference, so in one `subscribe` or
+`watch` give the reference of a thread in the advisory's private fork
+before it, in one `unsubscribe` after it, or name the advisory with its
+repository. What the `PostToolUse` hook passes over is in
+[Automatic binding](binding.md#automatic-binding).
+
 A command that binds an advisory reads it once first: one GraphQL query for
-its repository and one REST GET of the advisory. One the token cannot see is
-refused with `daemon refused the request: GitHub does not show that thread
-(not_found)`, as a missing pull request is.
+its repository and one REST GET of the advisory. One named with its
+repository that the token cannot see is refused with `daemon refused the
+request: GitHub does not show that thread (not_found)`, as a missing pull
+request is.
 
 ### What is read
 

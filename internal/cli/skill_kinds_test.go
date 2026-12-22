@@ -242,6 +242,7 @@ var skillSentenceKinds = map[string]sentenceKinds{
 			noteRecognitionSentences[2],
 			"To register several threads, give them to one command, `claude-notify subscribe -- REF...`, or " +
 				"`claude-notify watch -- REF...` to follow them without being woken.",
+			bareIDOrder,
 		},
 		quotation: []string{
 			"claude-notify subscribe [--session ID] -- REF... # a change can wake this session",

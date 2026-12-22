@@ -128,8 +128,9 @@ its advisory id: on github.com, `https://github.com/OWNER/REPO/pull/N`,
 `https://github.com/OWNER/REPO/issues/N` or `OWNER/REPO#N`, or for a
 security advisory, GHSA-ID being `GHSA` and three groups of four characters
 of `23456789cfghjmpqrvwx`, joined by `-`, in upper or lower case,
-`https://github.com/OWNER/REPO/security/advisories/GHSA-ID` or
-`OWNER/REPO#GHSA-ID`; on a GitLab host, WEB being the host's web base (its
+`https://github.com/OWNER/REPO/security/advisories/GHSA-ID`,
+`OWNER/REPO#GHSA-ID`, or `GHSA-ID` alone when a thread bound on github.com
+is in its private fork; on a GitLab host, WEB being the host's web base (its
 `web`, by default `https://` and its name) and HOST its name in the `hosts`
 block, `WEB/PATH/-/merge_requests/N`, `WEB/PATH/-/issues/N`,
 `WEB/PATH/-/issues/incident/N`, `WEB/PATH/-/work_items/N`, `HOST/PATH!N`,
@@ -205,10 +206,12 @@ created it, when the tool returns, however it was made: `gh pr create`,
 on GitHub or on a GitLab host. The `PostToolUse` hook reads each tool's
 result, never its input, and names to the daemon the threads on a
 configured host whose URLs it finds there: the first 10 distinct ones in the
-first MiB of the result. A GitLab issue's URL is passed over, neither named
-nor counted toward the 10, and the daemon reads no GitLab issue for a
-nomination: an issue is bound as
-[Registering what a session follows](#registering-what-a-session-follows) says.
+first MiB of the result. A GitLab issue's URL and a GitHub security
+advisory's URL are passed over, neither named nor counted toward the 10, and
+the daemon reads neither for a nomination: an issue is bound as
+[Registering what a session follows](#registering-what-a-session-follows)
+says, and an advisory as
+[Naming an advisory](advisories.md#naming-an-advisory) says.
 The daemon answers at once, then asks each thread's host about it, one
 thread at a time, and binds it, as a subscriber and automatically, only
 when all of these hold:
