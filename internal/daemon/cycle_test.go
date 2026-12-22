@@ -777,6 +777,8 @@ var _ = Describe("a sweep of more than one host", func() {
 
 	It("warns once a run when a host's reads were skipped SkippedWarnAfter sweeps in a row, tells a thread skipped "+
 		"SkippedUnreadableAfter sweeps unreadable once, and shows the skipped threads in status", func(ctx SpecContext) {
+		h.extra[0].Pace = pace.New(60)
+		h.rebuild()
 		h.bindOn(tr, toyHost, s1, 1)
 		tr.Gate(func(_ context.Context, method, _ string) error {
 			if method != "Content" {

@@ -88,8 +88,9 @@ type postponement int
 
 const (
 	notPostponed postponement = iota
-	// skippedRead: a read was refused by the host's pace or a hold, or cut
-	// by the host's share of the sweep, or was not made after one was.
+	// skippedRead: a read was skipped (postponement says when for a
+	// detection, content or CI read, answer for a member lookup), or was not
+	// made after one was.
 	skippedRead
 	// deferredRead: the provider deferred a read.
 	deferredRead
@@ -125,9 +126,11 @@ type hostSweep struct {
 	// cut reports whether the host's read context has ended while the
 	// sweep's is still live; set once the host's reads begin.
 	cut func() bool
-	// ended is set once a read of the host was skipped: the pace, the hold
-	// or the share that refused it refuses the rest, so the host's other due
-	// reads are skipped unmade.
+	// late reports whether the sweep's read context has ended while the
+	// daemon runs on: the sweep ran out of time.
+	late func() bool
+	// ended is set once a read of the host was skipped: what refused or cut
+	// it refuses the rest, so the host's other due reads are skipped unmade.
 	ended bool
 	// skipped and deferred count the threads whose due reads were skipped,
 	// or deferred.
@@ -140,19 +143,31 @@ type hostSweep struct {
 	notLookedUp int
 }
 
-// postponement judges a failed read of the host: skipped when the pace or a
-// hold refused it, or when it failed with a context's error once the host's
-// read context ended while the sweep's is still live; deferred when the
-// provider deferred it; otherwise not postponed, a failed read.
+// postponement judges a failed detection, content or CI read of the host,
+// and is the one place that says when such a read is skipped: the host's
+// pace or a hold refused it; it was cut short (cutShort) once the host's
+// share of the sweep ended while the sweep's time is still live; or it was
+// cut short once the sweep ran out of time, the daemon not stopping, after
+// the host's detection read succeeded, unless the provider deferred it. A
+// read the provider deferred is deferred; any other is not postponed, a
+// failed read. So a detection read the sweep's deadline cuts as a whole
+// fails the host's detection read, and such a read cut because the daemon
+// is stopping fails. A member lookup has its own rule (answer).
 func (s *hostSweep) postponement(err error) postponement {
 	switch {
-	case errors.Is(err, pace.ErrNoSlot), errors.Is(err, pace.ErrHeldBack),
-		s.cut() && (errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)):
+	case errors.Is(err, pace.ErrNoSlot), errors.Is(err, pace.ErrHeldBack), cutShort(err) && s.cut():
 		return skippedRead
 	case errors.Is(err, forge.ErrDeferred):
 		return deferredRead
+	case cutShort(err) && s.detected && s.late():
+		return skippedRead
 	}
 	return notPostponed
+}
+
+// cutShort reports whether err is a context's: the read was cut short.
+func cutShort(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
 }
 
 // postpone puts t's reads off for p, counting t once; a skip ends the host's
@@ -236,6 +251,8 @@ func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 		sweeps[t.host].threads = append(sweeps[t.host].threads, t)
 	}
 	var errs []error
+	// run is the daemon's context; ctx is reassigned below.
+	run := ctx
 	for _, h := range d.hosts {
 		s := sweeps[h]
 		if s.unavailable {
@@ -243,6 +260,7 @@ func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 			d.countMisses(s.threads)
 			continue
 		}
+		s.late = func() bool { return ended(sweepCtx) && run.Err() == nil }
 		if err := d.sweepHost(sweepCtx, h, s, now); err != nil {
 			errs = append(errs, err)
 		}
@@ -367,9 +385,9 @@ func (d *Daemon) sweepHost(ctx context.Context, h *hostState, s *hostSweep, now 
 		d.detected(ctx, s, t, det, now)
 	}
 	if s.reads {
-		// The CI read first: one batch serves every thread due, so a pace,
-		// a share or a deadline that runs out among the content reads still
-		// leaves the threads read before it read in full.
+		// The CI read first: one batch serves every thread due, so the
+		// threads read before the content reads are cut off are read in
+		// full.
 		d.readChecks(ctx, h, s, now)
 		d.readContent(ctx, h, s, now)
 		d.countMisses(s.threads)
@@ -452,9 +470,15 @@ func (d *Daemon) notePostponed(ctx context.Context, h *hostState, s *hostSweep) 
 	}
 	h.skipStreak++
 	if h.skipStreak >= d.cfg.SkippedWarnAfter && d.warnOnce("skipped reads "+h.key) {
+		attrs := []any{slog.String("host", host), slog.Int("skipped", s.skipped)}
+		if h.pace == nil {
+			// requests-per-minute does not apply to a host that is not paced.
+			d.log.WarnContext(ctx, "reads were skipped when the sweep's time for the host ran out in 5 sweeps in a row; "+
+				"bind fewer threads, raise sweep-timeout, or check that the host answers promptly", attrs...)
+			return
+		}
 		d.log.WarnContext(ctx, "reads were skipped for the host's pace or its share of the sweep in 5 sweeps in a row; "+
-			"raise its requests-per-minute, bind fewer threads, or check that it answers promptly",
-			slog.String("host", host), slog.Int("skipped", s.skipped))
+			"raise its requests-per-minute, bind fewer threads, or check that it answers promptly", attrs...)
 	}
 }
 
@@ -585,6 +609,13 @@ func (d *Daemon) readContent(ctx context.Context, h *hostState, s *hostSweep, no
 		c, err := h.Reader.Content(ctx, t.det, d.cfg.ContentWindow)
 		if err != nil {
 			if p := s.postponement(err); p != notPostponed {
+				if p == skippedRead && cutShort(err) {
+					// Tried and cut: the threads this sweep did not reach go
+					// first next sweep, so one slow thread cannot hold them off.
+					m := d.memory[t.key]
+					m.contentReadAt = now
+					d.memory[t.key] = m
+				}
 				s.postpone(t, p)
 				continue
 			}

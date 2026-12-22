@@ -303,8 +303,7 @@ type Config struct {
 	// sessions are told it could not be read; until then it is skipped.
 	UnreadableAfter int
 	// SkippedWarnAfter is how many consecutive sweeps a host's due reads may
-	// be skipped, for its pace, a hold or its share of the sweep, before the
-	// daemon warns, once a run.
+	// be skipped before the daemon warns, once a run.
 	SkippedWarnAfter int
 	// SkippedUnreadableAfter is how many consecutive sweeps a thread's reads
 	// may be skipped or deferred before its sessions are told it could not

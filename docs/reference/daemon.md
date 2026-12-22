@@ -161,6 +161,29 @@ longest ago first and one not read since the daemon started first of all,
 so a sweep that ends among them leaves the threads it reached read in full,
 and the next sweep begins with those it did not reach.
 
+Once the sweep's deadline has passed, on every host of the daemon, a read
+it cut short after the host's detection read was made is skipped, not
+failed, and so is every read of the host still due that sweep, as a read a
+host's pace refuses is ([Pace](gitlab.md#pace)): a content or CI read, a
+member lookup, and the detection of a thread the host's detection read
+reports cut short, as a GitLab host's does for the threads after the cut. A
+read the provider puts off stays put off, as
+[What is read](advisories.md#what-is-read) says of an advisory. A thread
+whose content read the deadline cut goes behind the threads that sweep did
+not reach, so a thread that cannot be read within a sweep holds no other
+back, and is itself told `The thread could not be read.` once its reads have
+been skipped as many sweeps in a row as below. A detection read the deadline
+cuts as a whole fails the host's detection read. A detection, content or CI
+read cut because the daemon is stopping fails; a member lookup whose context
+has ended is skipped, whatever ended it. A host's count of the threads
+skipped is on its line in [status](commands.md#status); where `status`
+prints no line for github.com, its user sees the last sweep `partial`, as
+the monitor's `sweep` line shows it, and when the reads of a host that is
+not paced, github.com among them, have been skipped in 5 sweeps in a row,
+the daemon logs once a run `reads were skipped when the sweep's time for
+the host ran out in 5 sweeps in a row; bind fewer threads, raise
+sweep-timeout, or check that the host answers promptly`.
+
 Against `budget-floor`: the detection read's GraphQL queries are made
 whatever budget is left, and the content and CI reads are not made in a
 sweep whose detection read reports less budget left than the floor, an

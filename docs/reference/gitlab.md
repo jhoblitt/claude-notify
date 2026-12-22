@@ -295,8 +295,8 @@ What the reads cost:
 A read the pace, a hold or the host's share of the sweep refuses is skipped:
 it is made again at the next sweep, in the order
 [What a sweep reads](daemon.md#what-a-sweep-reads) gives. `status` counts
-the threads whose reads the last sweep skipped. When a host's reads have
-been skipped in 5 sweeps in a row, the daemon logs once a run `reads were
+the threads whose reads the last sweep skipped. When a paced host's reads
+have been skipped in 5 sweeps in a row, the daemon logs once a run `reads were
 skipped for the host's pace or its share of the sweep in 5 sweeps in a row;
 raise its requests-per-minute, bind fewer threads, or check that it answers
 promptly`.
