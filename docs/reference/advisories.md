@@ -44,7 +44,8 @@ Each sweep reads every bound advisory inside github.com's detection read
 the advisory, and one for each page of its comments, 100 to a page, as many
 pages as the advisory's count of comments spans, oldest comment first. When
 those pages hold fewer comments than that count, the advisory is read with
-the comments they hold, and nothing yet tells you that some were missing.
+the comments they hold, and [doctor](commands.md#doctor) counts it as read
+short.
 Its repository is read by its node id in the GraphQL query that reads the
 pull requests and issues bound on github.com, so the advisory is read under
 the repository's current name; with nothing else bound there, that query is
@@ -200,19 +201,18 @@ Reading an advisory before it is published takes an account that may see it
 and a token that may read repository security advisories. The account must
 administer the repository, be its security manager, or collaborate on the
 advisory. A classic token reads advisories with `repo`, which can also
-write; GitHub's classic scopes have none for advisories alone. GitHub
-documents that a fine-grained token reads them with the repository
-permission "Repository security advisories" at read, which cannot write;
-whether that is enough has not yet been tried. GitHub reports no scopes for
+write. GitHub's REST reference names a second scope that reads them,
+`repository_advisories:read`, while GitHub's list of OAuth scopes names no
+such scope. GitHub documents that a fine-grained token reads them with the
+repository permission "Repository security advisories" at read, which cannot
+write; whether that is enough has not yet been tried. Of these, only a
+classic token with `repo` has been tried here. GitHub reports no scopes for
 a fine-grained token, so `doctor` cannot check one before it is used, and
-gives the warning [doctor](commands.md#doctor) states for a github.com token
-with no scopes. GitHub documents that a caller without write access to an
+gives the warning [doctor](commands.md#doctor) states for an answer without
+a scopes header. GitHub documents that a caller without write access to an
 advisory is shown only the comments made after it was published, so none on
 one not yet published; which tokens it counts as such a caller is not yet
 known.
 
-`doctor`'s `token scopes` line, which [doctor](commands.md#doctor) states,
-does not yet weigh advisories: its advice to a classic token with `repo`,
-that a read-only token is enough, does not hold for a token that reads
-advisories with `repo`; and the `read-only` it gives a classic token without
-`repo` does not say that the token reads them.
+What `doctor` says of bound advisories and of the token is in
+[doctor](commands.md#doctor).

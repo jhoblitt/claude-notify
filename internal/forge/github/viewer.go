@@ -46,8 +46,14 @@ func (c *Client) Viewer(ctx context.Context) (Viewer, error) {
 	return v, nil
 }
 
+// advisoryReadScope is the scope GitHub's REST reference names, beside repo,
+// for a classic token that reads repository security advisories; it grants
+// no write.
+const advisoryReadScope = "repository_advisories:read"
+
 // Account reads the token's account as Viewer does, and lists the scopes
-// that grant more than reading: those neither read:* nor user:email.
+// that grant more than reading: those neither read:*, user:email nor
+// advisoryReadScope.
 func (c *Client) Account(ctx context.Context) (forge.Account, error) {
 	v, err := c.Viewer(ctx)
 	if err != nil {
@@ -55,7 +61,7 @@ func (c *Client) Account(ctx context.Context) (forge.Account, error) {
 	}
 	a := forge.Account{Login: v.Login, Scopes: v.Scopes, ScopesKnown: v.ScopesKnown}
 	for _, s := range v.Scopes {
-		if !strings.HasPrefix(s, "read:") && s != "user:email" {
+		if !strings.HasPrefix(s, "read:") && s != "user:email" && s != advisoryReadScope {
 			a.WriteScopes = append(a.WriteScopes, s)
 		}
 	}

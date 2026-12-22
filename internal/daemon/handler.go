@@ -936,6 +936,7 @@ func (d *Daemon) hostStatuses(now time.Time) []HostStatus {
 			BudgetRemaining: h.budget.Remaining,
 			BudgetResetAt:   h.budget.ResetAt,
 			Skipped:         h.skipped,
+			Kinds:           slices.Clone(h.kinds),
 		}
 		if h.account != "" {
 			out[i].Account = digest.Reduce(h.account, h.decl.MaxLogin)

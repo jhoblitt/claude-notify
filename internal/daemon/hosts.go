@@ -45,16 +45,17 @@ type hostState struct {
 	// began (recoverCheck); Cycle clears them.
 	validRefTold, groupsTold atomic.Bool
 
-	// d.mu guards account, unavailable, since, outcome, budget and skipped.
-	// account is what the reads that name an account send; unavailable is
-	// set, and since holds since when, while the account has not been read;
-	// outcome, budget and skipped are the last sweep's.
+	// d.mu guards account, unavailable, since, outcome, budget, skipped and
+	// kinds. account is what the reads that name an account send;
+	// unavailable is set, and since holds since when, while the account has
+	// not been read; outcome, budget, skipped and kinds are the last sweep's.
 	account     string
 	unavailable bool
 	since       time.Time
 	outcome     string
 	budget      forge.Budget
 	skipped     int
+	kinds       []KindStatus
 
 	// skipStreak counts the consecutive sweeps that skipped a due read of
 	// the host; only Cycle touches it, under d.cycleMu.

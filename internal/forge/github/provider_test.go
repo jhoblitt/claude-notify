@@ -140,6 +140,16 @@ var _ = Describe("Client.Account", func() {
 		}))
 	})
 
+	It("counts repository_advisories:read as a scope that only reads, and repository_advisories:write as one that writes",
+		func(ctx SpecContext) {
+			scopes = "repository_advisories:read, read:org, repository_advisories:write"
+
+			a, err := client.Account(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(a.WriteScopes).To(Equal([]string{"repository_advisories:write"}))
+		})
+
 	It("fails with the account read's error", func(ctx SpecContext) {
 		status = http.StatusUnauthorized
 

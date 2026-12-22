@@ -75,6 +75,12 @@ type thread struct {
 	reread bool
 	// stored is set when the sweep set a binding's record.
 	stored bool
+	// unread is set when the sweep left the thread unreadable: its own
+	// detection or its content read failed, it no longer matches its
+	// binding, or a binding was diffed with an error; failure is the first
+	// such error's.
+	unread  bool
+	failure forge.Failure
 }
 
 // postponement is why a thread's reads were put off for a sweep.
@@ -219,6 +225,7 @@ func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 	d.retryMoves(sweepCtx)
 
 	threads := d.threads(d.deps.Store.Bindings())
+	d.forgetUnbound(threads)
 	sweeps := d.hostSweeps()
 	var unknown []*thread
 	for _, t := range threads {
@@ -268,11 +275,12 @@ func (d *Daemon) sweepAll(ctx, sweepCtx context.Context) error {
 			outcome = worse(outcome, SweepPartial)
 		}
 		d.remember(t, now)
+		d.noteReadability(t)
 	}
 	for _, h := range d.hosts {
 		outcome = worse(outcome, sweeps[h].outcome())
 	}
-	d.recordSweep(now, outcome, sweeps)
+	d.recordSweep(now, outcome, sweeps, d.kindCounts(sweeps))
 	d.noteSwept(outcome, threads)
 	d.deps.Deliverer.Flush(ctx)
 	d.keep()
@@ -533,10 +541,12 @@ func (d *Daemon) detected(ctx context.Context, s *hostSweep, t *thread, det forg
 		return
 	case det.Err != nil:
 		d.log.WarnContext(ctx, "thread unreadable", thread, forge.Classify(det.Err).Attr())
+		t.unreadBy(det.Err)
 		return
 	case !matchesBindings(det, t.bindings):
 		d.log.WarnContext(ctx, "thread no longer matches its binding", thread)
 		t.det.Err = errMoved
+		t.unreadBy(errMoved)
 		return
 	}
 	t.readable = true
@@ -596,6 +606,7 @@ func (d *Daemon) readContent(ctx context.Context, h *hostState, s *hostSweep, no
 			thread := slog.String("thread", d.threadName(t.bindings[0].Thread))
 			d.log.DebugContext(ctx, "reading a thread's content", thread, slog.Any("error", err))
 			d.log.WarnContext(ctx, "content read failed; thread skipped this sweep", thread, forge.Classify(err).Attr())
+			t.unreadBy(err)
 			continue
 		}
 		t.content = &c
@@ -820,6 +831,9 @@ func (d *Daemon) process(ctx context.Context, t *thread, b registry.Binding, now
 			}
 		}
 	}
+	if in.Cur.Err != nil {
+		t.unreadBy(in.Cur.Err)
+	}
 	facts, next := differ.Diff(in, d.cfg.Grace, d.cfg.FewerChecksWait)
 	fillFacts(t, facts)
 	if len(facts) > 0 {
@@ -871,15 +885,18 @@ func (d *Daemon) remember(t *thread, now time.Time) {
 	d.memory[t.key] = m
 }
 
-// recordSweep keeps the last sweep and each host's outcome for status. A
-// host whose detection read did not succeed keeps the last budget it
-// reported, and one that was unavailable keeps its outcome too, which is
+// recordSweep keeps the last sweep and each host's outcome and kinds for
+// status. A host whose detection read did not succeed keeps the last budget
+// it reported, and one that was unavailable keeps its outcome too, which is
 // none until a sweep reads it. The sweep's budget is the legacy host's
 // while it is available.
-func (d *Daemon) recordSweep(at time.Time, outcome string, sweeps map[*hostState]*hostSweep) {
+func (d *Daemon) recordSweep(at time.Time, outcome string, sweeps map[*hostState]*hostSweep,
+	kinds map[*hostState][]KindStatus,
+) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for h, s := range sweeps {
+		h.kinds = kinds[h]
 		if s.unavailable {
 			continue
 		}

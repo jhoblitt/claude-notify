@@ -102,13 +102,16 @@ func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 			hinted = true
 		}
 	}
+	// The daemon is asked first: the advisories it reads bound on github.com
+	// change what that host's token scopes line says.
+	own := ownSession()
+	socketCheck, budgetCheck, st, reached := checkDaemon(ctx, v, cfg.Daemon.BudgetFloor, own)
+	advisories, advisoriesBound := boundAdvisories(st.Hosts)
 	for i, h := range hosts {
-		token, scopes, failed := checkToken(ctx, e, reg, h, cfg, i == 0)
+		token, scopes, failed := checkToken(ctx, e, reg, h, cfg, i == 0, advisoriesBound && isLegacy(h.Name))
 		hint(&token, failed)
 		checks = append(checks, token, scopes)
 	}
-	own := ownSession()
-	socketCheck, budgetCheck, st, reached := checkDaemon(ctx, v, cfg.Daemon.BudgetFloor, own)
 	checks = append(checks, socketCheck, checkDirectories(v))
 	if shared, ok := checkShared(ctx, v, st, reached); ok {
 		checks = append(checks, shared)
@@ -121,6 +124,9 @@ func runDoctor(ctx context.Context, v *viper.Viper, e edges) []check {
 	}
 	if legacy {
 		checks = append(checks, budgetCheck)
+	}
+	if advisoriesBound {
+		checks = append(checks, checkAdvisories(advisories)...)
 	}
 	for i := range st.Hosts {
 		switch h := &st.Hosts[i]; {
@@ -156,9 +162,11 @@ func (t staticToken) Token(context.Context) (string, error) { return string(t), 
 // checks are named token and token scopes, any other's after its host. For
 // a host other than the legacy host, the token line also names where the
 // token came from, never the token, and when the host reports no scopes the
-// scopes line guesses at no cause. A failed lookup or read is given by its
-// reason, its error logged at debug level, and reported as failed.
-func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host, cfg config, first bool) (
+// scopes line guesses at no cause. With advisories set, the scopes line
+// judges the scopes a host reports by whether they read security
+// advisories. A failed lookup or read is given by its reason, its error
+// logged at debug level, and reported as failed.
+func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host, cfg config, first, advisories bool) (
 	token, scopes check, failed bool,
 ) {
 	token.name, scopes.name = "token", "token scopes"
@@ -220,6 +228,8 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 		if legacy {
 			scopes.detail += " (a fine-grained token?)"
 		}
+	case advisories:
+		scopes.result, scopes.detail = advisoryScopes(writes, readsAdvisories(account.Scopes))
 	case len(writes) > 0:
 		scopes.result, scopes.detail = checkWarn,
 			"can write ("+strings.Join(writes, ", ")+"); claude-notify only reads, a read-only token is enough"

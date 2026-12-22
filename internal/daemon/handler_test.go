@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -18,6 +19,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/deliver"
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 	"github.com/jhoblitt/claude-notify/internal/forge/toy"
 	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
@@ -1335,5 +1337,281 @@ var _ = Describe("assign after a rename, over the real registry", func() {
 		Expect(forNode).To(ConsistOf(SatisfyAll(
 			HaveField("Session", s2), HaveField("Role", registry.Subscriber), HaveField("Thread.Repo", "octo/old-name"))))
 		Expect(store.OptedOut(s2, ref(1))).To(BeFalse(), "removing the watcher binding records no opt-out")
+	})
+})
+
+// statusCode is a read's failure with an HTTP status, as a client's is.
+type statusCode int
+
+func (s statusCode) Error() string   { return fmt.Sprintf("status %d from the forge", int(s)) }
+func (s statusCode) HTTPStatus() int { return int(s) }
+
+var (
+	// countedIDs are the made-up advisories of o/r the status counts' specs
+	// bind, in binding order, beside countedPull and countedIssue.
+	countedIDs   = []string{"GHSA-2c3m-9v4x-q7rw", "GHSA-cfgh-jmpq-rvwx", "GHSA-2345-6789-cfgh"}
+	countedPull  = forge.ThreadRef{Host: "github.com", Repo: "o/r", Number: 1}
+	countedIssue = forge.ThreadRef{Host: "github.com", Repo: "o/r", Number: 2}
+)
+
+var _ = Describe("status of the advisories bound on a host", func() {
+	advisory := func(i int) forge.ThreadRef {
+		return forge.ThreadRef{Host: "github.com", Repo: "o/r", Space: github.AdvisorySpace, Ident: countedIDs[i]}
+	}
+	advisoryNode := func(i int) string { return "R_kgDOr/" + countedIDs[i] }
+
+	var (
+		w  *watched
+		fg *daemonfakes.FakeForge
+		mu sync.Mutex
+		// failing is each node's detection error; short the nodes read
+		// with fewer comments than they count.
+		failing map[string]error
+		short   map[string]bool
+		// remaining is the budget a detection reports; during, when set,
+		// runs once inside the next detection read.
+		remaining int
+		during    func()
+	)
+	fail := func(node string, err error) {
+		mu.Lock()
+		defer mu.Unlock()
+		failing[node] = err
+	}
+	bindAll := func(advisories int, others bool) {
+		GinkgoHelper()
+		bind := func(t forge.ThreadRef, node string, kind forge.ThreadKind) {
+			GinkgoHelper()
+			Expect(w.store.Bind(registry.Binding{
+				Thread: t, NodeID: node, RepoID: "R_kgDOr", Kind: kind,
+				Session: sidA, Role: registry.Subscriber, Origin: registry.OriginCommand,
+			})).To(Succeed())
+		}
+		if others {
+			bind(countedPull, "PR_1", forge.Change)
+		}
+		for i := range advisories {
+			bind(advisory(i), advisoryNode(i), forge.Advisory)
+		}
+		if others {
+			bind(countedIssue, "I_2", forge.Issue)
+		}
+	}
+	detection := func(id string) forge.Detection {
+		if err := failing[id]; err != nil {
+			return forge.Detection{NodeID: id, Err: err}
+		}
+		det := forge.Detection{NodeID: id, RepoID: "R_kgDOr", UpdatedAt: t0.Add(-time.Hour), Partial: short[id]}
+		switch id {
+		case "PR_1":
+			det.Ref, det.Kind, det.State = countedPull, forge.Change, "OPEN"
+		case "I_2":
+			det.Ref, det.Kind, det.State = countedIssue, forge.Issue, "OPEN"
+		default:
+			for i := range countedIDs {
+				if id == advisoryNode(i) {
+					det.Ref, det.Kind, det.State = advisory(i), forge.Advisory, "DRAFT"
+				}
+			}
+		}
+		return det
+	}
+	kinds := func(ctx context.Context) []daemon.KindStatus {
+		GinkgoHelper()
+		st := statusOf(ctx, w.d)
+		Expect(st.Hosts).To(HaveLen(1))
+		return st.Hosts[0].Kinds
+	}
+	sweep := func(ctx context.Context) {
+		GinkgoHelper()
+		w.clock.advance(time.Minute)
+		w.cycle(ctx)
+	}
+
+	BeforeEach(func() {
+		w = newWatched()
+		failing, short, remaining, during = map[string]error{}, map[string]bool{}, 5000, nil
+		fg = &daemonfakes.FakeForge{}
+		fg.DetectStub = func(_ context.Context, nodes []string) ([]forge.Detection, forge.Budget, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if during != nil {
+				during()
+				during = nil
+			}
+			out := make([]forge.Detection, len(nodes))
+			for i, id := range nodes {
+				out[i] = detection(id)
+			}
+			return out, forge.Budget{Remaining: remaining, ResetAt: t0.Add(time.Hour)}, nil
+		}
+		fg.ContentReturns(forge.Content{Totals: map[forge.ItemKind]int{}}, nil)
+		w.host = daemon.Host{Name: "github.com", Provider: github.New(), Reader: fg, Account: "octo", Legacy: true}
+		w.pol = githubPolicy(policy.Config{}, "octo", nil)
+	})
+
+	It("counts the bound advisories and the one a sweep could not read, by its reason, and no other kind",
+		func(ctx SpecContext) {
+			bindAll(2, true)
+			fail(advisoryNode(0), statusCode(403))
+			w.start()
+
+			sweep(ctx)
+
+			Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{
+				{Kind: int(forge.Advisory), Bound: 2, Unread: 1, Reason: "status 403"},
+			}))
+		})
+
+	It("gives the reason most of the unreadable advisories share", func(ctx SpecContext) {
+		bindAll(3, true)
+		fail(advisoryNode(0), statusCode(403))
+		fail(advisoryNode(1), forge.ErrNotFound)
+		fail(advisoryNode(2), forge.ErrNotFound)
+		w.start()
+
+		sweep(ctx)
+
+		Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{
+			{Kind: int(forge.Advisory), Bound: 3, Unread: 3, Reason: "not_found"},
+		}))
+	})
+
+	It("gives, of the reasons that tie, the first in binding order", func(ctx SpecContext) {
+		bindAll(2, false)
+		fail(advisoryNode(0), forge.ErrNotFound)
+		fail(advisoryNode(1), statusCode(403))
+		w.start()
+
+		sweep(ctx)
+
+		Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{
+			{Kind: int(forge.Advisory), Bound: 2, Unread: 2, Reason: "not_found"},
+		}))
+	})
+
+	It("counts an advisory read short, and one read after it could not be as read", func(ctx SpecContext) {
+		bindAll(2, false)
+		fail(advisoryNode(0), statusCode(403))
+		short[advisoryNode(1)] = true
+		w.start()
+		sweep(ctx)
+		Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{
+			{Kind: int(forge.Advisory), Bound: 2, Unread: 1, Reason: "status 403", Partial: 1},
+		}))
+
+		fail(advisoryNode(0), nil)
+		sweep(ctx)
+
+		Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{{Kind: int(forge.Advisory), Bound: 2, Partial: 1}}))
+	})
+
+	It("counts an advisory whose content read failed as unread, by that read's reason", func(ctx SpecContext) {
+		bindAll(1, false)
+		fg.ContentReturns(forge.Content{}, statusCode(403))
+		w.start()
+
+		sweep(ctx)
+
+		Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{
+			{Kind: int(forge.Advisory), Bound: 1, Unread: 1, Reason: "status 403"},
+		}))
+	})
+
+	It("counts as unread an advisory whose detection failed though its binding went before the sweep processed it",
+		func(ctx SpecContext) {
+			bindAll(1, false)
+			fail(advisoryNode(0), statusCode(403))
+			during = func() { Expect(w.store.Unbind(sidA, advisory(0))).To(Succeed()) }
+			w.start()
+
+			sweep(ctx)
+
+			Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{
+				{Kind: int(forge.Advisory), Bound: 1, Unread: 1, Reason: "status 403"},
+			}))
+		})
+
+	It("keeps an advisory unread through a sweep that makes no content read for the floor", func(ctx SpecContext) {
+		bindAll(1, false)
+		fg.ContentReturns(forge.Content{}, statusCode(403))
+		w.start()
+		sweep(ctx)
+		unread := []daemon.KindStatus{{Kind: int(forge.Advisory), Bound: 1, Unread: 1, Reason: "status 403"}}
+		Expect(kinds(ctx)).To(Equal(unread))
+
+		remaining = 0
+		sweep(ctx)
+
+		Expect(kinds(ctx)).To(Equal(unread))
+		Expect(fg.ContentCallCount()).To(Equal(1), "no content read below the floor")
+	})
+
+	It("keeps an advisory unread, and its reason, through a sweep whose detection batch failed", func(ctx SpecContext) {
+		bindAll(1, false)
+		fail(advisoryNode(0), statusCode(403))
+		w.start()
+		sweep(ctx)
+		unread := []daemon.KindStatus{{Kind: int(forge.Advisory), Bound: 1, Unread: 1, Reason: "status 403"}}
+		Expect(kinds(ctx)).To(Equal(unread))
+
+		fail(advisoryNode(0), fmt.Errorf("%w: a 502 from the made-up host", forge.ErrBatchFailed))
+		sweep(ctx)
+
+		Expect(kinds(ctx)).To(Equal(unread))
+	})
+
+	It("forgets the mark of an advisory no longer bound, so bound again it counts as read until a sweep judges it",
+		func(ctx SpecContext) {
+			bindAll(1, false)
+			fail(advisoryNode(0), statusCode(403))
+			w.start()
+			sweep(ctx)
+			Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{
+				{Kind: int(forge.Advisory), Bound: 1, Unread: 1, Reason: "status 403"},
+			}))
+			Expect(w.store.Unbind(sidA, advisory(0))).To(Succeed())
+			sweep(ctx)
+			Expect(kinds(ctx)).To(BeEmpty())
+
+			bindAll(1, false)
+			fail(advisoryNode(0), fmt.Errorf("put off: %w", forge.ErrDeferred))
+			sweep(ctx)
+
+			Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{{Kind: int(forge.Advisory), Bound: 1}}))
+		})
+
+	It("counts a deferred advisory neither unread nor partial until it is diffed unreadable", func(ctx SpecContext) {
+		bindAll(1, false)
+		fail(advisoryNode(0), fmt.Errorf("put off: %w", forge.ErrDeferred))
+		w.cfg.SkippedUnreadableAfter = 3
+		w.start()
+
+		for range w.cfg.SkippedUnreadableAfter - 1 {
+			sweep(ctx)
+			Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{{Kind: int(forge.Advisory), Bound: 1}}))
+		}
+		sweep(ctx)
+
+		Expect(kinds(ctx)).To(Equal([]daemon.KindStatus{
+			{Kind: int(forge.Advisory), Bound: 1, Unread: 1, Reason: "other"},
+		}))
+	})
+
+	It("adds no key to a host's status with no advisory bound", func(ctx SpecContext) {
+		bindAll(0, true)
+		w.start()
+		sweep(ctx)
+
+		resp := w.d.Handle(ctx, control.Request{Op: control.OpStatus})
+
+		Expect(resp.OK).To(BeTrue())
+		var st struct {
+			Hosts []map[string]json.RawMessage `json:"hosts"`
+		}
+		Expect(json.Unmarshal(resp.Body, &st)).To(Succeed())
+		Expect(st.Hosts).To(HaveLen(1))
+		Expect(st.Hosts[0]).To(HaveLen(7), "host, provider, account, available, outcome and the budget's two")
+		Expect(string(resp.Body)).NotTo(ContainSubstring("kinds"))
 	})
 })
