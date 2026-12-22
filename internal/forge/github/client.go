@@ -1,5 +1,6 @@
-// Package github reads pull requests and issues from GitHub. Its client
-// issues only GraphQL queries and REST GETs; it never writes.
+// Package github reads pull requests, issues and repository security
+// advisories from GitHub. Its client issues only GraphQL queries and REST
+// GETs; it never writes.
 package github
 
 import (
@@ -14,6 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
@@ -31,12 +34,42 @@ type Client struct {
 	baseURL    string
 	graphQLURL string
 	token      forge.TokenSource
+
+	now   func() time.Time
+	floor int
+
+	// mu guards the advisories the last Detect asked about, by node id: the
+	// memory of each one's last whole read; when its last read ended, kept
+	// or failed, counted in reads, the advisory reads ended so far; and the
+	// error of each one whose last ended read failed. It also guards the
+	// REST budget the advisory answers last reported, the time advisory
+	// reads are held until after a rate limit, and how many rate-limited
+	// answers came in a row.
+	mu         sync.Mutex
+	advisories map[string]*advisoryRead
+	ended      map[string]uint64
+	failed     map[string]error
+	reads      uint64
+	rest       forge.Budget
+	heldUntil  time.Time
+	limited    int
 }
 
+// Option configures a Client.
+type Option func(*Client)
+
+// WithClock makes the client tell the time by now instead of time.Now.
+func WithClock(now func() time.Time) Option { return func(c *Client) { c.now = now } }
+
+// WithBudgetFloor gives the client the REST budget below which it defers
+// its advisory reads; 0, the default, is none.
+func WithBudgetFloor(n int) Option { return func(c *Client) { c.floor = n } }
+
 // NewClient returns a client for the API rooted at baseURL, such as
-// https://api.github.com. Every request it sends, including those of
-// redirects, passes a guard that admits only GET and GraphQL queries.
-func NewClient(httpClient *http.Client, baseURL string, token forge.TokenSource) *Client {
+// https://api.github.com, configured by opts. Every request it sends,
+// including those of redirects, passes a guard that admits only GET and
+// GraphQL queries.
+func NewClient(httpClient *http.Client, baseURL string, token forge.TokenSource, opts ...Option) *Client {
 	var hc http.Client
 	if httpClient != nil {
 		hc = *httpClient
@@ -48,7 +81,11 @@ func NewClient(httpClient *http.Client, baseURL string, token forge.TokenSource)
 	baseURL = strings.TrimSuffix(baseURL, "/")
 	graphQLURL := baseURL + "/graphql"
 	hc.Transport = readOnlyTransport{graphQLURL: graphQLURL, next: next}
-	return &Client{http: &hc, baseURL: baseURL, graphQLURL: graphQLURL, token: token}
+	c := &Client{http: &hc, baseURL: baseURL, graphQLURL: graphQLURL, token: token, now: time.Now}
+	for _, o := range opts {
+		o(c)
+	}
+	return c
 }
 
 type graphQLRequest struct {
@@ -161,8 +198,8 @@ func (c *Client) getREST(ctx context.Context, path string, query url.Values, v a
 	return err
 }
 
-// getRESTHeader is getREST, also returning the response's header.
-func (c *Client) getRESTHeader(ctx context.Context, path string, query url.Values, v any) (http.Header, error) {
+// restRequest builds a GET for path, which must be escaped, with query.
+func (c *Client) restRequest(ctx context.Context, path string, query url.Values) (*http.Request, error) {
 	tok, err := c.token.Token(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("getting token: %w", err)
@@ -178,6 +215,84 @@ func (c *Client) getRESTHeader(ctx context.Context, path string, query url.Value
 	req.Header.Set("Authorization", "bearer "+tok)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	return req, nil
+}
+
+// restAnswer is what a conditional GET's answer was: its status, the ETag
+// of a 200, and its header, set on every answer that came back, error or
+// not.
+type restAnswer struct {
+	Status int
+	ETag   string
+	Header http.Header
+}
+
+// maxETag bounds the ETag a 200 gives that the client keeps to send back.
+const maxETag = 1024
+
+// getRESTConditional is getREST sent with If-None-Match: etag when etag is
+// set. A 304 decodes nothing, and is malformed when etag is empty; a body
+// longer than maxResponseBytes is malformed and is not decoded. An ETag that
+// is not printable ASCII or is longer than maxETag is not returned, so the
+// next GET of path is sent without a condition.
+func (c *Client) getRESTConditional(ctx context.Context, path string, query url.Values, etag string, v any) (restAnswer, error) {
+	req, err := c.restRequest(ctx, path, query)
+	if err != nil {
+		return restAnswer{}, err
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return restAnswer{}, fmt.Errorf("requesting %s: %w", path, err)
+	}
+	ans := restAnswer{Status: resp.StatusCode, Header: resp.Header}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err = errors.Join(err, resp.Body.Close()); err != nil {
+		return ans, fmt.Errorf("reading %s: %w", path, err)
+	}
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotModified:
+		if etag == "" {
+			return ans, fmt.Errorf("requesting %s: %w: not modified, though sent with no condition", path, forge.ErrMalformed)
+		}
+		return ans, nil
+	case http.StatusNotFound:
+		return ans, fmt.Errorf("requesting %s: %w", path, forge.ErrNotFound)
+	default:
+		return ans, &statusError{what: "requesting " + path, code: resp.StatusCode}
+	}
+	if len(raw) > maxResponseBytes {
+		return ans, fmt.Errorf("reading %s: %w: response over the size limit", path, forge.ErrMalformed)
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return ans, fmt.Errorf("decoding %s: %w: undecodable response", path, forge.ErrMalformed)
+	}
+	if tag := resp.Header.Get("ETag"); len(tag) <= maxETag && printableASCII(tag) {
+		ans.ETag = tag
+	}
+	return ans, nil
+}
+
+// printableASCII reports whether s holds only printable ASCII, spaces
+// included.
+func printableASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] < ' ' || s[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
+
+// getRESTHeader is getREST, also returning the response's header.
+func (c *Client) getRESTHeader(ctx context.Context, path string, query url.Values, v any) (http.Header, error) {
+	req, err := c.restRequest(ctx, path, query)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("requesting %s: %w", path, err)

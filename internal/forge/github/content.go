@@ -91,10 +91,14 @@ var (
 // query, and for a pull request the window most recently updated inline
 // review comments from the REST list, with each kind's total. Overflow is
 // set when a kind's total exceeds what was returned of it. window is at
-// most forge.MaxWindow.
+// most forge.MaxWindow. An advisory's content is its comments, served from
+// what Detect read of it (advisoryContent).
 func (c *Client) Content(ctx context.Context, d forge.Detection, window int) (forge.Content, error) {
 	if window < 1 || window > forge.MaxWindow {
 		return forge.Content{}, fmt.Errorf("reading content of %s: window %d is not in 1..%d", d.Ref, window, forge.MaxWindow)
+	}
+	if d.Kind == forge.Advisory {
+		return c.advisoryContent(d, window)
 	}
 	if d.Kind != forge.Change && d.Kind != forge.Issue {
 		return forge.Content{}, fmt.Errorf("reading content of %s: unknown thread kind", d.Ref)

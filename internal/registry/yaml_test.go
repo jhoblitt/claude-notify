@@ -468,6 +468,45 @@ bindings:
 			"line 14: wrong type: want base64 after !!binary"),
 	)
 
+	It("keep a security advisory's binding, opt-out, record and pending fact by its space, id, kind 3 and composite node id",
+		func() {
+			advisory := forge.ThreadRef{Host: "github.com", Repo: "octo/demo", Space: "advisory", Ident: "GHSA-2c3m-9v4x-q7rw"}
+			sub := registry.Binding{
+				Thread: advisory, NodeID: "R_kgDOdemo/GHSA-2c3m-9v4x-q7rw", RepoID: "R_kgDOdemo", Kind: forge.Advisory,
+				Session: "s1", Role: registry.Subscriber, Origin: registry.OriginCommand,
+			}
+			watcher, gone := sub, sub
+			watcher.Session, watcher.Role = "s2", registry.Watcher
+			gone.Session = "s3"
+			d := differ.Delivered{State: "DRAFT", Totals: map[forge.ItemKind]int{forge.Comment: 1}}
+			pending := []differ.Fact{{Kind: differ.StateChanged, Thread: advisory, Value: "PUBLISHED"}}
+
+			s := open(dir)
+			Expect(s.Bind(sub)).To(Succeed())
+			Expect(s.Bind(watcher)).To(Succeed())
+			Expect(s.Bind(gone)).To(Succeed())
+			Expect(s.Unbind("s3", advisory)).To(Succeed())
+			Expect(s.SetDelivered("s1", advisory, d)).To(Succeed())
+			Expect(s.SetPending("s1", pending)).To(Succeed())
+			Expect(s.Flush()).To(Succeed())
+
+			bindings := flatYAML(readFile(filepath.Join(dir, "bindings.yaml")))
+			thread := "host: github.com repo: octo/demo space: advisory ident: GHSA-2c3m-9v4x-q7rw"
+			Expect(bindings).To(ContainSubstring("thread: " + thread + " node_id: R_kgDOdemo/GHSA-2c3m-9v4x-q7rw " +
+				"repo_id: R_kgDOdemo kind: 3"))
+			Expect(bindings).To(ContainSubstring("opt_outs: - " + thread + " session: s3"))
+			Expect(bindings).NotTo(ContainSubstring("number"))
+			state := flatYAML(readFile(filepath.Join(dir, "state.yaml")))
+			Expect(strings.Count(state, thread)).To(Equal(2), "the record's and the pending fact's thread:\n%s", state)
+
+			r := open(dir)
+			Expect(r.Bindings()).To(Equal([]registry.Binding{sub, watcher}))
+			Expect(r.OptedOut("s3", advisory)).To(BeTrue())
+			Expect(r.OptedOut("s1", advisory)).To(BeFalse())
+			Expect(deliveredOf(r, "s1", advisory)).To(Equal(d))
+			Expect(r.Pending("s1")).To(Equal(pending))
+		})
+
 	It("gives back every awkward string as it was, in every string field and key but a session's id", func() {
 		for i, text := range awkward {
 			s := open(filepath.Join(dir, strconv.Itoa(i)))
@@ -548,6 +587,9 @@ func deliveredOf(s *registry.Store, session string, t forge.ThreadRef) differ.De
 	Expect(ok).To(BeTrue(), "a delivered record of %q", session)
 	return d
 }
+
+// flatYAML is a file's text with every run of white space one space.
+func flatYAML(raw []byte) string { return strings.Join(strings.Fields(string(raw)), " ") }
 
 func nonEmpty(s string) string {
 	if s == "" {

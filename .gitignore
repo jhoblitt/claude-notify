@@ -2,4 +2,5 @@
 /dist/
 coverage.out
 /.gitlab-live/
+/.advisory-live/
 /demo/

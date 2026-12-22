@@ -7,6 +7,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
 func at(hour, minute int) time.Time {
@@ -305,4 +306,92 @@ var _ = Describe("Client.Content", func() {
 		Entry("zero", 0),
 		Entry("over the page size", 101),
 	)
+})
+
+var _ = Describe("Client.Content of an advisory", func() {
+	var (
+		server *fakeGitHub
+		client *github.Client
+		det    forge.Detection
+	)
+
+	BeforeEach(func() {
+		server = newFakeGitHub(detectResponder(nil))
+		server.advisory("octo", "demo", ghsa).Comments = fakeComments(2)
+		client = newClient(server)
+		det = forge.Detection{Ref: advisoryRef(), NodeID: advisoryNode, RepoID: demoRepoID, Kind: forge.Advisory}
+	})
+
+	It("defers an advisory no detection has read, with no request", func(ctx SpecContext) {
+		_, err := client.Content(ctx, det, 50)
+
+		Expect(err).To(MatchError(forge.ErrDeferred))
+		Expect(server.received()).To(BeEmpty())
+		Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+	})
+
+	It("forgets an advisory once a detection no longer asks about it", func(ctx SpecContext) {
+		_, _, err := client.Detect(ctx, []string{advisoryNode})
+		Expect(err).NotTo(HaveOccurred())
+		_, err = client.Content(ctx, det, 50)
+		Expect(err).NotTo(HaveOccurred())
+
+		_, _, err = client.Detect(ctx, []string{"PR_a"})
+		Expect(err).NotTo(HaveOccurred())
+		_, err = client.Content(ctx, det, 50)
+
+		Expect(err).To(MatchError(forge.ErrDeferred))
+	})
+
+	It("serves content while a detection replaces what it read", func(ctx SpecContext) {
+		adv := server.advisory("octo", "demo", ghsa)
+		adv.Comments = fakeComments(2)
+		_, _, err := client.Detect(ctx, []string{advisoryNode})
+		Expect(err).NotTo(HaveOccurred())
+		done := make(chan struct{})
+		served := make(chan error, 1)
+		// Ends once done closes, after the detections below, or once the
+		// spec ends, should one of them fail first.
+		go func() {
+			var failed error
+			for failed == nil {
+				select {
+				case <-done:
+					served <- nil
+					return
+				case <-ctx.Done():
+					served <- ctx.Err()
+					return
+				default:
+				}
+				_, failed = client.Content(ctx, det, 50)
+			}
+			served <- failed
+		}()
+
+		for i := range 5 {
+			adv.Comments = fakeComments(3 + i)
+			_, _, err = client.Detect(ctx, []string{advisoryNode})
+			Expect(err).NotTo(HaveOccurred())
+		}
+		close(done)
+
+		Eventually(served).WithTimeout(5 * time.Second).WithPolling(10 * time.Millisecond).Should(Receive(BeNil()))
+	})
+
+	It("marks a bot's comment and the viewer's own", func(ctx SpecContext) {
+		comments := fakeComments(2)
+		comments[0].Login, comments[0].Type = "dependabot[bot]", "Bot"
+		comments[1].Login, comments[1].Association = "OCTO", "OWNER"
+		server.advisory("octo", "demo", ghsa).Comments = comments
+		_, _, err := client.Detect(ctx, []string{advisoryNode})
+		Expect(err).NotTo(HaveOccurred())
+
+		got, err := client.Content(ctx, det, 50)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.Items).To(HaveExactElements(
+			HaveField("Actor", forge.Actor{Login: "dependabot[bot]", IsBot: true, Standing: "NONE"}),
+			HaveField("Actor", forge.Actor{Login: "OCTO", IsViewer: true, Standing: "OWNER"})))
+	})
 })

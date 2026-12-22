@@ -129,7 +129,7 @@ func Connect(e TestEdges, cfg Config, name string, now func() time.Time) (Conn, 
 	if err != nil {
 		return Conn{}, err
 	}
-	return Conn{newHostConn(ed, p, table[i], settingsOf(cfg.Hosts, name), cfg.Daemon.Interval, httpTimeout, now)}, nil
+	return Conn{newHostConn(ed, p, table[i], settingsOf(cfg.Hosts, name), cfg.Daemon.Interval, httpTimeout, cfg.Daemon.BudgetFloor, now)}, nil
 }
 
 // HostConfig is what the host's provider is given, its HTTP client built.

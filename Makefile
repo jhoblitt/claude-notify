@@ -93,5 +93,10 @@ test-gitlab: ## Run every suite and the live GitLab specs against the disposable
 	@test -f .gitlab-live/env || { echo "no .gitlab-live/env: run make gitlab-up first"; exit 1; }
 	CLAUDE_NOTIFY_GITLAB_LIVE=$(CURDIR)/.gitlab-live/env go test -tags gitlab -race -count=1 ./...
 
+.PHONY: test-advisory
+test-advisory: ## Run the github suite and the live advisory specs, which write to the probe advisory; only its keeper runs them (see AGENTS.md)
+	@test -f .advisory-live/env || { echo "no .advisory-live/env: the probe's keeper writes it by hand; see the head of internal/forge/github/advisory_live_test.go"; exit 1; }
+	CLAUDE_NOTIFY_ADVISORY_LIVE=$(CURDIR)/.advisory-live/env go test -v -timeout 20m -tags advisory -race -count=1 ./internal/forge/github/
+
 .PHONY: check
 check: generate-check fmt-check vet lint fix-check tidy-check test ## The local gate

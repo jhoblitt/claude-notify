@@ -13,6 +13,7 @@ and one pull request, from binding the thread to waking the session.
   - [Moving from the top-level keys](reference/configuration.md#moving-from-the-top-level-keys)
 - [Binding threads](#binding-threads)
 - [GitLab](#gitlab)
+- [GitHub security advisories](#github-security-advisories)
 - [status](#status)
 - [monitor](#monitor)
 - [doctor](#doctor)
@@ -31,6 +32,7 @@ Moved to [Install details](reference/install.md#install-details).
 
 Moved to [The daemon](reference/daemon.md#the-daemon).
 
+- [What a sweep reads](reference/daemon.md#what-a-sweep-reads)
 - [The log](reference/daemon.md#the-log)
 - [The state files](reference/daemon.md#the-state-files)
 
@@ -67,6 +69,15 @@ Moved to [GitLab](reference/gitlab.md#gitlab).
 - [Who is named on GitLab](reference/gitlab.md#who-is-named-on-gitlab)
 - [Pace](reference/gitlab.md#pace)
 
+## GitHub security advisories
+
+Moved to [GitHub security advisories](reference/advisories.md#github-security-advisories).
+
+- [Naming an advisory](reference/advisories.md#naming-an-advisory)
+- [What is read](reference/advisories.md#what-is-read)
+- [What a session is told](reference/advisories.md#what-a-session-is-told)
+- [The token](reference/advisories.md#the-token)
+
 ## status
 
 Moved to [status](reference/commands.md#status).
@@ -91,6 +102,7 @@ Moved to [Who can wake a session](reference/waking.md#who-can-wake-a-session).
 
 Moved to [What wakes and what is held](reference/waking.md#what-wakes-and-what-is-held).
 
+- [How comments are told](reference/waking.md#how-comments-are-told)
 - [Budgets](reference/waking.md#budgets)
 
 ## Who is named in a digest

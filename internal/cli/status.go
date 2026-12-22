@@ -24,8 +24,13 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/policy"
 )
 
-// errNoSelect reports a --session the daemon did not apply.
-var errNoSelect = errors.New("the daemon did not limit status to one session: it predates status --session; restart it")
+var (
+	// errNoSelect reports a --session the daemon did not apply.
+	errNoSelect = errors.New("the daemon did not limit status to one session: it predates status --session; restart it")
+	// errEmptySession reports a --session given with no value, as an unset
+	// variable expands to, which must not widen the answer to every session.
+	errEmptySession = errors.New("--session must not be empty: name a session, or leave --session out for every session")
+)
 
 func newStatusCmd(v *viper.Viper, e edges) *cobra.Command {
 	cmd := &cobra.Command{
@@ -47,6 +52,9 @@ func newStatusCmd(v *viper.Viper, e edges) *cobra.Command {
 			only, err := cmd.Flags().GetString("session")
 			if err != nil {
 				return fmt.Errorf("reading --session: %w", err)
+			}
+			if only == "" && cmd.Flags().Changed("session") {
+				return errEmptySession
 			}
 			reg, hosts, _, err := e.configuredHosts(v)
 			if err != nil {

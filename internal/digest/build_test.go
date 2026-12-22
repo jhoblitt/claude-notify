@@ -213,6 +213,55 @@ var _ = Describe("Build", func() {
 		)
 	})
 
+	Describe("a security advisory", func() {
+		// advisory is a subscriber binding of the made-up advisory on
+		// octo/demo, which the account did not open.
+		advisory := func(facts ...differ.Fact) digest.Entry {
+			return digest.Entry{
+				Binding: registry.Binding{
+					Thread: forge.ThreadRef{Host: "github.com", Repo: "octo/demo", Space: "advisory", Ident: "GHSA-2c3m-9v4x-q7rw"},
+					Kind:   forge.Advisory, Session: "s", Role: registry.Subscriber,
+				},
+				Facts: facts,
+			}
+		}
+
+		It("is headed by its name and kind, linked to its page, and told its publication", func() {
+			e := advisory(differ.Fact{Kind: differ.StateChanged, Value: "PUBLISHED"})
+
+			d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
+
+			Expect(threadBlock(d.Text)).To(Equal("\n" +
+				"octo/demo#GHSA-2c3m-9v4x-q7rw (security advisory you did not open)\n" +
+				"  https://github.com/octo/demo/security/advisories/GHSA-2c3m-9v4x-q7rw\n" +
+				"- Published.\n"))
+		})
+
+		DescribeTable("is told each of its states in GitHub's words",
+			func(value, change string) {
+				e := advisory(differ.Fact{Kind: differ.StateChanged, Value: value}, differ.Fact{Kind: differ.LevelStated, Value: value})
+
+				d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
+
+				Expect(d.Text).To(ContainSubstring("\n- " + change + "\n- Current level: " + value + ".\n"))
+			},
+			Entry("triage", "TRIAGE", "Returned to triage."),
+			Entry("draft", "DRAFT", "Moved to draft."),
+			Entry("published", "PUBLISHED", "Published."),
+			Entry("closed", "CLOSED", "Closed."),
+			Entry("withdrawn", "WITHDRAWN", "Withdrawn."),
+		)
+
+		It("says the account opened one it created", func() {
+			e := advisory(differ.Fact{Kind: differ.ThreadUnreadable})
+			e.Binding.Own = true
+
+			d := digest.Build([]digest.Entry{e}, nobodyNamed(), token, options())
+
+			Expect(d.Text).To(ContainSubstring("\nocto/demo#GHSA-2c3m-9v4x-q7rw (security advisory you opened)\n"))
+		})
+	})
+
 	Describe("a thread the session is no longer bound to", func() {
 		unbound := func(repo string, number int) digest.Entry {
 			return digest.Entry{

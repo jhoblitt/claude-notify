@@ -473,6 +473,22 @@ session sess-3 registered pid 3
 			Expect(stdout.String()).NotTo(ContainSubstring(id))
 		})
 
+		DescribeTable("refuses an empty --session, asking the daemon nothing, so an unset variable shows no session",
+			func(ctx SpecContext, args ...string) {
+				fake := answer(pending())
+
+				err := cli.Run(ctx, append([]string{"status"}, args...), nil, &stdout, &bytes.Buffer{})
+
+				Expect(err).To(MatchError("--session must not be empty: name a session, or leave --session out " +
+					"for every session"))
+				Expect(requests(fake)).To(BeEmpty())
+				Expect(stdout.String()).To(BeEmpty())
+			},
+			Entry("alone", "--session", ""),
+			Entry("as one argument", "--session="),
+			Entry("with --pending", "--pending", "--session", ""),
+		)
+
 		It("says a preview too large for the answer of one session is, without sending the reader round again",
 			func(ctx SpecContext) {
 				st := pending()

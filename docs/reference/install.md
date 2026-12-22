@@ -22,14 +22,15 @@ hosts:
 What each command and hook does with no host configured is in
 [hosts](configuration.md#hosts).
 
-claude-notify reads GitHub with the token in `CLAUDE_NOTIFY_GITHUB_TOKEN`, or
-else the one `gh auth token` prints; with neither, log in with
+claude-notify reads GitHub with the token in `CLAUDE_NOTIFY_GITHUB_TOKEN`,
+or else the one `gh auth token` prints; with neither, log in with
 `gh auth login` or set the variable. It only reads, so a read-only token is
-enough. The token is looked up at most once an `interval`, so `gh auth
-token` runs about once a minute. A token longer than 4096 bytes or holding
-whitespace or a control character fails every read for the reason
-`no_token`; the debug log's `token from GitHub's default source is not a
-token` quotes nothing of it. A
+enough for pull requests and issues; what reading a security advisory takes
+is in [The token](advisories.md#the-token). The token is looked up at most
+once an `interval`, so `gh auth token` runs about once a minute. A token
+longer than 4096 bytes or holding whitespace or a control character fails
+every read for the reason `no_token`; the debug log's
+`token from GitHub's default source is not a token` quotes nothing of it. A
 GitLab host's token is described in [GitLab](gitlab.md#gitlab).
 
 The hook commands always exit 0 and finish within 2 seconds. When the daemon

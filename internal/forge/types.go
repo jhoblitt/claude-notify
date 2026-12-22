@@ -107,13 +107,16 @@ func ValidPath(p string) bool {
 	return true
 }
 
-// ThreadKind tells a pull request from an issue. The zero value is unknown.
+// ThreadKind tells a pull request from an issue or an advisory. The zero
+// value is unknown.
 type ThreadKind int
 
 // The kinds of thread.
 const (
 	Change ThreadKind = iota + 1
 	Issue
+	// Advisory is a repository's security advisory.
+	Advisory
 )
 
 // Detection is the cheap per-thread state the sweep compares between
@@ -142,7 +145,13 @@ type Detection struct {
 	// CreatedAt is when the subject was created; only a resolve reports it,
 	// and it is zero when the provider did not.
 	CreatedAt time.Time
-	Err       error // set when this thread alone failed
+	// ForkRepoID is the repository id of the subject's private fork; empty
+	// when it has none.
+	ForkRepoID string
+	// Partial is set when the read holds fewer items than the subject
+	// counts.
+	Partial bool
+	Err     error // set when this thread alone failed
 }
 
 // Actor is the author of an item or event.

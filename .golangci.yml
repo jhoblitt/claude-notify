@@ -4,11 +4,12 @@ version: "2"
 
 run:
   timeout: 5m
-  # Integration and live GitLab specs sit behind build tags; the analyzers
-  # must see them.
+  # Integration, live GitLab and live advisory specs sit behind build tags;
+  # the analyzers must see them.
   build-tags:
     - integration
     - gitlab
+    - advisory
 
 formatters:
   enable:

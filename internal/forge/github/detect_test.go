@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,10 +18,29 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
-func newClient(server *fakeGitHub) *github.Client {
+func newClient(server *fakeGitHub, opts ...github.Option) *github.Client {
 	token := &forgefakes.FakeTokenSource{}
 	token.TokenReturns("tok", nil)
-	return github.NewClient(server.Client(), server.URL, token)
+	return github.NewClient(server.Client(), server.URL, token, opts...)
+}
+
+// specClock is a clock a spec sets, safe to read from any goroutine.
+type specClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *specClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+// set makes the clock read at.
+func (c *specClock) set(at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = at
 }
 
 var _ = Describe("Client.Detect", func() {
@@ -208,6 +228,132 @@ var _ = Describe("Client.Detect", func() {
 		_, _, err := client.Detect(ctx, []string{"PR_a"})
 
 		Expect(err).To(MatchError(ContainSubstring("401")))
+	})
+
+	It("sends a batch with no advisory exactly as before advisories were read", func(ctx SpecContext) {
+		server := newFakeGitHub(detectResponder(nil))
+		client := newClient(server)
+
+		_, _, err := client.Detect(ctx, []string{"PR_a", "PR_b"})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(server.received()[0].Query).To(HavePrefix("query($id0: ID!, $id1: ID!) {\n" +
+			"  rateLimit { remaining resetAt }\n" +
+			"  t0: node(id: $id0) { __typename ...pullRequestFields ...issueFields }\n" +
+			"  t1: node(id: $id1) { __typename ...pullRequestFields ...issueFields }\n" +
+			"}\nfragment pullRequestFields on PullRequest {\n"))
+		Expect(server.received()[0].Query).NotTo(ContainSubstring("viewer {"))
+	})
+
+	It("batches advisories with the threads in input order, one alias for each repository", func(ctx SpecContext) {
+		server := newFakeGitHub(detectResponder(nil))
+		server.advisory("octo", "demo", ghsa)
+		server.advisory("octo", "demo", "GHSA-cfgh-jmpq-rvwx")
+		client := newClient(server)
+		other := demoRepoID + "/GHSA-cfgh-jmpq-rvwx"
+
+		got, _, err := client.Detect(ctx, []string{advisoryNode, "PR_a", other, "PR_b"})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(HaveExactElements(
+			HaveField("NodeID", advisoryNode), HaveField("NodeID", "PR_a"),
+			HaveField("NodeID", other), HaveField("NodeID", "PR_b")))
+		for _, d := range got {
+			Expect(d.Err).NotTo(HaveOccurred(), "node %s", d.NodeID)
+		}
+		Expect(server.received()).To(HaveLen(1))
+		Expect(server.received()[0].Variables).To(Equal(map[string]any{"id0": "PR_a", "id1": "PR_b", "r0": demoRepoID}))
+	})
+
+	It("adds to a full batch an advisory whose repository already has an alias there", func(ctx SpecContext) {
+		server := newFakeGitHub(detectResponder(nil))
+		server.advisory("octo", "demo", ghsa)
+		server.advisory("octo", "demo", "GHSA-cfgh-jmpq-rvwx")
+		client := newClient(server)
+		ids := make([]string, 49)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("PR_%d", i)
+		}
+		ids = append(ids, advisoryNode, demoRepoID+"/GHSA-cfgh-jmpq-rvwx")
+
+		got, _, err := client.Detect(ctx, ids)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(HaveLen(51))
+		for _, d := range got {
+			Expect(d.Err).NotTo(HaveOccurred(), "node %s", d.NodeID)
+		}
+		reqs := server.received()
+		Expect(reqs).To(HaveLen(1))
+		Expect(reqs[0].Variables).To(HaveLen(50))
+		Expect(reqs[0].Variables).To(HaveKeyWithValue("r0", demoRepoID))
+	})
+
+	It("counts each repository's alias among the 50 a batch carries", func(ctx SpecContext) {
+		server := newFakeGitHub(detectResponder(nil))
+		server.advisory("octo", "demo", ghsa)
+		server.advisory("octo", "other", ghsa)
+		server.advisory("octo", "demo", "GHSA-cfgh-jmpq-rvwx")
+		client := newClient(server)
+		ids := make([]string, 49)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("PR_%d", i)
+		}
+		ids = append(ids, advisoryNode, fakeRepoID("other")+"/"+ghsa, demoRepoID+"/GHSA-cfgh-jmpq-rvwx")
+
+		got, _, err := client.Detect(ctx, ids)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(HaveLen(52))
+		reqs := server.received()
+		Expect(reqs).To(HaveLen(2))
+		Expect(reqs[0].Variables).To(HaveLen(50))
+		Expect(reqs[0].Variables).To(HaveKeyWithValue("r0", demoRepoID))
+		Expect(reqs[1].Variables).To(Equal(map[string]any{"r0": fakeRepoID("other"), "r1": demoRepoID}))
+		Expect(reqs[1].Query).NotTo(ContainSubstring("fragment"))
+	})
+
+	Describe("its budget", func() {
+		var (
+			server *fakeGitHub
+			clock  *specClock
+			t0     time.Time
+		)
+
+		BeforeEach(func() {
+			server = newFakeGitHub(detectResponder(nil))
+			t0 = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+			clock = &specClock{now: t0}
+		})
+
+		It("is the REST budget the advisory answers report while it is the lower and its reset is ahead, else GraphQL's",
+			func(ctx SpecContext) {
+				server.advisory("octo", "demo", ghsa).Comments = fakeComments(2)
+				server.setRate(900, t0.Add(600*time.Second))
+				client := newClient(server, github.WithClock(clock.Now))
+
+				_, budget, err := client.Detect(ctx, []string{"PR_a", advisoryNode})
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(budget).To(Equal(forge.Budget{Remaining: 900, ResetAt: t0.Add(600 * time.Second)}))
+
+				clock.set(t0.Add(601 * time.Second))
+				_, budget, err = client.Detect(ctx, []string{"PR_a", advisoryNode})
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(budget).To(Equal(forge.Budget{Remaining: 4321, ResetAt: time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC)}))
+			})
+
+		It("is GraphQL's, with no REST request, when no advisory is bound", func(ctx SpecContext) {
+			client := newClient(server, github.WithClock(clock.Now), github.WithBudgetFloor(1000))
+
+			_, budget, err := client.Detect(ctx, []string{"PR_a"})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(budget).To(Equal(forge.Budget{Remaining: 4321, ResetAt: time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC)}))
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+			Expect(server.restRequests()).To(BeEmpty())
+		})
 	})
 
 	It("says when a thread has more labels than were read", func(ctx SpecContext) {

@@ -43,10 +43,13 @@ carry instructions aimed at the session that reads it.
   the note is are in
   [Install details](docs/reference/install.md#install-details) and
   [The standing note](docs/reference/install.md#the-standing-note).
-- The daemon only reads a forge: a provider never writes, and
-  `internal/forge/github` and `internal/forge/gitlab` issue only GraphQL
-  queries and REST GETs. The GitLab client's transport enforces that by
-  building each request it sends from the parts it judged.
+- The daemon only reads a forge: a provider never writes, and the clients
+  of `internal/forge/github` and `internal/forge/gitlab` issue only
+  GraphQL queries and REST GETs. The GitLab client's transport enforces
+  that by building each request it sends from the parts it judged. Spec
+  code behind the `gitlab` and `advisory` build tags, which no build of the
+  binary compiles, writes, and only to the targets "Never against a real
+  thread" allows.
 
 A session's messaging token lets whoever holds it write to that session.
 It reaches the daemon in a hook's request and leaves it only in a frame
@@ -83,7 +86,8 @@ pin parts of this; extend them with each new output.
 - `internal/digest`: facts into the text a session reads, and into a monitor's fact lines; `Reduce`.
 - `internal/forge`: the neutral types every provider returns, and the provider seam: the declaration and its validation, the provider and client interfaces, the registry; and `Classify`, a failed read's closed reason.
 - `internal/forge/boundary`: the one checked boundary that opening a provider's client, looking up its token and every read pass.
-- `internal/forge/github`: the read-only GitHub client and the token.
+- `internal/forge/github`: the read-only GitHub client of pull requests,
+  issues and repository security advisories, and the token.
 - `internal/forge/gitlab`: the read-only GitLab client of merge requests and issues, its memory of each one's events (a `forge.Memory`, which a restart keeps), its reference forms and `glab`'s token.
 - `internal/forge/pace`: the request pace for a host that reports no rate budget, and the hold a 429 sets.
 - `internal/forge/toy`: a provider only specs use, with its own words and data a spec puts in.
@@ -127,6 +131,10 @@ pin parts of this; extend them with each new output.
   made. Every podman command, `go test -race` and request to the instance
   needs the Bash sandbox disabled. What the instance answered is recorded in
   `internal/forge/gitlab/testdata/findings.md`.
+- Live advisory specs carry `//go:build advisory` and write to GitHub:
+  `make test-advisory` runs them with the `internal/forge/github` suite. A
+  change is verified without it; who runs it is in "Never against a real
+  thread" below.
 
 ## Never against a real thread
 
@@ -138,6 +146,15 @@ names. The demo runs against a disposable repository. GitLab is exercised
 only against the disposable instance `make gitlab-up` builds, never against
 gitlab.com or any other GitLab, and `glab` runs only with `HOME` and its
 configuration directory under `.gitlab-live/`.
+
+A security advisory is exercised only on the one closed test advisory of
+`jhoblitt/claude-notify-advisory-probe`, which is reused and never created.
+The live suite, `make test-advisory`, writes to that advisory and to
+nothing else, and only the person who keeps the probe runs it. That person
+writes `.advisory-live/env` by hand; an agent working on this repository
+never creates, reads or prints that file, and never looks up, prints, logs
+or commits the advisory's id. The suite's rules are in the head of
+`internal/forge/github/advisory_live_test.go`.
 
 ## Commits and releases
 

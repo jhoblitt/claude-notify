@@ -40,13 +40,19 @@ const (
 		`( \((owner|member|collaborator|bot)\))?|a maintainer of the repository( \((owner|member|collaborator)\))?)`
 	pCounted = `(` + pActor + `|` + pN + ` (other accounts|bots|contributors|first-time contributors|maintainers of the repository))`
 	pNoun    = `(comments?|reviews?|inline review comments?|items?)`
-	pState   = `(OPEN|CLOSED|MERGED|UNKNOWN)`
+	pState   = `(OPEN|CLOSED|MERGED|TRIAGE|DRAFT|PUBLISHED|WITHDRAWN|UNKNOWN)`
 	pDec     = `(APPROVED|CHANGES_REQUESTED|REVIEW_REQUIRED|none|UNKNOWN)`
 	pReview  = `(APPROVED|CHANGES_REQUESTED|COMMENTED|DISMISSED|PENDING|UNKNOWN)`
 	pShort   = `(state changes?|draft changes?|review decision changes?|review state changes?|` +
 		`new items?|edited items?|deleted items?|labels? added|labels? removed|head changes?|` +
 		`CI failure reports?|CI pass reports?|failed reads?|unexamined items?|binding changes?|unrecognized changes?)`
+	// pGHSA is a security advisory's id in canonical case.
+	pGHSA = `GHSA(-[23456789cfghjmpqrvwx]{4}){3}`
 )
+
+// madeUpGHSAs are the made-up advisory ids the generator names an advisory
+// by.
+var madeUpGHSAs = []string{"GHSA-2c3m-9v4x-q7rw", "GHSA-cfgh-jmpq-rvwx", "GHSA-2345-6789-cfgh"}
 
 // ciPattern is a CI summary's pattern, awaiting the provider's phrase for
 // an awaiting check.
@@ -70,17 +76,22 @@ var healthLines = []string{
 // links.
 type vocabulary struct {
 	title, repo, sigil, actor, counted, noun, level, change, decision, lead, verdict, part, link string
+	// named is what follows the path in the name of a thread in a named
+	// space, sigil included; empty when the patterns admit none.
+	named string
 	// awaiting is the alternation of its words for an awaiting check.
 	awaiting string
 }
 
 var gitHubVocabulary = vocabulary{
 	title: `GitHub`, repo: pRepo, sigil: `#`, actor: pActor, counted: pCounted, noun: pNoun,
-	level: pState, change: `(Closed|Merged|Reopened)`, decision: pDec, lead: `Review`, verdict: `: ` + pReview,
-	part: `(pull request|issue|thread) you (opened|did not open)|pull request you committed to|` +
+	level: pState, change: `(Closed|Merged|Reopened|Returned to triage|Moved to draft|Published|Withdrawn)`,
+	decision: pDec, lead: `Review`, verdict: `: ` + pReview,
+	part: `(pull request|issue|security advisory|thread) you (opened|did not open)|pull request you committed to|` +
 		`backport of your pull request #[1-9][0-9]*|` +
 		`backport of pull request #[1-9][0-9]*, (which you committed to|assigned to you)`,
-	link:     `https://` + pHost + `/` + pRepo + `/(pull|issues)/[1-9][0-9]*`,
+	link:     `https://` + pHost + `/` + pRepo + `/((pull|issues)/[1-9][0-9]*|security/advisories/` + pGHSA + `)`,
+	named:    `#` + pGHSA,
 	awaiting: `checks? awaiting approval`,
 }
 
@@ -115,6 +126,10 @@ func patternsFor(v vocabulary) []*regexp.Regexp {
 	}
 	part := `\((` + v.part + `)` +
 		`(; watched, (no session|1 session|([2-9]|[1-9][0-9]+) sessions) subscribed)?(; muted)?\)`
+	name := v.sigil + `[1-9][0-9]*`
+	if v.named != "" {
+		name = `(` + name + `|` + v.named + `)`
+	}
 	lines := []string{
 		`\[claude-notify ` + pToken + `\] Automated ` + v.title + ` activity report, data as of [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC\.`,
 		`\[claude-notify ` + pToken + `\] Automated ` + v.title + ` activity report, data read before the daemon last started; ` +
@@ -123,9 +138,9 @@ func patternsFor(v vocabulary) []*regexp.Regexp {
 		`Sweeping is degraded; the oldest data in this report is (less than 1 minute|` + pN + ` minutes?) old\.`,
 		`This report replaces an older one that arrived in the same message\.`,
 		``,
-		v.repo + v.sigil + `[1-9][0-9]* ` + part,
+		v.repo + name + ` ` + part,
 		v.repo + `, thread number unknown ` + part,
-		v.repo + `(` + v.sigil + `[1-9][0-9]*|, thread number unknown) \(this session is no longer bound to it\)`,
+		v.repo + `(` + name + `|, thread number unknown) \(this session is no longer bound to it\)`,
 		`  ` + v.link,
 		`  No link: the thread number is unknown\.`,
 		`- (` + strings.Join(facts, "|") + `)`,
@@ -354,10 +369,10 @@ func randFact(r *rand.Rand) differ.Fact {
 	}
 }
 
-// randEntryOf is randEntry with decl's closed values in place of GitHub's,
+// randEntryOf is randThread with decl's closed values in place of GitHub's,
 // in a random space of decl's, none, or a hostile one.
 func randEntryOf(r *rand.Rand, decl forge.Declaration) digest.Entry {
-	e := randEntry(r)
+	e := randThread(r)
 	var spaces, values, standings []string
 	for _, sp := range decl.Spaces {
 		spaces = append(spaces, sp.Name)
@@ -401,7 +416,21 @@ func randBackportOf(r *rand.Rand) int {
 	return 0
 }
 
+// randEntry is randThread's entry as GitHub names it: a security advisory
+// in its named space, by a made-up id.
 func randEntry(r *rand.Rand) digest.Entry {
+	e := randThread(r)
+	if e.Binding.Kind == forge.Advisory {
+		t := &e.Binding.Thread
+		t.Space, t.Number, t.Ident = github.AdvisorySpace, 0, madeUpGHSAs[r.IntN(len(madeUpGHSAs))]
+	}
+	return e
+}
+
+// randThread returns an entry of any kind with random facts, bound to a
+// thread named by a number, which may be one no thread has, in the unnamed
+// space.
+func randThread(r *rand.Rand) digest.Entry {
 	facts := make([]differ.Fact, 1+r.IntN(8))
 	for i := range facts {
 		facts[i] = randFact(r)
@@ -618,7 +647,7 @@ var _ = Describe("Build with hostile input", func() {
 		for iteration := range 500 {
 			entries := make([]digest.Entry, r.IntN(6))
 			for i := range entries {
-				entries[i] = randEntry(r)
+				entries[i] = randThread(r)
 				entries[i].Binding.Thread.Space = randVocab(r, "", "change", "issue")
 			}
 

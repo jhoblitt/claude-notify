@@ -71,7 +71,8 @@ func parseRef(reg *forge.Registry, hosts, off []forge.Host, s string) (forge.Thr
 
 // The forms a reference on github.com and on a GitLab host takes.
 const (
-	gitHubForms = "https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"
+	gitHubForms = "https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N, " +
+		"or for a security advisory https://github.com/OWNER/REPO/security/advisories/GHSA-ID or OWNER/REPO#GHSA-ID"
 	gitLabForms = "https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N, HOST/PATH!N or HOST/PATH#N, " +
 		"or PATH!N when one GitLab host is configured"
 )
@@ -81,11 +82,12 @@ const (
 // is on a switched-off host while a GitLab host is on: a "#" with no host
 // is never a GitLab issue, so it names the forms that are; else nothing. A
 // reference that names its host was not meant for another one, and every
-// form GitLab reads with a "#" names its host.
+// form GitLab reads with a "#" names its host. A reference by identifier,
+// such as OWNER/REPO#GHSA-ID, was never meant for an issue.
 func gitLabIssueForms(hosts, off []forge.Host, ref forge.ThreadRef, s string) string {
 	gitLab := func(h forge.Host) bool { return h.Provider == gitlab.Declaration().Name }
 	offHost := slices.ContainsFunc(off, func(h forge.Host) bool { return strings.EqualFold(h.Name, ref.Host) })
-	if !offHost || !slices.ContainsFunc(hosts, gitLab) || !hostlessIssueForm(s, ref.Host) {
+	if !offHost || ref.Ident != "" || !slices.ContainsFunc(hosts, gitLab) || !hostlessIssueForm(s, ref.Host) {
 		return ""
 	}
 	return "; for an issue on a GitLab host, use HOST/PATH#N or https://HOST/PATH/-/issues/N"
@@ -138,7 +140,8 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			Use:   t.use + " REF...",
 			Short: t.short,
 			Long: t.short + ". On github.com, when the hosts block has an entry for it, REF is a pull request or " +
-				"issue URL, or OWNER/REPO#N. On a GitLab host that is on, it is a merge request or issue URL, " +
+				"issue URL, or OWNER/REPO#N. On github.com it may also be a security advisory's URL or " +
+				"OWNER/REPO#GHSA-ID. On a GitLab host that is on, it is a merge request or issue URL, " +
 				"HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured; on one switched off, its URL. " +
 				"The session is the calling one, $" + envSessionID + ", unless --session names another. " +
 				"Each REF is handled in turn; the command fails if any of them does.",

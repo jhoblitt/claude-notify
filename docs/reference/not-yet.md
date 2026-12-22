@@ -19,8 +19,9 @@
 - Growing gaps after a turn that ended without a stop: the daemon sends one
   more socket digest after `retry-gap` and then none until the session
   completes a turn.
-- Slowing down near the budget floor: below `budget-floor` content and CI
-  reads stop outright, and nothing tells you the budget ran out.
+- Slowing down near the budget floor: the daemon reads as usual until the
+  floor and then stops the reads
+  [What a sweep reads](daemon.md#what-a-sweep-reads) names.
 - A "state was rebuilt" notice in a digest: recovery at start is logged and
   shown by `status` only.
 - Following a repository rename: a binding keeps the repository name it was
@@ -30,17 +31,19 @@
 - Restarting itself: the daemon exits when it can read no host's account at
   start, so a service manager or a person must start it again.
 - Picking up where it left off after a restart: after a restart a session
-  may get nothing on its socket until its next prompt or the end of its
-  turn (see [The daemon](daemon.md#the-daemon) for when its kept registration spares
-  it that). Among what a restarted daemon still forgets: on a host whose
-  reads are ordered, which thread it read least recently, and how many
+  may get nothing on its socket until its next prompt or the end of its turn
+  (see [The daemon](daemon.md#the-daemon) for when its kept registration
+  spares it that). Among what a restarted daemon still forgets: on a host
+  whose reads are ordered, which thread it read least recently, and how many
   sweeps in a row each thread's reads failed or were put off, so those
   counts start again; each session's delivery retry counts, so a session
   whose frames went undelivered may be sent one more; the events a
-  [monitor](commands.md#monitor) replays; and the reads and caps
+  [monitor](commands.md#monitor) replays; what it remembers of each security
+  advisory between sweeps, as [What is read](advisories.md#what-is-read)
+  says; and the reads and caps
   [Automatic binding](binding.md#automatic-binding) keeps until the daemon
-  restarts. What
-  it keeps is in [The state files](daemon.md#the-state-files).
+  restarts. What it keeps is in
+  [The state files](daemon.md#the-state-files).
 - On GitLab:
   - merged-results and merge-train pipelines: CI from them is not reported;
   - force-pushes: a force-push reads as any other head change;
@@ -61,6 +64,27 @@
     creates is bound to it by itself only through the `PostToolUse` hook;
   - two instances on one DNS name: only one instance per name can be
     configured.
+- On GitHub security advisories:
+  - an advisory with more comments than one sweep reads cannot be read
+    (see [What is read](advisories.md#what-is-read));
+  - a comment deleted by hand may go untold (see
+    [What a session is told](advisories.md#what-a-session-is-told));
+  - a comment deleted while a sweep reads an advisory's pages of comments
+    can keep the next page's first comment from that sweep, which counts
+    it deleted when it was told before, one deletion too many; the next
+    sweep reads it again and tells
+    `1 more item arrived than was examined.`;
+  - changes to an advisory's severity, CVE id, CWEs, credits, collaborators
+    or vulnerable packages: none is reported;
+  - more bound advisories than one sweep's requests reach: a change to one
+    a sweep does not reach is told at a later sweep (see
+    [What is read](advisories.md#what-is-read));
+  - whether a comment is internal: nothing the daemon reads says so, and
+    every comment the token sees is told alike;
+  - fewer comments read than an advisory counts: nothing yet tells you so
+    (see [What is read](advisories.md#what-is-read));
+  - `doctor`'s advice on the token: its `token scopes` line does not yet
+    weigh advisories (see [The token](advisories.md#the-token)).
 - Mixed versions: a `claude-notify` command from a release before GitLab
   support, talking to a daemon that does not read github.com, prints `github
   budget: not read yet` and `wake-associations: none; only the wake-logins

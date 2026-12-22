@@ -23,6 +23,43 @@ var _ = Describe("Validate", func() {
 		}
 	})
 
+	It("accepts GitLab's declaration", func() {
+		d := gitlab.Declaration()
+
+		Expect(d.Validate()).To(Succeed())
+	})
+
+	It("accepts a named space sharing its sigil with a numbered one, holding an advisory", func() {
+		d := githubDecl()
+
+		Expect(d.Spaces).To(ContainElement(forge.Space{Name: "advisory", Sigil: "#", Named: true}))
+		Expect(d.Kinds).To(ContainElement(HaveField("Kind", forge.Advisory)))
+		Expect(d.Validate()).To(Succeed())
+	})
+
+	It("accepts a kind listing some of the declared states", func() {
+		d := githubDecl()
+		d.Kinds[0].States = []string{"OPEN", "CLOSED", "MERGED"}
+		d.Kinds[1].States = []string{"OPEN", "CLOSED"}
+
+		Expect(d.Validate()).To(Succeed())
+	})
+
+	DescribeTable("refuses two spaces of one sort sharing a sigil, at the later one only",
+		func(spaces []forge.Space, want ...string) {
+			d := githubDecl()
+			// The pull request and the issue, whose space every entry keeps.
+			d.Spaces, d.Kinds = spaces, d.Kinds[:2]
+
+			Expect(strings.Split(d.Validate().Error(), "\n")).To(HaveExactElements(want))
+		},
+		Entry("two numbered", []forge.Space{{Name: "", Sigil: "#"}, {Name: "x", Sigil: "#"}},
+			`declaration "github": Spaces[1].Sigil: duplicate`),
+		Entry("two named beside a numbered one", []forge.Space{
+			{Name: "", Sigil: "#"}, {Name: "advisory", Sigil: "#", Named: true}, {Name: "x", Sigil: "#", Named: true},
+		}, `declaration "github": Spaces[2].Sigil: duplicate`),
+	)
+
 	It("accepts the toy amended with every part a forge unlike GitHub declares", func() {
 		d := amendedDecl()
 
@@ -223,9 +260,21 @@ var _ = Describe("Validate", func() {
 		Entry("a kind of the zero value", toyDecl,
 			func(d *forge.Declaration) { d.Kinds[0].Kind = forge.ThreadKind(0) },
 			`declaration "toy": Kinds[0].Kind: not a known kind`),
-		Entry("a kind past forge.Change", toyDecl,
-			func(d *forge.Declaration) { d.Kinds[0].Kind = forge.ThreadKind(3) },
+		Entry("a kind past forge.Advisory", toyDecl,
+			func(d *forge.Declaration) { d.Kinds[0].Kind = forge.ThreadKind(4) },
 			`declaration "toy": Kinds[0].Kind: not a known kind`),
+		Entry("a kind's state the declaration does not declare", githubDecl,
+			func(d *forge.Declaration) { d.Kinds[0].States = []string{"OPEN", "LOST"} },
+			`declaration "github": Kinds[0].States[1]: names no declared state`),
+		Entry("a kind's state listed twice", githubDecl,
+			func(d *forge.Declaration) { d.Kinds[0].States = []string{"OPEN", "OPEN"} },
+			`declaration "github": Kinds[0].States[1]: duplicate`),
+		Entry("the other kind with states", githubDecl,
+			func(d *forge.Declaration) { d.OtherKind.States = []string{"OPEN"} },
+			`declaration "github": OtherKind.States: the other kind has no states`),
+		Entry("forge.Advisory marked Change", githubDecl,
+			func(d *forge.Declaration) { d.Kinds[2].Space, d.Kinds[2].Change = "", true },
+			`declaration "github": Kinds[2].Change: only forge.Change may be marked Change`),
 		Entry("the other kind with a kind", toyDecl,
 			func(d *forge.Declaration) { d.OtherKind.Kind = forge.Issue },
 			`declaration "toy": OtherKind.Kind: the other kind has no kind`),

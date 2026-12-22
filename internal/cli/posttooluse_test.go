@@ -98,6 +98,18 @@ var _ = Describe("hook post-tool-use", func() {
 		Expect(stderr.String()).To(BeEmpty())
 	})
 
+	It("nominates no security advisory, by its URL or by OWNER/REPO#GHSA-ID", func(ctx SpecContext) {
+		got := okDaemon()
+
+		run(ctx, strings.NewReader(toolEvent(nil, map[string]any{"command": "ls"}, map[string]any{
+			"stdout": "https://github.com/octo/demo/security/advisories/GHSA-2c3m-9v4x-q7rw octo/demo#GHSA-2c3m-9v4x-q7rw\n",
+		})))
+
+		Expect(got()).To(BeEmpty())
+		Expect(stdout.String()).To(BeEmpty())
+		Expect(stderr.String()).To(BeEmpty())
+	})
+
 	It("nominates what a Bash command's output links, and nothing of the command's own text", func(ctx SpecContext) {
 		got := okDaemon()
 

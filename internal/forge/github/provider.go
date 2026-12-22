@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
@@ -34,9 +35,12 @@ func (*Provider) Declaration() forge.Declaration { return Declaration() }
 
 // Recognize reads a pull request or issue URL under one of hosts' web
 // bases, with or without anything after the number, or OWNER/REPO#N, which
-// names github.com and is read only when github.com is among hosts. A URL
-// is judged on its path as written, so an escaped character is refused
-// rather than decoded into a different reference.
+// names github.com and is read only when github.com is among hosts. On
+// github.com alone it also reads a security advisory's URL, with or without
+// anything after its id, and OWNER/REPO#GHSA-ID, told from OWNER/REPO#N by
+// the id's leading letter. A URL is judged on its path as written, so an
+// escaped character is refused rather than decoded into a different
+// reference.
 func (*Provider) Recognize(s string, hosts []forge.Host) (forge.ThreadRef, bool) {
 	if len(s) > maxRef {
 		return forge.ThreadRef{}, false
@@ -63,7 +67,8 @@ func (*Provider) Recognize(s string, hosts []forge.Host) (forge.ThreadRef, bool)
 
 // recognizeURL reads u as a thread on h: its scheme and host are the web
 // base's, its path starts with the base's path prefix, and what follows is
-// OWNER/REPO/pull/N or OWNER/REPO/issues/N.
+// OWNER/REPO/pull/N or OWNER/REPO/issues/N, or, when h is github.com,
+// OWNER/REPO/security/advisories/GHSA-ID.
 func recognizeURL(u *url.URL, h forge.Host) (forge.ThreadRef, bool) {
 	base, err := url.Parse(h.Web)
 	if err != nil || h.Web == "" || u.Scheme != base.Scheme || !strings.EqualFold(u.Host, base.Host) {
@@ -74,15 +79,18 @@ func recognizeURL(u *url.URL, h forge.Host) (forge.ThreadRef, bool) {
 		return forge.ThreadRef{}, false
 	}
 	parts := strings.Split(rest, "/")
+	if len(parts) >= 5 && parts[2] == "security" && parts[3] == "advisories" && strings.EqualFold(h.Name, DefaultHost) {
+		return advisoryRef(h.Name, parts[0], parts[1], parts[4])
+	}
 	if len(parts) < 4 || (parts[2] != "pull" && parts[2] != "issues") {
 		return forge.ThreadRef{}, false
 	}
 	return threadRef(h.Name, parts[0], parts[1], parts[3])
 }
 
-// recognizeShort reads s as OWNER/REPO#N on host.
+// recognizeShort reads s as OWNER/REPO#N, or OWNER/REPO#GHSA-ID, on host.
 func recognizeShort(s, host string) (forge.ThreadRef, bool) {
-	name, number, ok := strings.Cut(s, "#")
+	name, tail, ok := strings.Cut(s, "#")
 	if !ok {
 		return forge.ThreadRef{}, false
 	}
@@ -90,7 +98,10 @@ func recognizeShort(s, host string) (forge.ThreadRef, bool) {
 	if !ok {
 		return forge.ThreadRef{}, false
 	}
-	return threadRef(host, owner, repo, number)
+	if strings.IndexFunc(tail, unicode.IsLetter) == 0 {
+		return advisoryRef(host, owner, repo, tail)
+	}
+	return threadRef(host, owner, repo, tail)
 }
 
 func threadRef(host, owner, repo, number string) (forge.ThreadRef, bool) {
@@ -104,10 +115,18 @@ func threadRef(host, owner, repo, number string) (forge.ThreadRef, bool) {
 	return forge.ThreadRef{Host: host, Repo: owner + "/" + repo, Number: n}, true
 }
 
-// ValidRef reports whether t names a pull request or issue as GitHub could:
-// OWNER/REPO, a thread number, and the empty space.
+// ValidRef reports whether t names a thread as GitHub could: in the empty
+// space, a pull request or issue by OWNER/REPO and a thread number; in the
+// advisory space, an advisory on github.com by OWNER/REPO, no number and its
+// GHSA id in canonical case.
 func (*Provider) ValidRef(t forge.ThreadRef) bool {
-	return ValidRef(t.Repo, t.Number) && t.Space == ""
+	switch t.Space {
+	case "":
+		return ValidRef(t.Repo, t.Number)
+	case AdvisorySpace:
+		return validAdvisoryRef(t)
+	}
+	return false
 }
 
 // DerivedGroups splits paths into the requests of one backport search.
@@ -124,8 +143,8 @@ func (*Provider) TokenSource(h forge.HostConfig) forge.TokenSource {
 	return GHTokenSource(h.Run)
 }
 
-// Client returns a client for h. Only github.com has a default API root;
-// another host without one is forge.ErrUnsupportedHost.
+// Client returns a client for h, given h's floor. Only github.com has a
+// default API root; another host without one is forge.ErrUnsupportedHost.
 func (p *Provider) Client(h forge.HostConfig) (forge.Client, error) {
 	api := h.API
 	if api == "" {
@@ -134,5 +153,5 @@ func (p *Provider) Client(h forge.HostConfig) (forge.Client, error) {
 		}
 		api = defaultAPI
 	}
-	return NewClient(h.HTTP, api, p.TokenSource(h)), nil
+	return NewClient(h.HTTP, api, p.TokenSource(h), WithBudgetFloor(h.BudgetFloor)), nil
 }

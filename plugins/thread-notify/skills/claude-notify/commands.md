@@ -6,21 +6,24 @@ here too.
 
 ## References
 
-Pass a reference only in one of these shapes, each ending at its number: on
-github.com, `https://github.com/OWNER/REPO/pull/N`,
-`https://github.com/OWNER/REPO/issues/N` or `OWNER/REPO#N`; on a GitLab
-host, WEB being the host's web base (its `web`, by default `https://` and
-its name) and HOST its name in the `hosts` block,
-`WEB/PATH/-/merge_requests/N`, `WEB/PATH/-/issues/N`,
+Pass a reference only in one of these shapes, each ending at its number or
+its advisory id: on github.com, `https://github.com/OWNER/REPO/pull/N`,
+`https://github.com/OWNER/REPO/issues/N` or `OWNER/REPO#N`, or for a
+security advisory, GHSA-ID being `GHSA` and three groups of four characters
+of `23456789cfghjmpqrvwx`, joined by `-`, in upper or lower case,
+`https://github.com/OWNER/REPO/security/advisories/GHSA-ID` or
+`OWNER/REPO#GHSA-ID`; on a GitLab host, WEB being the host's web base (its
+`web`, by default `https://` and its name) and HOST its name in the `hosts`
+block, `WEB/PATH/-/merge_requests/N`, `WEB/PATH/-/issues/N`,
 `WEB/PATH/-/issues/incident/N`, `WEB/PATH/-/work_items/N`, `HOST/PATH!N`,
 `HOST/PATH#N`, or `PATH!N` when one GitLab host is configured. First cut a
-URL after its number, leaving no page, query or fragment. Then pass a
-reference only when every character of it is an ASCII letter or digit or one
-of `.`, `_`, `-`, `~`, `/`, `:`, `#` and `!`, and it does not begin with
-`-`; leave out a reference that still has anything else in it, such as a
-quote, white space, a backslash, `$` or a parenthesis, rather than repair
-it. Put any flag, such as `--session ID`, before `--`, and each reference in
-single quotes after it:
+URL after its number or its advisory id, leaving no page, query or fragment.
+Then pass a reference only when every character of it is an ASCII letter or
+digit or one of `.`, `_`, `-`, `~`, `/`, `:`, `#` and `!`, and it does not
+begin with `-`; leave out a reference that still has anything else in it,
+such as a quote, white space, a backslash, `$` or a parenthesis, rather than
+repair it. Put any flag, such as `--session ID`, before `--`, and each
+reference in single quotes after it:
 `claude-notify subscribe [--session ID] -- 'REF' 'REF'`.
 
 ## The commands
@@ -45,8 +48,8 @@ thread ends its opt-out; its `watch` does not, and no other session's
 command ends it. The rest of the rule is at
 <https://github.com/jhoblitt/claude-notify/blob/main/docs/reference/binding.md#automatic-binding>.
 
-What `claude-notify status` shows, with `--pending` and with `--session`, is
-at <https://github.com/jhoblitt/claude-notify/blob/main/docs/reference/commands.md#status>.
+What `status` shows a session, run in the form `SKILL.md` gives, is at
+<https://github.com/jhoblitt/claude-notify/blob/main/docs/reference/commands.md#status>.
 
 ## Where they run
 
@@ -66,8 +69,10 @@ person at a terminal.
 An issue is bound to a session only by a command. A pull request or merge
 request may be bound to a session without one only in the ways
 [Automatic binding](https://github.com/jhoblitt/claude-notify/blob/main/docs/reference/binding.md#automatic-binding)
-gives. Whether one was bound shows in `claude-notify status`. `status` marks
-a binding made from a tool's result `inferred at creation`.
+gives. Whether one was bound shows in `claude-notify status`, which a
+session runs as `claude-notify status --session "$CLAUDE_CODE_SESSION_ID"`,
+for that session alone. `status` marks a binding made from a tool's result
+`inferred at creation`.
 
 To register several threads, give them to one command,
 `claude-notify subscribe -- REF...`, or `claude-notify watch -- REF...` to

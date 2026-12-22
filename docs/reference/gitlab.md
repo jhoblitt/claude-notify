@@ -31,11 +31,11 @@ refused with an error that names the forms of the hosts the configuration
 has entries for, switched off or not. With github.com and a GitLab host:
 
 ```text
-not a thread reference: use https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N; for a GitLab host, https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N, HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured
+not a thread reference: use https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N, or for a security advisory https://github.com/OWNER/REPO/security/advisories/GHSA-ID or OWNER/REPO#GHSA-ID; for a GitLab host, https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N, HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured
 ```
 
-With github.com alone it ends after `OWNER/REPO#N`, and with GitLab hosts
-alone it is `not a thread reference: for a GitLab host, use
+With github.com alone it ends after `OWNER/REPO#GHSA-ID`, and with GitLab
+hosts alone it is `not a thread reference: for a GitLab host, use
 https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N,
 HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured`.
 
@@ -139,6 +139,12 @@ label, come from GitLab's state and label events, the newest 100 of each,
 read when the state or the labels changed, and once for a merge request
 whose events the daemon does not remember (see [The state
 files](daemon.md#the-state-files)).
+
+The comments and inline comments of a merge request or an issue are told
+as [How comments are told](waking.md#how-comments-are-told) says, with one
+difference: each kind's total is the number of its comments read, and
+there is none while older notes precede those read, so a deletion is told
+only while every note of the merge request or issue is read.
 
 A merge request's facts read as on GitHub, in GitLab's words:
 
@@ -292,6 +298,6 @@ longest ago go first. `status` counts the threads whose reads the last sweep
 skipped. When a host's reads have been skipped in 5 sweeps in a row, the
 daemon logs once a run `reads were skipped for the host's pace or its share
 of the sweep in 5 sweeps in a row; raise its requests-per-minute, bind fewer
-threads, or check that it answers promptly`. A thread whose reads are
-skipped or put off 10 sweeps in a row is reported as one that could not be
-read.
+threads, or check that it answers promptly`.
+[What a sweep reads](daemon.md#what-a-sweep-reads) says when a thread whose
+reads keep being skipped is told it could not be read.

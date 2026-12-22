@@ -380,7 +380,8 @@ hosts:
 				Expect(err).To(MatchError(want))
 			},
 			Entry("with github.com alone", "", "not a thread reference: use https://github.com/OWNER/REPO/pull/N, "+
-				"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"),
+				"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N, or for a security advisory "+
+				"https://github.com/OWNER/REPO/security/advisories/GHSA-ID or OWNER/REPO#GHSA-ID"),
 			Entry("with an enabled and a switched-off host of another forge", overlapping,
 				"not a thread reference on a host the configuration has an entry for"),
 		)
@@ -431,6 +432,16 @@ hosts:
 			Expect(hc.HTTP.Transport).To(BeNil())
 			Expect(hc.Run).To(BeIdenticalTo(run))
 			Expect(connect(cfg, "github.com").Source()).To(Equal("GitHub's default source"))
+		})
+
+		It("gives every host's client the daemon's budget-floor", func(ctx SpecContext) {
+			cfg := mustLoad(ctx, "budget-floor: 1500\nhosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy}\n")
+
+			for _, name := range []string{"github.com", "toy.test"} {
+				hc, err := connect(cfg, name).HostConfig()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(hc.BudgetFloor).To(Equal(1500), "host %s", name)
+			}
 		})
 
 		It("gives another host its own API root, and none of GitHub's", func(ctx SpecContext) {

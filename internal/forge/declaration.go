@@ -37,6 +37,9 @@ type Kind struct {
 	Reviews bool
 	// Change is set when automatic binding binds the kind.
 	Change bool
+	// States are the values of the declaration's states the kind takes;
+	// empty for every one.
+	States []string
 }
 
 // State is one value of a subject's state, with the words the digest
@@ -459,7 +462,13 @@ func (d *Declaration) validateWithdrawal(v *validator) {
 
 func (d *Declaration) validateSpaces(v *validator) {
 	v.unique("Spaces", len(d.Spaces), func(i int) any { return d.Spaces[i].Name }, "Name")
-	v.unique("Spaces", len(d.Spaces), func(i int) any { return d.Spaces[i].Sigil }, "Sigil")
+	// A named and a numbered space may share a sigil: the provider tells an
+	// identifier from a number when it reads a reference.
+	type sigil struct {
+		sigil string
+		named bool
+	}
+	v.unique("Spaces", len(d.Spaces), func(i int) any { return sigil{d.Spaces[i].Sigil, d.Spaces[i].Named} }, "Sigil")
 	for i, s := range d.Spaces {
 		if s.Name != "" {
 			v.value(fmt.Sprintf("Spaces[%d].Name", i), s.Name)
@@ -474,7 +483,7 @@ func (d *Declaration) validateKinds(v *validator) {
 	v.unique("Kinds", len(d.Kinds), func(i int) any { return d.Kinds[i].Kind }, "Kind")
 	for i, k := range d.Kinds {
 		field := fmt.Sprintf("Kinds[%d]", i)
-		if k.Kind != Change && k.Kind != Issue {
+		if k.Kind != Change && k.Kind != Issue && k.Kind != Advisory {
 			v.fail(field+".Kind", "not a known kind")
 		}
 		// Creation binding, the committed rule and backports number the
@@ -488,6 +497,13 @@ func (d *Declaration) validateKinds(v *validator) {
 			v.fail(field+".Change", "only forge.Change may be marked Change")
 		}
 		d.validateKind(v, field, k)
+		for j, s := range k.States {
+			if _, ok := d.StateOf(s); !ok {
+				v.fail(fmt.Sprintf("%s.States[%d]", field, j), "names no declared state")
+			} else if slices.Contains(k.States[:j], s) {
+				v.fail(fmt.Sprintf("%s.States[%d]", field, j), "duplicate")
+			}
+		}
 	}
 	o := d.OtherKind
 	if o.Kind != 0 {
@@ -498,6 +514,9 @@ func (d *Declaration) validateKinds(v *validator) {
 	}
 	if o.Change {
 		v.fail("OtherKind.Change", "the other kind is never a change")
+	}
+	if len(o.States) > 0 {
+		v.fail("OtherKind.States", "the other kind has no states")
 	}
 	d.validateKind(v, "OtherKind", o)
 }
