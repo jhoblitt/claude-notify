@@ -54,53 +54,31 @@ var (
 )
 
 // Detect reads the Detection of every node id, in input order, with one
-// query per batch of at most 50. An advisory's node id is never sent: its
-// detection carries forge.ErrDeferred, and the other ids are batched as
-// though it were not there. A thread GitHub reports an error for carries it
-// in Err, and so does every thread of a batch whose request failed as a
-// whole, its error matching forge.ErrBatchFailed. Detect fails only when
-// the context is done before a batch is sent or while one is in flight, or
-// when every batch failed; when it fails it returns no detections. The
-// Budget is the one the last successful batch reported.
+// query per batch of at most 50 aliases, and then reads the advisories
+// among them (readAdvisories). A pull request or an issue takes an alias,
+// and so does each repository a batch's advisories are in; a batch that
+// holds an advisory also asks for the viewer. A thread GitHub reports an
+// error for carries it in Err, an advisory the error GitHub reports for
+// its repository's alias, and so does every thread of a batch whose
+// request failed as a whole, its error matching forge.ErrBatchFailed.
+// Detect fails only when the context is done before a query is sent or
+// while one is in flight, or when every batch failed; when it fails it
+// returns no detections. A context that ends during the advisory reads
+// defers only the advisories not yet read, with its error. The Budget is
+// the one the last successful batch reported.
 func (c *Client) Detect(ctx context.Context, nodeIDs []string) ([]forge.Detection, forge.Budget, error) {
-	threads := make([]string, 0, len(nodeIDs))
-	for _, id := range nodeIDs {
-		if _, _, ok := SplitAdvisoryID(id); !ok {
-			threads = append(threads, id)
-		}
-	}
-	got, budget, err := c.detectThreads(ctx, threads)
-	if err != nil {
-		return nil, forge.Budget{}, err
-	}
-	if len(threads) == len(nodeIDs) {
-		return got, budget, nil
-	}
 	out := make([]forge.Detection, 0, len(nodeIDs))
-	for _, id := range nodeIDs {
-		if _, _, ok := SplitAdvisoryID(id); ok {
-			out = append(out, forge.Detection{NodeID: id, Err: fmt.Errorf("reading node %s: %w", id, forge.ErrDeferred)})
-			continue
-		}
-		out = append(out, got[0])
-		got = got[1:]
-	}
-	return out, budget, nil
-}
-
-// detectThreads is Detect of pull requests' and issues' node ids.
-func (c *Client) detectThreads(ctx context.Context, nodeIDs []string) ([]forge.Detection, forge.Budget, error) {
-	out := make([]forge.Detection, 0, len(nodeIDs))
+	sites := map[string]advisorySite{}
 	var (
 		budget   forge.Budget
 		firstErr error
 		anyOK    bool
 	)
-	for batch := range slices.Chunk(nodeIDs, detectBatchSize) {
+	for _, batch := range detectBatches(nodeIDs) {
 		if err := ctx.Err(); err != nil {
 			return nil, forge.Budget{}, fmt.Errorf("detecting threads: %w", err)
 		}
-		got, b, err := c.detectBatch(ctx, batch)
+		got, b, err := c.detectBatch(ctx, batch, sites)
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, forge.Budget{}, fmt.Errorf("detecting threads: %w", ctxErr)
@@ -119,28 +97,94 @@ func (c *Client) detectThreads(ctx context.Context, nodeIDs []string) ([]forge.D
 	if !anyOK && firstErr != nil {
 		return nil, forge.Budget{}, firstErr
 	}
+	c.readAdvisories(ctx, nodeIDs, out, sites)
 	return out, budget, nil
 }
 
-func (c *Client) detectBatch(ctx context.Context, ids []string) ([]forge.Detection, forge.Budget, error) {
-	var doc strings.Builder
-	vars := make(map[string]any, len(ids))
-	aliases := make(map[string]bool, len(ids))
-	doc.WriteString("query(")
-	for i, id := range ids {
-		if i > 0 {
-			doc.WriteString(", ")
+// detectBatches splits ids, in order, into batches of at most
+// detectBatchSize aliases: one for each pull request's or issue's id, and
+// one for each repository the batch's advisories are in. With no advisory
+// among ids they are runs of detectBatchSize.
+func detectBatches(ids []string) [][]string {
+	var (
+		out     [][]string
+		batch   []string
+		repos   map[string]bool
+		aliases int
+	)
+	for _, id := range ids {
+		repoID, _, isAdvisory := SplitAdvisoryID(id)
+		if aliases == detectBatchSize && (!isAdvisory || !repos[repoID]) {
+			out, batch, repos, aliases = append(out, batch), nil, nil, 0
 		}
-		fmt.Fprintf(&doc, "$id%d: ID!", i)
+		batch = append(batch, id)
+		switch {
+		case !isAdvisory:
+			aliases++
+		case !repos[repoID]:
+			if repos == nil {
+				repos = map[string]bool{}
+			}
+			repos[repoID] = true
+			aliases++
+		}
+	}
+	if len(batch) > 0 {
+		out = append(out, batch)
+	}
+	return out
+}
+
+// detectBatch reads ids with one query: each pull request's or issue's
+// node, and for the advisories each repository's node and the viewer. An
+// advisory found in its repository gets a detection with its node id alone
+// and its site in sites, for readAdvisories to complete; one whose
+// repository was not is given that error.
+func (c *Client) detectBatch(ctx context.Context, ids []string, sites map[string]advisorySite) ([]forge.Detection, forge.Budget, error) {
+	var (
+		threads, repos []string
+		repoAlias      = map[string]string{}
+	)
+	for _, id := range ids {
+		repoID, _, isAdvisory := SplitAdvisoryID(id)
+		switch {
+		case !isAdvisory:
+			threads = append(threads, id)
+		case repoAlias[repoID] == "":
+			repoAlias[repoID] = "r" + strconv.Itoa(len(repos))
+			repos = append(repos, repoID)
+		}
+	}
+	var doc strings.Builder
+	vars := make(map[string]any, len(threads)+len(repos))
+	aliases := make(map[string]bool, len(threads)+len(repos))
+	params := make([]string, 0, len(threads)+len(repos))
+	for i, id := range threads {
+		params = append(params, fmt.Sprintf("$id%d: ID!", i))
 		vars["id"+strconv.Itoa(i)] = id
 	}
-	doc.WriteString(") {\n  rateLimit { remaining resetAt }\n")
-	for i := range ids {
+	for i, id := range repos {
+		params = append(params, fmt.Sprintf("$r%d: ID!", i))
+		vars["r"+strconv.Itoa(i)] = id
+	}
+	doc.WriteString("query(" + strings.Join(params, ", ") + ") {\n  rateLimit { remaining resetAt }\n")
+	if len(repos) > 0 {
+		doc.WriteString("  viewer { login }\n")
+	}
+	for i := range threads {
 		alias := "t" + strconv.Itoa(i)
 		aliases[alias] = true
 		fmt.Fprintf(&doc, "  %s: node(id: $id%d) %s\n", alias, i, threadFields)
 	}
-	doc.WriteString("}" + threadFragments)
+	for i := range repos {
+		alias := "r" + strconv.Itoa(i)
+		aliases[alias] = true
+		fmt.Fprintf(&doc, "  %s: node(id: $%s) { ... on Repository %s }\n", alias, alias, advisoryRepositoryFields)
+	}
+	doc.WriteString("}")
+	if len(threads) > 0 {
+		doc.WriteString(threadFragments)
+	}
 
 	data, gqlErrs, err := c.graphQL(ctx, doc.String(), vars)
 	if err != nil {
@@ -170,11 +214,36 @@ func (c *Client) detectBatch(ctx context.Context, ids []string) ([]forge.Detecti
 		}
 	}
 
-	out := make([]forge.Detection, len(ids))
-	for i, id := range ids {
-		alias := "t" + strconv.Itoa(i)
+	// A viewer that does not decode is no viewer, which fails the advisories
+	// alone.
+	var viewer advisoryUser
+	if raw := fields["viewer"]; len(repos) > 0 && !isNull(raw) && json.Unmarshal(raw, &viewer) != nil {
+		viewer = advisoryUser{}
+	}
+
+	out := make([]forge.Detection, 0, len(ids))
+	next := 0
+	for _, id := range ids {
+		repoID, _, isAdvisory := SplitAdvisoryID(id)
+		if isAdvisory {
+			alias := repoAlias[repoID]
+			if err := threadErrs[alias]; err != nil {
+				out = append(out, forge.Detection{NodeID: id, Err: err})
+				continue
+			}
+			site, err := decodeSite(fields[alias], repoID, viewer.Login)
+			if err != nil {
+				out = append(out, forge.Detection{NodeID: id, Err: fmt.Errorf("reading node %s: %w", id, err)})
+				continue
+			}
+			sites[id] = site
+			out = append(out, forge.Detection{NodeID: id})
+			continue
+		}
+		alias := "t" + strconv.Itoa(next)
+		next++
 		if err := threadErrs[alias]; err != nil {
-			out[i] = forge.Detection{NodeID: id, Err: err}
+			out = append(out, forge.Detection{NodeID: id, Err: err})
 			continue
 		}
 		d, err := decodeThread(fields[alias])
@@ -182,10 +251,10 @@ func (c *Client) detectBatch(ctx context.Context, ids []string) ([]forge.Detecti
 			err = fmt.Errorf("%w: node id is not the one requested", forge.ErrMalformed)
 		}
 		if err != nil {
-			out[i] = forge.Detection{NodeID: id, Err: fmt.Errorf("reading node %s: %w", id, err)}
+			out = append(out, forge.Detection{NodeID: id, Err: fmt.Errorf("reading node %s: %w", id, err)})
 			continue
 		}
-		out[i] = d
+		out = append(out, d)
 	}
 	return out, forge.Budget{Remaining: rate.Remaining, ResetAt: rate.ResetAt}, nil
 }

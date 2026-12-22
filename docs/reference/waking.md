@@ -89,6 +89,24 @@ what keeps a bare repository a checkout carries as files, whose commits its
 author chose, from being taken for the session's repository. Wakes are
 limited by the three budgets in [Budgets](#budgets).
 
+### How comments are told
+
+A session is told of a GitHub thread's comments from the newest
+`content-window` of them the content read returns, against what the
+session was last told: the new comments, as `2 new comments from ...`; the
+comments edited since the session was last told, as `1 comment edited by
+...`; and the comments deleted, as `1 comment deleted.`, which names no
+one. New and edited comments are told with their authors, as
+[Who is named in a digest](#who-is-named-in-a-digest) says. Comments are
+counted deleted when the thread's total of comments, as GitHub gives it,
+falls below the total the session was last told plus the new ones, so a
+comment deleted and another added in one sweep are both told; a total
+above that is told as `N more items arrived than were examined.`
+(`1 more item arrived than was examined.` for one). A pull request's
+reviews and inline comments are counted the same way, each kind against
+its own total. A new comment wakes a session as the list above says; an
+edit and a deletion are held.
+
 ### Budgets
 
 These are the `budgets` and `budget-floor` keys of the
@@ -103,10 +121,12 @@ These are the `budgets` and `budget-floor` keys of the
 | `budget-floor` | 2000 | GraphQL points left for the sessions' own use |
 
 Every value under `budgets`, `exempt-window` included, must be more than
-zero. When a sweep finds less than `budget-floor` left, it makes no content
-or CI reads: `status` shows the last sweep as `budget_floor` and the daemon
-logs a warning, but no digest says so. A GitLab host has no such budget: it
-is paced instead (see [Pace](gitlab.md#pace)).
+zero. Which reads a sweep still makes when it finds less than
+`budget-floor` left is in
+[What a sweep reads](daemon.md#what-a-sweep-reads); `status` then shows
+the last sweep as `budget_floor` and the daemon logs a warning, but no
+digest says so. A GitLab host has no such budget: it is paced instead (see
+[Pace](gitlab.md#pace)).
 
 ## Who is named in a digest
 

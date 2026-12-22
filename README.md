@@ -427,9 +427,14 @@ when it reads the thread with its own tools; the exact rule is in
 - Only the 50 most recent items of each kind on a thread are compared.
 - Below `budget-floor` (2000 GraphQL points left), content and CI reads
   stop. No digest says so; `status` shows the last sweep as `budget_floor`
-  and the daemon logs a warning.
+  and the daemon logs a warning. See
+  [What a sweep reads](docs/reference/daemon.md#what-a-sweep-reads).
 - No health notifications: a failing wake path or failing sweeps are not
   reported to you.
+- GitHub security advisories have limits of their own, such as how many
+  comments and how many advisories one sweep reads; see
+  [What is read](docs/reference/advisories.md#what-is-read) and
+  [Not yet](docs/reference/not-yet.md#not-yet).
 
 The full list is in [Not yet](docs/reference/not-yet.md#not-yet).
 

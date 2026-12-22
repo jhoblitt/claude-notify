@@ -210,6 +210,89 @@ var _ = Describe("Client.Detect", func() {
 		Expect(err).To(MatchError(ContainSubstring("401")))
 	})
 
+	It("sends a batch with no advisory exactly as before advisories were read", func(ctx SpecContext) {
+		server := newFakeGitHub(detectResponder(nil))
+		client := newClient(server)
+
+		_, _, err := client.Detect(ctx, []string{"PR_a", "PR_b"})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(server.received()[0].Query).To(HavePrefix("query($id0: ID!, $id1: ID!) {\n" +
+			"  rateLimit { remaining resetAt }\n" +
+			"  t0: node(id: $id0) { __typename ...pullRequestFields ...issueFields }\n" +
+			"  t1: node(id: $id1) { __typename ...pullRequestFields ...issueFields }\n" +
+			"}\nfragment pullRequestFields on PullRequest {\n"))
+		Expect(server.received()[0].Query).NotTo(ContainSubstring("viewer {"))
+	})
+
+	It("batches advisories with the threads in input order, one alias for each repository", func(ctx SpecContext) {
+		server := newFakeGitHub(detectResponder(nil))
+		server.advisory("octo", "demo", ghsa)
+		server.advisory("octo", "demo", "GHSA-cfgh-jmpq-rvwx")
+		client := newClient(server)
+		other := demoRepoID + "/GHSA-cfgh-jmpq-rvwx"
+
+		got, _, err := client.Detect(ctx, []string{advisoryNode, "PR_a", other, "PR_b"})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(HaveExactElements(
+			HaveField("NodeID", advisoryNode), HaveField("NodeID", "PR_a"),
+			HaveField("NodeID", other), HaveField("NodeID", "PR_b")))
+		for _, d := range got {
+			Expect(d.Err).NotTo(HaveOccurred(), "node %s", d.NodeID)
+		}
+		Expect(server.received()).To(HaveLen(1))
+		Expect(server.received()[0].Variables).To(Equal(map[string]any{"id0": "PR_a", "id1": "PR_b", "r0": demoRepoID}))
+	})
+
+	It("adds to a full batch an advisory whose repository already has an alias there", func(ctx SpecContext) {
+		server := newFakeGitHub(detectResponder(nil))
+		server.advisory("octo", "demo", ghsa)
+		server.advisory("octo", "demo", "GHSA-cfgh-jmpq-rvwx")
+		client := newClient(server)
+		ids := make([]string, 49)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("PR_%d", i)
+		}
+		ids = append(ids, advisoryNode, demoRepoID+"/GHSA-cfgh-jmpq-rvwx")
+
+		got, _, err := client.Detect(ctx, ids)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(HaveLen(51))
+		for _, d := range got {
+			Expect(d.Err).NotTo(HaveOccurred(), "node %s", d.NodeID)
+		}
+		reqs := server.received()
+		Expect(reqs).To(HaveLen(1))
+		Expect(reqs[0].Variables).To(HaveLen(50))
+		Expect(reqs[0].Variables).To(HaveKeyWithValue("r0", demoRepoID))
+	})
+
+	It("counts each repository's alias among the 50 a batch carries", func(ctx SpecContext) {
+		server := newFakeGitHub(detectResponder(nil))
+		server.advisory("octo", "demo", ghsa)
+		server.advisory("octo", "other", ghsa)
+		server.advisory("octo", "demo", "GHSA-cfgh-jmpq-rvwx")
+		client := newClient(server)
+		ids := make([]string, 49)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("PR_%d", i)
+		}
+		ids = append(ids, advisoryNode, fakeRepoID("other")+"/"+ghsa, demoRepoID+"/GHSA-cfgh-jmpq-rvwx")
+
+		got, _, err := client.Detect(ctx, ids)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(HaveLen(52))
+		reqs := server.received()
+		Expect(reqs).To(HaveLen(2))
+		Expect(reqs[0].Variables).To(HaveLen(50))
+		Expect(reqs[0].Variables).To(HaveKeyWithValue("r0", demoRepoID))
+		Expect(reqs[1].Variables).To(Equal(map[string]any{"r0": fakeRepoID("other"), "r1": demoRepoID}))
+		Expect(reqs[1].Query).NotTo(ContainSubstring("fragment"))
+	})
+
 	It("says when a thread has more labels than were read", func(ctx SpecContext) {
 		server := newFakeGitHub(detectResponder(map[string]map[string]any{
 			"PR_b": {"labels": map[string]any{"totalCount": 25, "nodes": []any{map[string]any{"name": "bug"}}}},

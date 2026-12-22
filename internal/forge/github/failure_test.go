@@ -79,13 +79,61 @@ func clientOf(apiURL string, hc *http.Client) *github.Client {
 	return github.NewClient(hc, apiURL, token)
 }
 
+// advisoryFailure is the error of a detection of the made-up advisory, with
+// two comments, after change has changed the fake.
+func advisoryFailure(ctx context.Context, change func(*fakeGitHub, *fakeAdvisory)) error {
+	GinkgoHelper()
+	s := newFakeGitHub(nil)
+	a := s.advisory("octo", "demo", ghsa)
+	a.Comments = fakeComments(2)
+	change(s, a)
+	got, _, err := newClient(s).Detect(ctx, []string{advisoryNode})
+	Expect(err).NotTo(HaveOccurred())
+	return got[0].Err
+}
+
 var _ = DescribeTable("a GitHub client's failure, classified",
 	func(ctx SpecContext, fail func(context.Context) error, want forge.Failure) {
 		err := fail(ctx)
 
 		Expect(err).To(HaveOccurred())
 		Expect(forge.Classify(err)).To(Equal(want), "error %v", err)
+		Expect(err.Error()).NotTo(ContainSubstring("MARKER"))
 	},
+	Entry("an advisory's 404", func(ctx context.Context) error {
+		return advisoryFailure(ctx, func(s *fakeGitHub, _ *fakeAdvisory) { s.fail(advisoryREST, http.StatusNotFound, nil) })
+	}, forge.Failure{Reason: forge.ReasonNotFound}),
+	Entry("an advisory's comments' 404", func(ctx context.Context) error {
+		return advisoryFailure(ctx, func(s *fakeGitHub, _ *fakeAdvisory) { s.fail(advisoryComments, http.StatusNotFound, nil) })
+	}, forge.Failure{Reason: forge.ReasonNotFound}),
+	Entry("an advisory's comments' 403", func(ctx context.Context) error {
+		return advisoryFailure(ctx, func(s *fakeGitHub, _ *fakeAdvisory) { s.fail(advisoryComments, http.StatusForbidden, nil) })
+	}, forge.Failure{Reason: forge.ReasonStatus, Status: 403}),
+	Entry("an advisory's comment without an id", func(ctx context.Context) error {
+		return advisoryFailure(ctx, func(_ *fakeGitHub, a *fakeAdvisory) { a.Comments[0].ID = 0 })
+	}, forge.Failure{Reason: forge.ReasonMalformed}),
+	Entry("an advisory counting more comments than one sweep reads", func(ctx context.Context) error {
+		return advisoryFailure(ctx, func(_ *fakeGitHub, a *fakeAdvisory) { a.Count = new(9901) })
+	}, forge.Failure{Reason: forge.ReasonOther}),
+	Entry("an advisory whose read the context cut short", func(ctx context.Context) error {
+		cut, cancel := context.WithCancel(ctx)
+		defer cancel()
+		return advisoryFailure(cut, func(s *fakeGitHub, _ *fakeAdvisory) {
+			s.beforeAdvisory(func(*http.Request) { cancel() })
+		})
+	}, forge.Failure{Reason: forge.ReasonDeferred}),
+	Entry("an advisory whose repository GitHub gives as null", func(ctx context.Context) error {
+		s := newFakeGitHub(nil)
+		s.advisory("octo", "demo", ghsa)
+		got, _, err := newClient(s).Detect(ctx, []string{fakeRepoID("gone") + "/" + ghsa})
+		Expect(err).NotTo(HaveOccurred())
+		return got[0].Err
+	}, forge.Failure{Reason: forge.ReasonNotFound}),
+	Entry("the content of an advisory no detection has read", func(ctx context.Context) error {
+		s := newFakeGitHub(nil)
+		_, err := newClient(s).Content(ctx, forge.Detection{Ref: advisoryRef(), NodeID: advisoryNode, Kind: forge.Advisory}, 50)
+		return err
+	}, forge.Failure{Reason: forge.ReasonDeferred}),
 	Entry("a REST 401", func(ctx context.Context) error {
 		s := statusServer(http.StatusUnauthorized)
 		_, err := clientOf(s.URL, s.Client()).Account(ctx)

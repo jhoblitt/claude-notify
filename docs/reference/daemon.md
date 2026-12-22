@@ -147,6 +147,20 @@ another configuration directory it binds nothing from the transcripts,
 though it still binds a pull request or merge request at creation through
 the `PostToolUse` hook (see [Automatic binding](binding.md#automatic-binding)).
 
+### What a sweep reads
+
+A sweep reads each host's bound threads in two steps. The first, the
+detection read, reads every bound thread: on a GitHub host, one GraphQL
+query for each batch of at most 50 pull requests, issues and repositories
+of bound advisories, which also gives the host's GraphQL budget, and then,
+on github.com, each bound security advisory's REST reads, as
+[What is read](advisories.md#what-is-read) says. The second makes the
+content and CI reads that are due. The detection read, the advisory
+requests included, is made whatever budget is left; the content and CI
+reads are not made in a sweep whose detection read finds fewer GraphQL
+points left than `budget-floor`, an advisory's content, served from what
+its detection read decoded, included.
+
 ### The log
 
 A line at info level or above that reports a failed read of a host, a

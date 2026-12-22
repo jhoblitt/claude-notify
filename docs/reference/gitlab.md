@@ -140,6 +140,12 @@ read when the state or the labels changed, and once for a merge request
 whose events the daemon does not remember (see [The state
 files](daemon.md#the-state-files)).
 
+The comments and inline comments of a merge request or an issue are told
+as [How comments are told](waking.md#how-comments-are-told) says, with one
+difference: each kind's total is the number of its comments read, and
+there is none while older notes precede those read, so a deletion is told
+only while every note of the merge request or issue is read.
+
 A merge request's facts read as on GitHub, in GitLab's words:
 
 - each approval is reported per person, `Approved by ...`, and

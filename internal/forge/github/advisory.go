@@ -1,12 +1,18 @@
 package github
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,6 +119,37 @@ type advisory struct {
 	} `json:"private_fork"`
 }
 
+// advisoryComment is what the client decodes of a comment on an advisory.
+// It has a field for nothing else the comment holds, so its body never
+// becomes a value.
+type advisoryComment struct {
+	ID                int64     `json:"id"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+	AuthorAssociation string    `json:"author_association"`
+	User              *restUser `json:"user"`
+}
+
+// advisoryPage is one page of an advisory's comments as its last 200 gave
+// it, and that answer's ETag.
+type advisoryPage struct {
+	etag     string
+	comments []advisoryComment
+}
+
+// advisoryRead is what the last whole read of an advisory decoded: the
+// advisory and the ETag of its last 200, each page of its comments the
+// advisory's count spans, unless it counts more than one sweep reads, and
+// the viewer's login. It is never changed once kept, so Content may read it
+// unlocked.
+type advisoryRead struct {
+	etag     string
+	advisory advisory
+	pages    []advisoryPage
+	tooMany  bool
+	viewer   string
+}
+
 // advisoryStates maps the states GitHub's REST API gives an advisory to
 // the declared ones.
 var advisoryStates = map[string]string{
@@ -177,13 +214,55 @@ func (c *Client) advisoryRepository(ctx context.Context, path string) (repo advi
 		return advisoryRepository{}, "", "", fmt.Errorf("repository %w", forge.ErrNotFound)
 	}
 	repo = *out.Repository
-	u, urlErr := url.Parse(repo.URL)
-	o, n, named := splitRepo(repo.NameWithOwner)
-	if urlErr != nil || u.Host == "" || repo.ID == "" || strings.Contains(repo.ID, "/") ||
-		!named || !ValidOwner(o) || !ValidRepoName(n) {
-		return advisoryRepository{}, "", "", fmt.Errorf("%w: repository", forge.ErrMalformed)
+	if host, err = repo.host(); err != nil {
+		return advisoryRepository{}, "", "", err
 	}
-	return repo, u.Host, out.Viewer.Login, nil
+	return repo, host, out.Viewer.Login, nil
+}
+
+// host returns the host r's url names, refusing as forge.ErrMalformed a
+// repository with no node id, a node id holding "/", or a name or url
+// GitHub could not give.
+func (r advisoryRepository) host() (string, error) {
+	u, urlErr := url.Parse(r.URL)
+	o, n, named := splitRepo(r.NameWithOwner)
+	if urlErr != nil || u.Host == "" || r.ID == "" || strings.Contains(r.ID, "/") ||
+		!named || !ValidOwner(o) || !ValidRepoName(n) {
+		return "", fmt.Errorf("%w: repository", forge.ErrMalformed)
+	}
+	return u.Host, nil
+}
+
+// advisorySite is where a detection query found an advisory: its
+// repository, as named now, on the host the repository's url gives, read
+// by viewer.
+type advisorySite struct {
+	repo   advisoryRepository
+	host   string
+	viewer string
+}
+
+// decodeSite decodes the repository node raw a detection query gave for the
+// repository id repoID, read by viewer. A null node is forge.ErrNotFound;
+// one of another id or of no viewer is forge.ErrMalformed.
+func decodeSite(raw json.RawMessage, repoID, viewer string) (advisorySite, error) {
+	if isNull(raw) {
+		return advisorySite{}, fmt.Errorf("repository %w", forge.ErrNotFound)
+	}
+	var repo advisoryRepository
+	if json.Unmarshal(raw, &repo) != nil {
+		return advisorySite{}, fmt.Errorf("%w: repository", forge.ErrMalformed)
+	}
+	host, err := repo.host()
+	switch {
+	case err != nil:
+		return advisorySite{}, err
+	case repo.ID != repoID:
+		return advisorySite{}, fmt.Errorf("%w: repository id is not the one requested", forge.ErrMalformed)
+	case viewer == "":
+		return advisorySite{}, fmt.Errorf("%w: no viewer", forge.ErrMalformed)
+	}
+	return advisorySite{repo: repo, host: host, viewer: viewer}, nil
 }
 
 // detection is the Detection a decoded advisory gives, its reference and
@@ -207,4 +286,311 @@ func (a *advisory) detection(asked, viewer string) (forge.Detection, error) {
 		d.ForkRepoID = a.PrivateFork.NodeID
 	}
 	return d, nil
+}
+
+// maxAdvisoryRequests is the most advisory requests, an advisory's GET and
+// the GETs of its comments' pages, one Detect call makes.
+const maxAdvisoryRequests = 100
+
+// commentsPerPage is the most comments GitHub serves on a page.
+const commentsPerPage = 100
+
+// errTooManyComments fails an advisory whose comments span more pages than
+// one Detect call reads beside its GET.
+var errTooManyComments = errors.New("more comments than one sweep reads")
+
+// errNotStarted abandons a read whose advisory shows more pages than the
+// requests left.
+var errNotStarted = errors.New("advisory read not started")
+
+// commentPages is how many pages count comments span, at least one.
+func commentPages(count int) int { return max(1, (count+commentsPerPage-1)/commentsPerPage) }
+
+// cost is how many requests reading the advisory takes by r, its last read:
+// its GET and each page its count spans, its GET alone when that is more
+// than one call reads, and two when it was never read.
+func (r *advisoryRead) cost() int {
+	switch {
+	case r == nil:
+		return 2
+	case r.tooMany:
+		return 1
+	}
+	return 1 + len(r.pages)
+}
+
+// readAdvisories completes the detection in out of each advisory sites
+// holds, with at most maxAdvisoryRequests requests. It takes them least
+// recently read first, by when each one's last read ended, kept or failed,
+// those never read first and ties in the order of out, and reads one only
+// when its cost fits the requests left, reporting any other with the error
+// its last finished read failed with, else as its last whole read found it,
+// with no error, or with forge.ErrDeferred when it has none. When ctx ends,
+// the read in flight and every one not yet made are deferred (cutShort) and
+// keep their place, so the next call reads them first. It then keeps each
+// read that completed and forgets every advisory nodeIDs does not name.
+func (c *Client) readAdvisories(ctx context.Context, nodeIDs []string, out []forge.Detection, sites map[string]advisorySite) {
+	c.mu.Lock()
+	last := make(map[string]*advisoryRead, len(sites))
+	ended := make(map[string]uint64, len(sites))
+	failed := make(map[string]error, len(sites))
+	for id := range sites {
+		last[id], ended[id], failed[id] = c.advisories[id], c.ended[id], c.failed[id]
+	}
+	c.mu.Unlock()
+	// unread reports the advisory at out[i] that this call does not read: by
+	// the error its last read failed with, else as its last whole read found
+	// it.
+	unread := func(i int, id, ghsa string, site advisorySite) {
+		if err := failed[id]; err != nil {
+			out[i] = forge.Detection{NodeID: id, Err: err}
+			return
+		}
+		out[i] = last[id].report(id, ghsa, site)
+	}
+	var order []int
+	for i := range out {
+		if _, ok := sites[out[i].NodeID]; ok {
+			order = append(order, i)
+		}
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		return cmp.Compare(ended[out[a].NodeID], ended[out[b].NodeID])
+	})
+
+	left := maxAdvisoryRequests
+	fresh := map[string]*advisoryRead{}
+	var finished []string
+	var cut error
+	for _, i := range order {
+		id := out[i].NodeID
+		_, ghsa, _ := SplitAdvisoryID(id)
+		site, prev := sites[id], last[id]
+		if cut != nil {
+			out[i] = cutShort(id, cut)
+			continue
+		}
+		if prev.cost() > left {
+			unread(i, id, ghsa, site)
+			continue
+		}
+		read, spent, err := c.readAdvisory(ctx, ghsa, site, prev, left)
+		left -= spent
+		switch {
+		case err != nil && ctx.Err() != nil:
+			cut = ctx.Err()
+			out[i] = cutShort(id, cut)
+			continue
+		case errors.Is(err, errNotStarted):
+			unread(i, id, ghsa, site)
+			continue
+		case err != nil:
+			out[i] = forge.Detection{NodeID: id, Err: fmt.Errorf("reading advisory %s: %w", id, err)}
+			failed[id] = out[i].Err
+		default:
+			fresh[id] = read
+			out[i] = read.detection(id, ghsa, site)
+			failed[id] = nil
+		}
+		finished = append(finished, id)
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, id := range finished {
+		c.reads++
+		ended[id] = c.reads
+	}
+	kept := map[string]*advisoryRead{}
+	keptEnded := map[string]uint64{}
+	keptFailed := map[string]error{}
+	for _, id := range nodeIDs {
+		if r := cmp.Or(fresh[id], c.advisories[id]); r != nil {
+			kept[id] = r
+		}
+		if n := cmp.Or(ended[id], c.ended[id]); n != 0 {
+			keptEnded[id] = n
+		}
+		err, ok := failed[id]
+		if !ok {
+			err = c.failed[id]
+		}
+		if err != nil {
+			keptFailed[id] = err
+		}
+	}
+	c.advisories, c.ended, c.failed = kept, keptEnded, keptFailed
+}
+
+// cutShort is the detection of the advisory id whose read had not finished
+// when the context ended with cause: deferred, so the daemon puts it off
+// rather than telling it unreadable, and carrying cause, by which a daemon
+// that cut the host's reads short knows it did.
+func cutShort(id string, cause error) forge.Detection {
+	return forge.Detection{NodeID: id, Err: fmt.Errorf("reading advisory %s: %w: %w", id, forge.ErrDeferred, cause)}
+}
+
+// report is the detection of an advisory this call did not read: as r, its
+// last read, found it, or forge.ErrDeferred when it was never read.
+func (r *advisoryRead) report(id, ghsa string, site advisorySite) forge.Detection {
+	if r == nil {
+		return forge.Detection{NodeID: id, Err: fmt.Errorf("reading advisory %s: %w", id, forge.ErrDeferred)}
+	}
+	return r.detection(id, ghsa, site)
+}
+
+// readAdvisory reads the advisory ghsa at site with at most left requests,
+// each conditional on what prev, its last read, holds: its GET and, unless
+// it counts more comments than one call reads, each page its count spans,
+// keeping what a 304 left unchanged from prev. It returns the read and how
+// many requests it made, and errNotStarted, discarding the advisory's
+// answer, when that answer shows more pages than the requests left.
+func (c *Client) readAdvisory(ctx context.Context, ghsa string, site advisorySite, prev *advisoryRead, left int) (*advisoryRead, int, error) {
+	owner, name, _ := splitRepo(site.repo.NameWithOwner)
+	path := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/security-advisories/" + ghsa
+	read := &advisoryRead{viewer: site.viewer}
+	var etag string
+	if prev != nil {
+		etag = prev.etag
+	}
+	ans, err := c.getRESTConditional(ctx, path, nil, etag, &read.advisory)
+	if err != nil {
+		return nil, 1, err
+	}
+	read.etag = ans.ETag
+	if ans.Status == http.StatusNotModified {
+		read.etag, read.advisory = prev.etag, prev.advisory
+	}
+	if _, err = read.advisory.detection(ghsa, site.viewer); err != nil {
+		return nil, 1, err
+	}
+	pages := commentPages(read.advisory.Comments)
+	switch {
+	case pages >= maxAdvisoryRequests:
+		read.tooMany = true
+		return read, 1, nil
+	case pages >= left:
+		return nil, 1, errNotStarted
+	}
+	read.pages = make([]advisoryPage, pages)
+	for p := range pages {
+		var was *advisoryPage
+		if prev != nil && p < len(prev.pages) {
+			was = &prev.pages[p]
+		}
+		if read.pages[p], err = c.readCommentPage(ctx, path, p+1, was); err != nil {
+			return nil, 2 + p, err
+		}
+	}
+	return read, 1 + pages, nil
+}
+
+// readCommentPage reads page page of the comments of the advisory at path,
+// conditional on was, the page as it was last read, which a 304 keeps. A
+// comment without an id above zero or a creation time is
+// forge.ErrMalformed.
+func (c *Client) readCommentPage(ctx context.Context, path string, page int, was *advisoryPage) (advisoryPage, error) {
+	var etag string
+	if was != nil {
+		etag = was.etag
+	}
+	var got advisoryPage
+	query := url.Values{"per_page": {strconv.Itoa(commentsPerPage)}, "page": {strconv.Itoa(page)}}
+	ans, err := c.getRESTConditional(ctx, path+"/comments", query, etag, &got.comments)
+	if err != nil {
+		return advisoryPage{}, err
+	}
+	if ans.Status == http.StatusNotModified {
+		return *was, nil
+	}
+	for _, cm := range got.comments {
+		switch {
+		case cm.ID <= 0:
+			return advisoryPage{}, fmt.Errorf("%w: comment without an id", forge.ErrMalformed)
+		case cm.CreatedAt.IsZero():
+			return advisoryPage{}, fmt.Errorf("%w: comment without a creation time", forge.ErrMalformed)
+		}
+	}
+	got.etag = ans.ETag
+	return got, nil
+}
+
+// comments returns the comments r read, in the list's order.
+func (r *advisoryRead) comments() []advisoryComment {
+	var out []advisoryComment
+	for _, p := range r.pages {
+		out = append(out, p.comments...)
+	}
+	return out
+}
+
+// detection is the Detection of the advisory ghsa, node id id, as r read
+// it, named as site names its repository now.
+func (r *advisoryRead) detection(id, ghsa string, site advisorySite) forge.Detection {
+	if r.tooMany {
+		return forge.Detection{NodeID: id, Err: fmt.Errorf("reading advisory %s: %w", id, errTooManyComments)}
+	}
+	d, err := r.advisory.detection(ghsa, r.viewer)
+	if err != nil {
+		return forge.Detection{NodeID: id, Err: fmt.Errorf("reading advisory %s: %w", id, err)}
+	}
+	d.Ref = forge.ThreadRef{Host: site.host, Repo: site.repo.NameWithOwner, Space: AdvisorySpace, Ident: ghsa}
+	d.NodeID, d.RepoID = id, site.repo.ID
+	comments := r.comments()
+	d.Fingerprint, d.Partial = fingerprint(comments), len(comments) < r.advisory.Comments
+	return d
+}
+
+// fingerprintTime is RFC 3339 in UTC to the nanosecond, every digit
+// written.
+const fingerprintTime = "2006-01-02T15:04:05.000000000Z07:00"
+
+// fingerprint is the lower-case hex SHA-256 of comments, each as its id and
+// update time on a line, in order, and then their count. It is built from
+// decoded values alone, so a read after a restart gives the same one.
+func fingerprint(comments []advisoryComment) string {
+	h := sha256.New()
+	for _, cm := range comments {
+		fmt.Fprintf(h, "%d %s\n", cm.ID, cm.UpdatedAt.UTC().Format(fingerprintTime))
+	}
+	fmt.Fprintf(h, "count %d\n", len(comments))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// advisoryContent answers Content of the advisory d names, with no
+// request, from what Detect last read of it: its last window comments,
+// oldest first, and how many were read. An advisory Detect holds no whole
+// read of is forge.ErrDeferred.
+func (c *Client) advisoryContent(d forge.Detection, window int) (forge.Content, error) {
+	c.mu.Lock()
+	r := c.advisories[d.NodeID]
+	c.mu.Unlock()
+	if r == nil || r.tooMany {
+		return forge.Content{}, fmt.Errorf("reading content of %s: %w", d.Ref, forge.ErrDeferred)
+	}
+	comments := r.comments()
+	shown := comments[max(0, len(comments)-window):]
+	out := forge.Content{
+		Items:    make([]forge.Item, 0, len(shown)),
+		Totals:   map[forge.ItemKind]int{forge.Comment: len(comments)},
+		Overflow: len(comments) > window,
+	}
+	for _, cm := range shown {
+		out.Items = append(out.Items, cm.item(r.viewer))
+	}
+	slices.SortStableFunc(out.Items, func(a, b forge.Item) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	return out, nil
+}
+
+// item is cm as a comment item: edited when updated after it was created.
+func (cm advisoryComment) item(viewer string) forge.Item {
+	it := forge.Item{ID: strconv.FormatInt(cm.ID, 10), Kind: forge.Comment, CreatedAt: cm.CreatedAt}
+	if cm.User != nil {
+		it.Actor = forge.Actor{Login: cm.User.Login, IsViewer: strings.EqualFold(cm.User.Login, viewer), IsBot: cm.User.Type == "Bot"}
+	}
+	it.Actor.Standing = known(cm.AuthorAssociation, Associations)
+	if cm.UpdatedAt.After(cm.CreatedAt) {
+		it.EditedAt = cm.UpdatedAt
+	}
+	return it
 }
