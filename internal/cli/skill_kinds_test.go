@@ -232,7 +232,8 @@ var skillSentenceKinds = map[string]sentenceKinds{
 			"`monitor` is for a person at a terminal.",
 			"An issue is bound to a session only by a command.",
 			"A pull request or merge request may be bound to a session without one only in the ways " +
-				"[Automatic binding](" + repoBlob + "docs/reference/binding.md#automatic-binding) gives.",
+				"[Automatic binding](" + repoBlob + "docs/reference/binding.md#automatic-binding) gives, and a " +
+				"security advisory only from its private fork.",
 			"Whether one was bound shows in `claude-notify status`, which a session runs as " +
 				"`claude-notify status --session \"$CLAUDE_CODE_SESSION_ID\"`, for that session alone.",
 			"`status` marks a binding made from a tool's result `inferred at creation`.",

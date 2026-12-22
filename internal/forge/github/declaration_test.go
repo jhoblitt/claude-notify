@@ -33,6 +33,7 @@ var _ = Describe("the declaration", func() {
 			{
 				Kind: forge.Advisory, Space: "advisory", Noun: "security advisory", LinkPath: "security/advisories",
 				States: []string{"TRIAGE", "DRAFT", "PUBLISHED", "CLOSED", "WITHDRAWN"}, DecidedAsOwn: true,
+				Bases: []forge.BasisWords{{Basis: "fork", Part: "its private fork held a pull request this session subscribed to"}},
 			},
 		}))
 		Expect(d.OtherKind).To(Equal(forge.Kind{Noun: "thread", LinkPath: "issues", Reviews: true}))
@@ -158,6 +159,12 @@ var _ = Describe("the declaration", func() {
 		Expect(d.Derived.Status + " " + sigil + "18903").To(Equal("backport of #18903"))
 	})
 
+	It("gives the private fork's header words without you, which a digest means as the account", func() {
+		for _, b := range d.Kinds[2].Bases {
+			Expect(b.Part).NotTo(MatchRegexp(`(?i)\byour?\b`))
+		}
+	})
+
 	It("validates", func() {
 		Expect(d.Validate()).To(Succeed())
 	})
@@ -165,9 +172,11 @@ var _ = Describe("the declaration", func() {
 	It("is a fresh copy on every call", func() {
 		d.Kinds[0].Noun = "changed"
 		d.CI.Passing[0] = "changed"
+		d.Kinds[2].Bases[0].Part = "changed"
 
 		again := github.Declaration()
 		Expect(again.Kinds[0].Noun).To(Equal("pull request"))
 		Expect(again.CI.Passing[0]).To(Equal("SUCCESS"))
+		Expect(again.Kinds[2].Bases[0].Part).To(Equal("its private fork held a pull request this session subscribed to"))
 	})
 })

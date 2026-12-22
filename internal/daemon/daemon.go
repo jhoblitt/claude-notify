@@ -336,8 +336,9 @@ type Config struct {
 	// AccountTimeout bounds each read of an unavailable host's account.
 	AccountTimeout time.Duration
 	// InferOff turns off binding a session without a command: the inference
-	// rounds, which bind created pull requests, committed ones and backports,
-	// and binding at creation from what a tool's output names.
+	// rounds, which bind created pull requests, committed ones, backports and
+	// subjects from their private forks, and binding at creation from what a
+	// tool's output names.
 	InferOff bool
 	// RegisterNoteOff leaves the standing note out of what the session-start
 	// hook gives a session.

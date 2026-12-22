@@ -559,7 +559,8 @@ func (d *Daemon) notCreated(n *nomination, det forge.Detection) string {
 // bindNominated binds n's session as a subscriber to det, under the binding
 // lock, as inference binds a created pull request: unless claim or the store
 // refuses it, which settles n for whom the refusal holds, or the session is
-// at its cap.
+// at its cap. A binding in a path its host's provider reads as a subject's
+// private fork makes the next inference round due, for the fork rule.
 func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Detection) {
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
@@ -592,8 +593,14 @@ func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Det
 		return
 	}
 	d.noms.settle(n, holds)
-	if stored {
-		d.log.InfoContext(ctx, "session subscribed automatically",
-			append(attrs, slog.String("origin", b.Origin.String()))...)
+	if !stored {
+		return
+	}
+	d.log.InfoContext(ctx, "session subscribed automatically",
+		append(attrs, slog.String("origin", b.Origin.String()))...)
+	if _, inFork := n.host.forkSubject(ctx, det.Ref.Repo); inFork {
+		d.mu.Lock()
+		d.inferDue = true
+		d.mu.Unlock()
 	}
 }

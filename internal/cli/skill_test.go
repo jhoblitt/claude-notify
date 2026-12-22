@@ -433,7 +433,8 @@ var _ = Describe("the plugin's skill", func() {
 		Entry("what needs a command", "binding.md",
 			"An issue is bound to a session only by a command. A pull request or merge request may be bound to a "+
 				"session without one only in the ways "+
-				"[Automatic binding](docs/reference/binding.md#automatic-binding) gives. "+
+				"[Automatic binding](docs/reference/binding.md#automatic-binding) gives, and a security advisory only "+
+				"from its private fork. "+
 				"Whether one was bound shows in `claude-notify status`, which a session runs as "+
 				"`claude-notify status --session \"$"+cli.EnvSessionID+"\"`, for that session alone."),
 		Entry("a thread named only in text is not one the task follows", "binding.md",

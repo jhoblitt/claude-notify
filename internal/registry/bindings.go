@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -23,12 +22,14 @@ const (
 	Watcher
 )
 
-// The bases the daemon records on a backport and the digest names: how a
-// recorded backport's original, the subject on the same host, path and
-// space that it derives from, is the account's. No basis, the empty word,
-// says the account opened the original. The registry judges a basis only
-// by its form (validBasis), so a file may hold a word this build does not
-// know; the digest reads such a word as BasisAssigned.
+// The bases the daemon records on a subscriber binding and the digest
+// names. On a recorded backport, a basis is how its original, the subject on
+// the same host, path and space that it derives from, is the account's: no
+// basis, the empty word, says the account opened the original. The registry
+// judges a basis only by its form (forge.ValidBasis), so a file may hold a word
+// this build does not know; the digest reads such a word on a backport as
+// BasisAssigned, and on any other binding as no basis unless the kind's
+// declaration lists it.
 const (
 	// BasisCommitted: the original is bound as a subject the account
 	// committed to.
@@ -36,14 +37,11 @@ const (
 	// BasisAssigned: the provider reported the backport assigned to the
 	// account, and the original is neither opened by it nor committed to.
 	BasisAssigned = "assigned"
+	// BasisFork: on a binding that records no backport, the session was
+	// subscribed to a thread in the subject's private fork when the binding
+	// was made or marked; it stays when that subscription ends.
+	BasisFork = "fork"
 )
-
-// basisPattern is the form of a stored basis.
-var basisPattern = regexp.MustCompile(`^[a-z_]{1,32}$`)
-
-// validBasis reports whether w is a basis a binding may hold: 1 to 32
-// lowercase letters and "_".
-func validBasis(w string) bool { return basisPattern.MatchString(w) }
 
 // Origin is how a binding was made. The zero value, OriginUnknown, is a
 // binding made without a command by a path the file did not record.
@@ -65,8 +63,8 @@ const (
 	// OriginBackport: it is a backport of a thread the session is
 	// subscribed to.
 	OriginBackport
-	// OriginFork: it was bound from a private fork. No path of this build
-	// makes it; a file may hold it.
+	// OriginFork: it was bound from a private fork, to a session subscribed
+	// to a thread in the subject's private fork.
 	OriginFork
 )
 
@@ -161,7 +159,7 @@ func (b Binding) problem(keys keySet) string {
 		return "backport_basis is not a basis this build knows"
 	case older && b.Basis != "" && !b.IsBackport():
 		return "backport_basis is set without backport_of"
-	case b.Basis != "" && !validBasis(b.Basis):
+	case b.Basis != "" && !forge.ValidBasis(b.Basis):
 		return "the basis is not 1 to 32 lowercase letters and _"
 	case b.Basis != "" && b.Role != Subscriber:
 		return "basis is set on a watcher binding"

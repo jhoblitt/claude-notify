@@ -207,15 +207,20 @@ host:
 
 ### The log
 
-A line at info level or above that reports a failed read of a host, a
-failed token lookup, a failed sweep or a failed write to a session's socket
-gives the failure's `reason`, never the error's text, which a host, a
-server answering in its place, a token source or a hook could have shaped:
+A line at info level or above that reports a failed read of a host, a failed
+token lookup, a failed sweep or a failed write to a session's socket gives
+the failure's `reason`, never the error's text, which a host, a server
+answering in its place, a token source or a hook could have shaped:
 `detection batch failed; thread skipped this sweep`, `thread unreadable`,
-`content read failed; thread skipped this sweep`, `ci read failed`, `ci
-read failed for thread`, `resolving thread failed`, `sweep failed`, `host
+`content read failed; thread skipped this sweep`, `ci read failed`, `ci read
+failed for thread`, `resolving thread failed`, `sweep failed`, `host
 unavailable; its threads are not read until its account can be read` and
-`writing frame failed`. The reasons:
+`writing frame failed`, and for a security advisory a private fork names,
+`reading a subject a private fork names failed; trying again later` and
+`reading a subject a private fork names failed too often; not tried again
+until the daemon restarts`
+([Binding from the private fork](advisories.md#binding-from-the-private-fork)).
+The reasons:
 
 | `reason` | The failure |
 |---|---|
@@ -313,15 +318,17 @@ made it, as [Automatic binding](binding.md#automatic-binding) names them:
 binding was made automatically by a path an
 earlier version did not record; and, only when set, `backport_of`, the
 number of the pull request a backport derives from, `committed`, whether the
-account committed to it, and `basis`, what an automatic binding rests on (on
+account committed to it, and `basis`, what a subscriber binding rests on (on
 a backport, `committed` or `assigned`, and none when the account opened the
-original). A thread, here and wherever the files hold one, is its `host`,
-its `repo`, its `space` when it has one, and its `number`, or in its place
-an `ident` for a subject its host names by an identifier, as GitHub names a
-security advisory. An opt-out is a thread's keys and the `session` it is
-for, which one an earlier version wrote leaves out; what records an opt-out,
-whom it holds for, and how a rename of the thread's repository ends it, are
-in [Automatic binding](binding.md#automatic-binding).
+original; `fork` on a security advisory's binding that
+[Binding from the private fork](advisories.md#binding-from-the-private-fork)
+made or marked). A thread, here and wherever the files hold one, is its
+`host`, its `repo`, its `space` when it has one, and its `number`, or in its
+place an `ident` for a subject its host names by an identifier, as GitHub
+names a security advisory. An opt-out is a thread's keys and the `session`
+it is for, which one an earlier version wrote leaves out; what records an
+opt-out, whom it holds for, and how a rename of the thread's repository ends
+it, are in [Automatic binding](binding.md#automatic-binding).
 
 `bindings.yaml` is written whenever a binding changes. `state.yaml` is
 written at the end of each sweep when anything in it is unsaved (some
@@ -559,6 +566,12 @@ could not read the request (bad_body)`. A release that reads advisories but
 completes no advisory's id alone, as
 [Naming an advisory](advisories.md#naming-an-advisory) says this one does,
 refuses a command naming an advisory by its id alone in those words too.
+An earlier release that reads no security advisory, and one that reads
+advisories but binds none from a private fork, count toward
+`max-inferred-per-session` every automatic subscriber binding but a
+backport's: there an advisory's binding made from its private fork
+(`origin: fork`) counts, so a session may be given one fewer pull request
+automatically for each such binding it holds while that release runs.
 
 An earlier release describes the author of a waiting fact who collaborates
 on an advisory as it describes an author with no association, `another
@@ -634,7 +647,8 @@ then:
   `basis:` to `backport_basis:`, and remove a `basis:` line from any other;
   and remove the `session:` line of each opt-out, which makes it an opt-out
   of every session (see [Automatic binding](binding.md#automatic-binding)).
-  No `origin: fork` can be there, since this release makes none.
+  An `origin: fork` or `basis: fork` line is only on an advisory's binding,
+  which the next step removes.
 - In both files, remove every binding and opt-out, and every delivered
   record and pending fact, whose thread has an `ident:` line, since versions
   3 and 4 refuse the key; and in `state.yaml` remove each entry of the

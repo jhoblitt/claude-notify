@@ -507,6 +507,25 @@ bindings:
 			Expect(r.Pending("s1")).To(Equal(pending))
 		})
 
+	It("keep an advisory's binding made from its private fork, with origin fork and basis fork and no backport_of",
+		func() {
+			advisory := forge.ThreadRef{Host: "github.com", Repo: "octo/demo", Space: "advisory", Ident: "GHSA-2c3m-9v4x-q7rw"}
+			b := registry.Binding{
+				Thread: advisory, NodeID: "R_kgDOdemo/GHSA-2c3m-9v4x-q7rw", RepoID: "R_kgDOdemo", Kind: forge.Advisory,
+				Session: "s1", Role: registry.Subscriber, Origin: registry.OriginFork, Basis: registry.BasisFork,
+			}
+
+			s := open(dir)
+			Expect(s.Bind(b)).To(Succeed())
+			Expect(s.Flush()).To(Succeed())
+
+			bindings := flatYAML(readFile(filepath.Join(dir, "bindings.yaml")))
+			Expect(bindings).To(ContainSubstring("origin: fork"))
+			Expect(bindings).To(ContainSubstring("basis: fork"))
+			Expect(bindings).NotTo(ContainSubstring("backport_of"))
+			Expect(open(dir).Bindings()).To(Equal([]registry.Binding{b}))
+		})
+
 	It("keep a pending comment by a collaborator on an advisory with that standing as its association", func() {
 		advisory := forge.ThreadRef{Host: "github.com", Repo: "octo/demo", Space: "advisory", Ident: "GHSA-2c3m-9v4x-q7rw"}
 		pending := []differ.Fact{{

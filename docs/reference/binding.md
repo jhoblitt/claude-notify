@@ -113,8 +113,9 @@ with the daemon.
 
 An issue is bound to a session only by a command. A pull request or merge
 request may be bound to a session without one only in the ways
-[Automatic binding](#automatic-binding) gives. Whether one was bound shows
-in `claude-notify status`, which a session runs as
+[Automatic binding](#automatic-binding) gives, and a security advisory only
+from its private fork. Whether one was bound shows in
+`claude-notify status`, which a session runs as
 `claude-notify status --session "$CLAUDE_CODE_SESSION_ID"`, for that
 session alone.
 
@@ -154,40 +155,46 @@ and where the commands run, is in [Binding threads](#binding-threads).
 An automatic binding is one made without a command, by any of the ways this
 section gives; this reference also calls it inferred.
 
-Every way below but the backports' is held to this paragraph; a backport is
-bound as the paragraphs on backports below say. An automatic binding of a
-thread to a session is refused for every session while a session, this one
-included, holds a subscriber binding of the thread that was made
-automatically, under any name; one made as a backport counts, and so does
-one an earlier version made without a command by a way it did not record. A
-way that has bound a thread automatically, or found it so bound, binds it to
-no session again until the daemon restarts, or, for a tool's result, until
-it forgets the thread (below), even after that binding is removed or made by
-command; another way that has not judged the thread can still bind it, and
-after a restart each way judges it by the bindings then held. It is refused
-for that session alone when the session already has a binding to the thread,
-of either role, or the session's own opt-out of it holds (below): the
-session is passed over, and the thread goes to the session that way would
-choose next. No other binding refuses it: a binding another session made
-with `subscribe` or `watch`, and a watcher's binding however it was made,
-leave the thread to be bound beside them.
+Every way below but the backports' and the private fork's is held to this
+paragraph; a backport is bound as the paragraphs on backports below say, and
+a security advisory as
+[Binding from the private fork](advisories.md#binding-from-the-private-fork)
+says. An automatic binding of a thread to a session is refused for every
+session while a session, this one included, holds a subscriber binding of
+the thread that was made automatically, under any name; one made as a
+backport counts, and so does one an earlier version made without a command
+by a way it did not record. A way that has bound a thread automatically, or
+found it so bound, binds it to no session again until the daemon restarts,
+or, for a tool's result, until it forgets the thread (below), even after
+that binding is removed or made by command; another way that has not judged
+the thread can still bind it, and after a restart each way judges it by the
+bindings then held. It is refused for that session alone when the session
+already has a binding to the thread, of either role, or the session's own
+opt-out of it holds (below): the session is passed over, and the thread goes
+to the session that way would choose next. No other binding refuses it: a
+binding another session made with `subscribe` or `watch`, and a watcher's
+binding however it was made, leave the thread to be bound beside them.
 
 An `unsubscribe` of a subscriber's binding records an opt-out of the thread
 for the session whose binding it removes: that session is not given the
 thread again without a command, though another session still can be; a
 watcher's `unsubscribe` records none. The session's own `subscribe` of the
 thread ends its opt-out; its `watch` does not, and no other session's
-command ends it. An `assign` records one for the session it moves a
-subscriber's binding from, as [Binding threads](#binding-threads) says. A
-`/clear` carries the session's opt-outs to its new id when it moves the
-session's records (see [The daemon](daemon.md#the-daemon)). An opt-out an
-earlier release recorded names no session and holds for every session: while
-it stands, no session is bound to the thread without a command, and no
-command ends it. An opt-out is of the thread under the name it had when it
-was recorded, and holds wherever the session's transcript, its tool's result
-or the host gives that name; after a rename of the thread's repository,
-where they give only the new name, it does not, and the session can be bound
-to the thread again without a command.
+command ends it. A way below that marks a session's own subscriber binding
+made by command, by recording a backport on it or the private fork of a
+security advisory, ends that session's own opt-out of the thread under that
+binding's name, as its `subscribe` would. An `assign` records one for the
+session it moves a subscriber's binding from, as
+[Binding threads](#binding-threads) says. A `/clear` carries the session's
+opt-outs to its new id when it moves the session's records (see
+[The daemon](daemon.md#the-daemon)). An opt-out an earlier release recorded
+names no session and holds for every session: while it stands, no session is
+bound to the thread without a command, and no command ends it. An opt-out is
+of the thread under the name it had when it was recorded, and holds wherever
+the session's transcript, its tool's result or the host gives that name;
+after a rename of the thread's repository, where they give only the new
+name, it does not, and the session can be bound to the thread again without
+a command.
 
 When the daemon reads github.com, a session is also bound, as a subscriber
 and with no command, to the pull requests it creates with `gh pr create`.
@@ -211,7 +218,7 @@ advisory's URL are passed over, neither named nor counted toward the 10, and
 the daemon reads neither for a nomination: an issue is bound as
 [Registering what a session follows](#registering-what-a-session-follows)
 says, and an advisory as
-[Naming an advisory](advisories.md#naming-an-advisory) says.
+[GitHub security advisories](advisories.md#github-security-advisories) says.
 The daemon answers at once, then asks each thread's host about it, one
 thread at a time, and binds it, as a subscriber and automatically, only
 when all of these hold:
@@ -283,8 +290,8 @@ from a tool's result `inferred at creation`. It marks a pull request the
 session created with `gh pr create`, bound from the transcripts (above),
 `inferred from the transcript`, a pull request you committed to (below)
 `inferred from commits`, a backport (below) `inferred as a backport`, and
-one made from a private fork `inferred from a private fork`, which this
-release keeps when it reads one but never makes. It marks one `inferred`
+a security advisory bound from its private fork (below)
+`inferred from a private fork`. It marks one `inferred`
 alone when the way that made it was not recorded, or is one this release has
 no word for, as a later release's daemon may report. A session's binding
 that a backport is later recorded on keeps its mark, and a watcher's binding
@@ -300,9 +307,10 @@ read that fails is tried again after 1, 2, 4 and 8 rounds, then not until
 the daemon restarts. A round makes at most 20 reads, shared in turn among
 the sessions, and none below `budget-floor`; one session's pull requests
 take at most four times `max-inferred-per-session` reads a run. A session is
-given at most `max-inferred-per-session` inferred bindings (backports do not
-count); at that cap it is given no more, and a pull request it is the most
-recent claimant of is not offered to another session; inferred bindings made
+given at most `max-inferred-per-session` inferred bindings (backports and
+advisories bound from their private forks do not count); at that cap it is
+given no more, and a pull request it is the most recent claimant of is not
+offered to another session; inferred bindings made
 at creation count toward that cap. `infer: false` turns inference off, at
 creation as well.
 
@@ -469,9 +477,15 @@ that fails is made again the next round. Each request returns at most 100
 pull requests, so a round reads at most 500; open Mergify pull requests
 beyond what a round reads may not be found.
 
-A round of inference makes at most 27 requests: 20 reads, shared by the
+When the daemon reads github.com, inference also binds a security advisory
+to the sessions subscribed to a pull request in its private fork, as
+[Binding from the private fork](advisories.md#binding-from-the-private-fork)
+says.
+
+A round of inference makes at most 37 requests: 20 reads, shared by the
 pull requests sessions created and the originals of assigned backports, two
-reads of linked pull requests' commits, and five search requests. None is
+reads of linked pull requests' commits, five search requests, and five reads
+of security advisories from their private forks, two requests each. None is
 made below `budget-floor`.
 
 A JSON release ([The state files](daemon.md#the-state-files) says which they are,

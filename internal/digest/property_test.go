@@ -88,6 +88,7 @@ var gitHubVocabulary = vocabulary{
 	level: pState, change: `(Closed|Merged|Reopened|Returned to triage|Moved to draft|Published|Withdrawn)`,
 	decision: pDec, lead: `Review`, verdict: `: ` + pReview,
 	part: `(pull request|issue|security advisory|thread) you (opened|did not open)|pull request you committed to|` +
+		`security advisory; its private fork held a pull request this session subscribed to|` +
 		`backport of your pull request #[1-9][0-9]*|` +
 		`backport of pull request #[1-9][0-9]*, (which you committed to|assigned to you)`,
 	link:     `https://` + pHost + `/` + pRepo + `/((pull|issues)/[1-9][0-9]*|security/advisories/` + pGHSA + `)`,
@@ -207,6 +208,11 @@ func vocabularyOf(decl forge.Declaration, web string) vocabulary {
 		}
 	}
 	parts := []string{alt(kinds...) + ` you (opened|did not open)`, alt(kinds...) + ` you committed to`}
+	for _, k := range decl.Kinds {
+		for _, b := range k.Bases {
+			parts = append(parts, regexp.QuoteMeta(k.Noun+"; "+b.Part))
+		}
+	}
 	if dw := decl.Derived; dw != nil {
 		for _, ph := range []forge.Phrase{dw.Opened, dw.Committed, dw.Assigned} {
 			part := regexp.QuoteMeta(ph.Before) + ` ` + sigil + `[1-9][0-9]*`
@@ -601,6 +607,22 @@ var _ = Describe("Build with hostile input", func() {
 			opening, closing, ok := digest.Tokens(d.Text)
 			Expect([]any{opening, closing, ok}).To(Equal([]any{d.Token, d.Token, true}), "iteration %d", iteration)
 		}
+	})
+
+	It("holds, in the header parts a declaration's words build and in GitHub's grammar, each basis its kinds list", func() {
+		built := regexp.MustCompile(`^(` + vocabularyOf(github.Declaration(), gitHubWeb("github.com")).part + `)$`)
+		e := randEntry(r)
+		e.Binding.Thread = forge.ThreadRef{Host: "github.com", Repo: "octo/demo", Space: github.AdvisorySpace, Ident: madeUpGHSAs[0]}
+		e.Binding.Kind, e.Binding.Role, e.Binding.Basis, e.Binding.BackportOf = forge.Advisory, registry.Subscriber, "fork", 0
+		e.Binding.Muted, e.Unbound = false, false
+
+		d := digest.Build([]digest.Entry{e}, randAuthors(), "TOKEN", options())
+
+		const part = "security advisory; its private fork held a pull request this session subscribed to"
+		line := "octo/demo#" + madeUpGHSAs[0] + " (" + part + ")"
+		Expect(strings.Split(d.Text, "\n")).To(ContainElement(line))
+		Expect(matchesAny(linePatterns, line)).To(BeTrue(), "GitHub's grammar holds %q", line)
+		Expect(built.MatchString(part)).To(BeTrue(), "the parts built from GitHub's declaration hold %q", part)
 	})
 
 	It("emits only template lines in GitLab's words, its caps on logins and paths and its issues among them", func() {
