@@ -26,6 +26,18 @@ func expectNoHostileWord(logs string) {
 	}
 }
 
+// legitimateIDs is an entry for each form of session id a legitimate caller
+// sends.
+func legitimateIDs() []TableEntry {
+	return []TableEntry{
+		Entry("a Claude Code session's id, which the daemon has not seen", "8f3c2a1e-5b7d-4e9f-a0c1-2d3e4f5a6b7c"),
+		Entry("an id in upper case", "8F3C2A1E-5B7D-4E9F-A0C1-2D3E4F5A6B7C"),
+		Entry("a short id, as specs and scripts use", "sess-1"),
+		Entry("an id with a dot and an underscore", "agent_1.2"),
+		Entry("an id of 128 characters", strings.Repeat("a", 128)),
+	}
+}
+
 var _ = Describe("names a hook or a control request sends, in the daemon's log", func() {
 	var w *watched
 
@@ -60,18 +72,40 @@ var _ = Describe("names a hook or a control request sends, in the daemon's log",
 		Expect(w.store.Bindings()).To(ConsistOf(HaveField("Session", sidA)))
 	})
 
+	It("refuses an assign from a session id no Claude Code session has, and moves nothing", func(ctx SpecContext) {
+		body := toyThreadBody(1, sidB)
+		body.From = hostileWord
+
+		resp := w.d.Handle(ctx, request(control.OpAssignFrom, "", body))
+
+		Expect(resp).To(Equal(control.Response{Outcome: daemon.OutcomeInvalid}))
+		expectNoHostileWord(w.logs.String())
+		Expect(w.store.Bindings()).To(ConsistOf(HaveField("Session", sidA)))
+	})
+
 	DescribeTable("takes every id a legitimate caller sends",
 		func(ctx SpecContext, id string) {
 			resp := w.d.Handle(ctx, request(control.OpAssign, "", toyThreadBody(1, id)))
 
 			Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
-			Expect(w.store.Bindings()).To(ConsistOf(SatisfyAll(HaveField("Session", id), HaveField("Role", registry.Owner))))
+			Expect(w.store.Bindings()).To(ConsistOf(SatisfyAll(HaveField("Session", id), HaveField("Role", registry.Subscriber))))
 		},
-		Entry("a Claude Code session's id, which the daemon has not seen", "8f3c2a1e-5b7d-4e9f-a0c1-2d3e4f5a6b7c"),
-		Entry("an id in upper case", "8F3C2A1E-5B7D-4E9F-A0C1-2D3E4F5A6B7C"),
-		Entry("a short id, as specs and scripts use", "sess-1"),
-		Entry("an id with a dot and an underscore", "agent_1.2"),
-		Entry("an id of 128 characters", strings.Repeat("a", 128)),
+		legitimateIDs(),
+	)
+
+	DescribeTable("takes every id a legitimate caller sends as the session to move from",
+		func(ctx SpecContext, id string) {
+			w.bindToy(id, 1, func(b *registry.Binding) { b.Role = registry.Watcher })
+			body := toyThreadBody(1, sidB)
+			body.From = id
+
+			resp := w.d.Handle(ctx, request(control.OpAssignFrom, "", body))
+
+			Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
+			Expect(w.store.Bindings()).To(ConsistOf(HaveField("Session", sidA),
+				SatisfyAll(HaveField("Session", sidB), HaveField("Role", registry.Watcher))))
+		},
+		legitimateIDs(),
 	)
 
 	It("takes a status or a monitor that names a session by the start of its id", func(ctx SpecContext) {

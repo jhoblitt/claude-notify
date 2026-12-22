@@ -58,10 +58,10 @@ var _ = Describe("member lookups", func() {
 		return h.now
 	}
 
-	// bindOn binds s1 as owner of toy proposal n on path on host, read
+	// bindOn binds s1 as subscriber to toy proposal n on path on host, read
 	// through r, the account's when own, with no items and its check arrived.
 	bindOn := func(r *toy.Reader, host, path string, n int, own bool) {
-		b := toyOwner(s1, n)
+		b := toySubscriber(s1, n)
 		b.Thread.Host, b.Thread.Repo, b.Own = host, path, own
 		h.mu.Lock()
 		h.bindings = append(h.bindings, b)
@@ -643,7 +643,7 @@ var _ = Describe("member lookups", func() {
 		plain, pr := toyAt(toyHost)
 		h.extra = []daemon.Host{plain}
 		h.rebuild()
-		h.bind(s1, 1, registry.Owner)
+		h.bind(s1, 1, registry.Subscriber)
 		bindOn(pr, toyHost, "octo/repo", 1, true)
 		h.cycle(ctx)
 

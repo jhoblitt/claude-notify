@@ -10,8 +10,8 @@ import (
 )
 
 // Memory returns what the policy learned that a restart keeps: each
-// session's and each thread's wakes, each thread's last exempt wake, and
-// the push access it remembers.
+// session's wakes, its wakes and last exempt wake on each thread, and the
+// push access it remembers.
 func (p *Policy) Memory() registry.PolicyMemory {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -23,8 +23,8 @@ func (p *Policy) Memory() registry.PolicyMemory {
 		}
 		out.Wakes.Sessions = put(out.Wakes.Sessions, id, kept)
 	}
-	for t, ts := range p.threads {
-		out.Wakes.Threads = put(out.Wakes.Threads, t, slices.Clone(ts))
+	for k, ts := range p.threads {
+		out.Wakes.Threads = put(out.Wakes.Threads, k, slices.Clone(ts))
 	}
 	if len(p.exempt) > 0 {
 		out.Wakes.Exempt = maps.Clone(p.exempt)
@@ -39,10 +39,10 @@ func (p *Policy) Memory() registry.PolicyMemory {
 // what Expire would keep at now and nothing after now: wakes within their
 // budget windows, exemptions within Budgets.ExemptWindow, and push access
 // within Access.Remember of its host, keyed as RememberPush keys it. It
-// drops the wakes and exemptions of a thread bound does not accept, and the
-// push access of a host the policy does not have or that declares no
-// forge.Access.
-func (p *Policy) Restore(m registry.PolicyMemory, now time.Time, bound func(forge.ThreadRef) bool) {
+// drops a session's wakes and exemption on a thread when bound does not
+// accept the session and thread, and the push access of a host the policy
+// does not have or that declares no forge.Access.
+func (p *Policy) Restore(m registry.PolicyMemory, now time.Time, bound func(session string, t forge.ThreadRef) bool) {
 	within := func(at time.Time, window time.Duration) bool { return !at.After(now) && now.Sub(at) < window }
 	sessions := map[string][]wake{}
 	for id, ws := range m.Wakes.Sessions {
@@ -52,18 +52,21 @@ func (p *Policy) Restore(m registry.PolicyMemory, now time.Time, bound func(forg
 			}
 		}
 	}
-	threads := map[forge.ThreadRef][]time.Time{}
-	for t, ts := range m.Wakes.Threads {
+	threads := map[registry.WakeKey][]time.Time{}
+	for k, ts := range m.Wakes.Threads {
+		if !bound(k.Session, k.Thread) {
+			continue
+		}
 		for _, at := range ts {
-			if bound(t) && within(at, time.Hour) {
-				threads[t] = append(threads[t], at)
+			if within(at, time.Hour) {
+				threads[k] = append(threads[k], at)
 			}
 		}
 	}
-	exempt := map[forge.ThreadRef]time.Time{}
-	for t, at := range m.Wakes.Exempt {
-		if bound(t) && within(at, p.budgets.ExemptWindow) {
-			exempt[t] = at
+	exempt := map[registry.WakeKey]time.Time{}
+	for k, at := range m.Wakes.Exempt {
+		if bound(k.Session, k.Thread) && within(at, p.budgets.ExemptWindow) {
+			exempt[k] = at
 		}
 	}
 	pushes := map[pushKey]time.Time{}

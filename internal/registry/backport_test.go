@@ -16,7 +16,7 @@ var _ = Describe("a backport record", func() {
 	var dir string
 
 	backport := func() registry.Binding {
-		b := binding("s1", 2, registry.Owner)
+		b := binding("s1", 2, registry.Subscriber)
 		b.NodeID, b.Own, b.BackportOf = "PR_backport", false, 19026
 		return b
 	}
@@ -42,18 +42,18 @@ var _ = Describe("a backport record", func() {
 		s, rec := openRec(dir)
 
 		Expect(rec).To(Equal(registry.Recovery{Migrated: true, StateReset: true}), "the directory held no state.json")
-		owner := binding("s1", 1, registry.Owner)
-		owner.Explicit = true
+		subscriber := binding("s1", 1, registry.Subscriber)
+		subscriber.Origin = registry.OriginCommand
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
-		Expect(s.Bindings()).To(Equal([]registry.Binding{owner, watcher}))
+		Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
 	})
 
 	DescribeTable("makes a stored file fail to open, naming the binding's line and what it breaks, "+
 		"and leaving the file and its backup as they were",
 		func(from, to, reason string) {
 			s := open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.Bind(backport())).To(Succeed())
 			path := filepath.Join(dir, "bindings.yaml")
 			bak := readFile(path + ".bak")
@@ -65,7 +65,7 @@ var _ = Describe("a backport record", func() {
 			release()
 			_, _, err := registry.Open(dir)
 
-			Expect(err).To(MatchError(path + " does not load: line 17: " + reason +
+			Expect(err).To(MatchError(path + " does not load: line 16: " + reason +
 				"; fix that line, or copy bindings.yaml.bak over the file"))
 			Expect(readFile(path)).To(Equal(edited))
 			Expect(readFile(path + ".bak")).To(Equal(bak))
@@ -76,8 +76,8 @@ var _ = Describe("a backport record", func() {
 			"backport_of is outside the thread-number range"),
 		Entry("when it is set on an issue", "kind: 1\n    own: false", "kind: 2\n    own: false",
 			"backport_of is set on a thread that is not a change"),
-		Entry("when it is set on a watcher binding", "role: owner\n    explicit: false\n    muted: false\n    backport_of",
-			"role: watcher\n    explicit: false\n    muted: false\n    backport_of",
+		Entry("when it is set on a watcher binding", "role: subscriber\n    muted: false\n    backport_of",
+			"role: watcher\n    muted: false\n    backport_of",
 			"backport_of is set on a watcher binding"),
 	)
 

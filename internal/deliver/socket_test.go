@@ -302,7 +302,7 @@ var _ = Describe("socket digests", func() {
 			return forge.ThreadRef{Host: "toy.test", Repo: "fleet/east/harbor", Space: space, Number: 5}
 		}
 		for _, space := range []string{"issue", "change"} {
-			b := ownerBinding(s1, 0)
+			b := subscriberBinding(s1, 0)
 			b.Thread, b.NodeID = toy(space), "N_"+space
 			Expect(h.reg.Bind(b)).To(Succeed())
 		}
@@ -321,7 +321,7 @@ var _ = Describe("socket digests", func() {
 	})
 
 	It("commits one wake for a digest that wakes three threads", func() {
-		Expect(h.reg.Bind(ownerBinding(s1, 3))).To(Succeed())
+		Expect(h.reg.Bind(subscriberBinding(s1, 3))).To(Succeed())
 		h.offer(s1, wake(state(1, "CLOSED")), wake(state(2, "CLOSED")), wake(state(3, "CLOSED")))
 
 		h.flush()
@@ -413,7 +413,7 @@ var _ = Describe("socket digests", func() {
 			Kind: differ.LabelsAdded, Thread: ref(2), Actor: alice,
 			Names: []string{strings.Repeat("a", 50), strings.Repeat("b", 50), strings.Repeat("c", 50)},
 		})
-		alone := digest.Build([]digest.Entry{{Binding: ownerBinding(s1, 2), Facts: []differ.Fact{big.Fact}, Trusted: true}},
+		alone := digest.Build([]digest.Entry{{Binding: subscriberBinding(s1, 2), Facts: []differ.Fact{big.Fact}, Trusted: true}},
 			h.authors, strings.Repeat("A", 26), digest.Options{AsOf: t0})
 		h.opts.MaxChars = len(alone.Text) + len("More activity is waiting for a later report.\n") + 10
 		h.start()
@@ -628,7 +628,7 @@ var _ = Describe("socket digests", func() {
 
 	Describe("the data's time across hosts", func() {
 		BeforeEach(func() {
-			b := ownerBinding(s1, 0)
+			b := subscriberBinding(s1, 0)
 			b.Thread, b.NodeID = toyThread(), "N_toy"
 			Expect(h.reg.Bind(b)).To(Succeed())
 		})
@@ -713,8 +713,8 @@ var _ = Describe("socket digests", func() {
 			Kind: differ.LabelsAdded, Thread: ref(9), Actor: alice,
 			Names: []string{strings.Repeat("a", 50), strings.Repeat("b", 50), strings.Repeat("c", 50)},
 		}
-		Expect(h.reg.Bind(ownerBinding(s1, 9))).To(Succeed())
-		alone := digest.Build([]digest.Entry{{Binding: ownerBinding(s1, 9), Facts: []differ.Fact{big}, Trusted: true}},
+		Expect(h.reg.Bind(subscriberBinding(s1, 9))).To(Succeed())
+		alone := digest.Build([]digest.Entry{{Binding: subscriberBinding(s1, 9), Facts: []differ.Fact{big}, Trusted: true}},
 			h.authors, strings.Repeat("A", 26), digest.Options{AsOf: t0})
 		h.opts.MaxChars = len(alone.Text) + len("More activity is waiting for a later report.\n") + 10
 		h.start()

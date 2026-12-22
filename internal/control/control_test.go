@@ -142,7 +142,7 @@ var _ = Describe("control socket", func() {
 		serving(path, handler)
 		ops := []string{
 			control.OpHook, control.OpBind, control.OpWatch, control.OpUnbind,
-			control.OpMute, control.OpUnmute, control.OpAssign, control.OpStatus,
+			control.OpMute, control.OpUnmute, control.OpAssign, control.OpAssignFrom, control.OpStatus,
 		}
 		for _, op := range ops {
 			resp, err := control.Call(ctx, path, control.Request{Op: op})

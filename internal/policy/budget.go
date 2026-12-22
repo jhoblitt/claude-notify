@@ -6,6 +6,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
 const day = 24 * time.Hour
@@ -25,15 +26,16 @@ type ThreadWake struct {
 }
 
 // CheckWake reports whether a wake for f on thread t may go to session at
-// now, by the thread's budget and the session's. It records nothing. The
-// first StateChanged fact per thread in any Budgets.ExemptWindow is exempt
-// from the hourly budgets, not from the daily one. Thread budgets are
-// keyed by t as given, so pass the binding's own Thread: the same thread
-// spelled differently has a budget of its own.
+// now, by the session's budget on the thread and its own. It records
+// nothing. The session's first StateChanged fact per thread in any
+// Budgets.ExemptWindow is exempt from the hourly budgets, not from the
+// daily one. Thread budgets are keyed by t as given, so pass the binding's
+// own Thread: the same thread spelled differently has a budget of its own.
 func (p *Policy) CheckWake(session string, t forge.ThreadRef, f differ.Fact, now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	bs := p.budgets
+	key := registry.WakeKey{Thread: t, Session: session}
 	daily, hourly := 0, 0
 	for _, w := range p.sessions[session] {
 		if now.Sub(w.at) < day {
@@ -46,11 +48,11 @@ func (p *Policy) CheckWake(session string, t forge.ThreadRef, f differ.Fact, now
 	switch {
 	case daily >= bs.SessionPerDay:
 		return false
-	case p.exemptOpen(t, f, now):
+	case p.exemptOpen(key, f, now):
 		return true
 	}
 	threadHourly := 0
-	for _, at := range p.threads[t] {
+	for _, at := range p.threads[key] {
 		if now.Sub(at) < time.Hour {
 			threadHourly++
 		}
@@ -60,10 +62,11 @@ func (p *Policy) CheckWake(session string, t forge.ThreadRef, f differ.Fact, now
 
 // CommitWake records one digest that went to session at now carrying
 // wakes, the threads whose check allowed them: one wake against the
-// session's budgets and one against each thread. A thread whose fact is
-// exempt uses its exemption instead of its hourly budget; the session's
-// wake is exempt from the hourly budgets only when every thread's was.
-// With no wakes it records nothing. now must not run backwards.
+// session's own budgets and one against its budget on each thread. A
+// thread whose fact is exempt uses the session's exemption on it instead
+// of its hourly budget; the session's wake is exempt from the hourly
+// budgets only when every thread's was. With no wakes it records nothing.
+// now must not run backwards.
 func (p *Policy) CommitWake(session string, wakes []ThreadWake, now time.Time) {
 	if len(wakes) == 0 {
 		return
@@ -72,25 +75,58 @@ func (p *Policy) CommitWake(session string, wakes []ThreadWake, now time.Time) {
 	defer p.mu.Unlock()
 	allExempt := true
 	for i := range wakes {
-		t := wakes[i].Thread
-		if p.exemptOpen(t, wakes[i].Fact, now) {
-			p.exempt[t] = now
+		k := registry.WakeKey{Thread: wakes[i].Thread, Session: session}
+		if p.exemptOpen(k, wakes[i].Fact, now) {
+			p.exempt[k] = now
 			continue
 		}
 		allExempt = false
-		p.threads[t] = append(recent(p.threads[t], now, time.Hour), now)
+		p.threads[k] = append(recent(p.threads[k], now, time.Hour), now)
 	}
 	p.sessions[session] = append(recentWakes(p.sessions[session], now, day), wake{at: now, exempt: allExempt})
 }
 
-// exemptOpen reports whether f on t may use t's exemption at now. p.mu
-// must be held.
-func (p *Policy) exemptOpen(t forge.ThreadRef, f differ.Fact, now time.Time) bool {
+// exemptOpen reports whether f may use k's exemption at now. p.mu must be
+// held.
+func (p *Policy) exemptOpen(k registry.WakeKey, f differ.Fact, now time.Time) bool {
 	if f.Kind != differ.StateChanged {
 		return false
 	}
-	last, used := p.exempt[t]
+	last, used := p.exempt[k]
 	return !used || now.Sub(last) >= p.budgets.ExemptWindow
+}
+
+// MoveWakes moves the wakes and exemptions session from has on thread t,
+// or on every thread when t is nil, to session to, joining them with to's
+// own: the times of both in order, and the later exemption. The sessions'
+// own wakes stay where they are.
+func (p *Policy) MoveWakes(from, to string, t *forge.ThreadRef) {
+	if from == to {
+		return
+	}
+	moves := func(k registry.WakeKey) bool { return k.Session == from && (t == nil || k.Thread == *t) }
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for k, ts := range p.threads {
+		if !moves(k) {
+			continue
+		}
+		delete(p.threads, k)
+		k.Session = to
+		joined := slices.Concat(p.threads[k], ts)
+		slices.SortStableFunc(joined, time.Time.Compare)
+		p.threads[k] = joined
+	}
+	for k, at := range p.exempt {
+		if !moves(k) {
+			continue
+		}
+		delete(p.exempt, k)
+		k.Session = to
+		if was, ok := p.exempt[k]; !ok || at.After(was) {
+			p.exempt[k] = at
+		}
+	}
 }
 
 // expireBudgets drops what no budget window covers any longer. p.mu must

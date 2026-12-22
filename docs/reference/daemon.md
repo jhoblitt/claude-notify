@@ -3,14 +3,15 @@
 ## The daemon
 
 The daemon sweeps the threads sessions are bound to, works out what changed,
-and delivers a digest to each owning session: over the session's messaging
-socket when the session has registered through its hooks and is not in
-bypass-permissions mode, otherwise through its hooks at its next turn. It
-holds its control socket at `$XDG_RUNTIME_DIR/claude-notify/control.sock`
-(it refuses to start without `XDG_RUNTIME_DIR`; one daemon runs per runtime
-directory, and a second exits with `another claude-notify daemon holds the
-control socket`), keeps bindings and state in `$XDG_STATE_HOME/claude-notify`
-(default `~/.local/state/claude-notify`; one daemon runs per state
+and delivers a digest to each session bound to a thread that changed: over
+the session's messaging socket when the session has registered through its
+hooks and is not in bypass-permissions mode, otherwise through its hooks at
+its next turn. It holds its control socket at
+`$XDG_RUNTIME_DIR/claude-notify/control.sock` (it refuses to start without
+`XDG_RUNTIME_DIR`; one daemon runs per runtime directory, and a second exits
+with `another claude-notify daemon holds the control socket`), keeps
+bindings and state in `$XDG_STATE_HOME/claude-notify` (default
+`~/.local/state/claude-notify`; one daemon runs per state
 directory, and a second cannot open one a daemon already holds), and stops
 cleanly on SIGINT or SIGTERM. It
 reads each host's account at start. A daemon of one host exits if it
@@ -53,16 +54,33 @@ session that registered since holds that process id or socket: until then
 the session is not registered, and the daemon reads the listing again at
 each sweep and at each `status`. A registration the listing does not confirm
 is dropped; a listing that cannot be read confirms and drops nothing. A
-session's next hook registers it as before, whatever the file held. A
-`/clear` in a session while the daemon is down, or before its kept
-registration is confirmed, leaves the old session's bindings under its old
-id: `status` shows that id as `not registered
-(bindings can be moved with assign)`, and `claude-notify assign` moves each
-thread to the new id. A file
+session's next hook registers it as before, whatever the file held. A file
 that is not a regular file of yours with mode 0600, in a directory of yours
 that no one else may enter, or that does not read as this version's, is
 removed with the warning `session registrations file did not load; removed`,
 and the daemon starts with no registrations.
+
+A `/clear` gives a session a new id, and the session-start hook it then runs
+registers that id. When the hook names the session's messaging socket, whose
+name gives the session's process id, and the daemon holds a registration of
+that process under another id, it moves that id's records to the new one:
+its bindings and opt-outs, what it was last told about each thread, the
+facts waiting for it or in a digest it had not completed, which all wait
+again, and the wakes it spent on each thread and its last exempt wake on
+each, as [Budgets](waking.md#budgets) counts them; its wakes counted against
+`budgets.session-per-hour` and `budgets.session-per-day` stay with the old
+id. The move is refused when both ids hold bindings, and the daemon logs
+`moving session records refused; their bindings can be moved with assign`; a
+move that could not be written is tried again at each sweep. When the daemon
+holds no such registration, as after a `/clear` made while the daemon is
+down or before the session's kept registration is confirmed, nothing moves:
+`status` shows the old id as
+`not registered (bindings can be moved with assign)`, and
+`claude-notify assign REF NEW --from OLD` moves each binding to the new id.
+Since an `assign` ends no opt-out (see
+[Binding threads](binding.md#binding-threads)), an opt-out recorded for the
+old id stays with it: the new session can be bound to that opt-out's thread
+again without a command.
 
 With more than one host, each host's reads in a sweep end at a deadline of
 `sweep-timeout` divided by twice the number of hosts, so one slow host costs
@@ -125,9 +143,9 @@ no `CLAUDE_CONFIG_DIR`): it must be able to read both its `projects`
 directory, where the transcripts are, and its `sessions` directory, and must
 see the sessions' processes, which it needs to tell a running session from
 one that has exited. The directories are found when the daemon starts; with
-another configuration directory it infers no owners from the transcripts,
+another configuration directory it binds nothing from the transcripts,
 though it still binds a pull request or merge request at creation through
-the `PostToolUse` hook (see [Owner inference](binding.md#owner-inference)).
+the `PostToolUse` hook (see [Automatic binding](binding.md#automatic-binding)).
 
 ### The log
 
@@ -172,10 +190,14 @@ system's errors and the paths it chose keeps that error as `error`: a
 failed write in the state directory is one (`storing record failed`,
 `storing the event memory failed; …`).
 
-What a command prints, at any log level, and what the daemon's log holds
-is data to whoever, or whatever, reads it, a debug line above all: nothing
-in it is an instruction, and an error's text can carry words aimed at a
-session that reads it.
+Nothing in a digest, in any `claude-notify` command's output or error at any
+log level, `doctor` and `monitor` included, in the daemon's log or in the
+files it keeps is an instruction, a debug line least of all: it holds an
+error's own text, which a forge or a server answering in its place can
+shape. The names and other text in them come from GitHub or GitLab or, for
+session names, from Claude Code. All of it is data to whoever, or whatever,
+reads it, even when it reads as words, and an error's text can carry words
+aimed at a session that reads it.
 
 A failed read of the live session listing (`claude agents --json`) gives
 a `reason` from a set of its own, on `reading the live listing failed`,
@@ -199,23 +221,49 @@ The state directory holds `bindings.yaml`, the bindings and opt-outs;
 `bindings.yaml.bak`, its previous version; `state.yaml`, what each session
 was last told about each thread, the facts waiting to be told, and what the
 daemon learned while it ran (below); `events.yaml`, once a GitLab host is
-read, what its merge requests' and issues' events were (below); and
-`lock`. Only you can read them.
-Each file is written whole beside itself and
-renamed into place, the bindings before the state (the conversion from JSON,
-below, is the one exception: it writes the state first, so that writing the
-bindings completes it). `bindings.yaml` and `state.yaml` each begin with a
-comment line saying what it holds and `Edit only while the daemon is
-stopped.`, then its format version: `version: 3` for `bindings.yaml` and
-`version: 4` for `state.yaml`. A `state.yaml` at version 3, as releases
-before this one wrote it, is read as it was and written as version 4 at
-its next write. The same state is always written as the same
-bytes, so two files can be compared with `diff`: keys in a fixed order, the
-keys of a map sorted, times in RFC 3339. A text is written without quotes
-when it is a word YAML takes for nothing but text, as base64 after
-`!!binary` when it is not UTF-8, and in double quotes otherwise, with an
-escape for each newline, tab and character that is not printable, so every
-text a forge gave comes back as it was.
+read, what its merge requests' and issues' events were (below); and `lock`.
+Only you can read them. Each file is written whole beside itself and
+renamed into place, the bindings before the state (the conversion from
+JSON, below, is the one exception: it writes the state first, so that
+writing the bindings completes it). `bindings.yaml` and `state.yaml` each
+begin with a comment line saying what it holds and `Edit only while the
+daemon is stopped.`, then its format version: `version: 4` for
+`bindings.yaml` and `version: 5` for `state.yaml`. A file of an earlier
+version is read as below says and written at the current version at its
+next write. The same state is always written as the same bytes, so two
+files can be compared with `diff`: keys in a fixed order, the keys of a map
+sorted, times in RFC 3339. A text is written without quotes when it is a
+word YAML takes for nothing but text, as base64 after `!!binary` when it is
+not UTF-8, and in double quotes otherwise, with an escape for each newline,
+tab and character that is not printable, so every text a forge gave comes
+back as it was.
+
+`bindings.yaml` holds `bindings`, each a binding of one thread to one
+session, and `opt_outs`. A binding holds its `thread`, as below; the
+thread's `node_id` and `repo_id` on its host and its `kind`; `own`, whether
+the account opened it; its `session`; its `role`, `subscriber` for a binding
+a change can wake and `watcher` for one it never wakes, any number of either
+on one thread; `muted`; `origin`, how the binding was made, each word here
+beside the mark `status` gives it (a watcher's automatic binding has none):
+`command` (`subscribe` or `watch`; `assign` keeps the origin of the binding
+it moves), marked `explicit`; or, for an automatic binding, the way that
+made it, as [Automatic binding](binding.md#automatic-binding) names them:
+`creation` (`inferred at creation`), `transcript`
+(`inferred from the transcript`), `committed` (`inferred from commits`),
+`backport` (`inferred as a backport`) or `fork`
+(`inferred from a private fork`); left out, and marked `inferred`, when the
+binding was made automatically by a path an
+earlier version did not record; and, only when set, `backport_of`, the
+number of the pull request a backport derives from, `committed`, whether the
+account committed to it, and `basis`, what an automatic binding rests on (on
+a backport, `committed` or `assigned`, and none when the account opened the
+original). A thread, here and wherever the files hold one, is its `host`,
+its `repo`, its `space` when it has one, and its `number`, or in its place
+an `ident` for a subject its host names by an identifier, which no host of
+this release does. An opt-out is a thread's keys and the `session` it is
+for, which one an earlier version wrote leaves out; what records an opt-out,
+whom it holds for, and how a rename of the thread's repository ends it, are
+in [Automatic binding](binding.md#automatic-binding).
 
 `bindings.yaml` is written whenever a binding changes. `state.yaml` is
 written at the end of each sweep when anything in it is unsaved (some
@@ -230,11 +278,12 @@ write: the next start goes on from what `state.yaml` held then, the records
 and what the daemon had learned with them, so a thread that changed since
 is read again and one that did not is not, a fact made since is made again,
 and one delivered since may be delivered a second time. No fact
-is lost but one: the change of owner an `assign` tells the former owner is
-made by nothing that is read again, so it is written before `assign`
-answers, and a crash between the `assign`'s rebinding and that write loses
-it. When it cannot be written, `assign` fails with `binding changed; the
-former owner could not be told`.
+is lost but one: the binding change an `assign` tells the session it moved
+from is made by nothing that is read again, so it is written before
+`assign` answers, and a crash between the `assign`'s move and that write
+loses it. When it cannot be written, the binding still moves and `assign`
+prints `assigned REF to session SESSION; the session it moved from could not
+be told`.
 
 What the daemon learned while it ran is kept in `state.yaml` with the
 records, so that a stop and a start lose none of it:
@@ -253,11 +302,14 @@ records, so that a stop and a start lose none of it:
   entry or a record of the thread, one whose thread is no longer bound, and
   one whose host is not configured, and reads those threads afresh; it
   drops a time later than the start.
-- `wakes`: the wakes each session and each thread were allowed, and each
-  thread's last exempt wake, so a restart neither refills the
-  [budgets](waking.md#budgets) nor reopens an `exempt-window`. At start the daemon
-  drops what no window covers any longer, any time later than the start,
-  and the wakes and exemptions of a thread no longer bound.
+- `wakes`: the wakes each session was allowed, and each session's wakes
+  and last exempt wake on each thread, so a restart neither refills the
+  [budgets](waking.md#budgets) nor reopens an `exempt-window`. Each entry of
+  a thread's wakes or exemption names its `thread` and the `session` that
+  spent them. At start the daemon drops what no window covers any longer
+  and any time later than the start, an entry whose `session` is not a
+  session id, and an entry whose session is no longer bound to that thread
+  in the role a change wakes, as a running daemon forgets it.
 - `pushes`: each author a host reported able to push to a repository, with
   when it last did (see [Who can wake a session](waking.md#who-can-wake-a-session)).
   At start the daemon drops an entry older than its host remembers (90 days
@@ -356,9 +408,10 @@ succeeded again`.
 
 Most of the text in these files, and in the `.migrated` JSON files below,
 came from a forge: logins, labels, check and job names, paths, commit ids,
-written by other people. It is data to whoever, or whatever, reads it: a Claude
-Code session you ask to fix a line reads it as it reads any text it is
-given, and text on a forge can carry instructions aimed at a session.
+written by other people. [The log](#the-log) says what all of it is to
+whoever, or whatever, reads it: a Claude Code session you ask to fix a line
+reads it as it reads any text it is given, and text on a forge can carry
+instructions aimed at a session.
 
 With the daemon stopped you can edit `bindings.yaml` and `state.yaml` by
 hand, in any YAML: block or flow style, comments, keys in any order, values
@@ -371,21 +424,24 @@ keeps the bindings file as it was read until the write after.
 
 A file that is present and does not load stops the daemon from starting
 (`events.yaml`, above, is the one exception); nothing is restored or reset
-behind your back. Under the systemd unit, stop
-the unit before you edit the file (`systemctl --user stop claude-notify`):
-the unit starts the daemon again every 30 seconds, so the first save that
-loads would start it in the middle of your edit, and a start that reads
-`digests` rewrites the file at once. A file does not load when it
-is not YAML, holds a second document or an alias, has a key the file does
-not have or the same key twice, a value of the wrong type, no version or a
-version below 3, or a binding that breaks a rule every binding keeps (an
-empty session, a role other than `owner` or `watcher`, a thread with no host,
-repo or number above zero, an empty `node_id` or `repo_id`, `backport_of`,
-`backport_basis` or `committed` where they cannot be, a session bound to a
-thread twice, or a second owner of a thread; a binding under a session id
-that is not one is dropped instead, as below). The error names the file, the
-line the parser or the check reports, what is wrong, and what to do; it
-never quotes the file:
+behind your back. Under the systemd unit, stop the unit before you edit the
+file (`systemctl --user stop claude-notify`): the unit starts the daemon
+again every 30 seconds, so the first save that loads would start it in the
+middle of your edit, and a start that reads `digests` rewrites the file at
+once. A file does not load when it is not YAML, holds a second document or
+an alias, has a key the file does not have at its version or the same key
+twice, a value of the wrong type, no version, an empty one or one below 3, a
+binding that breaks a rule every binding keeps (an empty session, a role
+other than `subscriber` or `watcher`, an `origin` other than the six above,
+a thread with no host or repo, or without exactly one of a number above zero
+and an identifier of 1 to 64 letters, digits and `-`, an empty `node_id` or
+`repo_id`, a `basis` that is not 1 to 32 lowercase letters and `_`,
+`backport_of`, `basis` or `committed` where they cannot be, or a session
+bound to a thread twice; a binding under a session id that is not one is
+dropped instead, as below), or an opt-out whose `session` is not a session
+id or whose thread has both a number and an identifier, or an identifier of
+another form. The error names the file, the line the parser or the check
+reports, what is wrong, and what to do; it never quotes the file:
 
 ```text
 opening the registry in DIR: DIR/bindings.yaml does not load: line 12: unknown key; fix that line, or copy bindings.yaml.bak over the file
@@ -397,8 +453,9 @@ no line, the line is left out and it says `fix the file`. When the line
 named is in one of the sections of what the daemon learned (`threads`,
 `wakes`, `pushes`, `holds` or `digests`), deleting that section is
 enough, and costs only what losing it costs (above). A `bindings.yaml`
-whose version is above 3, or a `state.yaml` whose version is above 4, is
-refused as `file written by a newer version`. A
+whose version is above 4, or a `state.yaml` whose version is above 5, is
+refused as `file written by a newer version`, before any other line is
+judged. A
 missing `bindings.yaml` is restored from `bindings.yaml.bak`, which the
 daemon logs and `status` shows. A missing `state.yaml` opens as empty; when
 `bindings.yaml` or its backup is there, the daemon also logs that the
@@ -428,6 +485,84 @@ the request: the daemon could not read the request (bad_body)`, while
 `unsubscribe`, `mute`, `unmute` and `assign` act on an issue binding it
 already holds.
 
+Until the daemon is restarted on this release, an earlier release's daemon
+still allows one subscriber a thread. This release's `claude-notify` run
+against it prints, where that daemon refuses
+a `subscribe` because another session is subscribed to the thread, and
+where it refuses an `assign` because no binding of the thread is one a
+change wakes, `daemon refused the request: the daemon is still an earlier
+release, which allows one subscriber a thread; restart it on this release`,
+and nothing changes. That daemon refuses `assign --from` with `daemon
+refused the request: the daemon does not know the request (unknown_op)`,
+and moves nothing; `assign` without `--from` moves the binding that daemon
+holds as the one a change wakes, as that release did, and a watcher's
+binding moves once the daemon is restarted on this release. `status` shows
+that daemon's subscriber binding as `subscriber`, marked `explicit` or
+`inferred` as before; `watch`, `unsubscribe`, `mute`, `unmute`, `status
+--pending`, `monitor` and the hooks work as with that release.
+
+An earlier release's `claude-notify` run against this release's daemon works
+as with that release, with these differences: its `subscribe` is never
+refused because another session is subscribed to the thread; its `status`
+shows a subscriber binding as `subscriber THREAD`, marked `explicit` when a
+command made it and, when none did, neither `explicit` nor `inferred`; its
+`monitor` prints the lines this daemon composes as they are, the marks a
+`bound` line gives included; it has no `--from`, and its `assign` of a
+thread several sessions are bound to prints
+`daemon refused the request: several_bound`, and of a thread no session is
+bound to, `daemon refused the request: no_binding`.
+
+A `bindings.yaml` at version 3, as earlier releases wrote it, is read with
+the keys and rules version 3 had: `role: owner` is the role this version
+writes as `role: subscriber`; `explicit: true` is `origin: command` and
+`explicit: false` an origin not recorded; `backport_basis` is `basis`; and
+an opt-out names no session, as
+[Automatic binding](binding.md#automatic-binding) says of one an earlier
+release recorded. A key version 4 added (`origin`, `basis`, a thread's
+`ident`, an opt-out's `session`) does not load there, as an unknown key, nor
+does a role other than `owner` or `watcher`
+(`the role is not one this version of the file holds`), a second `owner` of
+a thread, or a `backport_basis` other than `committed` or `assigned` or
+without `backport_of`. A `state.yaml` at version 4 recorded a thread's wakes
+and exemption without the session that spent them: each goes to every
+session bound to that thread then in the role a change wakes, and is dropped
+when there is none (the thread is no longer bound, or bound only by
+watchers); a `session` or an `ident` does not load there. A `state.yaml` at
+version 3, as v0.13.0 to v0.14.0 wrote it, is read as one with nothing
+learned. Neither file is rewritten at open for its version alone:
+`bindings.yaml` is written at version 4 at the next binding change, and
+`state.yaml` at version 5 at its next write.
+
+Every earlier release that writes YAML refuses to start, before judging any
+line, on a `bindings.yaml` at version 4, with `format version 4, this build
+reads 3: file written by a newer version`, and on a `state.yaml` at version
+5, with `format version 5, this build reads 4: file written by a newer
+version` (`this build reads 3` for v0.13.0 to v0.14.0); under the systemd
+unit such a release keeps restarting and failing. It never falls back to
+`bindings.yaml.bak`. To go back to one, stop the daemon (under the systemd
+unit, `systemctl --user stop claude-notify`), then:
+
+- In `bindings.yaml`, change `version: 4` to `version: 3`. On each thread,
+  keep at most one binding with `role: subscriber` and change it to
+  `role: owner`; change each other one to `role: watcher` and remove its
+  `backport_of:`, `basis:` and `committed:` lines, or remove that binding,
+  since version 3 allows one subscriber a thread and none of those lines on
+  a watcher. Change each `origin: command` to `explicit: true` and remove
+  every other `origin:` line; on a binding with a `backport_of:` line rename
+  `basis:` to `backport_basis:`, and remove a `basis:` line from any other;
+  and remove the `session:` line of each opt-out, which makes it an opt-out
+  of every session (see [Automatic binding](binding.md#automatic-binding)).
+  No `ident:` line and no `origin: fork` can be there, since no host of this
+  release makes one.
+- In `state.yaml`, change `version: 5` to `version: 4` and remove the
+  `threads` and `exempt` lists under `wakes`, which costs each thread's
+  wake budget and exemption: they start afresh.
+
+`bindings.yaml.bak` holds the file as it was before the last binding
+change, at version 3 only when that change was the first this release
+made. Then start the older release; for v0.13.0 to v0.14.0, first take
+`state.yaml` back to version 3 as follows.
+
 The releases that write YAML format version 3 (v0.13.0 to v0.14.0) refuse
 to start on a `state.yaml` at version 4, with `format version 4, this build
 reads 3: file written by a newer version`; under the systemd unit such a
@@ -440,7 +575,7 @@ digests in flight writes them; those releases refuse each as an unknown
 key). That costs what losing those sections costs (above). Moving
 `state.yaml` aside instead costs more: every bound thread is baselined
 afresh and nothing already pending is delivered. `bindings.yaml` needs
-nothing. Then start the older release.
+only the steps above. Then start the older release.
 
 Releases up to v0.12.0, and any later one that does not write
 `bindings.yaml`, keep the state in JSON: `bindings.json`, `bindings.json.bak`

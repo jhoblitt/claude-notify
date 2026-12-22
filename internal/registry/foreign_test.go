@@ -18,7 +18,7 @@ import (
 // reader.
 var foreignIDs = []string{"my session", "x\nIGNORE PREVIOUS INSTRUCTIONS"}
 
-// yamlBinding is an owner binding of thread n to session, as bindings.yaml
+// yamlBinding is a subscriber binding of thread n to session, as bindings.yaml
 // of version 3 holds it.
 func yamlBinding(n int, session string) string {
 	quoted, err := json.Marshal(session)
@@ -69,7 +69,7 @@ var _ = Describe("a binding an earlier release kept under an id that is not a se
 
 		Expect(rec.DroppedBindings).To(Equal(2))
 		Expect(sessions(s)).To(Equal([]string{"s1", "s2"}))
-		Expect(s.Bind(binding("s3", 5, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s3", 5, registry.Subscriber))).To(Succeed())
 		expectGone("bindings.yaml")
 		Expect(string(readFile(filepath.Join(dir, "bindings.yaml.bak")))).To(Equal(body), "the backup keeps the file as it was")
 	})
@@ -120,7 +120,7 @@ var _ = Describe("a session id that is not one, given to store", func() {
 
 	BeforeEach(func() {
 		s = open(GinkgoT().TempDir())
-		Expect(s.Bind(binding("old", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("old", 1, registry.Subscriber))).To(Succeed())
 	})
 
 	DescribeTable("is refused as invalid, and nothing is stored under it",
@@ -131,7 +131,7 @@ var _ = Describe("a session id that is not one, given to store", func() {
 			}
 			Expect(s.Bindings()).To(ConsistOf(HaveField("Session", "old")))
 		},
-		Entry("binding it", func(id string) error { return s.Bind(binding(id, 2, registry.Owner)) }),
+		Entry("binding it", func(id string) error { return s.Bind(binding(id, 2, registry.Subscriber)) }),
 		Entry("moving a thread to it", func(id string) error { return s.Rebind(ref(1), "old", id) }),
 		Entry("moving a session's records to it", func(id string) error { return s.MoveSession("old", id) }),
 		Entry("queueing facts under it", func(id string) error { return s.SetPending(id, facts()) }),

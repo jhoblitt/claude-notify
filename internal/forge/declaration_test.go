@@ -455,7 +455,7 @@ var _ = DescribeTable("LinkPathOf",
 	Entry("undeclared in an undeclared space", toy.New().Declaration(), forge.ThreadKind(0), "elsewhere", "-/things"),
 )
 
-var _ = DescribeTable("HoldsChange reports whether a space numbers a kind owner inference binds",
+var _ = DescribeTable("HoldsChange reports whether a space numbers a kind automatic binding binds",
 	func(decl func() forge.Declaration, space string, want bool) {
 		d := decl()
 

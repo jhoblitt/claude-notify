@@ -17,7 +17,7 @@ var _ = Describe("State", func() {
 
 	BeforeEach(func() {
 		s = open(filepath.Join(GinkgoT().TempDir(), "state"))
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 	})
 
 	Describe("SetDelivered", func() {

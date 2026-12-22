@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/differ"
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 // The sections of state.yaml that hold what the daemon learned, from
@@ -52,14 +53,19 @@ type storedWake struct {
 	Exempt bool      `json:"exempt,omitzero"`
 }
 
+// storedThreadWakes and storedExemption are one session's wakes and last
+// exempt wake on one thread; a file of legacyKeys names no session, so an
+// entry is every session's on the thread.
 type storedThreadWakes struct {
-	Thread storedThread `json:"thread"`
-	At     []time.Time  `json:"at"`
+	Thread  storedThread `json:"thread"`
+	Session string       `json:"session" keys:"current"`
+	At      []time.Time  `json:"at"`
 }
 
 type storedExemption struct {
-	Thread storedThread `json:"thread"`
-	At     time.Time    `json:"at"`
+	Thread  storedThread `json:"thread"`
+	Session string       `json:"session" keys:"current"`
+	At      time.Time    `json:"at"`
 }
 
 type storedPush struct {
@@ -227,21 +233,25 @@ func storeWakes(w Wakes) storedWakes {
 		}
 		out.Sessions = setIn(out.Sessions, id, stored)
 	}
-	for t, ts := range w.Threads {
-		out.Threads = append(out.Threads, storedThreadWakes{Thread: storeThread(t), At: slices.Clone(ts)})
+	for k, ts := range w.Threads {
+		out.Threads = append(out.Threads, storedThreadWakes{Thread: storeThread(k.Thread), Session: k.Session, At: ts})
 	}
-	slices.SortFunc(out.Threads, func(a, b storedThreadWakes) int { return compareThreads(a.Thread, b.Thread) })
-	for t, at := range w.Exempt {
-		out.Exempt = append(out.Exempt, storedExemption{Thread: storeThread(t), At: at})
+	slices.SortFunc(out.Threads, func(a, b storedThreadWakes) int {
+		return cmp.Or(compareThreads(a.Thread, b.Thread), strings.Compare(a.Session, b.Session))
+	})
+	for k, at := range w.Exempt {
+		out.Exempt = append(out.Exempt, storedExemption{Thread: storeThread(k.Thread), Session: k.Session, At: at})
 	}
-	slices.SortFunc(out.Exempt, func(a, b storedExemption) int { return compareThreads(a.Thread, b.Thread) })
+	slices.SortFunc(out.Exempt, func(a, b storedExemption) int {
+		return cmp.Or(compareThreads(a.Thread, b.Thread), strings.Compare(a.Session, b.Session))
+	})
 	return out
 }
 
 func compareThreads(a, b storedThread) int {
 	return cmp.Or(
 		strings.Compare(a.Host, b.Host), strings.Compare(a.Repo, b.Repo), strings.Compare(a.Space, b.Space),
-		cmp.Compare(a.Number, b.Number),
+		cmp.Compare(a.Number, b.Number), strings.Compare(a.Ident, b.Ident),
 	)
 }
 
@@ -264,7 +274,7 @@ func (s *Store) useLearned(stored *storedState) bool {
 			s.memory[k] = st.memory()
 		}
 	}
-	s.policy = clonePolicyMemory(loadPolicyMemory(stored), func(time.Time) bool { return true })
+	s.policy = clonePolicyMemory(loadPolicyMemory(stored, s.bindings.Bindings), func(time.Time) bool { return true })
 	s.savedPushes = s.policy.Pushes
 	for _, h := range stored.Holds {
 		s.holds[h.Host] = normalTime(h.Until)
@@ -300,7 +310,7 @@ func (s *Store) boundNode(k memoryKey) bool {
 	return slices.ContainsFunc(s.bindings.Bindings, func(b Binding) bool { return nodeOf(&b) == k })
 }
 
-func loadPolicyMemory(stored *storedState) PolicyMemory {
+func loadPolicyMemory(stored *storedState, bindings []Binding) PolicyMemory {
 	var out PolicyMemory
 	for id, ws := range stored.Wakes.Sessions {
 		// An earlier release kept a budget under any id a request named.
@@ -311,14 +321,46 @@ func loadPolicyMemory(stored *storedState) PolicyMemory {
 			out.Wakes.Sessions = setIn(out.Wakes.Sessions, id, append(out.Wakes.Sessions[id], Wake(w)))
 		}
 	}
+	// In a file of legacyKeys a thread's entry names no session; it was the
+	// budget of the one session that could be woken for the thread, so it
+	// goes to each session bound to the thread in that role, and with none
+	// it is dropped, as the daemon drops an unbound thread's.
+	sessions := func(t forge.ThreadRef, id string) []string {
+		if id != "" || stateKeys(stored.Version) == currentKeys {
+			return []string{id}
+		}
+		var out []string
+		for i := range bindings {
+			if b := &bindings[i]; b.Role == Subscriber && b.Thread == t {
+				out = append(out, b.Session)
+			}
+		}
+		return out
+	}
 	for _, tw := range stored.Wakes.Threads {
 		t := tw.Thread.ref()
-		if len(tw.At) > 0 {
-			out.Wakes.Threads = setIn(out.Wakes.Threads, t, append(out.Wakes.Threads[t], tw.At...))
+		if len(tw.At) == 0 {
+			continue
+		}
+		for _, id := range sessions(t, tw.Session) {
+			if !validSessionID(id) {
+				continue
+			}
+			k := WakeKey{Thread: t, Session: id}
+			out.Wakes.Threads = setIn(out.Wakes.Threads, k, append(slices.Clone(out.Wakes.Threads[k]), tw.At...))
 		}
 	}
 	for _, e := range stored.Wakes.Exempt {
-		out.Wakes.Exempt = setIn(out.Wakes.Exempt, e.Thread.ref(), e.At)
+		t := e.Thread.ref()
+		for _, id := range sessions(t, e.Session) {
+			if !validSessionID(id) {
+				continue
+			}
+			k := WakeKey{Thread: t, Session: id}
+			if was, ok := out.Wakes.Exempt[k]; !ok || e.At.After(was) {
+				out.Wakes.Exempt = setIn(out.Wakes.Exempt, k, e.At)
+			}
+		}
 	}
 	for _, p := range stored.Pushes {
 		out.Pushes = setIn(out.Pushes, Push{Host: p.Host, Path: p.Path, Login: p.Login}, p.At)

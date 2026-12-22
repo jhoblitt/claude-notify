@@ -690,6 +690,8 @@ var _ = Describe("the boundary", func() {
 			Entry("an original of zero", func(d *forge.Derived) { d.Of = 0 }, account, "Derived.Of"),
 			Entry("an original out of range", func(d *forge.Derived) { d.Of = math.MaxInt32 + 1 }, account, "Derived.Of"),
 			Entry("a subject that names itself", func(d *forge.Derived) { d.Of = d.Ref.Number }, account, "Derived.Of"),
+			Entry("an identifier besides the number", func(d *forge.Derived) { d.Ref.Ident = "n-1" }, account,
+				"Derived.Ref.Ident"),
 			Entry("a hostile node id", func(d *forge.Derived) { d.NodeID = hostile }, account, "Derived.NodeID"),
 			Entry("a hostile repository id", func(d *forge.Derived) { d.RepoID = hostile }, account, "Derived.RepoID"),
 			Entry("a node id seen before", func(d *forge.Derived) { *d = followUp(21, 5) }, account, "Derived.NodeID"),

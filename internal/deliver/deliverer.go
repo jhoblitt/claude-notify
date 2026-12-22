@@ -361,7 +361,7 @@ func (d *Deliverer) Offer(ctx context.Context, sessionID string, decided []polic
 func (d *Deliverer) Hold(ctx context.Context, sessionID string, t forge.ThreadRef) error {
 	return d.rewrite(ctx, sessionID, func(q []queued) []queued {
 		for i := range q {
-			if q[i].waiting() && sameThread(q[i].fact.Thread, t) {
+			if q[i].waiting() && forge.SameThread(q[i].fact.Thread, t) {
 				q[i].fact.Wake = false
 			}
 		}
@@ -374,7 +374,7 @@ func (d *Deliverer) Hold(ctx context.Context, sessionID string, t forge.ThreadRe
 // discarded if they are given back. On error the queue is as it was.
 func (d *Deliverer) Drop(ctx context.Context, sessionID string, t forge.ThreadRef) error {
 	return d.rewrite(ctx, sessionID, func(q []queued) []queued {
-		return slices.DeleteFunc(q, func(e queued) bool { return e.waiting() && sameThread(e.fact.Thread, t) })
+		return slices.DeleteFunc(q, func(e queued) bool { return e.waiting() && forge.SameThread(e.fact.Thread, t) })
 	})
 }
 
@@ -606,17 +606,10 @@ func (s *sessionState) bypass(reg session.Registration) bool {
 	return mode == ModeBypass
 }
 
-// sameThread compares thread references the way forges compare names: host
-// and path case-insensitively, space and number exactly.
-func sameThread(a, b forge.ThreadRef) bool {
-	return a.Number == b.Number && a.Space == b.Space &&
-		strings.EqualFold(a.Host, b.Host) && strings.EqualFold(a.Repo, b.Repo)
-}
-
 // bindingOf returns session id's binding to t.
 func bindingOf(bindings []registry.Binding, id string, t forge.ThreadRef) (registry.Binding, bool) {
 	for i := range bindings {
-		if bindings[i].Session == id && sameThread(bindings[i].Thread, t) {
+		if bindings[i].Session == id && forge.SameThread(bindings[i].Thread, t) {
 			return bindings[i], true
 		}
 	}
@@ -657,7 +650,7 @@ func (s *sessionState) groupsOf(id string, bindings []registry.Binding, take fun
 			key, b = bound.Thread, bound
 		}
 		for _, g := range out {
-			if sameThread(g.key, key) {
+			if forge.SameThread(g.key, key) {
 				return g
 			}
 		}
@@ -796,7 +789,7 @@ func (d *Deliverer) render(id string, gs []*group, bindings []registry.Binding, 
 	d.currentLevels(id, gs)
 	for i := range c.levels {
 		l := c.levels[i]
-		gi := slices.IndexFunc(gs, func(g *group) bool { return sameThread(g.key, l.Thread) })
+		gi := slices.IndexFunc(gs, func(g *group) bool { return forge.SameThread(g.key, l.Thread) })
 		if gi < 0 {
 			b, ok := bindingOf(bindings, id, l.Thread)
 			if !ok {
@@ -842,14 +835,23 @@ func (d *Deliverer) entry(g *group, bindings []registry.Binding) digest.Entry {
 		return digest.Entry{Binding: g.binding, Facts: g.facts, Unbound: true}
 	}
 	e := digest.Entry{Binding: g.binding, Facts: g.facts, Trusted: d.deps.Trust.Trusted(g.key.Host, g.key.Repo)}
-	if e.Binding.Role != registry.Owner {
-		for i := range bindings {
-			if bindings[i].Role == registry.Owner && sameThread(bindings[i].Thread, g.key) {
-				e.OwnerSession = bindings[i].Session
-			}
-		}
+	if e.Binding.Role == registry.Watcher {
+		e.Subscribers = subscribersOf(&g.binding, bindings)
 	}
 	return e
+}
+
+// subscribersOf counts the sessions with a subscriber binding of w's node,
+// under any name of the thread, muted or not.
+func subscribersOf(w *registry.Binding, bindings []registry.Binding) int {
+	sessions := map[string]bool{}
+	for i := range bindings {
+		b := &bindings[i]
+		if b.Role == registry.Subscriber && b.NodeID == w.NodeID && strings.EqualFold(b.Thread.Host, w.Thread.Host) {
+			sessions[b.Session] = true
+		}
+	}
+	return len(sessions)
 }
 
 // Moved follows the registry's move of a cleared session's records from

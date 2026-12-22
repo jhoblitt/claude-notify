@@ -141,7 +141,7 @@ var _ = Describe("a maintainer's commit on a contributor's pull request, through
 			Expect(d.Cycle(ctx)).To(Succeed(), "the round binds the pull request and the sweep baselines it")
 			Expect(store.Bindings()).To(ConsistOf(SatisfyAll(
 				HaveField("Thread", contributed), HaveField("Session", sid), HaveField("Committed", true),
-				HaveField("Own", false), HaveField("Explicit", false))))
+				HaveField("Own", false), HaveField("Origin", registry.OriginCommitted))))
 			Expect(sender.SendCallCount()).To(BeZero(), "a baseline wakes no one")
 
 			mu.Lock()
@@ -157,7 +157,7 @@ var _ = Describe("a maintainer's commit on a contributor's pull request, through
 
 			Expect(store.Bindings()).To(ContainElement(SatisfyAll(
 				HaveField("Thread", backport), HaveField("Session", sid), HaveField("BackportOf", 18903),
-				HaveField("BackportBasis", registry.BasisCommitted), HaveField("Own", false))))
+				HaveField("Basis", registry.BasisCommitted), HaveField("Own", false))))
 			Expect(sender.SendCallCount()).To(Equal(1), "the merge of a pull request the account committed to wakes")
 			_, _, _, merged := sender.SendArgsForCall(0)
 			Expect(merged).To(ContainSubstring("\nrook/rook#18903 (pull request you committed to)\n"))

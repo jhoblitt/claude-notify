@@ -182,7 +182,7 @@ var _ = Describe("Store", func() {
 	It("opens an empty store in a directory that does not exist yet", func() {
 		s := open(dir)
 		Expect(s.Bindings()).To(BeEmpty())
-		Expect(s.OptedOut(ref(1))).To(BeFalse())
+		Expect(s.OptedOut("s1", ref(1))).To(BeFalse())
 		Expect(s.Pending("s1")).To(BeEmpty())
 		Expect(dir).To(BeADirectory())
 	})
@@ -204,8 +204,8 @@ var _ = Describe("Store", func() {
 	It("reports no recovery on a first run or an ordinary reopen", func() {
 		s, rec := openRec(dir)
 		Expect(rec).To(Equal(registry.Recovery{}), "first run")
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
+		Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 
 		_, rec = openRec(dir)
 		Expect(rec).To(Equal(registry.Recovery{}), "reopen")
@@ -213,7 +213,7 @@ var _ = Describe("Store", func() {
 
 	It("loads every fact of a state file written without wake as a hold fact", func() {
 		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 		Expect(s.SetPending("s1", facts())).To(Succeed())
 		Expect(s.Flush()).To(Succeed())
 		path := filepath.Join(dir, "state.yaml")
@@ -234,10 +234,14 @@ var _ = Describe("Store", func() {
 	It("round-trips every field of a binding, a delivered record and a fact", func() {
 		n := 0
 		b := filled[registry.Binding](&n)
-		b.Role, b.Kind, b.Own, b.BackportBasis = registry.Owner, forge.Change, false, registry.BasisAssigned
+		b.Role, b.Kind, b.Own, b.Basis = registry.Subscriber, forge.Change, false, registry.BasisAssigned
+		b.Origin = registry.OriginFork
 		d := filled[differ.Delivered](&n)
 		f := filled[differ.Fact](&n)
 		f.Actor.BotUnknown = false // held in memory only, as the next spec shows
+		// A thread holds one of a number and an identifier: the binding's
+		// its identifier, the fact's its number.
+		b.Thread.Number, f.Thread.Ident = 0, ""
 		s := open(dir)
 		Expect(s.Bind(b)).To(Succeed())
 		Expect(s.SetDelivered(b.Session, b.Thread, d)).To(Succeed())
@@ -254,7 +258,7 @@ var _ = Describe("Store", func() {
 	DescribeTable("refuses to write a time it could not read back, leaving the state and the file as they were",
 		func(year int) {
 			s := open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 			Expect(s.Flush()).To(Succeed())
 			before := readFile(filepath.Join(dir, "state.yaml"))
@@ -273,7 +277,7 @@ var _ = Describe("Store", func() {
 
 	It("writes and reads back a time in the first and the last year RFC 3339 can hold", func() {
 		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 		d := fullDelivered()
 		d.GreenSince = time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)
 		d.SettledSince = time.Date(9999, 12, 31, 23, 59, 59, 999999999, time.UTC)
@@ -304,22 +308,22 @@ var _ = Describe("Store", func() {
 
 	It("writes both files in the pinned format", func() {
 		s := open(dir)
-		owner := binding("s1", 1, registry.Owner)
-		owner.Explicit = true
+		subscriber := binding("s1", 1, registry.Subscriber)
+		subscriber.Origin = registry.OriginCommand
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own = false
 		watcher.Muted = true
-		Expect(s.Bind(owner)).To(Succeed())
+		Expect(s.Bind(subscriber)).To(Succeed())
 		Expect(s.Bind(watcher)).To(Succeed())
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 		Expect(s.Unbind("s1", ref(2))).To(Succeed())
 		Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 		Expect(s.SetPending("s1", facts())).To(Succeed())
 		Expect(s.Flush()).To(Succeed())
 
-		for _, name := range []string{"bindings.yaml", "state.yaml"} {
-			Expect(string(readFile(filepath.Join(dir, name)))).To(Equal(pinnedYAML(name)), "file %s", name)
-		}
+		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).
+			To(Equal(pinnedYAML("bindings.yaml")+"    session: s1\n"), "the opt-out of the session that unsubscribed")
+		Expect(string(readFile(filepath.Join(dir, "state.yaml")))).To(Equal(pinnedYAML("state.yaml")))
 	})
 
 	It("removes temporary files a failed write left behind", func() {
@@ -345,8 +349,8 @@ var _ = Describe("Store", func() {
 	DescribeTable("refuses a file written by a newer version, leaving it as it was",
 		func(name, from, to, want string) {
 			s := open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
+			Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 			path := filepath.Join(dir, name)
 			raw := bytes.Replace(readFile(path), []byte(from), []byte(to), 1)
 			Expect(raw).NotTo(Equal(readFile(path)))
@@ -360,16 +364,16 @@ var _ = Describe("Store", func() {
 			Expect(err).To(MatchError(registry.ErrNewerFormat), "a failed open releases the directory")
 			Expect(readFile(path)).To(Equal(raw))
 		},
-		Entry("bindings.yaml", "bindings.yaml", "version: 3", "version: 4",
-			"reading bindings: reading bindings.yaml: format version 4, this build reads 3: file written by a newer version"),
-		Entry("state.yaml", "state.yaml", "version: 4", "version: 5",
-			"reading state: reading state.yaml: format version 5, this build reads 4: file written by a newer version"),
+		Entry("bindings.yaml", "bindings.yaml", "version: 4", "version: 5",
+			"reading bindings: reading bindings.yaml: format version 5, this build reads 4: file written by a newer version"),
+		Entry("state.yaml", "state.yaml", "version: 5", "version: 6",
+			"reading state: reading state.yaml: format version 6, this build reads 5: file written by a newer version"),
 	)
 
 	It("refuses a file written by a newer version as such even when it holds keys this build does not know", func() {
 		Expect(os.MkdirAll(dir, 0o700)).To(Succeed())
 		path := filepath.Join(dir, "bindings.yaml")
-		Expect(os.WriteFile(path, []byte("version: 4\nbindings: []\nopt_outs: []\nlater: {a: 1}\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(path, []byte("version: 5\nbindings: []\nopt_outs: []\nlater: {a: 1}\n"), 0o600)).To(Succeed())
 
 		_, _, err := registry.Open(dir)
 
@@ -380,8 +384,8 @@ var _ = Describe("Store", func() {
 	It("fails to open, rather than use the backup, when bindings.yaml cannot be read", func() {
 		skipAsRoot()
 		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
+		Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 		path := filepath.Join(dir, "bindings.yaml")
 		Expect(os.Chmod(path, 0o000)).To(Succeed())
 		DeferCleanup(os.Chmod, path, os.FileMode(0o600))
@@ -393,22 +397,22 @@ var _ = Describe("Store", func() {
 
 	It("round-trips bindings, opt-outs, delivered state and pending facts through a reopen", func() {
 		s := open(dir)
-		owner := binding("s1", 1, registry.Owner)
-		owner.Explicit = true
+		subscriber := binding("s1", 1, registry.Subscriber)
+		subscriber.Origin = registry.OriginCommand
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Muted = true
 		watcher.Own = false
-		Expect(s.Bind(owner)).To(Succeed())
+		Expect(s.Bind(subscriber)).To(Succeed())
 		Expect(s.Bind(watcher)).To(Succeed())
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 		Expect(s.Unbind("s1", ref(2))).To(Succeed())
 		Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 		Expect(s.SetPending("s1", facts())).To(Succeed())
 
 		r := open(dir)
-		Expect(r.Bindings()).To(Equal([]registry.Binding{owner, watcher}))
-		Expect(r.OptedOut(ref(2))).To(BeTrue(), "thread %s", ref(2))
-		Expect(r.OptedOut(ref(1))).To(BeFalse(), "thread %s", ref(1))
+		Expect(r.Bindings()).To(Equal([]registry.Binding{subscriber, watcher}))
+		Expect(r.OptedOut("s1", ref(2))).To(BeTrue(), "thread %s", ref(2))
+		Expect(r.OptedOut("s1", ref(1))).To(BeFalse(), "thread %s", ref(1))
 		got, ok := r.Delivered("s1", ref(1))
 		Expect(ok).To(BeTrue())
 		Expect(got).To(Equal(fullDelivered()))
@@ -417,7 +421,7 @@ var _ = Describe("Store", func() {
 
 	It("leaves only the two files, the backup and the lock behind, readable by the owner alone", func() {
 		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 		Expect(s.Bind(binding("s2", 1, registry.Watcher))).To(Succeed())
 		Expect(s.SetPending("s1", facts())).To(Succeed())
 
@@ -435,16 +439,16 @@ var _ = Describe("Store", func() {
 
 	It("keeps the previous bindings file as the backup", func() {
 		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 		first := readFile(filepath.Join(dir, "bindings.yaml"))
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 		Expect(readFile(filepath.Join(dir, "bindings.yaml.bak"))).To(Equal(first))
 	})
 
 	Context("when state.yaml does not load", func() {
 		It("fails to open, naming the file, its line and what to do, and leaves the file as it was", func() {
 			s := open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.SetPending("s1", facts())).To(Succeed())
 			Expect(s.Flush()).To(Succeed())
 			path := filepath.Join(dir, "state.yaml")
@@ -463,7 +467,7 @@ var _ = Describe("Store", func() {
 	Context("when state.yaml is missing", func() {
 		It("opens with the bindings intact and no delivered state", func() {
 			s := open(dir)
-			b := binding("s1", 1, registry.Owner)
+			b := binding("s1", 1, registry.Subscriber)
 			Expect(s.Bind(b)).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 			Expect(s.Flush()).To(Succeed())
@@ -481,10 +485,10 @@ var _ = Describe("Store", func() {
 		var first registry.Binding
 
 		BeforeEach(func() {
-			first = binding("s1", 1, registry.Owner)
+			first = binding("s1", 1, registry.Subscriber)
 			s := open(dir)
 			Expect(s.Bind(first)).To(Succeed())
-			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 			Expect(os.Remove(filepath.Join(dir, "bindings.yaml"))).To(Succeed())
 		})
 
@@ -496,7 +500,7 @@ var _ = Describe("Store", func() {
 
 		It("keeps a good backup after the restore when the next write lands", func() {
 			r := open(dir)
-			Expect(r.Bind(binding("s3", 3, registry.Owner))).To(Succeed())
+			Expect(r.Bind(binding("s3", 3, registry.Subscriber))).To(Succeed())
 			Expect(os.Remove(filepath.Join(dir, "bindings.yaml"))).To(Succeed())
 
 			Expect(open(dir).Bindings()).To(Equal([]registry.Binding{first}))
@@ -526,8 +530,8 @@ var _ = Describe("Store", func() {
 		It("fails to open rather than use the backup, naming the file, its line and both remedies, "+
 			"and leaves the file and the backup as they were", func() {
 			s := open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
-			Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
+			Expect(s.Bind(binding("s1", 2, registry.Subscriber))).To(Succeed())
 			bak := readFile(filepath.Join(dir, "bindings.yaml.bak"))
 			corrupt(path)
 
@@ -543,7 +547,7 @@ var _ = Describe("Store", func() {
 
 		It("fails to open with no backup to name when there is none", func() {
 			s := open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			corrupt(path)
 
 			release()
@@ -555,7 +559,7 @@ var _ = Describe("Store", func() {
 
 	It("drops a delivered record whose binding is gone when it opens", func() {
 		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 		Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 		Expect(s.Flush()).To(Succeed())
 		stale := readFile(filepath.Join(dir, "state.yaml"))
@@ -563,8 +567,8 @@ var _ = Describe("Store", func() {
 		Expect(os.WriteFile(filepath.Join(dir, "state.yaml"), stale, 0o600)).To(Succeed())
 
 		r := open(dir)
-		again := binding("s1", 1, registry.Owner)
-		again.Explicit = true
+		again := binding("s1", 1, registry.Subscriber)
+		again.Origin = registry.OriginCommand
 		Expect(r.Bind(again)).To(Succeed())
 		_, ok := r.Delivered("s1", ref(1))
 		Expect(ok).To(BeFalse(), "a new binding must start without a delivered record")
@@ -576,7 +580,7 @@ var _ = Describe("Store", func() {
 		BeforeEach(func() {
 			skipAsRoot()
 			s = open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.SetDelivered("s1", ref(1), fullDelivered())).To(Succeed())
 			Expect(s.Flush()).To(Succeed())
 			Expect(os.Chmod(dir, 0o500)).To(Succeed())
@@ -584,8 +588,8 @@ var _ = Describe("Store", func() {
 		})
 
 		It("leaves the bindings unchanged", func() {
-			Expect(s.Bind(binding("s2", 2, registry.Owner))).NotTo(Succeed())
-			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Owner)}))
+			Expect(s.Bind(binding("s2", 2, registry.Subscriber))).NotTo(Succeed())
+			Expect(s.Bindings()).To(Equal([]registry.Binding{binding("s1", 1, registry.Subscriber)}))
 		})
 
 		It("keeps the delivered state set, unsaved until a flush can write it", func() {
@@ -609,10 +613,10 @@ var _ = Describe("Store", func() {
 
 	It("does not warn about the backup when the bindings write after it is synced", func() {
 		s := open(dir)
-		Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 		DeferCleanup(registry.FailNextDirSync(os.ErrInvalid))
 
-		Expect(s.Bind(binding("s2", 2, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("s2", 2, registry.Subscriber))).To(Succeed())
 		Expect(readFile(filepath.Join(dir, "bindings.yaml.bak"))).To(ContainSubstring("session: s1"))
 	})
 
@@ -625,7 +629,7 @@ var _ = Describe("Store", func() {
 		})
 
 		It("keeps a binding that reached the file and says it may not be durable", func() {
-			b := binding("s1", 1, registry.Owner)
+			b := binding("s1", 1, registry.Subscriber)
 			Expect(s.Bind(b)).To(MatchError(registry.ErrNotDurable))
 			Expect(s.Bindings()).To(Equal([]registry.Binding{b}))
 			Expect(open(dir).Bindings()).To(Equal([]registry.Binding{b}), "after reopen")
@@ -641,7 +645,7 @@ var _ = Describe("Store", func() {
 
 	It("is safe for use from several goroutines", func() {
 		s := open(dir)
-		Expect(s.Bind(binding("owner", 1, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("owner", 1, registry.Subscriber))).To(Succeed())
 
 		const n = 16
 		var wg sync.WaitGroup
@@ -653,7 +657,7 @@ var _ = Describe("Store", func() {
 				Expect(s.SetDelivered(session, ref(1), fullDelivered())).To(Succeed())
 				Expect(s.SetPending(session, facts())).To(Succeed())
 				_ = s.Bindings()
-				_ = s.OptedOut(ref(1))
+				_ = s.OptedOut(session, ref(1))
 			})
 		}
 		wg.Wait()

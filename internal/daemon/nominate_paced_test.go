@@ -111,8 +111,8 @@ var _ = Describe("a merge request nominated on a GitLab host, whose reads go thr
 	}
 
 	inferredOn := func(n int) types.GomegaMatcher {
-		return SatisfyAll(HaveField("Thread", mr(n)), HaveField("Session", s1), HaveField("Role", registry.Owner),
-			HaveField("Explicit", false))
+		return SatisfyAll(HaveField("Thread", mr(n)), HaveField("Session", s1), HaveField("Role", registry.Subscriber),
+			HaveField("Origin", registry.OriginCreation))
 	}
 
 	BeforeEach(func() {
@@ -188,7 +188,7 @@ var _ = Describe("a merge request nominated on a GitLab host, whose reads go thr
 			Expect(reached()).To(Equal(1))
 			Expect(bound()).To(HaveExactElements(inferredOn(2)))
 			Expect(loudLogs(h.logs.String())).To(HaveExactElements(ContainSubstring(
-				`"msg":"owner inferred","session":"s1","thread":"gitlab.example.test/grp/app!2"`)), "the refusals logged at debug only")
+				`"msg":"session subscribed automatically","session":"s1","thread":"gitlab.example.test/grp/app!2"`)), "the refusals logged at debug only")
 		})
 
 	Describe("while a 429 holds the host", func() {

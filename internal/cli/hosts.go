@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/spf13/viper"
@@ -103,13 +102,9 @@ func declarationOf(reg *forge.Registry, hosts []forge.Host, name string) forge.D
 	return forge.Unconfigured()
 }
 
-// refName writes t as status does: host/path, the sigil of its space, and
-// its number; '#' for a space its host's provider does not declare.
+// refName writes t as status does: host/path, then the Tail of its host's
+// provider's declaration.
 func refName(reg *forge.Registry, hosts []forge.Host, t forge.ThreadRef) string {
-	sigil := "#"
 	decl := declarationOf(reg, hosts, t.Host)
-	if sp, ok := decl.SpaceOf(t.Space); ok {
-		sigil = sp.Sigil
-	}
-	return digest.Reduce(t.Host, maxName) + "/" + digest.Reduce(t.Repo, maxName) + sigil + strconv.Itoa(t.Number)
+	return digest.Reduce(t.Host, maxName) + "/" + digest.Reduce(t.Repo, maxName) + decl.Tail(t)
 }

@@ -53,7 +53,7 @@ var _ = Describe("what the deliverer tells a monitor", func() {
 	It("tells of a digest given to a prompt hook and to a session-start hook", func() {
 		h.offer(s1, hold(comments(2, bob, 1)))
 		h.prompt(s1, "go on")
-		Expect(h.reg.Bind(ownerBinding(s2, 3))).To(Succeed())
+		Expect(h.reg.Bind(subscriberBinding(s2, 3))).To(Succeed())
 		h.offer(s2, hold(state(3, "OPEN")))
 		h.hook(s2, deliver.EventSessionStart)
 

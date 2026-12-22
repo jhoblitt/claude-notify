@@ -30,7 +30,7 @@ budgets:                        # wakes; zero or negative is rejected
   thread-per-hour: 4
   session-per-hour: 12
   session-per-day: 60
-  exempt-window: 6h             # first close, merge or reopen per thread skips the hourly budgets
+  exempt-window: 6h             # first close, merge or reopen per thread and session skips the hourly budgets
 delivery:
   max-chars: 8000               # longest digest, at most 9000
   retry-gap: 1h                 # before the one retry of an undelivered digest
@@ -46,11 +46,15 @@ default 8s, at most 9s, below the control connection's own 10s limit),
 `running-bound`, `slow-ci`, `content-window`, and under `delivery`,
 `idle-deadline`, `end-confirm` (more than 2s), `start-grace`,
 `ack-deadline`, `status-interval`, `send-timeout` and `list-timeout`; every
-delivery value must be more than zero. Owner inference reads `infer`
+delivery value must be more than zero. Automatic binding reads `infer`
 (default `true`), `infer-every` (default 2m) and `max-inferred-per-session`
 (default 1000); the last two must be more than zero; what `infer: false`
-switches off is in [Owner inference](binding.md#owner-inference). `--log-level` and
-`--log-format` set the log's level and format.
+switches off is in [Automatic binding](binding.md#automatic-binding).
+`register-note` (default `true`): `false` leaves out
+[the standing note](install.md#the-standing-note) that the thread-notify
+plugin's session-start hook gives. Every command of an earlier release
+refuses the key as unknown, but for the hooks, which never fail and ignore
+it. `--log-level` and `--log-format` set the log's level and format.
 
 ### github.com's wake list
 
@@ -72,10 +76,11 @@ examples, each under `hosts.github.com`:
   collaborators wake a session, and so does anyone GitHub reported able to
   push to it; a drive-by commenter and a bot do not.
 - `wake: [ANY]`: any account that comments on or reviews a
-  bound thread wakes its session, but a bot does not, unless it is on
-  `wake-logins`.
+  bound thread wakes the sessions subscribed to it, but a bot does not,
+  unless it is on `wake-logins`.
 - `wake: [ANY, BOT]`: a comment or review by any account on a
-  bound thread wakes its session, bots included; your own never does.
+  bound thread wakes the sessions subscribed to it, bots included; your
+  own never does.
 
 ### hosts
 

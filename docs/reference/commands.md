@@ -1,5 +1,26 @@
 # Reference: status, monitor and doctor
 
+## Names in the commands' output
+
+A command prints these names reduced as a login or a session id is in a
+digest ([Who is named in a digest](waking.md#who-is-named-in-a-digest)),
+runs of `-` collapsed and `-` trimmed from both ends included, cut to at
+most 200 bytes, and as `unnamed` when nothing is left: a host, an account, a
+session's id and a word the daemon answered; a thread's host and path in
+`status`, the binding commands and `assign`; the reference a binding command
+names in a failure's line; and the paths in `doctor`'s `directories`,
+`state directory` and `shared directory` lines. A name inside a digest's
+text, as `status --pending` and a monitor's `fact` lines show it, follows a
+digest's rules instead, and so does the path of a thread a monitor names
+([monitor](#monitor)); a session's listed name follows
+[Session names](#session-names), and a session a monitor names before any
+listing has follows [monitor](#monitor). An error's text, and `doctor`'s
+`config`, `control socket` and `hooks` lines, name the configuration file,
+the settings file, the state directory and the control socket as they were
+given, and an error's text may quote a configuration key or value as
+written: each comes from the command's flags, its environment or the
+person's own files, never from GitHub, GitLab, a hook or the daemon.
+
 ## status
 
 `claude-notify status` shows the last sweep, the GitHub budget the daemon
@@ -11,12 +32,13 @@ and that delivery state; the other registered sessions are counted, and the
 ids of up to 20 of them, most recently registered first, are listed. With
 `--pending` it also shows the text of what waits for each session, and with
 `--session` it shows one session; both are described below. One line gives
-github.com's `wake` list, as `wake (github.com): OWNER, MEMBER,
-COLLABORATOR`; with `ANY` it says that any account that can comment on a
-bound thread can wake its session, with `BOT` that bots can too, and an
-empty list reads `wake (github.com): none; only its wake-logins can wake a
-session`. Every name from GitHub or GitLab is printed reduced to
-`[A-Za-z0-9._/-]`.
+github.com's `wake` list, as
+`wake (github.com): OWNER, MEMBER, COLLABORATOR`; with `ANY` it says that
+any account that can comment on a bound thread can wake its subscribers,
+with `BOT` that bots can too, and an empty list reads
+`wake (github.com): none; only its wake-logins can wake a session`. Every
+name from GitHub or GitLab is printed reduced, as
+[Names in the commands' output](#names-in-the-commands-output) says.
 
 The `github budget` and `wake (github.com)` lines are github.com's: a
 daemon that does not read github.com prints neither. A line follows for each
@@ -46,12 +68,11 @@ its id, on its own line and among the other registered sessions:
 session 79950fef-a85e-494f-828d-98ad458cf00b "rook-a2" registered pid 34076 mode auto
 ```
 
-The name is text claude-notify did not write, so it is reduced like every
-other name: each character outside `[A-Za-z0-9._/-]` becomes `-`, and the
-result is cut to 64 characters, so `my work` shows as `my-work`; a name with
-nothing left is no name. It is shown only here and in a
-[monitor](#monitor)'s lines: never in a digest, a hook's output, the state
-files or the log.
+The name is text claude-notify did not write, so it is reduced as
+[Names in the commands' output](#names-in-the-commands-output) says, but cut
+to 64 characters, so `my work` shows as `my-work`; a name with nothing left
+is no name. It is shown only here and in a [monitor](#monitor)'s lines:
+never in a digest, a hook's output, the state files or the log.
 
 ```sh
 claude-notify status --pending              # also show what waits for each session
@@ -98,8 +119,8 @@ sets them.
 
 `claude-notify monitor` shows, as it happens, what the daemon generates,
 decides, queues and delivers, for every session: one line per event, until
-you interrupt it (Ctrl-C ends it with no error). It is for a person at a
-terminal: no hook and no skill gives its output to a session, and the
+you interrupt it (Ctrl-C ends it with no error). `monitor` is for a person
+at a terminal. No hook and no skill gives its output to a session, and the
 daemon composes each of its lines, as the end of this section says.
 
 ```text
@@ -113,7 +134,7 @@ daemon composes each of its lines, as the end of this section says.
 16:42:07 waiting  0024afcc               wake facts wait: the session is not registered
 16:42:07 sent     rgw-go                 2 facts, over its socket
 16:42:31 done     rgw-go                 digest completed
-16:44:07 bound    rgw-go                 jhoblitt/rgw-go#744 (own, inferred)
+16:44:07 bound    rgw-go                 jhoblitt/rgw-go#744 (own, inferred at creation)
 16:44:07 cap      rgw-bug-reproduction   holds 1000 inferred bindings; no more are inferred
 ```
 
@@ -134,20 +155,20 @@ first eight characters of its id. A monitor never reads the listing itself.
 |---|---|
 | `sweep` | a sweep ended, with its outcome before its state is written (`ok`, `partial`, `budget_floor`, `detect_failed`) and how many threads it read |
 | `fact` | a fact generated for a bound thread, in the line a digest would print for it beside the facts that came with it; one line for each session bound to the thread. A fact a digest prints no line of its own for, such as a new review its review line already tells, or items counted on an earlier line, has no `fact` line and no line for its decision |
-| `queued` | the fact wakes its session and is queued for it, with why it wakes; `(not registered, waiting)` when the session has not run a hook since the daemon started and no registration it had before is confirmed |
+| `queued` | the fact wakes a session and is queued for it, with why it wakes; `(not registered, waiting)` when the session has not run a hook since the daemon started and no registration it had before is confirmed |
 | `held` | the fact waits for the session's next digest, whatever starts it, and why; or the wake budget holds back a thread's wake facts |
 | `dropped` | the fact is the session's or the account's own action coming back, and is never shown |
 | `waiting` | wake facts wait for a session and no frame goes to its socket, and why |
 | `sent` | a digest went to a session over its socket, or through its prompt or session-start hook, and how many facts it carried |
 | `done` | a session completed a digest: its facts leave the queue |
-| `bound` | owner inference bound a thread to a session, or bound one to the session whose tool created it, or recorded a backport on its binding |
+| `bound` | a thread was bound to a session automatically, or a backport was recorded on its binding, with how that binding was made in the words `status` marks it with (both in [Automatic binding](binding.md#automatic-binding)) |
 | `cap` | a session holds as many inferred bindings as allowed, and no more are inferred for it |
 | `host` | a host is unavailable, its account not read, or available again |
 | `monitor` | the command's own lines: the daemon went away or is back, a session it does not know yet, and `missed N events` |
 
 Why a fact wakes is one of: `the account's own thread`; `its author is in
 the wake list`; `beside a review by an author in the wake list`. Why it is
-held or dropped is one of: `muted thread`; `watched, not owned`; `its
+held or dropped is one of: `muted thread`; `watched, not subscribed`; `its
 author is not in the wake list`; `no author is recorded for it`; `no author
 is recorded for it, and the thread is not the account's own`; `untrusted
 repository, and its author is not in the wake list`; `untrusted
@@ -209,9 +230,14 @@ request, and `monitor` exits with ``the running daemon is older than this
 command and cannot be monitored; restart it with `claude-notify daemon` ``.
 
 The daemon composes every line: its own fixed words, counts and times, a
-fact in a digest's words under a digest's naming and trust rules, and names
-reduced to `[A-Za-z0-9._/-]`. The kind is colored, and the time dimmed, only when
-standard output is a terminal and `NO_COLOR` is not set.
+fact in a digest's words under a digest's naming and trust rules, the path
+of a thread as a digest names it
+([Who is named in a digest](waking.md#who-is-named-in-a-digest)), and other
+names reduced as
+[Names in the commands' output](#names-in-the-commands-output) says. A
+line's subject is cut to 200 bytes; a thread in a line's text, as in a
+`bound` line, is not cut further. The kind is colored, and the time dimmed,
+only when standard output is a terminal and `NO_COLOR` is not set.
 
 ## doctor
 
@@ -243,10 +269,11 @@ ok   pace (gitlab.example.com): 60 requests a minute
 ```
 
 The `directories` line names the configuration file doctor read, the one
-`--config` or `CLAUDE_NOTIFY_CONFIG` names or else the default file, or `no
-config file` when there is none (doctor does not run on a file it cannot
-read), and the runtime and state directories it uses, or `no runtime
-directory`, each path with every character outside `[A-Za-z0-9._/-]` as `-`.
+`--config` or `CLAUDE_NOTIFY_CONFIG` names or else the default file, or
+`no config file` when there is none (doctor does not run on a file it cannot
+read), and the runtime and state directories it uses, or
+`no runtime directory`, each path reduced as
+[Names in the commands' output](#names-in-the-commands-output) says.
 When the daemon that answered holds a state directory other than the one
 doctor resolves (compared as directories when both exist, so one reached by
 another spelling or through a link is the same), doctor adds `fail state

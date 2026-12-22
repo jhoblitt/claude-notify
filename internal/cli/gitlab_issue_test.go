@@ -276,13 +276,13 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 		Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
 	}
 
-	// owners returns the owner bindings status shows.
-	owners := func(ctx context.Context) []string {
+	// subscribers returns the subscriber bindings status shows.
+	subscribers := func(ctx context.Context) []string {
 		out, err := command(ctx, "status")
 		Expect(err).NotTo(HaveOccurred())
 		var got []string
 		for line := range strings.SplitSeq(out, "\n") {
-			if o, ok := strings.CutPrefix(line, "  owner "); ok {
+			if o, ok := strings.CutPrefix(line, "  subscriber "); ok {
 				got = append(got, o)
 			}
 		}
@@ -294,7 +294,7 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 			_, err := command(ctx, "subscribe", "gitlab.example.test/grp/app#3", "--session", "s1")
 
 			Expect(err).To(MatchError("daemon refused the request: GitLab does not show that thread (not_found)"))
-			Expect(owners(ctx)).To(BeEmpty())
+			Expect(subscribers(ctx)).To(BeEmpty())
 			Expect(g.reads()).To(Equal(1), "the one resolve of the issue")
 			Expect(g.resolvedAll()).To(BeEmpty(), "merge request 3 was never read")
 		})
@@ -305,7 +305,7 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 
 			Expect(err).To(MatchError("daemon refused the request: the thread is on another host (wrong_host); " +
 				"for an issue on a GitLab host, use HOST/PATH#N or https://HOST/PATH/-/issues/N"))
-			Expect(owners(ctx)).To(BeEmpty())
+			Expect(subscribers(ctx)).To(BeEmpty())
 			Expect(g.reads()).To(BeZero())
 			Expect(gh.received()).To(BeEmpty())
 		})
@@ -322,7 +322,7 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(out).To(Equal("subscribed gitlab.example.test/grp/app!7 for session " + sid + "\n"))
 
-			Expect(owners(ctx)).To(ConsistOf("gitlab.example.test/grp/app#7 (explicit)",
+			Expect(subscribers(ctx)).To(ConsistOf("gitlab.example.test/grp/app#7 (explicit)",
 				"gitlab.example.test/grp/app!7 (own, explicit)"))
 			// Each one's state and label events are answered; the content
 			// reads that asked for them have ended, and their memory is
@@ -375,13 +375,13 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 				keys("../registry/testdata/events.yaml.golden"))))
 			names := []string{"pending", "digests", "wakes.sessions", "delivered[].delivered.seen_items", "delivered[].delivered.totals"}
 			Expect(keys(filepath.Join(state, "state.yaml"), names...)).To(HaveEach(BeElementOf(
-				append(keys("../registry/testdata/state.v4.yaml.golden", names...),
+				append(keys("../registry/testdata/state.yaml.golden", names...),
 					"delivered[].thread.space", "pending.*[].thread.space"))))
 			var version struct{ Version int }
 			raw, err = os.ReadFile(filepath.Join(state, "state.yaml")) //nolint:gosec // a spec's own file
 			Expect(err).NotTo(HaveOccurred())
 			Expect(yaml.Unmarshal(raw, &version)).To(Succeed())
-			Expect(version.Version).To(Equal(4))
+			Expect(version.Version).To(Equal(5))
 			Expect(gh.received()).To(BeEmpty())
 		})
 
@@ -401,8 +401,8 @@ var _ = Describe("the daemon command reading GitLab issues", func() {
 					map[string]any{"stdout": stdout.String()})), out, &syncBuffer{})).To(Succeed())
 
 			Expect(out.String()).To(BeEmpty())
-			Eventually(owners).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
-				Should(ConsistOf("gitlab.example.test/grp/app!7 (own, inferred)"))
+			Eventually(subscribers).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
+				Should(ConsistOf("gitlab.example.test/grp/app!7 (own, inferred at creation)"))
 			Expect(g.resolvedAll()).To(Equal(map[int]int{7: 1}))
 			Expect(g.reads()).To(BeZero(), "no request read an issue")
 		})

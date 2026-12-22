@@ -40,7 +40,7 @@ var (
 	// errNoSession reports a binding command with no session to act for.
 	errNoSession = errors.New("no session: run inside a Claude Code session or pass --session")
 	// errNoTarget reports an assign naming no session to assign to.
-	errNoTarget = errors.New("assign needs the session to make the owner")
+	errNoTarget = errors.New("assign needs the session to move the binding to")
 	// errTooLarge reports a request refused before it was sent.
 	errTooLarge = errors.New("request too large for the control socket; nothing was sent")
 	// errAnswerTooLarge reports an answer over the size limit, to a request
@@ -124,7 +124,7 @@ type threadOp struct {
 }
 
 var threadOps = []threadOp{
-	{"subscribe", control.OpBind, "Bind a session to a thread as its owner", "subscribed"},
+	{"subscribe", control.OpBind, "Bind a session to a thread as a subscriber, which a change can wake", "subscribed"},
 	{"watch", control.OpWatch, "Bind a session to a thread as a watcher", "watching"},
 	{"unsubscribe", control.OpUnbind, "Remove a session's binding to a thread", "unsubscribed"},
 	{"mute", control.OpMute, "Stop a thread waking a session; its facts wait for the session's next turn", "muted"},
@@ -135,13 +135,14 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 	cmds := make([]*cobra.Command, 0, len(threadOps)+1)
 	for _, t := range threadOps {
 		cmd := &cobra.Command{
-			Use:   t.use + " REF",
+			Use:   t.use + " REF...",
 			Short: t.short,
 			Long: t.short + ". On github.com, when the hosts block has an entry for it, REF is a pull request or " +
 				"issue URL, or OWNER/REPO#N. On a GitLab host that is on, it is a merge request or issue URL, " +
 				"HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured; on one switched off, its URL. " +
-				"The session is the calling one, $" + envSessionID + ", unless --session names another.",
-			Args: cobra.ExactArgs(1),
+				"The session is the calling one, $" + envSessionID + ", unless --session names another. " +
+				"Each REF is handled in turn; the command fails if any of them does.",
+			Args: cobra.MinimumNArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
 				reg, hosts, off, err := e.configuredHosts(v)
 				if err != nil {
@@ -150,36 +151,47 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 				if len(hosts) == 0 {
 					return noHost(v)
 				}
-				ref, err := parseRef(reg, hosts, off, args[0])
-				if err != nil {
-					return err
-				}
-				known := slices.Concat(hosts, off)
-				session, err := actingSession(v.GetString("session"))
-				if err != nil {
-					return err
-				}
-				res, err := callThread(cmd.Context(), v, t.op, session, ref, "", declarationOf(reg, known, ref.Host).Title)
-				if errors.Is(err, errWrongHost) {
-					if hint := gitLabIssueForms(hosts, off, ref, args[0]); hint != "" {
-						err = fmt.Errorf("%w%s", err, hint)
+				one := func(arg string) error {
+					ref, err := parseRef(reg, hosts, off, arg)
+					if err != nil {
+						return err
 					}
+					known := slices.Concat(hosts, off)
+					session, err := actingSession(v.GetString("session"))
+					if err != nil {
+						return err
+					}
+					res, err := callThread(cmd.Context(), v, t.op, session, ref, "", declarationOf(reg, known, ref.Host).Title)
+					if errors.Is(err, errWrongHost) {
+						if hint := gitLabIssueForms(hosts, off, ref, arg); hint != "" {
+							err = fmt.Errorf("%w%s", err, hint)
+						}
+					}
+					if err != nil {
+						return err
+					}
+					fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(reg, known, ref), digest.Reduce(session, maxName))
+					noteUnregistered(cmd.OutOrStdout(), res, session)
+					return nil
 				}
-				if err != nil {
-					return err
-				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s %s for session %s\n", t.done, refName(reg, known, ref), digest.Reduce(session, maxName))
-				noteUnregistered(cmd.OutOrStdout(), res, session)
-				return nil
+				return eachRef(cmd, args, one)
 			},
 		}
 		cmd.Flags().String("session", "", "session to act for (default $"+envSessionID+")")
 		cmds = append(cmds, cmd)
 	}
-	return append(cmds, &cobra.Command{
+	return append(cmds, newAssignCmd(v, e))
+}
+
+// newAssignCmd is the assign command. It sends OpAssign, or OpAssignFrom
+// when --from names the session whose binding moves, so that a daemon of an
+// earlier release refuses the request rather than moving another binding.
+func newAssignCmd(v *viper.Viper, e edges) *cobra.Command {
+	assign := &cobra.Command{
 		Use:   "assign REF SESSION",
-		Short: "Make SESSION the owner of a thread, whoever owns it now",
-		Long: "Make SESSION the owner of a thread, whoever owns it now. " +
+		Short: "Move a session's binding of a thread to SESSION",
+		Long: "Move a session's binding of a thread to SESSION, keeping its role and whether it is muted. " +
+			"When several sessions are bound to the thread, --from names the one whose binding moves. " +
 			"Only a person runs this, outside any Claude Code session.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -205,7 +217,20 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			if target == "" {
 				return errNoTarget
 			}
-			res, err := callThread(cmd.Context(), v, control.OpAssign, "", ref, target, declarationOf(reg, known, ref.Host).Title)
+			// Flags alone, not viper: no environment variable may choose
+			// whose binding assign moves.
+			from, err := cmd.Flags().GetString("from")
+			if err != nil {
+				return fmt.Errorf("reading --from: %w", err)
+			}
+			op := control.OpAssign
+			if from != "" {
+				op = control.OpAssignFrom
+			}
+			body := daemon.ThreadBody{
+				Host: ref.Host, Repo: ref.Repo, Space: ref.Space, Number: ref.Number, Ident: ref.Ident, Target: target, From: from,
+			}
+			res, err := callBody(cmd.Context(), v, op, "", body, declarationOf(reg, known, ref.Host).Title)
 			if errors.Is(err, errWrongHost) {
 				if hint := gitLabIssueForms(hosts, off, ref, args[0]); hint != "" {
 					err = fmt.Errorf("%w%s", err, hint)
@@ -213,7 +238,7 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			}
 			switch {
 			case errors.Is(err, errNoticeFailed):
-				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s; the former owner could not be told\n",
+				fmt.Fprintf(cmd.OutOrStdout(), "assigned %s to session %s; the session it moved from could not be told\n",
 					refName(reg, known, ref), digest.Reduce(target, maxName))
 			case err != nil:
 				return err
@@ -223,7 +248,36 @@ func newThreadCmds(v *viper.Viper, e edges) []*cobra.Command {
 			noteUnregistered(cmd.OutOrStdout(), res, target)
 			return nil
 		},
-	})
+	}
+	assign.Flags().String("from", "", "session whose binding moves (needed when several are bound)")
+	return assign
+}
+
+// errSomeRefsFailed reports a command given several references some of
+// which failed; each failure was printed where it happened.
+var errSomeRefsFailed = errors.New("references failed")
+
+// eachRef runs one for every reference in args, in order. With one
+// reference its error is the command's, as main prints it. With several, a
+// failure is printed on stderr at once in main's form, after the reference
+// as typed, reduced and cut to maxName as the session these commands name
+// is, so the results stay in the order given; the command's error counts
+// the failures.
+func eachRef(cmd *cobra.Command, args []string, one func(string) error) error {
+	if len(args) == 1 {
+		return one(args[0])
+	}
+	failed := 0
+	for _, arg := range args {
+		if err := one(arg); err != nil {
+			failed++
+			fmt.Fprintf(cmd.ErrOrStderr(), "%s: %s: %v\n", cmd.Root().Name(), digest.Reduce(arg, maxName), err)
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d %w", failed, len(args), errSomeRefsFailed)
+	}
+	return nil
 }
 
 // actingSession is the session a binding command acts for: the caller's,
@@ -244,14 +298,22 @@ func actingSession(flag string) (string, error) {
 	return "", errNoSession
 }
 
-var errNoticeFailed = errors.New("binding changed; the former owner could not be told")
+var errNoticeFailed = errors.New("binding changed; the session it moved from could not be told")
 
 // callThread sends one binding request and returns what the daemon said of
 // a binding it made. A refusal is an error naming the daemon's outcome, and
 // title, the forge of ref's host, where the outcome names one.
 func callThread(ctx context.Context, v *viper.Viper, op, session string, ref forge.ThreadRef, target, title string,
 ) (daemon.BindResult, error) {
-	body, err := json.Marshal(daemon.ThreadBody{Host: ref.Host, Repo: ref.Repo, Space: ref.Space, Number: ref.Number, Target: target})
+	return callBody(ctx, v, op, session, daemon.ThreadBody{
+		Host: ref.Host, Repo: ref.Repo, Space: ref.Space, Number: ref.Number, Ident: ref.Ident, Target: target,
+	}, title)
+}
+
+// callBody is callThread with the request's body given whole.
+func callBody(ctx context.Context, v *viper.Viper, op, session string, tb daemon.ThreadBody, title string,
+) (daemon.BindResult, error) {
+	body, err := json.Marshal(tb)
 	if err != nil {
 		return daemon.BindResult{}, fmt.Errorf("encoding %s request: %w", op, err)
 	}
@@ -276,15 +338,9 @@ func callThread(ctx context.Context, v *viper.Viper, op, session string, ref for
 }
 
 // refusal is the error for a refused binding request on a host of the forge
-// title names: the outcome in words, and for an owned thread the owning
-// session and the way to move it. A refusal of a thread as on another host
-// is also errWrongHost.
+// title names: the outcome in words. A refusal of a thread as on another
+// host is also errWrongHost.
 func refusal(resp control.Response, title string) error {
-	var owned daemon.OwnedResult
-	if resp.Outcome == daemon.OutcomeOwned && json.Unmarshal(resp.Body, &owned) == nil && owned.Owner != "" {
-		return fmt.Errorf("%w: session %s owns the thread (%s); a person can move it with "+
-			"`claude-notify assign REF SESSION`", errRefused, digest.Reduce(owned.Owner, maxName), daemon.OutcomeOwned)
-	}
 	err := fmt.Errorf("%w: %s", errRefused, describeOutcome(resp.Outcome, title))
 	if resp.Outcome == daemon.OutcomeWrongHost {
 		return wrongHost{err}
@@ -339,10 +395,9 @@ var outcomeText = map[string]string{
 	daemon.OutcomeNoSession:         "no session was named",
 	daemon.OutcomeBadBody:           "the daemon could not read the request",
 	daemon.OutcomeWrongHost:         "the thread is on another host",
-	daemon.OutcomeOwned:             "another session owns the thread; a person can move it with `claude-notify assign`",
 	daemon.OutcomeNotBound:          "the session is not bound to the thread",
-	daemon.OutcomeNotOwner:          "the session does not own the thread",
-	daemon.OutcomeNoOwner:           "no session owns the thread",
+	daemon.OutcomeSeveralBound:      "several sessions are bound to the thread; name the one to move with --from SESSION",
+	daemon.OutcomeNoBinding:         "no session is bound to the thread",
 	daemon.OutcomeInvalid:           "the daemon refused the binding change as not valid; its log has the cause",
 	daemon.OutcomeStoreFailed:       "the daemon could not save the change; its log has the cause",
 	control.OutcomeMalformed:        "the daemon could not read the request",
@@ -350,6 +405,17 @@ var outcomeText = map[string]string{
 	control.OutcomeUnknownOp:        "the daemon does not know the request",
 	control.OutcomeResponseTooLarge: "the answer was too large",
 	control.OutcomeInternal:         "the daemon failed internally",
+}
+
+// earlierRelease explains, with no outcome word, a refusal only a daemon of
+// an earlier release sends: until it restarts, its rule of one subscriber a
+// thread still holds.
+const earlierRelease = "the daemon is still an earlier release, which allows one subscriber a thread; " +
+	"restart it on this release"
+
+// earlierOutcomes are the outcomes earlierRelease explains.
+var earlierOutcomes = []string{
+	daemon.OutcomeEarlierSubscribed, daemon.OutcomeEarlierNotSubscribed, daemon.OutcomeEarlierNoSubscriber,
 }
 
 // forgeOutcomeText explains the daemon's refusals that name the forge the
@@ -363,6 +429,9 @@ var forgeOutcomeText = map[string]string{
 // names one, or "the host" when title is empty, as for a request that names
 // no thread.
 func describeOutcome(outcome, title string) string {
+	if slices.Contains(earlierOutcomes, outcome) {
+		return earlierRelease
+	}
 	word := digest.Reduce(outcome, maxName)
 	if format, ok := forgeOutcomeText[outcome]; ok {
 		return fmt.Sprintf(format, cmp.Or(title, "the host")) + " (" + word + ")"

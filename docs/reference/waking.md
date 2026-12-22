@@ -30,7 +30,7 @@ thread, so on a thread someone else opened such an action wakes a session
 only by rules 2 and 3, `ANY`, or push access.
 
 `ANY` means that anyone on GitHub who can comment on a thread a session is
-bound to can wake that session, within the budgets, by commenting or
+subscribed to can wake that session, within the budgets, by commenting or
 reviewing; the author of a thread someone else opened can also wake it by
 closing or reopening that thread. claude-notify never relays what they
 wrote, but a woken session will usually go and read the thread with its own
@@ -38,7 +38,7 @@ tools, so their text reaches the session that way.
 
 ## What wakes and what is held
 
-A session is woken for:
+A session subscribed to a thread is woken for:
 
 - on its own threads: the first CI failure on the current head, a later
   change to the failing set, all-green once per head and again after a later
@@ -54,9 +54,17 @@ A session is woken for:
   comes with a review by an author who can wake it.
 
 A backport that inference bound, and a pull request inference bound as one
-you committed to (see [Owner inference](binding.md#owner-inference)), count as the
-session's own threads, though you did not open them; a digest calls the
-latter `pull request you committed to`.
+you committed to (see [Automatic binding](binding.md#automatic-binding)),
+count as the session's own threads, though you did not open them; a digest
+calls the latter `pull request you committed to`.
+
+Each session subscribed to a thread is decided apart, through its own
+binding and under its own [budgets](#budgets): one change can wake every
+one of them, and two of them can be decided differently, since a pull
+request one session's binding holds as a backport or as one you committed
+to counts as that session's own thread only. A watcher is never woken. Its
+copy is held, as `watched, not subscribed`, and so is a muted subscriber's,
+as `muted thread`.
 
 Everything else is held, and the session reads it at the start of its next
 turn; that includes label and draft changes, edits, comments and reviews by
@@ -81,10 +89,10 @@ These are the `budgets` and `budget-floor` keys of the
 
 | Key | Default | Limits |
 |---|---|---|
-| `budgets.thread-per-hour` | 4 | wakes for one thread in an hour |
+| `budgets.thread-per-hour` | 4 | wakes for one session on one thread in an hour |
 | `budgets.session-per-hour` | 12 | wakes for one session in an hour |
 | `budgets.session-per-day` | 60 | wakes for one session in a day |
-| `budgets.exempt-window` | 6h | first close, merge or reopen per thread skips the hourly budgets |
+| `budgets.exempt-window` | 6h | first close, merge or reopen per thread and session skips the hourly budgets |
 | `budget-floor` | 2000 | GraphQL points left for the sessions' own use |
 
 Every value under `budgets`, `exempt-window` included, must be more than
@@ -115,8 +123,8 @@ A digest's sentences are fixed, and it never relays text anyone wrote on
 GitHub or GitLab. From either it carries only numbers, values from closed
 vocabularies such as a CI state or a review decision, the first 7 hex digits
 of a commit, and names. In a name every character outside `[A-Za-z0-9._/-]`
-becomes `-`, and each kind is cut to a length: a login to 39 bytes, a check
-name to 40, a label to 50, a session id to 64, a host to 100 and a
+becomes `-`, and each kind is cut to a length. A login is cut to 39 bytes,
+a check name to 40, a label to 50, a session id to 64, a host to 100 and a
 repository to 140 (on a GitLab host, a login to 255 and a project's path to
 1,024). Logins, labels, check names and session ids also have runs of `-`
 collapsed to one and `-` trimmed from both ends. At most 5 check names and

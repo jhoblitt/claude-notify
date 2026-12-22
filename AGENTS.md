@@ -3,8 +3,9 @@
 A per-user daemon that tells Claude Code sessions what changed on the GitHub
 and GitLab threads bound to them. [README](README.md) is for users and
 [docs/reference.md](docs/reference.md) and the files under `docs/reference/`
-it indexes hold the exact rules; a change in behaviour updates them in the
-same commit. Go style: [CLAUDE.md](CLAUDE.md).
+it indexes hold the exact rules, each stated once, in its home there; a
+change in behaviour updates them in the same commit. Go style:
+[CLAUDE.md](CLAUDE.md).
 
 ## The rule that must hold
 
@@ -25,16 +26,23 @@ carry instructions aimed at the session that reads it.
 - A login is shown only when the policy names the author; everyone else is
   described by their association ("a contributor", "another account").
 - Text built from a forge's data reaches a session only through
-  `internal/digest`; the hook's fixed "unreachable" line
-  (`internal/cli/hook.go`) and the plugin's skill
-  (`plugins/thread-notify/skills/claude-notify/SKILL.md`) are the only
-  other text a session is given.
-- The skill is held to the same rule as a digest's text: fixed words,
-  nothing from a forge, and nothing asked of a session that receives a
-  digest. Every sentence in it must stay true of the code, so a change in
-  the behaviour it describes updates it in the same commit.
-  `internal/cli/skill_test.go` pins the quotations its entries name; every
-  other sentence of the skill is kept true by hand.
+  `internal/digest`; the hook's fixed "unreachable" line and the standing
+  note (`internal/cli/hook.go`), and the plugin's skill, `SKILL.md` and
+  `commands.md` beside it (`plugins/thread-notify/skills/claude-notify/`),
+  are the only other text a session is given.
+- The skill and the standing note are held to the same rule as a digest's
+  text: fixed words, and nothing from a forge. The note is a constant,
+  pinned by `internal/cli/registernote_test.go`; a change must not let
+  anything reach its words or widen what it asks, nor make anything else the
+  binary prints for a session ask something of it. Every sentence of the
+  skill must stay true of the code, so a change in the behaviour it
+  describes updates it in the same commit: `internal/cli/skill_test.go` pins
+  each rule it renders to the rule's home in the reference and each
+  quotation to the code, and `internal/cli/skill_kinds_test.go` accounts for
+  every sentence of its two files by kind. What the skill covers and what
+  the note is are in
+  [Install details](docs/reference/install.md#install-details) and
+  [The standing note](docs/reference/install.md#the-standing-note).
 - The daemon only reads a forge: a provider never writes, and
   `internal/forge/github` and `internal/forge/gitlab` issue only GraphQL
   queries and REST GETs. The GitLab client's transport enforces that by
@@ -57,7 +65,8 @@ the hostile-name `status` specs in `internal/cli`, the log specs in
 `internal/forge`, `internal/forge/github` and `internal/forge/gitlab`,
 `logreasons_test.go` in `internal/daemon` and `internal/cli`,
 `errnames_test.go` in `internal/registry` and `internal/deliver`,
-`internal/cli/reference_log_test.go`, `internal/daemon/hooknames_test.go`,
+`internal/cli/reference_log_test.go`, `internal/cli/registernote_test.go`,
+`internal/daemon/hooknames_test.go`,
 `internal/session/validid_test.go`, `internal/registry/foreign_test.go` and
 `internal/cli/oldids_test.go`)
 pin parts of this; extend them with each new output.
@@ -68,7 +77,7 @@ pin parts of this; extend them with each new output.
 - `internal/cli`: the cobra command tree and viper configuration.
 - `internal/control`: the control socket; one JSON-line request and reply,
   or, for a monitor, a reply and then a line per event.
-- `internal/daemon`: the sweep loop, owner inference, the judging of threads a tool's output nominated, and the control handler.
+- `internal/daemon`: the sweep loop, automatic binding, the judging of threads a tool's output nominated, and the control handler.
 - `internal/deliver`: per-session fact queues, digests over the socket or hooks, receipts, previews, and the digests in flight a clean stop keeps for the next start.
 - `internal/differ`: last-told state against current state, as facts; no I/O, no clock.
 - `internal/digest`: facts into the text a session reads, and into a monitor's fact lines; `Reduce`.

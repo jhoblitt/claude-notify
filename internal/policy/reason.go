@@ -40,7 +40,7 @@ const (
 
 var reasonWords = map[Reason]string{
 	ReasonUnconfigured:      "its host is not configured",
-	ReasonWatched:           "watched, not owned",
+	ReasonWatched:           "watched, not subscribed",
 	ReasonMuted:             "muted thread",
 	ReasonDismissal:         "a dismissed review",
 	ReasonUntrustedAuthor:   "untrusted repository, and its author is not in the wake list",
@@ -134,7 +134,7 @@ func judge(decl *forge.Declaration, f *differ.Fact, b registry.Binding, class Au
 		return Suppress, ReasonOwnPush
 	case echo(*f, class, ownHead):
 		return Suppress, ReasonOwnChange
-	case b.Role != registry.Owner:
+	case b.Role != registry.Subscriber:
 		return Hold, ReasonWatched
 	case b.Muted:
 		return Hold, ReasonMuted

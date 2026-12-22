@@ -204,7 +204,7 @@ var _ = Describe("wake-associations", func() {
 							if c.want {
 								want = policy.Wake
 							}
-							got := p.DecideAll(context.Background(), []differ.Fact{c.f}, ownerBinding(repo, own), sessionDir)
+							got := p.DecideAll(context.Background(), []differ.Fact{c.f}, subscriberBinding(repo, own), sessionDir)
 							Expect(got[0].Disposition).To(Equal(want),
 								"%s, list %s, %s in %s, own %v", w.name, name, c.what, repo, own)
 						}
@@ -246,39 +246,39 @@ var _ = Describe("wake-associations", func() {
 		}
 
 		It("wakes for another account's head change on an own thread only in a trusted repository", func() {
-			Expect(decide(ownerBinding(trustedRepo, true), forcePush(trustedRepo))).To(Equal([]policy.Disposition{policy.Wake}))
-			Expect(decide(ownerBinding(strangeRepo, true), forcePush(strangeRepo))).To(Equal([]policy.Disposition{policy.Hold}))
+			Expect(decide(subscriberBinding(trustedRepo, true), forcePush(trustedRepo))).To(Equal([]policy.Disposition{policy.Wake}))
+			Expect(decide(subscriberBinding(strangeRepo, true), forcePush(strangeRepo))).To(Equal([]policy.Disposition{policy.Hold}))
 		})
 
 		It("wakes for a review decision on a foreign thread only in a trusted repository, beside an eligible review", func() {
-			Expect(decide(ownerBinding(trustedRepo, false), review(trustedRepo, stranger), decision(trustedRepo))).
+			Expect(decide(subscriberBinding(trustedRepo, false), review(trustedRepo, stranger), decision(trustedRepo))).
 				To(Equal([]policy.Disposition{policy.Wake, policy.Wake}))
-			Expect(decide(ownerBinding(strangeRepo, false), review(strangeRepo, stranger), decision(strangeRepo))).
+			Expect(decide(subscriberBinding(strangeRepo, false), review(strangeRepo, stranger), decision(strangeRepo))).
 				To(Equal([]policy.Disposition{policy.Wake, policy.Hold}))
 		})
 
 		It("holds labels, a watcher copy, a muted binding and a dismissal", func() {
-			watcher := ownerBinding(strangeRepo, true)
+			watcher := subscriberBinding(strangeRepo, true)
 			watcher.Role = registry.Watcher
-			muted := ownerBinding(strangeRepo, true)
+			muted := subscriberBinding(strangeRepo, true)
 			muted.Muted = true
 			dismissed := review(strangeRepo, stranger)
 			dismissed.Value = "DISMISSED"
-			Expect(decide(ownerBinding(strangeRepo, true), fact(differ.LabelsAdded, strangeRepo, stranger))).
+			Expect(decide(subscriberBinding(strangeRepo, true), fact(differ.LabelsAdded, strangeRepo, stranger))).
 				To(Equal([]policy.Disposition{policy.Hold}))
 			Expect(decide(watcher, comment(strangeRepo, stranger))).To(Equal([]policy.Disposition{policy.Hold}))
 			Expect(decide(muted, comment(strangeRepo, stranger))).To(Equal([]policy.Disposition{policy.Hold}))
-			Expect(decide(ownerBinding(strangeRepo, false), dismissed)).To(Equal([]policy.Disposition{policy.Hold}))
+			Expect(decide(subscriberBinding(strangeRepo, false), dismissed)).To(Equal([]policy.Disposition{policy.Hold}))
 		})
 
 		It("still suppresses the account's own label change", func() {
-			Expect(decide(ownerBinding(strangeRepo, true), fact(differ.LabelsAdded, strangeRepo, self))).
+			Expect(decide(subscriberBinding(strangeRepo, true), fact(differ.LabelsAdded, strangeRepo, self))).
 				To(Equal([]policy.Disposition{policy.Suppress}))
 		})
 
 		It("leaves the budgets to apply", func() {
 			f := comment(strangeRepo, stranger)
-			b := ownerBinding(strangeRepo, false)
+			b := subscriberBinding(strangeRepo, false)
 			Expect(decide(b, f)).To(Equal([]policy.Disposition{policy.Wake}))
 			for i := range policy.DefaultBudgets().ThreadPerHour {
 				now := t0.Add(time.Duration(i) * time.Minute)

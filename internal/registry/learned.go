@@ -42,12 +42,19 @@ type Wake struct {
 	Exempt bool
 }
 
-// Wakes are the wake budgets' memory: each session's wakes, each thread's,
-// and each thread's last exempt wake.
+// WakeKey names one session's wakes on one thread, the thread as the
+// session's binding names it.
+type WakeKey struct {
+	Thread  forge.ThreadRef
+	Session string
+}
+
+// Wakes are the wake budgets' memory: each session's wakes, its wakes on
+// each thread, and its last exempt wake on each thread.
 type Wakes struct {
 	Sessions map[string][]Wake
-	Threads  map[forge.ThreadRef][]time.Time
-	Exempt   map[forge.ThreadRef]time.Time
+	Threads  map[WakeKey][]time.Time
+	Exempt   map[WakeKey]time.Time
 }
 
 // Push names an author reported able to push to a path on a host.
@@ -113,16 +120,18 @@ func (s *Store) ReadMemory() []ThreadMemory {
 const pushRenewal = 24 * time.Hour
 
 // SetPolicyMemory replaces what the policy learned, leaving out what
-// state.yaml could not hold and the wakes of a session whose id is not a
-// session id (session.ValidID). A new wake, exemption or push, a push gone
-// (revoked, or aged out: the store cannot tell, and a crash must not bring
-// back a revoked access) and a push seen again more than pushRenewal after
-// the time state.yaml holds make the next flush write it; a wake or
-// exemption forgotten, or a push seen again sooner, is written by the next
-// write.
+// state.yaml could not hold and the wakes and exemptions of a session whose
+// id is not a session id (session.ValidID). A new wake, exemption or push,
+// a push gone (revoked, or aged out: the store cannot tell, and a crash
+// must not bring back a revoked access) and a push seen again more than
+// pushRenewal after the time state.yaml holds make the next flush write
+// it; a wake or exemption forgotten, or a push seen again sooner, is
+// written by the next write.
 func (s *Store) SetPolicyMemory(m PolicyMemory) {
 	next := clonePolicyMemory(m, func(t time.Time) bool { return encodable(t) == nil })
 	maps.DeleteFunc(next.Wakes.Sessions, func(id string, _ []Wake) bool { return !validSessionID(id) })
+	maps.DeleteFunc(next.Wakes.Threads, func(k WakeKey, _ []time.Time) bool { return !validSessionID(k.Session) })
+	maps.DeleteFunc(next.Wakes.Exempt, func(k WakeKey, _ time.Time) bool { return !validSessionID(k.Session) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	old := s.policy

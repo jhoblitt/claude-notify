@@ -50,7 +50,7 @@ type config struct {
 	Policy   policy.Config
 	Delivery deliver.Options
 	StateDir string
-	// Infer turns owner inference from the sessions' transcripts on.
+	// Infer turns automatic binding on.
 	Infer bool
 	// Hosts is the hosts block; nil without one.
 	Hosts []hostSettings
@@ -122,6 +122,7 @@ func setDefaults(v *viper.Viper) {
 		v.SetDefault(k.key, strconv.Itoa(*k.dst))
 	}
 	v.SetDefault("infer", strconv.FormatBool(c.Infer))
+	v.SetDefault("register-note", strconv.FormatBool(!c.Daemon.RegisterNoteOff))
 	v.SetDefault("state-dir", "")
 	v.SetDefault("runtime-dir", "")
 }
@@ -157,6 +158,11 @@ func loadConfig(v *viper.Viper, reg *forge.Registry) (config, error) {
 		c.Infer, c.Daemon.InferOff = infer, !infer
 	} else {
 		errs = append(errs, fmt.Errorf("%w: infer %q is not true or false", errInvalidConfig, v.GetString("infer")))
+	}
+	if note, err := strconv.ParseBool(v.GetString("register-note")); err == nil {
+		c.Daemon.RegisterNoteOff = !note
+	} else {
+		errs = append(errs, fmt.Errorf("%w: register-note %q is not true or false", errInvalidConfig, v.GetString("register-note")))
 	}
 	if hosts, err := loadHosts(v, reg); err == nil {
 		c.Hosts = hosts

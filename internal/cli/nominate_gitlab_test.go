@@ -161,29 +161,29 @@ var _ = Describe("the daemon command judging a merge request a tool's output nam
 		Expect(out.String()).To(BeEmpty())
 	}
 
-	// owners returns the owner bindings status shows.
-	owners := func(ctx context.Context) []string {
+	// subscribers returns the subscriber bindings status shows.
+	subscribers := func(ctx context.Context) []string {
 		out := &syncBuffer{}
 		Expect(cli.RunWith(ctx, edges, []string{"status"}, nil, out, &syncBuffer{})).To(Succeed())
 		var got []string
 		for line := range strings.SplitSeq(out.String(), "\n") {
-			if o, ok := strings.CutPrefix(line, "  owner "); ok {
+			if o, ok := strings.CutPrefix(line, "  subscriber "); ok {
 				got = append(got, o)
 			}
 		}
 		return got
 	}
 
-	DescribeTable("binds as the session's inferred owner a merge request the account opened a minute ago",
+	DescribeTable("binds as the session's inferred subscriber a merge request the account opened a minute ago",
 		func(ctx SpecContext, extra map[string]any, response func(web string) any) {
 			g.open(1, madeMR{author: "notify", state: "opened", created: time.Now().Add(-time.Minute)})
 
 			hook(ctx, extra, response(g.URL))
 
-			Eventually(owners).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
-				Should(ConsistOf("gitlab.example.test/grp/app!1 (own, inferred)"))
+			Eventually(subscribers).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
+				Should(ConsistOf("gitlab.example.test/grp/app!1 (own, inferred at creation)"))
 			Expect(g.resolved(1)).To(Equal(1))
-			Expect(logs.String()).To(ContainSubstring(`"level":"INFO","msg":"owner inferred","session":"` + sid +
+			Expect(logs.String()).To(ContainSubstring(`"level":"INFO","msg":"session subscribed automatically","session":"` + sid +
 				`","thread":"gitlab.example.test/grp/app!1"`))
 			Expect(logs.String()).NotTo(ContainSubstring(toolText))
 		},
@@ -227,8 +227,8 @@ var _ = Describe("the daemon command judging a merge request a tool's output nam
 			// named after it, is bound.
 			hook(ctx, nil, map[string]any{"stdout": g.URL + "/grp/app/-/merge_requests/9\n"})
 
-			Eventually(owners).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
-				Should(ConsistOf("gitlab.example.test/grp/app!9 (own, inferred)"))
+			Eventually(subscribers).WithContext(ctx).WithTimeout(timeout).WithPolling(polling).
+				Should(ConsistOf("gitlab.example.test/grp/app!9 (own, inferred at creation)"))
 			want := map[int]int{9: 1}
 			if reads > 0 {
 				want[2] = reads

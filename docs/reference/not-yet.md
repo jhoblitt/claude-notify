@@ -4,8 +4,9 @@
 
 - Health notifications: a failing wake path, failing sweeps, stranded wake
   facts, and sessions that never registered are not reported to you.
-- Control from inside the sandbox: the binding commands need the control
-  socket, which a sandboxed session cannot reach.
+- Control from inside the sandbox: see
+  [Binding threads](binding.md#binding-threads) for why the commands run
+  outside it.
 - Retirement of bindings to closed threads and to sessions that are gone.
 - A tool that creates a thread without printing its URL: the `PostToolUse`
   hook finds a thread only by a URL in the tool's result, so such a thread
@@ -37,7 +38,8 @@
   counts start again; each session's delivery retry counts, so a session
   whose frames went undelivered may be sent one more; the events a
   [monitor](commands.md#monitor) replays; and the reads and caps
-  [Owner inference](binding.md#owner-inference) keeps until the daemon restarts. What
+  [Automatic binding](binding.md#automatic-binding) keeps until the daemon
+  restarts. What
   it keeps is in [The state files](daemon.md#the-state-files).
 - On GitLab:
   - merged-results and merge-train pipelines: CI from them is not reported;
@@ -55,7 +57,7 @@
     closed by whoever moved it, and the new issue is not followed;
   - an issue's type: an incident or a task is read as any issue, and its
     type is never reported;
-  - owner inference from the transcripts: a merge request a session
+  - automatic binding from the transcripts: a merge request a session
     creates is bound to it by itself only through the `PostToolUse` hook;
   - two instances on one DNS name: only one instance per name can be
     configured.

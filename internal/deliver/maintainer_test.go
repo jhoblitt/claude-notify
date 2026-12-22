@@ -43,7 +43,7 @@ var _ = Describe("wake-associations, with the real policy, deliverer and digest"
 			Sender: h.sender, Lister: h.lister, Sessions: h.sessions, Budget: pol, Trust: pol,
 			Store: h.store, Clock: h.clock, Authors: pol, Logger: slog.New(slog.DiscardHandler),
 		}, h.opts)
-		decided := pol.DecideAll(context.Background(), []differ.Fact{f}, ownerBinding(s1, 1), "")
+		decided := pol.DecideAll(context.Background(), []differ.Fact{f}, subscriberBinding(s1, 1), "")
 		Expect(decided).To(Equal([]policy.Decision{wake(f)}))
 		h.offer(s1, decided...)
 		h.flush()

@@ -38,9 +38,12 @@ func decodeBindingsJSON(name string, raw []byte) (bindingsDoc, error) {
 	if err := checkVersion(stored.Version); err != nil {
 		return bindingsDoc{}, fmt.Errorf("reading %s: %w", name, err)
 	}
-	doc := stored.doc()
-	if i, reason := doc.validate(); i >= 0 {
+	doc := stored.doc(legacyKeys)
+	if i, reason := doc.validate(legacyKeys); i >= 0 {
 		return bindingsDoc{}, fmt.Errorf("checking %s: %w: binding %d: %s", name, errCorrupt, i+1, reason)
+	}
+	if i, reason := doc.validateOptOuts(); i >= 0 {
+		return bindingsDoc{}, fmt.Errorf("checking %s: %w: opt-out %d: %s", name, errCorrupt, i+1, reason)
 	}
 	return doc.withoutForeign(), nil
 }

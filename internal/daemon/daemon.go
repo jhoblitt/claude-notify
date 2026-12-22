@@ -60,7 +60,7 @@ type Store interface {
 	Bind(b registry.Binding) error
 	Unbind(session string, t forge.ThreadRef) error
 	Rebind(t forge.ThreadRef, from, to string) error
-	OptedOut(t forge.ThreadRef) bool
+	OptedOut(session string, t forge.ThreadRef) bool
 	MoveSession(from, to string) error
 	// The rest hold what a restart keeps (learned.go): the read memory,
 	// the policy's memory and the paced hosts' holds.
@@ -99,7 +99,17 @@ type Policy interface {
 	// Memory and Restore are what a restart keeps of the wake budgets and
 	// the push memory.
 	Memory() registry.PolicyMemory
-	Restore(m registry.PolicyMemory, now time.Time, bound func(forge.ThreadRef) bool)
+	Restore(m registry.PolicyMemory, now time.Time, bound func(session string, t forge.ThreadRef) bool)
+	// MoveWakes gives a session's budgets on a thread, or on every thread
+	// when t is nil, to the session its bindings moved to. The deliverer
+	// commits a wake after its frame is written, outside d.bindMu, so a
+	// frame being written while an assign or a clear moves its session
+	// commits under the session moved from, after the move: the session
+	// moved to is counted one wake short on each moved thread that frame
+	// carries. Holding the move until each frame in flight commits would
+	// stall the request on a session's socket, to save one wake for each
+	// moved thread a frame in flight carries.
+	MoveWakes(from, to string, t *forge.ThreadRef)
 }
 
 // Deliverer queues decided facts and gets them to sessions:
@@ -229,15 +239,15 @@ type Host struct {
 	Memory forge.Memory
 }
 
-// Deps are the daemon's collaborators. Hosts are the hosts it reads, in
-// order; the first is the one a control request naming no host means. A
-// nil Clock reads the system clock; a nil Logger is slog.Default().
-// Recovery is what registry.Open repaired. Lister is the live listing
-// status reads; with none, status reports it unread. Lookup is what owner
-// inference reads; with none, no owner is inferred. With no Reflog, no
-// subject is bound as one the account committed to. Events is the log a
-// monitor reads, shared with the deliverer; with none, the daemon keeps one
-// of its own. StateDir is the directory Store holds, which status reports.
+// Deps are the daemon's collaborators. Hosts are the hosts it reads, in order;
+// the first is the one a control request naming no host means. A nil Clock
+// reads the system clock; a nil Logger is slog.Default(). Recovery is what
+// registry.Open repaired. Lister is the live listing status reads; with none,
+// status reports it unread. Lookup is what inference reads; with none, no
+// inference round runs. With no Reflog, no subject is bound
+// as one the account committed to. Events is the log a monitor reads, shared
+// with the deliverer; with none, the daemon keeps one of its own. StateDir is
+// the directory Store holds, which status reports.
 type Deps struct {
 	Hosts     []Host
 	Store     Store
@@ -307,14 +317,14 @@ type Config struct {
 	// MaxMemberLookups bounds the member lookups one sweep makes of each
 	// host; a thread that needs one more is read again next sweep.
 	MaxMemberLookups int
-	// InferEvery is the longest time between owner inference rounds; a
+	// InferEvery is the longest time between inference rounds; a
 	// session's registration makes one due at the next sweep sooner.
 	InferEvery time.Duration
 	// MaxInferReads bounds the reads one inference round makes, on every
 	// host together.
 	MaxInferReads int
-	// MaxInferredPerSession caps the owner bindings inference makes for one
-	// session; at the cap it makes no more for it.
+	// MaxInferredPerSession caps the subscriber bindings inference makes for
+	// one session; at the cap it makes no more for it.
 	MaxInferredPerSession int
 	// MaxReadsPerSession bounds the reads inference makes, on every host
 	// together, in one daemon run, for the pull requests one session
@@ -325,9 +335,13 @@ type Config struct {
 	LookupTimeout time.Duration
 	// AccountTimeout bounds each read of an unavailable host's account.
 	AccountTimeout time.Duration
-	// InferOff turns off binding a session without a command: owner
-	// inference, and binding at creation from what a tool's output names.
+	// InferOff turns off binding a session without a command: the inference
+	// rounds, which bind created pull requests, committed ones and backports,
+	// and binding at creation from what a tool's output names.
 	InferOff bool
+	// RegisterNoteOff leaves the standing note out of what the session-start
+	// hook gives a session.
+	RegisterNoteOff bool
 	// MaxNominatedReadsPerHour bounds the reads judging the threads one
 	// session's tools nominated makes in any hour; zero takes 60.
 	MaxNominatedReadsPerHour int

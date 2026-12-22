@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -12,7 +13,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
-// v040Bindings is a bindings.json as v0.4.0 writes it: an owner binding the
+// v040Bindings is a bindings.json as v0.4.0 writes it: a subscriber binding the
 // account opened and a backport of it.
 const v040Bindings = `{
   "version": 1,
@@ -56,13 +57,13 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 	var dir string
 
 	committed := func() registry.Binding {
-		b := binding("s1", 3, registry.Owner)
+		b := binding("s1", 3, registry.Subscriber)
 		b.NodeID, b.Own, b.Committed = "PR_committed", false, true
 		return b
 	}
-	backport := func(basis registry.Basis) registry.Binding {
-		b := binding("s1", 2, registry.Owner)
-		b.NodeID, b.Own, b.BackportOf, b.BackportBasis = "PR_backport", false, 1, basis
+	backport := func(basis string) registry.Binding {
+		b := binding("s1", 2, registry.Subscriber)
+		b.NodeID, b.Own, b.BackportOf, b.Basis = "PR_backport", false, 1, basis
 		return b
 	}
 
@@ -80,9 +81,9 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 		},
 		Entry("committed", committed(), "\n    committed: true\n"),
 		Entry("a backport whose original the account committed to", backport(registry.BasisCommitted),
-			"\n    backport_of: 1\n    backport_basis: committed\n"),
+			"\n    backport_of: 1\n    basis: committed\n"),
 		Entry("a backport assigned to the account", backport(registry.BasisAssigned),
-			"\n    backport_of: 1\n    backport_basis: assigned\n"),
+			"\n    backport_of: 1\n    basis: assigned\n"),
 	)
 
 	It("converts a file v0.4.0 wrote unchanged, its backport's original the account's own, writing no basis",
@@ -95,34 +96,33 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 
 			Expect(rec.BindingsRestored).To(BeFalse())
 			Expect(rec.Migrated).To(BeTrue())
-			owner := binding("s1", 1, registry.Owner)
-			owner.Explicit = true
-			Expect(s.Bindings()).To(Equal([]registry.Binding{owner, backport(registry.BasisOpened)}))
+			subscriber := binding("s1", 1, registry.Subscriber)
+			subscriber.Origin = registry.OriginCommand
+			Expect(s.Bindings()).To(Equal([]registry.Binding{subscriber, backport("")}))
 			Expect(string(readFile(path + ".migrated"))).To(Equal(v040Bindings))
 			yaml := string(readFile(filepath.Join(dir, "bindings.yaml")))
 			Expect(yaml).To(ContainSubstring("\n    backport_of: 1\n"))
-			Expect(yaml).NotTo(ContainSubstring("backport_basis"))
+			Expect(yaml).NotTo(ContainSubstring("basis"))
 		})
 
-	It("writes no new key for bindings that have none of the new records, as the pinned format", func() {
+	It("writes no key for a record a binding does not have, as the pinned format", func() {
 		s := open(dir)
-		owner := binding("s1", 1, registry.Owner)
-		owner.Explicit = true
+		subscriber := binding("s1", 1, registry.Subscriber)
+		subscriber.Origin = registry.OriginCommand
 		watcher := binding("s2", 1, registry.Watcher)
 		watcher.Own, watcher.Muted = false, true
-		Expect(s.Bind(owner)).To(Succeed())
+		Expect(s.Bind(subscriber)).To(Succeed())
 		Expect(s.Bind(watcher)).To(Succeed())
-		Expect(s.Bind(binding("s1", 2, registry.Owner))).To(Succeed())
-		Expect(s.Unbind("s1", ref(2))).To(Succeed())
 
-		Expect(readFile(filepath.Join(dir, "bindings.yaml"))).
-			To(Equal(readFile(filepath.Join("testdata", "bindings.yaml.golden"))))
+		// The pinned file's first 27 lines: its header and these two bindings.
+		Expect(string(readFile(filepath.Join(dir, "bindings.yaml")))).
+			To(HavePrefix(strings.Join(strings.SplitAfter(goldenBindings(), "\n")[:27], "")))
 	})
 
 	DescribeTable("makes a stored file fail to open, naming the binding's line and what it breaks",
 		func(b registry.Binding, from, to, reason string) {
 			s := open(dir)
-			Expect(s.Bind(binding("s1", 1, registry.Owner))).To(Succeed())
+			Expect(s.Bind(binding("s1", 1, registry.Subscriber))).To(Succeed())
 			Expect(s.Bind(b)).To(Succeed())
 			path := filepath.Join(dir, "bindings.yaml")
 			raw := readFile(path)
@@ -133,25 +133,26 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 			release()
 			_, _, err := registry.Open(dir)
 
-			Expect(err).To(MatchError(path + " does not load: line 17: " + reason +
+			Expect(err).To(MatchError(path + " does not load: line 16: " + reason +
 				"; fix that line, or copy bindings.yaml.bak over the file"))
 			Expect(readFile(path)).To(Equal(edited))
 		},
-		Entry("a basis it does not know", backport(registry.BasisAssigned),
-			"backport_basis: assigned", "backport_basis: bogus", "backport_basis is not a basis this build knows"),
-		Entry("a basis with no backport record", backport(registry.BasisAssigned),
-			"    backport_of: 1\n", "", "backport_basis is set without backport_of"),
+		Entry("a basis of another form", backport(registry.BasisAssigned),
+			"basis: assigned", "basis: Bogus!", "the basis is not 1 to 32 lowercase letters and _"),
+		Entry("a basis on a watcher binding", backport(registry.BasisAssigned),
+			"role: subscriber\n    muted: false\n    backport_of: 1\n", "role: watcher\n    muted: false\n",
+			"basis is set on a watcher binding"),
 		Entry("committed on a pull request the account opened", committed(),
-			"own: false\n    session: s1\n    role: owner\n    explicit: false\n    muted: false\n    committed",
-			"own: true\n    session: s1\n    role: owner\n    explicit: false\n    muted: false\n    committed",
+			"own: false\n    session: s1\n    role: subscriber\n    muted: false\n    committed",
+			"own: true\n    session: s1\n    role: subscriber\n    muted: false\n    committed",
 			"committed is set on a thread the account opened"),
 		Entry("committed on a watcher binding", committed(),
-			"role: owner\n    explicit: false\n    muted: false\n    committed",
-			"role: watcher\n    explicit: false\n    muted: false\n    committed",
+			"role: subscriber\n    muted: false\n    committed",
+			"role: watcher\n    muted: false\n    committed",
 			"committed is set on a watcher binding"),
 		Entry("committed on an issue", committed(),
-			"kind: 1\n    own: false\n    session: s1\n    role: owner\n    explicit: false\n    muted: false\n    committed",
-			"kind: 2\n    own: false\n    session: s1\n    role: owner\n    explicit: false\n    muted: false\n    committed",
+			"kind: 1\n    own: false\n    session: s1\n    role: subscriber\n    muted: false\n    committed",
+			"kind: 2\n    own: false\n    session: s1\n    role: subscriber\n    muted: false\n    committed",
 			"committed is set on a thread that is not a change"),
 	)
 
@@ -175,7 +176,7 @@ var _ = Describe("a binding the account committed to, and a backport's basis", f
 		Expect(s.MoveSession("s1", "s3")).To(Succeed())
 
 		moved := committed()
-		moved.Session, moved.Explicit = "s2", true
+		moved.Session = "s2"
 		bp := backport(registry.BasisAssigned)
 		bp.Session = "s3"
 		Expect(open(dir).Bindings()).To(ConsistOf(moved, bp))

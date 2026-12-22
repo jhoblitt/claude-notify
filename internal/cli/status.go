@@ -289,6 +289,10 @@ func printSession(w io.Writer, s *daemon.SessionStatus, reg *forge.Registry, hos
 	}
 	fmt.Fprintln(w)
 	for _, b := range s.Bindings {
+		// A daemon of an earlier release sends its own word for the role.
+		if b.Role == daemon.RoleEarlierSubscriber {
+			b.Role = daemon.RoleSubscriber
+		}
 		// A daemon names no host for a binding on the legacy host, and one
 		// that predates hosts names none for any.
 		decl := declarationOf(reg, hosts, cmp.Or(b.Host, legacyHost))
@@ -306,7 +310,7 @@ func printSession(w io.Writer, s *daemon.SessionStatus, reg *forge.Registry, hos
 			{b.Own && derived == "", "own"},
 			{b.Committed && !b.Own && derived == "", "committed to"},
 			{b.Explicit, "explicit"},
-			{b.Role == daemon.RoleOwner && !b.Explicit, "inferred"},
+			{b.Role == daemon.RoleSubscriber && !b.Explicit, daemon.InferredMark(b.Origin)},
 			{b.Muted, "muted"},
 		} {
 			if f.on {

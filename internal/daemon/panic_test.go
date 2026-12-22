@@ -82,11 +82,11 @@ var _ = Describe("a daemon whose provider panics on one host", func() {
 		links map[string][]lookup.Reference
 	)
 
-	// bindToy binds session as owner of toy proposal n, put on tr with no
+	// bindToy binds session as subscriber to toy proposal n, put on tr with no
 	// items and its one check arrived.
 	bindToy := func(session string, n int) {
 		h.mu.Lock()
-		h.bindings = append(h.bindings, toyOwner(session, n))
+		h.bindings = append(h.bindings, toySubscriber(session, n))
 		h.mu.Unlock()
 		tr.Put(toyDetection(n), content())
 		tr.PutChecks(toyNode(n), forge.HeadChecks{
@@ -94,7 +94,7 @@ var _ = Describe("a daemon whose provider panics on one host", func() {
 		})
 	}
 
-	// setUp makes a daemon of github.com and toy.test that infers owners
+	// setUp makes a daemon of github.com and toy.test that infers subscribers
 	// from links, with s1 registered, telling a thread unreadable after
 	// unreadableAfter sweeps without a usable read.
 	setUp := func(unreadableAfter int) {
@@ -113,7 +113,7 @@ var _ = Describe("a daemon whose provider panics on one host", func() {
 	DescribeTable("fails the read alone: the sweep ends, github.com's thread is told in it, and no log line holds "+
 		"the panic's value",
 		func(ctx SpecContext, method string, sweepErr types.GomegaMatcher) {
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			bindToy(s2, 1)
 			tr.Put(toyDetection(3), content())
 			tr.PutDerived(forge.Derived{Ref: toyRef(20), NodeID: toyNode(20), RepoID: "R_toy", Assigned: true, Of: 12})
@@ -146,7 +146,7 @@ var _ = Describe("a daemon whose provider panics on one host", func() {
 		func(ctx SpecContext, method string, made types.GomegaMatcher) {
 			h.extra = []daemon.Host{{Name: toyHost, Provider: panickyToy{toy.New(), method}, Reader: tr, Account: "toy-me"}}
 			h.rebuild()
-			h.bind(s1, 1, registry.Owner)
+			h.bind(s1, 1, registry.Subscriber)
 			bindToy(s2, 1)
 			tr.Put(toyDetection(3), content())
 			links[s1] = []lookup.Reference{{Ref: toyRef(3), Created: true}, {Ref: toyRef(12)}}

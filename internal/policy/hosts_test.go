@@ -197,7 +197,7 @@ var _ = Describe("a policy over several hosts", func() {
 			Expect(got).To(HaveLen(1))
 			return got[0].Disposition
 		}
-		foreign := registry.Binding{Thread: proposal, Kind: forge.Change, Session: "sess-1", Role: registry.Owner}
+		foreign := registry.Binding{Thread: proposal, Kind: forge.Change, Session: "sess-1", Role: registry.Subscriber}
 		derived := foreign
 		derived.BackportOf = 3
 		committed := foreign
@@ -243,7 +243,7 @@ var _ = Describe("a policy over several hosts", func() {
 			return differ.Fact{Kind: differ.ReviewStateChanged, Thread: t, Actor: a, Value: "DISMISSED"}
 		}
 		decide := func(f differ.Fact) policy.Disposition {
-			b := registry.Binding{Thread: f.Thread, Kind: forge.Change, Own: true, Session: "sess-1", Role: registry.Owner}
+			b := registry.Binding{Thread: f.Thread, Kind: forge.Change, Own: true, Session: "sess-1", Role: registry.Subscriber}
 			return p.DecideAll(context.Background(), []differ.Fact{f}, b, sessionDir)[0].Disposition
 		}
 

@@ -68,12 +68,23 @@ var _ = Describe("ThreadBody", func() {
 		Expect(back).To(Equal(b))
 		Expect(b.String()).To(Equal("toy.test/fleet/east/harbor#5 (change)"))
 	})
+
+	It("carries an identifier when there is one, and writes it in place of the number", func() {
+		b := daemon.ThreadBody{Host: "toy.test", Repo: "fleet/east/harbor", Space: "notice", Ident: "n-1"}
+		raw, err := json.Marshal(b)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(raw)).To(Equal(`{"host":"toy.test","repo":"fleet/east/harbor","space":"notice","number":0,"ident":"n-1"}`))
+		var back daemon.ThreadBody
+		Expect(json.Unmarshal(raw, &back)).To(Succeed())
+		Expect(back).To(Equal(b))
+		Expect(b.String()).To(Equal("toy.test/fleet/east/harbor#n-1 (notice)"))
+	})
 })
 
 var _ = Describe("StatusResult", func() {
 	It("encodes a legacy-host binding, and an answer listing no hosts, as before hosts", func() {
 		raw, err := json.Marshal(daemon.StatusResult{Sessions: []daemon.SessionStatus{{
-			Session: "s1", Bindings: []daemon.BindingStatus{{Thread: "github.com/octo/repo#1", Role: daemon.RoleOwner}},
+			Session: "s1", Bindings: []daemon.BindingStatus{{Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber}},
 		}}})
 		Expect(err).NotTo(HaveOccurred())
 
@@ -81,6 +92,16 @@ var _ = Describe("StatusResult", func() {
 		Expect(json.Unmarshal(raw, &keys)).To(Succeed())
 		Expect(keys).NotTo(HaveKey("hosts"))
 		Expect(string(raw)).To(ContainSubstring(
-			`"bindings":[{"thread":"github.com/octo/repo#1","role":"owner","own":false,"explicit":false,"muted":false}]`))
+			`"bindings":[{"thread":"github.com/octo/repo#1","role":"subscriber","own":false,"explicit":false,"muted":false}]`))
+	})
+
+	It("encodes a binding's origin after explicit, which stays for a command that predates the origin", func() {
+		raw, err := json.Marshal(daemon.BindingStatus{
+			Thread: "github.com/octo/repo#1", Role: daemon.RoleSubscriber, Own: true, Origin: "creation",
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(string(raw)).To(Equal(
+			`{"thread":"github.com/octo/repo#1","role":"subscriber","own":true,"explicit":false,"origin":"creation","muted":false}`))
 	})
 })

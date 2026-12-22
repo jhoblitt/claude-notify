@@ -3,6 +3,7 @@ package forge
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,11 +13,14 @@ import (
 // Nouns are the words for one thing and for several.
 type Nouns struct{ One, Many string }
 
-// Space is a number space of a provider: the subjects of one path that
-// share a numbering, written with Sigil before the number.
+// Space is a space of a provider: the subjects of one path that share a
+// numbering, written with Sigil before the number; or, when Named, that
+// are each named by an identifier (ThreadRef.Ident), written with Sigil
+// before it.
 type Space struct {
 	Name  string
 	Sigil string // "#", "!" or "~"
+	Named bool
 }
 
 // Kind is what a provider declares of one kind of thread.
@@ -31,7 +35,7 @@ type Kind struct {
 	Head bool
 	// Reviews is set when the kind can carry reviews and a decision.
 	Reviews bool
-	// Change is set when owner inference binds the kind.
+	// Change is set when automatic binding binds the kind.
 	Change bool
 }
 
@@ -293,6 +297,36 @@ func (d *Declaration) SpaceOf(name string) (Space, bool) {
 	return find(d.Spaces, func(s Space) bool { return s.Name == name })
 }
 
+// WellFormed reports whether t names a subject the way its space does: the
+// space is declared, and t carries a number in 1..math.MaxInt32 and no
+// identifier in a numbered space, an identifier ValidIdent accepts and no
+// number in a named one.
+func (d *Declaration) WellFormed(t ThreadRef) bool {
+	sp, ok := d.SpaceOf(t.Space)
+	switch {
+	case !ok:
+		return false
+	case sp.Named:
+		return t.Number == 0 && ValidIdent(t.Ident)
+	}
+	return t.Ident == "" && t.Number >= 1 && t.Number <= math.MaxInt32
+}
+
+// Tail writes the part of t's name that follows its path: SigilOf its
+// space, then t.Subject().
+func (d *Declaration) Tail(t ThreadRef) string {
+	return d.SigilOf(t.Space) + t.Subject()
+}
+
+// SigilOf returns the sigil of the space named space, or "#" when d does
+// not declare it.
+func (d *Declaration) SigilOf(space string) string {
+	if sp, ok := d.SpaceOf(space); ok {
+		return sp.Sigil
+	}
+	return "#"
+}
+
 // StateOf returns the state whose value is v.
 func (d *Declaration) StateOf(v string) (State, bool) {
 	return find(d.States, func(s State) bool { return s.Value == v })
@@ -443,8 +477,12 @@ func (d *Declaration) validateKinds(v *validator) {
 		if k.Kind != Change && k.Kind != Issue {
 			v.fail(field+".Kind", "not a known kind")
 		}
-		if _, ok := d.SpaceOf(k.Space); !ok {
+		// Creation binding, the committed rule and backports number the
+		// subjects they bind.
+		if sp, ok := d.SpaceOf(k.Space); !ok {
 			v.fail(field+".Space", "names no declared space")
+		} else if sp.Named && k.Change {
+			v.fail(field+".Space", "a named space holds no change")
 		}
 		if k.Change && k.Kind != Change {
 			v.fail(field+".Change", "only forge.Change may be marked Change")
@@ -620,7 +658,7 @@ func (d *Declaration) declaresChange() bool {
 }
 
 // HoldsChange reports whether d declares, in the space named space, a kind
-// owner inference binds: forge.Change, marked Change. Only a reference in
+// automatic binding binds: forge.Change, marked Change. Only a reference in
 // such a space can name a thread the account created and a session may be
 // bound to at its creation.
 func (d *Declaration) HoldsChange(space string) bool {

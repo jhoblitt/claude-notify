@@ -63,63 +63,63 @@ var _ = Describe("Explain", func() {
 		func(b registry.Binding, f differ.Fact, want string) {
 			Expect(explain(b, f)).To(Equal([]string{want}))
 		},
-		Entry("a CI failure on the account's own thread wakes", ownerBinding(trustedRepo, true),
+		Entry("a CI failure on the account's own thread wakes", subscriberBinding(trustedRepo, true),
 			fact(differ.CIFailing, trustedRepo, nobody), "the account's own thread"),
-		Entry("a comment by a member wakes", ownerBinding(trustedRepo, true),
+		Entry("a comment by a member wakes", subscriberBinding(trustedRepo, true),
 			items(fact(differ.ItemsAdded, trustedRepo, member)), "its author is in the wake list"),
-		Entry("a comment by a stranger holds", ownerBinding(trustedRepo, true),
+		Entry("a comment by a stranger holds", subscriberBinding(trustedRepo, true),
 			items(fact(differ.ItemsAdded, trustedRepo, stranger)), "its author is not in the wake list"),
-		Entry("the account's own comment holds", ownerBinding(trustedRepo, true),
+		Entry("the account's own comment holds", subscriberBinding(trustedRepo, true),
 			items(fact(differ.ItemsAdded, trustedRepo, self)), "by the account itself"),
-		Entry("labels the account added are dropped", ownerBinding(trustedRepo, true),
+		Entry("labels the account added are dropped", subscriberBinding(trustedRepo, true),
 			fact(differ.LabelsAdded, trustedRepo, self), "the account's own change coming back"),
-		Entry("a force-push by the account is dropped", ownerBinding(trustedRepo, true),
+		Entry("a force-push by the account is dropped", subscriberBinding(trustedRepo, true),
 			push(trustedRepo, differ.ValueForcePushed, self), "the session's own push"),
 		Entry("a muted thread holds", func() registry.Binding {
-			b := ownerBinding(trustedRepo, true)
+			b := subscriberBinding(trustedRepo, true)
 			b.Muted = true
 			return b
 		}(), fact(differ.CIFailing, trustedRepo, nobody), "muted thread"),
 		Entry("a watcher's copy holds", func() registry.Binding {
-			b := ownerBinding(trustedRepo, true)
+			b := subscriberBinding(trustedRepo, true)
 			b.Role = registry.Watcher
 			return b
-		}(), fact(differ.CIFailing, trustedRepo, nobody), "watched, not owned"),
-		Entry("a dismissed review holds", ownerBinding(trustedRepo, true),
+		}(), fact(differ.CIFailing, trustedRepo, nobody), "watched, not subscribed"),
+		Entry("a dismissed review holds", subscriberBinding(trustedRepo, true),
 			value(fact(differ.ReviewStateChanged, trustedRepo, member), "DISMISSED"), "a dismissed review"),
-		Entry("a stranger closing a foreign thread in an untrusted repository holds", ownerBinding(strangeRepo, false),
+		Entry("a stranger closing a foreign thread in an untrusted repository holds", subscriberBinding(strangeRepo, false),
 			value(fact(differ.StateChanged, strangeRepo, stranger), "CLOSED"),
 			"untrusted repository, and its author is not in the wake list"),
-		Entry("CI on a foreign thread holds", ownerBinding(trustedRepo, false),
+		Entry("CI on a foreign thread holds", subscriberBinding(trustedRepo, false),
 			fact(differ.CIFailing, trustedRepo, nobody), "not the account's own thread"),
-		Entry("a push outside the session to an untrusted repository holds", ownerBinding(strangeRepo, true),
+		Entry("a push outside the session to an untrusted repository holds", subscriberBinding(strangeRepo, true),
 			push(strangeRepo, differ.ValuePushed, nobody), "untrusted repository"),
-		Entry("a review decision on a foreign thread with nothing beside it holds", ownerBinding(trustedRepo, false),
+		Entry("a review decision on a foreign thread with nothing beside it holds", subscriberBinding(trustedRepo, false),
 			value(fact(differ.ReviewDecisionChanged, trustedRepo, nobody), "APPROVED"),
 			"no review by an author in the wake list beside it"),
-		Entry("a review decision on the account's own thread wakes", ownerBinding(trustedRepo, true),
+		Entry("a review decision on the account's own thread wakes", subscriberBinding(trustedRepo, true),
 			value(fact(differ.ReviewDecisionChanged, trustedRepo, nobody), "APPROVED"), "the account's own thread"),
-		Entry("labels added by a member hold", ownerBinding(trustedRepo, true),
+		Entry("labels added by a member hold", subscriberBinding(trustedRepo, true),
 			fact(differ.LabelsAdded, trustedRepo, member), "this kind of change never wakes"),
-		Entry("a foreign thread in an untrusted repository merged with no recorded actor holds", ownerBinding(strangeRepo, false),
+		Entry("a foreign thread in an untrusted repository merged with no recorded actor holds", subscriberBinding(strangeRepo, false),
 			value(fact(differ.StateChanged, strangeRepo, nobody), "MERGED"),
 			"untrusted repository, and no author is recorded for it"),
-		Entry("a foreign thread in a trusted repository merged with no recorded actor holds", ownerBinding(trustedRepo, false),
+		Entry("a foreign thread in a trusted repository merged with no recorded actor holds", subscriberBinding(trustedRepo, false),
 			value(fact(differ.StateChanged, trustedRepo, nobody), "MERGED"),
 			"no author is recorded for it, and the thread is not the account's own"),
 	)
 
 	It("words a review decision beside a member's review, and beside the account's own", func() {
 		decision := value(fact(differ.ReviewDecisionChanged, trustedRepo, nobody), "APPROVED")
-		Expect(explain(ownerBinding(trustedRepo, false), value(fact(differ.ReviewStateChanged, trustedRepo, member), "APPROVED"),
+		Expect(explain(subscriberBinding(trustedRepo, false), value(fact(differ.ReviewStateChanged, trustedRepo, member), "APPROVED"),
 			decision)).To(Equal([]string{"its author is in the wake list", "beside a review by an author in the wake list"}))
-		Expect(explain(ownerBinding(trustedRepo, true), value(fact(differ.ReviewStateChanged, trustedRepo, self), "APPROVED"),
+		Expect(explain(subscriberBinding(trustedRepo, true), value(fact(differ.ReviewStateChanged, trustedRepo, self), "APPROVED"),
 			decision)).To(Equal([]string{"by the account itself", "the account's own push or review caused it"}))
 	})
 
 	It("takes a plain push as the session's own from its decision, without asking git again", func() {
 		finder.HasCommitReturns(true, nil)
-		b := ownerBinding(trustedRepo, true)
+		b := subscriberBinding(trustedRepo, true)
 		facts := []differ.Fact{push(trustedRepo, differ.ValuePushed, nobody), value(fact(differ.ReviewDecisionChanged, trustedRepo, nobody), "REVIEW_REQUIRED")}
 		decided := p.DecideAll(ctx, facts, b, sessionDir)
 		asked := finder.HasCommitCallCount()
@@ -132,13 +132,13 @@ var _ = Describe("Explain", func() {
 	})
 
 	It("words every fact on a host the policy lacks", func() {
-		b := ownerBinding(trustedRepo, true)
+		b := subscriberBinding(trustedRepo, true)
 		b.Thread.Host = "unknown.test"
 		Expect(explain(b, fact(differ.CIFailing, trustedRepo, nobody))).To(Equal([]string{"its host is not configured"}))
 	})
 
 	It("gives no reason for a decision its rules would not make", func() {
-		b := ownerBinding(trustedRepo, true)
+		b := subscriberBinding(trustedRepo, true)
 		f := fact(differ.CIFailing, trustedRepo, nobody)
 		reasons := p.Explain([]policy.Decision{{Fact: f, Disposition: policy.Suppress}}, b)
 		Expect(reasons).To(Equal([]policy.Reason{policy.ReasonNone}))
@@ -162,7 +162,7 @@ var _ = Describe("Explain", func() {
 			}
 			for _, repo := range []string{trustedRepo, strangeRepo, accountRepo} {
 				for _, own := range []bool{true, false} {
-					b := ownerBinding(repo, own)
+					b := subscriberBinding(repo, own)
 					var facts []differ.Fact
 					for _, k := range kinds {
 						for _, a := range actors {

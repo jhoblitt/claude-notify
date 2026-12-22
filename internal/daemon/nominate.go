@@ -48,6 +48,11 @@ const (
 	maxAgentID        = 256
 	// maxLoggedID caps an id a nominate request carries in a debug line.
 	maxLoggedID = 128
+
+	// notBoundReason is why a nominated thread is not bound when claim, or
+	// notRead before any read, refuses it: an automatic subscriber binding,
+	// the session's own binding, or an opt-out.
+	notBoundReason = "bound automatically or opted out"
 )
 
 // NominateBody is the body of a nominate request: the threads a tool's
@@ -64,14 +69,15 @@ type NominateBody struct {
 }
 
 // valid reports whether b names 1 to MaxNominated threads, each with a host,
-// a path and a number, and carries no field over its bound.
+// a path, and a number or an identifier, and carries no field over its
+// bound.
 func (b NominateBody) valid() bool {
 	if len(b.Threads) == 0 || len(b.Threads) > MaxNominated || len(b.Transcript) > maxTranscriptPath ||
 		len(b.Agent) > maxAgentID || len(b.AgentType) > maxAgentID {
 		return false
 	}
 	return !slices.ContainsFunc(b.Threads, func(t ThreadBody) bool {
-		return t.Host == "" || t.Repo == "" || t.Number < 1
+		return t.Host == "" || t.Repo == "" || t.Number < 1 && t.Ident == ""
 	})
 }
 
@@ -94,16 +100,18 @@ type nomination struct {
 // own lock guards it, so a request never waits on a judgement.
 type nominations struct {
 	mu sync.Mutex
-	// queue is the nominations waiting, in arrival order; queued holds their
-	// keys and the key of the one being judged.
+	// queue is the nominations waiting, in arrival order; queued holds the
+	// reference and session of each and of the one being judged.
 	queue  []nomination
-	queued map[refKey]bool
+	queued map[pairKey]bool
 	// waiting counts, by session, the nominations queue holds and the one
 	// being judged.
 	waiting map[string]int
-	// judged holds the references judged, order the same, oldest first.
-	judged    map[refKey]bool
-	order     []refKey
+	// judged holds the references judged, order the same, oldest first: for
+	// every session under the empty session, and for one session, refused
+	// for its own reason, under that session.
+	judged    map[pairKey]bool
+	order     []pairKey
 	maxJudged int
 	// reads holds, by session, when each read of the last hour was made.
 	reads map[string][]time.Time
@@ -123,24 +131,28 @@ type spentReads struct {
 
 func newNominations() *nominations {
 	return &nominations{
-		queued: map[refKey]bool{}, waiting: map[string]int{}, judged: map[refKey]bool{}, maxJudged: maxJudged,
+		queued: map[pairKey]bool{}, waiting: map[string]int{}, judged: map[pairKey]bool{}, maxJudged: maxJudged,
 		reads: map[string][]time.Time{}, spent: map[*hostState]spentReads{}, wake: make(chan struct{}, 1),
 	}
 }
 
-// add queues n unless its reference is queued or judged, and reports
-// whether it was dropped for the queue's bound or its session's.
+// pair is n's reference for n's session.
+func (n *nomination) pair() pairKey { return pairKey{n.key, n.session} }
+
+// add queues n unless its reference is queued for its session, or judged
+// for every session or for its session, and reports whether it was dropped
+// for the queue's bound or its session's.
 func (q *nominations) add(n nomination) (full bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.queued[n.key] || q.judged[n.key] {
+	if q.queued[n.pair()] || q.judged[pairKey{key: n.key}] || q.judged[n.pair()] {
 		return false
 	}
 	if len(q.queue) >= maxNominationQueue || q.waiting[n.session] >= maxWaitingPerSession {
 		return true
 	}
 	q.queue = append(q.queue, n)
-	q.queued[n.key] = true
+	q.queued[n.pair()] = true
 	q.waiting[n.session]++
 	select {
 	case q.wake <- struct{}{}:
@@ -149,11 +161,20 @@ func (q *nominations) add(n nomination) (full bool) {
 	return false
 }
 
-// next takes the first nomination due at now. With none, wait is how long
-// until the first retry is due, zero when none waits.
+// next takes the first nomination due at now, first dropping each waiting
+// one whose reference was judged, for every session or for its own, since
+// it was queued. With none, wait is how long until the first retry is due,
+// zero when none waits.
 func (q *nominations) next(now time.Time) (n nomination, ok bool, wait time.Duration) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	q.queue = slices.DeleteFunc(q.queue, func(m nomination) bool {
+		if !q.judged[pairKey{key: m.key}] && !q.judged[m.pair()] {
+			return false
+		}
+		q.done(&m)
+		return true
+	})
 	for i := range q.queue {
 		due := q.queue[i].due
 		if !due.After(now) {
@@ -168,21 +189,31 @@ func (q *nominations) next(now time.Time) (n nomination, ok bool, wait time.Dura
 	return nomination{}, false, wait
 }
 
-// settle remembers n's reference as judged, forgetting the oldest judged
-// reference when the memory is full.
-func (q *nominations) settle(n *nomination) {
+// settle remembers n's reference as judged for every session when whom is
+// scopeThread, and for n's session alone when it is scopeSession.
+func (q *nominations) settle(n *nomination, whom scope) {
+	k := pairKey{key: n.key}
+	if whom == scopeSession {
+		k = n.pair()
+	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.done(n)
-	if q.judged[n.key] {
+	q.remember(k)
+}
+
+// remember records k as judged, forgetting the oldest judged reference when
+// the memory is full. q.mu must be held.
+func (q *nominations) remember(k pairKey) {
+	if q.judged[k] {
 		return
 	}
 	if len(q.order) >= q.maxJudged {
 		delete(q.judged, q.order[0])
 		q.order = q.order[1:]
 	}
-	q.judged[n.key] = true
-	q.order = append(q.order, n.key)
+	q.judged[k] = true
+	q.order = append(q.order, k)
 }
 
 // drop forgets n without judging it, so a later nomination is queued.
@@ -194,7 +225,7 @@ func (q *nominations) drop(n *nomination) {
 
 // done takes n out of what waits. q.mu must be held.
 func (q *nominations) done(n *nomination) {
-	delete(q.queued, n.key)
+	delete(q.queued, n.pair())
 	q.waiting[n.session]--
 	if q.waiting[n.session] <= 0 {
 		delete(q.waiting, n.session)
@@ -298,9 +329,9 @@ func (d *Daemon) nominate(ctx context.Context, r control.Request) control.Respon
 	invalid, dropped := 0, 0
 	received := d.deps.Clock.Now()
 	for _, t := range body.Threads {
-		ref := forge.ThreadRef{Host: t.Host, Repo: t.Repo, Space: t.Space, Number: t.Number}
+		ref := t.ref(t.Host)
 		h := d.host(t.Host)
-		if h == nil || !h.decl.HoldsChange(ref.Space) || !h.validRef(ctx, ref) {
+		if h == nil || !h.decl.WellFormed(ref) || !h.decl.HoldsChange(ref.Space) || !h.validRef(ctx, ref) {
 			invalid++
 			continue
 		}
@@ -382,17 +413,18 @@ func (d *Daemon) judgeDue(ctx context.Context) time.Duration {
 
 // judge reads n's thread through its host's reader, holding no lock of the
 // daemon's, and binds it to n's session when the account created it within
-// CreatedWithin before n was received and n was the first to name it. What
-// needs no read is checked first, the cheapest first. A nomination that
-// cannot be read now is dropped unjudged; one whose read a 429's hold
-// refused may wait for the hold (waitForHold); an answer, and a second
-// failed read, settles it.
+// CreatedWithin before n was received and n was the first to name it of the
+// sessions not refused it for their own reason. What needs no read is
+// checked first, the cheapest first. A nomination that cannot be read now is
+// dropped unjudged; one whose read a 429's hold refused may wait for the hold
+// (waitForHold); an answer, and a second failed read, settles it, for n's
+// session alone when the answer is its own.
 func (d *Daemon) judge(ctx context.Context, n *nomination) {
 	thread := slog.String("thread", d.threadName(n.ref))
-	settled, reason := d.notRead(n)
+	settles, reason := d.notRead(n)
 	switch {
-	case settled:
-		d.noms.settle(n)
+	case settles != scopeNone:
+		d.noms.settle(n, settles)
 		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", reason))
 		return
 	case reason != "":
@@ -413,7 +445,7 @@ func (d *Daemon) judge(ctx context.Context, n *nomination) {
 		return
 	}
 	if reason := d.notCreated(n, det); reason != "" {
-		d.noms.settle(n)
+		d.noms.settle(n, scopeThread)
 		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", reason))
 		return
 	}
@@ -450,43 +482,52 @@ func (d *Daemon) readAgain(ctx context.Context, n *nomination, notFound bool) {
 	case ctx.Err() != nil, n.failed && notFound:
 		d.noms.drop(n)
 	case n.failed:
-		d.noms.settle(n)
+		d.noms.settle(n, scopeThread)
 	default:
 		d.noms.retry(*n, d.deps.Clock.Now().Add(nominationRetryAfter))
 	}
 }
 
-// notRead returns why n is not read now, "" when it is, and whether that
-// settles it: its session is no longer known; its host is unavailable; the
-// thread is owned or opted out under the nominated name, which settles it;
-// the session holds as many inferred owner bindings as allowed, or has made
-// its nominated reads for the hour; or the host's budget, less the reads
-// made since the last sweep observed it, is below the floor. A read it lets
-// through is counted.
-func (d *Daemon) notRead(n *nomination) (settled bool, reason string) {
+// notRead returns why n is not read now, "" when it is, and whom that settles
+// it for: its session is no longer known; its host is unavailable; under the
+// nominated name a session is subscribed to the thread automatically, which
+// settles it, or n's session is bound to it, which settles it for that
+// session, or it is opted out, which settles it for whom optedOut finds the
+// opt-out holds; the session holds as many inferred subscriber bindings as
+// allowed, or has made its nominated reads for the hour; or the host's
+// budget, less the reads made since the last sweep observed it, is below the
+// floor. A read it lets through is counted.
+func (d *Daemon) notRead(n *nomination) (settles scope, reason string) {
 	if _, ok := d.deps.Sessions.Get(n.session); !ok {
-		return false, "session unknown"
+		return scopeNone, "session unknown"
 	}
 	now := d.deps.Clock.Now()
 	d.mu.Lock()
 	down, budget := n.host.unavailable, n.host.budget
 	d.mu.Unlock()
 	if down {
-		return false, "host unavailable"
+		return scopeNone, "host unavailable"
 	}
 	bs := d.deps.Store.Bindings()
 	switch {
-	case ownedByName(bs, n.ref) || d.deps.Store.OptedOut(n.ref):
-		return true, "owned or opted out"
-	case inferredOwners(bs, n.session) >= d.cfg.MaxInferredPerSession:
-		return false, "session at its cap"
+	case autoBoundByName(bs, n.ref):
+		return scopeThread, notBoundReason
+	case boundByName(bs, n.ref, n.session):
+		return scopeSession, notBoundReason
+	}
+	if whom := d.optedOut(n.session, n.ref); whom != scopeNone {
+		return whom, notBoundReason
+	}
+	switch {
+	case automaticBindings(bs, n.session) >= d.cfg.MaxInferredPerSession:
+		return scopeNone, "session at its cap"
 	case d.noms.readsSpent(n.session, now, d.cfg.MaxNominatedReadsPerHour):
-		return false, "session's reads this hour spent"
+		return scopeNone, "session's reads this hour spent"
 	case now.Before(budget.ResetAt) && budget.Remaining-d.noms.spentOn(n.host, budget) < d.cfg.BudgetFloor:
-		return false, "budget below the floor"
+		return scopeNone, "budget below the floor"
 	}
 	d.noms.read(n.session, n.host, budget, now)
-	return false, ""
+	return scopeNone, ""
 }
 
 // notCreated returns why det, n's thread as its host answered, was not
@@ -515,41 +556,44 @@ func (d *Daemon) notCreated(n *nomination, det forge.Detection) string {
 	return ""
 }
 
-// bindNominated binds n's session as det's owner, under the binding lock, as
-// inference binds a created pull request: unless the thread has an owner,
-// the session a binding to it, an opt-out is recorded under either name, or
-// the session is at its cap.
+// bindNominated binds n's session as a subscriber to det, under the binding
+// lock, as inference binds a created pull request: unless claim or the store
+// refuses it, which settles n for whom the refusal holds, or the session is
+// at its cap.
 func (d *Daemon) bindNominated(ctx context.Context, n *nomination, det forge.Detection) {
 	d.bindMu.Lock()
 	defer d.bindMu.Unlock()
 	bs := d.deps.Store.Bindings()
 	thread := slog.String("thread", d.threadName(det.Ref))
-	if !d.claimable(bs, det, n.ref, n.session) {
-		d.noms.settle(n)
-		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", "owned or opted out"))
+	if whom := d.claim(bs, det, n.ref, n.session); whom != scopeNone {
+		d.noms.settle(n, whom)
+		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", notBoundReason))
 		return
 	}
-	if inferredOwners(bs, n.session) >= d.cfg.MaxInferredPerSession {
+	if automaticBindings(bs, n.session) >= d.cfg.MaxInferredPerSession {
 		d.noms.drop(n)
 		d.log.DebugContext(ctx, "nominated thread not bound", thread, slog.String("reason", "session at its cap"))
 		return
 	}
 	attrs := []any{slog.String("session", n.session), thread}
-	stored, final := d.storeInferred(ctx, registry.Binding{
+	b := registry.Binding{
 		Thread:  det.Ref,
 		NodeID:  det.NodeID,
 		RepoID:  det.RepoID,
 		Kind:    det.Kind,
 		Own:     true,
 		Session: n.session,
-		Role:    registry.Owner,
-	}, attrs)
-	if !final {
+		Role:    registry.Subscriber,
+		Origin:  registry.OriginCreation,
+	}
+	stored, holds := d.storeInferred(ctx, b, attrs)
+	if holds == scopeNone {
 		d.readAgain(ctx, n, false)
 		return
 	}
-	d.noms.settle(n)
+	d.noms.settle(n, holds)
 	if stored {
-		d.log.InfoContext(ctx, "owner inferred", attrs...)
+		d.log.InfoContext(ctx, "session subscribed automatically",
+			append(attrs, slog.String("origin", b.Origin.String()))...)
 	}
 }

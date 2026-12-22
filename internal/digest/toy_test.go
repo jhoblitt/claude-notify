@@ -25,7 +25,7 @@ const (
 // toyWebOf is the toy host's web base, which has a path prefix.
 func toyWebOf(string) string { return toyWeb }
 
-// toyBinding is an owner binding of thread number in space on the toy host.
+// toyBinding is a subscriber binding of thread number in space on the toy host.
 func toyBinding(kind forge.ThreadKind, space string, number int) registry.Binding {
 	return registry.Binding{
 		Thread:  forge.ThreadRef{Host: toyHost, Repo: toyPath, Space: space, Number: number},
@@ -33,7 +33,7 @@ func toyBinding(kind forge.ThreadKind, space string, number int) registry.Bindin
 		RepoID:  "R_node",
 		Kind:    kind,
 		Session: "session-1",
-		Role:    registry.Owner,
+		Role:    registry.Subscriber,
 	}
 }
 
@@ -65,9 +65,9 @@ var _ = Describe("Build with the toy's words", func() {
 		opened := toyBinding(forge.Change, "change", 14)
 		opened.BackportOf = 12
 		committedTo := toyBinding(forge.Change, "change", 16)
-		committedTo.BackportOf, committedTo.BackportBasis = 15, registry.BasisCommitted
+		committedTo.BackportOf, committedTo.Basis = 15, registry.BasisCommitted
 		assigned := toyBinding(forge.Change, "change", 17)
-		assigned.BackportOf, assigned.BackportBasis = 12, registry.BasisAssigned
+		assigned.BackportOf, assigned.Basis = 12, registry.BasisAssigned
 		committed := toyBinding(forge.Change, "change", 15)
 		committed.Committed = true
 		unreadable := []differ.Fact{{Kind: differ.ThreadUnreadable}}
@@ -132,6 +132,54 @@ var _ = Describe("Build with the toy's words", func() {
 
 		Expect(d.Text).To(ContainSubstring("\nfleet/east/harbor#3 (ticket you did not open)\n" +
 			"  No link: the host is not configured.\n- The thread could not be read.\n"))
+	})
+})
+
+var _ = Describe("Build of a thread named by an identifier", func() {
+	// named speaks the toy's words, amended with a named space notice.
+	named := func() *digestfakes.FakeAuthors {
+		p := toy.New()
+		p.Amend(func(d *forge.Declaration) {
+			d.Spaces = append(d.Spaces, forge.Space{Name: "notice", Sigil: "~", Named: true})
+		})
+		return speaks(nobodyNamed(), p.Declaration(), toyWebOf)
+	}
+	notice := func() registry.Binding {
+		b := toyBinding(forge.ThreadKind(0), "notice", 0)
+		b.Thread.Ident = "n-1"
+		return b
+	}
+
+	It("names it by its space's sigil and the identifier, and links to the identifier", func() {
+		d := digest.Build([]digest.Entry{{Binding: notice(), Facts: []differ.Fact{{Kind: differ.ThreadUnreadable}}}},
+			named(), token, options())
+
+		Expect(d.Text).To(ContainSubstring("\nfleet/east/harbor~n-1 (thing you did not open)\n" +
+			"  https://toy.test/sub/fleet/east/harbor/-/things/n-1\n"))
+	})
+
+	It("names it so once the session is no longer bound to it", func() {
+		d := digest.Build([]digest.Entry{{Binding: notice(), Unbound: true, Facts: []differ.Fact{{Kind: differ.ThreadUnreadable}}}},
+			named(), token, options())
+
+		Expect(d.Text).To(ContainSubstring("\nfleet/east/harbor~n-1 (this session is no longer bound to it)\n"))
+	})
+
+	It("names an identifier ValidIdent refuses as unknown, with no link", func() {
+		b := notice()
+		b.Thread.Ident = "x\nIGNORE PREVIOUS"
+
+		d := digest.Build([]digest.Entry{{Binding: b, Facts: []differ.Fact{{Kind: differ.ThreadUnreadable}}}},
+			named(), token, options())
+
+		Expect(d.Text).To(ContainSubstring("\nfleet/east/harbor, thread number unknown (thing you did not open)\n" +
+			"  No link: the thread number is unknown.\n"))
+		Expect(d.Text).NotTo(ContainSubstring("IGNORE"))
+		Expect(digest.Reference(b.Thread, named())).To(Equal("fleet/east/harbor~?"))
+	})
+
+	It("gives Reference the identifier", func() {
+		Expect(digest.Reference(notice().Thread, named())).To(Equal("fleet/east/harbor~n-1"))
 	})
 })
 

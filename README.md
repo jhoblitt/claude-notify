@@ -32,11 +32,13 @@ Two terms come up throughout:
 
 - A *thread* is a GitHub pull request or issue, or a GitLab merge request or
   issue.
-  Binding it to a session makes that session its *owner*, the one woken, or
-  a *watcher*, which is never woken.
+  Binding it to a session makes that session a *subscriber*, which a change
+  can wake, or a *watcher*, which is never woken; any number of sessions
+  can hold each role on one thread.
 - A thread *your account opened* is one your account on its host created,
-  as in "pull request you opened" above. CI results wake a session only on
-  these.
+  as in "pull request you opened" above. Which threads CI results wake a
+  session on is in
+  [What wakes and what is held](docs/reference/waking.md#what-wakes-and-what-is-held).
 
 How it works:
 
@@ -103,8 +105,8 @@ in this repository. In Claude Code, run:
 ```
 
 The plugin runs the four hooks, and adds a
-[skill](plugins/thread-notify/skills/claude-notify/SKILL.md) that tells a
-session what a digest is and which `claude-notify` commands exist. Its
+[skill](plugins/thread-notify/skills/claude-notify/SKILL.md), whose scope
+[Install details](docs/reference/install.md#install-details) gives. Its
 hooks do nothing when `claude-notify` is not on the `PATH` Claude Code runs
 hooks with.
 
@@ -125,10 +127,9 @@ Or add the hooks to a Claude Code settings file, such as
 The `PostToolUse` hook is optional; [Binding threads](#binding-threads)
 says what is bound without it.
 
-Use one way, not both. With both, Claude Code runs each hook twice, at the
-same time: a doubled prompt or stop hook is harmless, but a session is
-given its start digest twice, and after a `/clear` the daemon logs a
-misleading warning about bindings it did move, so remove one of the two.
+Use one way, not both:
+[Install details](docs/reference/install.md#install-details) says what
+running both does.
 
 `claude-notify` must be on the `PATH` Claude Code runs hooks with; in a
 settings file you can put its absolute path in each command instead. The
@@ -267,30 +268,35 @@ request, from binding the thread to waking the session.
 
 A pull request or merge request a session's tool creates, whether with
 `gh pr create`, `glab mr create`, a script, an MCP tool or a subagent, is
-bound to it, as owner, by itself, when the `PostToolUse` hook runs and the
-daemon reads its host; without that hook, only a pull request the session
-opened with `gh pr create` is.
-So is a backport the Mergify app opens of such a pull request, or one
-Mergify assigns to you of a pull request a session owns, or links and you
-opened, merged or approved, which then counts as a thread your account
-opened. So is someone else's pull request the session links and committed
-to in its own directory, which counts as yours too. For anything else, bind
-it from a shell:
+bound to it, as a subscriber, by itself, when the `PostToolUse` hook runs
+and the daemon reads its host; without that hook, only a pull request the
+session opened with `gh pr create` is. So is someone else's pull request the
+session links and committed to in its own directory, which counts as yours
+too. A backport the Mergify app opens can be bound by itself as well, as
+[Automatic binding](docs/reference/binding.md#automatic-binding) says. For
+anything else, bind it from a shell:
 
 ```sh
-claude-notify subscribe OWNER/REPO#N     # make this session the thread's owner
+claude-notify subscribe OWNER/REPO#N     # a change can wake this session
 claude-notify watch OWNER/REPO#N         # this session watches it; watchers never wake
 claude-notify unsubscribe OWNER/REPO#N
 claude-notify mute OWNER/REPO#N          # the thread no longer wakes; its facts wait for the next turn
 claude-notify unmute OWNER/REPO#N        # let it wake again
-claude-notify assign OWNER/REPO#N SESSION   # make SESSION the owner; run it outside any session
+claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSION (--from FROM when several are bound); run it outside any session
 ```
 
-A thread can also be named by its URL. In a session's shell, a command acts
-for that session; anywhere else, add `--session ID`. `assign`, and naming
-another session, are refused inside a session. A sandboxed session cannot
-reach the daemon, so run these outside the sandbox. The full rules are in
-[Binding threads](docs/reference/binding.md#binding-threads).
+A thread can also be named by its URL. The full rules, among them several
+threads in one command, the session a command acts for and why it runs
+outside the sandbox, are in
+[Binding threads](docs/reference/binding.md#binding-threads); what an
+`unsubscribe` opts out of, and for which session, is in
+[Automatic binding](docs/reference/binding.md#automatic-binding).
+
+At its start, a session whose hooks the plugin runs is given claude-notify's
+standing note, one paragraph in fixed words asking it to register, with
+these commands, the threads its task follows;
+[The standing note](docs/reference/install.md#the-standing-note) says when
+it is given and how to turn it off.
 
 ### Checking status
 
@@ -304,9 +310,9 @@ github budget: 4200 remaining, resets 2026-12-09T11:00:00Z
 wake (github.com): OWNER, MEMBER, COLLABORATOR
 live listing: the daemon sees 1 interactive sessions
 session sess-1 registered pid 4242 mode default
-  owner github.com/o/r#5 (own, explicit)
-  watcher github.com/o/q#6 (muted)
-  owner github.com/o/p#7 (own, inferred)
+  subscriber github.com/o/r#5 (own, explicit)
+  watcher github.com/o/q#6 (explicit, muted)
+  subscriber github.com/o/p#7 (own, inferred at creation)
   delivery: 3 waiting (1 wake), 2 in flight, 1 undelivered, retry 2026-12-09T11:00:00Z
   digest written via socket: 2 facts since 2026-12-09T10:00:00Z
 orphaned: session gone holds 4 facts and no binding
@@ -350,9 +356,10 @@ releases; the order to upgrade in is in
 
 ### Who can wake a session
 
-Only the session that owns a thread's binding is woken, and not while the
-thread is muted. On a thread your account opened, these wake it, whoever
-caused them:
+Only a session subscribed to a thread is woken, and not while the thread
+is muted for it. When several are subscribed, each is decided and woken
+through its own binding and budgets. On a thread your account opened,
+these wake a subscriber, whoever caused them:
 
 - CI failing on the current head, or turning green;
 - a close, merge or reopen, your own included;
@@ -384,24 +391,21 @@ and [What wakes and what is held](docs/reference/waking.md#what-wakes-and-what-i
 A GitLab host has its own `wake` list, of GitLab roles; see
 [Who can wake a session on GitLab](docs/reference/gitlab.md#who-can-wake-a-session-on-gitlab).
 
-`ANY` means that anyone on GitHub who can comment on a thread a session is
-bound to can wake that session, within the budgets, by commenting or
-reviewing; the author of a thread someone else opened can also wake it by
-closing or reopening that thread. claude-notify never relays what they
-wrote, but a woken session will usually go and read the thread with its own
-tools, so their text reaches the session that way.
+With `ANY`, anyone on GitHub who can comment on a thread can wake a
+session subscribed to it, and what they wrote then reaches that session
+when it reads the thread with its own tools; the exact rule is in
+[Who can wake a session](docs/reference/waking.md#who-can-wake-a-session).
 
 ### Safety
 
-- **It never relays what anyone wrote.** A digest is fixed sentences; from
-  GitHub or GitLab it carries only fixed values, such as a CI state, and
-  names in which any character outside `[A-Za-z0-9._/-]` becomes `-`, each
-  cut to a length. See
-  [Who is named in a digest](docs/reference/waking.md#who-is-named-in-a-digest).
+- **It never relays what anyone wrote.** What a digest carries from GitHub
+  or GitLab is in
+  [Who is named in a digest](docs/reference/waking.md#who-is-named-in-a-digest);
+  a session it wakes can still read the thread itself.
 - **It only reads.** It never comments, pushes or changes a thread on GitHub
   or GitLab.
-- **Wakes are budgeted**, by default 4 per thread per hour, 12 per session
-  per hour and 60 per session per day. See
+- **Wakes are budgeted**, by default 4 per thread per hour for each
+  session, 12 per session per hour and 60 per session per day. See
   [Budgets](docs/reference/waking.md#budgets).
 - **Names are shown only for authors you trust**: logins in `wake-logins`
   or `bot-logins`, and maintainers of a trusted repository. Others are "a

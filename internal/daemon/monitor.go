@@ -279,7 +279,8 @@ func viaWords(via string) string {
 	return "by an unknown path"
 }
 
-// boundFlags words what kind of binding inference made of b.
+// boundFlags words what kind of binding an automatic path made of b, or
+// recorded a backport on, and how it was made, as status marks it.
 func (d *Daemon) boundFlags(b registry.Binding) string {
 	what := "not opened by the account"
 	switch {
@@ -295,7 +296,10 @@ func (d *Daemon) boundFlags(b registry.Binding) string {
 	case b.IsCommitted():
 		what = "committed to"
 	}
-	return what + ", inferred"
+	if b.Explicit() {
+		return what + ", explicit"
+	}
+	return what + ", " + InferredMark(b.Origin.String())
 }
 
 // subject names thread t as a monitor shows it: as a digest's header names

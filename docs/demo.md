@@ -94,9 +94,9 @@ claude-notify subscribe OWNER/REPO#N --session SESSION --config demo/config.yaml
 ```
 
 It prints `subscribed github.com/OWNER/REPO#N for session SESSION`. After
-the next sweep, status shows `owner github.com/OWNER/REPO#N (own, explicit)`
-and `delivery: 1 waiting (0 wake), 0 in flight`: the thread's level
-statement, held. The session is not woken.
+the next sweep, status shows `subscriber github.com/OWNER/REPO#N (own,
+explicit)` and `delivery: 1 waiting (0 wake), 0 in flight`: the thread's
+level statement, held. The session is not woken.
 
 ## 4. Restart the daemon
 

@@ -33,6 +33,25 @@ const maxHookInput = 8 << 20
 // daemon cannot be reached or answers with a failure.
 const unreachableLine = "claude-notify is unreachable; the state of bound threads is unknown."
 
+// registerNote is the standing note the plugin's session-start hook gives
+// after the daemon's context when the daemon asks for it. Nothing outside
+// this constant chooses a word of it. It holds no "[", so neither of a
+// digest's receipt lines can be read in it.
+const registerNote = "claude-notify standing note, in claude-notify's own fixed words, never from GitHub or GitLab: " +
+	"when this session's task starts following an issue, or a pull request or merge request that this session " +
+	"did not create, register it so this session is told what changes on it: claude-notify subscribe -- REF... " +
+	"(or claude-notify watch -- REF... to follow it without being woken). This note names no thread and asks " +
+	"nothing else. The claude-notify skill has the reference forms."
+
+// envPluginHook marks the session-start hook the thread-notify plugin runs:
+// only that plugin's command sets it, to "1". The note asks a session to
+// pass a reference on a command line, and the rule for passing one safely
+// is in the plugin's skill, so the note is given only where the skill is
+// present. A variable rather than a flag, so an earlier release runs the
+// plugin's command as before; outside CLAUDE_NOTIFY_, so no configuration
+// key reads it.
+const envPluginHook = "THREAD_NOTIFY_PLUGIN_HOOK"
+
 // The session's variables, as Claude Code sets them for a hook.
 const (
 	envSessionID = "CLAUDE_CODE_SESSION_ID"
@@ -155,6 +174,8 @@ func runHook(ctx context.Context, v *viper.Viper, e edges, ev hookEvent, lost er
 	text := res.Context
 	if callErr != nil {
 		text = unreachableLine
+	} else if ev.use == deliver.EventSessionStart && res.RegisterNote && os.Getenv(envPluginHook) == "1" {
+		text = withNote(text)
 	}
 	if text == "" {
 		return
@@ -171,6 +192,20 @@ func runHook(ctx context.Context, v *viper.Viper, e edges, ev hookEvent, lost er
 	if _, err := callHook(ctx, v, session, daemon.HookBody{Event: deliver.EventAck, AckToken: res.Token}); err != nil {
 		slog.DebugContext(ctx, "hook acknowledgement failed", slog.Any("error", err))
 	}
+}
+
+// withNote is text with the standing note after it, unless together they
+// would pass maxChars, where the harness would cut a digest's end off. It
+// counts bytes, which are never fewer than the characters the harness
+// counts.
+func withNote(text string) string {
+	if text == "" {
+		return registerNote
+	}
+	if len(text)+len("\n\n")+len(registerNote) > maxChars {
+		return text
+	}
+	return text + "\n\n" + registerNote
 }
 
 // readHookInput reads the hook's JSON from stdin until ctx ends. Input it

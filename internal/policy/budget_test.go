@@ -174,11 +174,16 @@ var _ = Describe("CheckWake and CommitWake", func() {
 		Expect(wakeOne("s", threadN(1), ci(trustedRepo), t0.Add(31*time.Minute))).To(BeFalse())
 	})
 
-	It("shares a thread's budget across sessions", func() {
-		for _, s := range []string{"a", "b"} {
-			Expect(spend(s, threadN(1), ci(trustedRepo), t0, 2)).To(Equal(2), "session %s", s)
-		}
-		Expect(wakeOne("c", threadN(1), ci(trustedRepo), t0)).To(BeFalse())
+	It("counts a thread's budget per session", func() {
+		Expect(spend("a", threadN(1), ci(trustedRepo), t0, 5)).To(Equal(4))
+		Expect(spend("b", threadN(1), ci(trustedRepo), t0.Add(5*time.Minute), 5)).To(Equal(4),
+			"a's wakes are not b's")
+
+		Expect(wakeOne("b", threadN(1), closed(trustedRepo), t0.Add(20*time.Minute))).To(BeTrue(), "b's exemption")
+		Expect(wakeOne("a", threadN(1), closed(trustedRepo), t0.Add(21*time.Minute))).To(BeTrue(),
+			"a's hourly budget is spent, and b's exemption is not a's")
+		Expect(wakeOne("a", threadN(1), closed(trustedRepo), t0.Add(22*time.Minute))).To(BeFalse(),
+			"a's exemption is used")
 	})
 
 	It("counts two threads differing only in space apart", func() {
@@ -210,7 +215,7 @@ var _ = Describe("CheckWake and CommitWake", func() {
 		}, t0)
 
 		for i := 1; i <= 3; i++ {
-			Expect(p.CheckWake("other", threadN(i), ci(trustedRepo), t0)).To(BeFalse(), "thread %d's wake was recorded", i)
+			Expect(p.CheckWake("s", threadN(i), ci(trustedRepo), t0)).To(BeFalse(), "thread %d's wake was recorded", i)
 		}
 		Expect(p.CheckWake("s", threadN(4), ci(trustedRepo), t0)).To(BeTrue(), "one of the session's two hourly wakes is left")
 		p.CommitWake("s", []policy.ThreadWake{{Thread: threadN(4), Fact: ci(trustedRepo)}}, t0)

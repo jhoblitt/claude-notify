@@ -1,6 +1,6 @@
-# claude-notify: what each session was last told, and the facts waiting to be told. Edit only while the daemon is stopped.
+# claude-notify: what each session was last told, the facts waiting to be told, and what the daemon learned while it ran. Edit only while the daemon is stopped.
 
-version: 3
+version: 5
 delivered:
   - session: s1
     thread:
@@ -60,6 +60,7 @@ pending:
       review_decision: ""
       ci: ""
       wake: true
+      in: TOKENA
     - kind: 1
       thread:
         host: github.com
@@ -82,3 +83,62 @@ pending:
       review_decision: REVIEW_REQUIRED
       ci: FAILING
       wake: false
+      in: TOKENB
+threads:
+  - host: github.com
+    node_id: PR_node
+    content_read: true
+    updated_at: 2026-12-09T10:00:00Z
+    fingerprint: fp
+    content_at: 2026-12-09T10:01:00Z
+    seen: true
+    seen_head: abc123
+    seen_rollup: SUCCESS
+    changed_at: 2026-12-09T10:02:00Z
+    ci_read: true
+    ci_head: abc123
+    ci_rollup: SUCCESS
+    ci_at: 2026-12-09T10:03:00Z
+    running_since: 2026-12-09T10:04:00Z
+    check: e3d939d80d37a929
+wakes:
+  sessions:
+    s1:
+      - at: 2026-12-09T10:00:00Z
+      - at: 2026-12-09T10:01:00Z
+        exempt: true
+  threads:
+    - thread:
+        host: github.com
+        repo: octo/repo
+        number: 1
+      session: s1
+      at:
+        - 2026-12-09T10:00:00Z
+        - 2026-12-09T10:01:00Z
+  exempt:
+    - thread:
+        host: github.com
+        repo: octo/repo
+        number: 2
+      session: s1
+      at: 2026-12-09T10:02:00Z
+pushes:
+  - host: github.com
+    path: octo/repo
+    login: alice
+    at: 2026-12-09T10:00:00Z
+holds:
+  - host: gitlab.example
+    until: 2026-12-09T11:00:00Z
+digests:
+  s1:
+    - token: TOKENA
+      via: socket
+      state: delivered
+      at: 2026-12-09T10:00:00Z
+    - token: TOKENB
+      via: session-start
+      state: acknowledged
+      at: 2026-12-09T10:01:00Z
+      turn_begun: true

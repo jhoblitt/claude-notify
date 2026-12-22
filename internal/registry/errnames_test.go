@@ -20,8 +20,8 @@ var _ = Describe("an error the daemon logs", func() {
 
 	BeforeEach(func() {
 		s = open(GinkgoT().TempDir())
-		Expect(s.Bind(binding("old", 1, registry.Owner))).To(Succeed())
-		Expect(s.Bind(binding("other", 2, registry.Owner))).To(Succeed())
+		Expect(s.Bind(binding("old", 1, registry.Subscriber))).To(Succeed())
+		Expect(s.Bind(binding("other", 2, registry.Subscriber))).To(Succeed())
 	})
 
 	DescribeTable("names neither the session nor the thread",
@@ -33,22 +33,19 @@ var _ = Describe("an error the daemon logs", func() {
 				ContainSubstring("octo")))
 		},
 		Entry("binding what is not a binding", func() error {
-			b := binding("", 1, registry.Owner)
+			b := binding("", 1, registry.Subscriber)
 			b.Thread.Repo = "o/" + hostileName
 			return s.Bind(b)
 		}, registry.ErrInvalid),
-		Entry("binding an owner to a thread another session owns", func() error {
-			return s.Bind(binding("other", 1, registry.Owner))
-		}, registry.ErrOwned),
 		Entry("inferring a binding to a thread with an opt-out", func() error {
 			Expect(s.Unbind("old", ref(1))).To(Succeed())
-			return s.Bind(binding("other", 1, registry.Owner))
+			return s.Bind(binding("old", 1, registry.Subscriber))
 		}, registry.ErrOptedOut),
 		Entry("unbinding a session not bound", func() error { return s.Unbind("other", ref(1)) }, registry.ErrNotBound),
-		Entry("moving a thread to its owner", func() error { return s.Rebind(ref(1), "old", "old") }, registry.ErrInvalid),
-		Entry("moving a thread from a session that does not own it", func() error {
+		Entry("moving a binding to the session that holds it", func() error { return s.Rebind(ref(1), "old", "old") }, registry.ErrInvalid),
+		Entry("moving a binding from a session not bound", func() error {
 			return s.Rebind(ref(1), "other", "new")
-		}, registry.ErrNotOwner),
+		}, registry.ErrNotBound),
 		Entry("recording a record of a thread not bound", func() error {
 			return s.SetDelivered(hostileName, forge.ThreadRef{Host: "github.com", Repo: "o/" + hostileName, Number: 1}, fullDelivered())
 		}, registry.ErrNotBound),

@@ -40,8 +40,9 @@ func (d *Daemon) keep() {
 // restoreLearned takes back what the store kept of what the daemon learned: the
 // read memory of each node still bound on a host in the table, each time
 // after now dropped; the policy's memory, which the policy prunes as of
-// now, of the threads still bound; the hold of each paced host, while it
-// lasts; and each host's memory of the nodes still bound on it.
+// now, of each session's wakes on a thread it is still bound to in the
+// role a change wakes; the hold of each paced host, while it lasts; and
+// each host's memory of the nodes still bound on it.
 func (d *Daemon) restoreLearned(now time.Time) {
 	bound := d.boundNodes()
 	kept := d.deps.Store.ReadMemory()
@@ -51,11 +52,15 @@ func (d *Daemon) restoreLearned(now time.Time) {
 			d.memory[k] = memoryOf(m, now)
 		}
 	}
-	threads := map[forge.ThreadRef]bool{}
+	waking := map[registry.WakeKey]bool{}
 	for _, b := range d.deps.Store.Bindings() {
-		threads[b.Thread] = true
+		if b.Role == registry.Subscriber {
+			waking[registry.WakeKey{Thread: b.Thread, Session: b.Session}] = true
+		}
 	}
-	d.deps.Policy.Restore(d.deps.Store.PolicyMemory(), now, func(t forge.ThreadRef) bool { return threads[t] })
+	d.deps.Policy.Restore(d.deps.Store.PolicyMemory(), now, func(session string, t forge.ThreadRef) bool {
+		return waking[registry.WakeKey{Thread: t, Session: session}]
+	})
 	for name, until := range d.deps.Store.Holds() {
 		for _, h := range d.hosts {
 			if h.pace != nil && strings.EqualFold(h.Name, name) {

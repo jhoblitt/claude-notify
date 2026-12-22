@@ -134,11 +134,14 @@ func declaration() forge.Declaration {
 
 // Recognize reads <host>/<path>#<N> and <host>/<path>!<N>, and the URLs
 // <web base>/<path>/-/tickets/<N> and <web base>/<path>/-/proposals/<N>, on
-// one of hosts. It records the hosts it was given.
+// one of hosts; and, once an amendment declares a named space with the
+// sigil "~", <host>/<path>~<identifier> in that space. It records the hosts
+// it was given.
 func (p *Provider) Recognize(s string, hosts []forge.Host) (forge.ThreadRef, bool) {
 	p.mu.Lock()
 	p.recognized = append(p.recognized, slices.Clone(hosts))
 	p.mu.Unlock()
+	named, hasNamed := p.namedSpace()
 	for _, h := range hosts {
 		for _, sp := range spaces {
 			if h.Web != "" {
@@ -150,8 +153,33 @@ func (p *Provider) Recognize(s string, hosts []forge.Host) (forge.ThreadRef, boo
 				return ref, true
 			}
 		}
+		if !hasNamed {
+			continue
+		}
+		if rest, ok := strings.CutPrefix(s, h.Name+"/"); ok {
+			path, ident, _ := strings.Cut(rest, namedSigil)
+			ref := forge.ThreadRef{Host: h.Name, Repo: path, Space: named.Name, Ident: ident}
+			if p.ValidRef(ref) {
+				return ref, true
+			}
+		}
 	}
 	return forge.ThreadRef{}, false
+}
+
+// namedSigil is the sigil of the one named space the toy reads, which only
+// an amendment declares.
+const namedSigil = "~"
+
+// namedSpace returns the space the declaration, after amendments, marks
+// Named with the sigil namedSigil.
+func (p *Provider) namedSpace() (forge.Space, bool) {
+	d := p.Declaration()
+	i := slices.IndexFunc(d.Spaces, func(sp forge.Space) bool { return sp.Named && sp.Sigil == namedSigil })
+	if i < 0 {
+		return forge.Space{}, false
+	}
+	return d.Spaces[i], true
 }
 
 // recognize reads s as prefix, a path, sep and a number, a reference to
@@ -189,12 +217,20 @@ func (p *Provider) Recognized() [][]forge.Host {
 }
 
 // ValidRef reports whether t has a path of two or more segments of
-// [a-z0-9-], a declared space and a positive number.
-func (*Provider) ValidRef(t forge.ThreadRef) bool { return validRef(t) }
+// [a-z0-9-] and either one of the toy's own spaces and a positive number,
+// or the named space an amendment declares with the sigil "~", an
+// identifier forge.ValidIdent accepts and no number.
+func (p *Provider) ValidRef(t forge.ThreadRef) bool {
+	if t.Ident == "" {
+		return validRef(t)
+	}
+	named, ok := p.namedSpace()
+	return ok && t.Space == named.Name && t.Number == 0 && forge.ValidIdent(t.Ident) && pathPattern.MatchString(t.Repo)
+}
 
 func validRef(t forge.ThreadRef) bool {
 	declared := slices.ContainsFunc(spaces, func(sp space) bool { return sp.name == t.Space })
-	return declared && pathPattern.MatchString(t.Repo) && t.Number > 0 && t.Number <= math.MaxInt32
+	return declared && t.Ident == "" && pathPattern.MatchString(t.Repo) && t.Number > 0 && t.Number <= math.MaxInt32
 }
 
 // DerivedGroups puts every path in one group, in order.
@@ -357,7 +393,8 @@ func (r *Reader) Gate(f func(ctx context.Context, method, nodeID string) error) 
 // and the paths, for CommitsBy ":" and the refs, and for OriginalBy ":"
 // and the ref, comma-separated; Derived, CommitsBy and OriginalBy then add
 // "@" and the account they were given. A ref is written
-// <host>/<path><sigil><N>. Member is written Member:<path>@<login>.
+// <host>/<path><sigil><N>, or <host>/<path>~<identifier> when it has one.
+// Member is written Member:<path>@<login>.
 func (r *Reader) Calls() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -590,8 +627,8 @@ func (r *Reader) Account(ctx context.Context) (forge.Account, error) {
 }
 
 // Resolve returns what PutResolve stated for exactly t, else the detection put
-// whose reference has t's host and path, without regard to case, and t's
-// space and number; any other reference is forge.ErrNotFound.
+// whose reference names the same subject as t (forge.SameThread); any other
+// reference is forge.ErrNotFound.
 func (r *Reader) Resolve(ctx context.Context, t forge.ThreadRef) (forge.Detection, error) {
 	if err := r.enter(ctx, "Resolve", "Resolve", ""); err != nil {
 		return forge.Detection{}, err
@@ -602,15 +639,11 @@ func (r *Reader) Resolve(ctx context.Context, t forge.ThreadRef) (forge.Detectio
 		return d, nil
 	}
 	for _, id := range r.order {
-		if d := r.detections[id]; sameRef(d.Ref, t) {
+		if d := r.detections[id]; forge.SameThread(d.Ref, t) {
 			return d, nil
 		}
 	}
 	return forge.Detection{}, forge.ErrNotFound
-}
-
-func sameRef(a, b forge.ThreadRef) bool {
-	return strings.EqualFold(a.Host, b.Host) && strings.EqualFold(a.Repo, b.Repo) && a.Space == b.Space && a.Number == b.Number
 }
 
 // Detect returns what AnswerDetect stated, else the detection put for each
@@ -754,8 +787,9 @@ func (r *Reader) CommitsBy(ctx context.Context, refs []forge.ThreadRef, account 
 	return out, nil
 }
 
-// refName writes ref in the toy's short form; a space the toy does not
-// declare takes the sigil "?".
+// refName writes ref in the toy's short form: a reference with an
+// identifier takes namedSigil and the identifier; any other, the sigil of
+// its space, "?" for a space the toy does not declare, and its number.
 func refName(ref forge.ThreadRef) string {
 	sigil := "?"
 	for _, sp := range spaces {
@@ -763,5 +797,8 @@ func refName(ref forge.ThreadRef) string {
 			sigil = sp.sigil
 		}
 	}
-	return ref.Host + "/" + ref.Repo + sigil + strconv.Itoa(ref.Number)
+	if ref.Ident != "" {
+		sigil = namedSigil
+	}
+	return ref.Host + "/" + ref.Repo + sigil + ref.Subject()
 }

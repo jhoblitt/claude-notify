@@ -3,8 +3,9 @@ package daemon
 import (
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
+
+	"github.com/jhoblitt/claude-notify/internal/forge"
 )
 
 // Outcomes a Response carries, besides control's own. Every response the
@@ -19,18 +20,32 @@ const (
 	OutcomeNotFound     = "not_found"
 	OutcomeUnresolved   = "unresolved"
 	OutcomeWrongHost    = "wrong_host"
-	OutcomeOwned        = "owned"
 	OutcomeNotBound     = "not_bound"
-	OutcomeNotOwner     = "not_owner"
-	OutcomeNoOwner      = "no_owner"
-	OutcomeInvalid      = "invalid"
-	OutcomeStoreFailed  = "store_failed"
+	// OutcomeSeveralBound: an assign naming no session to move from found
+	// several sessions bound to the thread.
+	OutcomeSeveralBound = "several_bound"
+	// OutcomeNoBinding: an assign found no session bound to the thread.
+	OutcomeNoBinding   = "no_binding"
+	OutcomeInvalid     = "invalid"
+	OutcomeStoreFailed = "store_failed"
 	// OutcomeNoMatch: no session's id is or begins with the one a status
 	// request named.
 	OutcomeNoMatch = "no_match"
 	// OutcomeAmbiguous: more than one session's id begins with the one a
 	// status request named, and none is it.
 	OutcomeAmbiguous = "ambiguous"
+)
+
+// Words only a daemon of an earlier release sends, which allowed one
+// subscriber a thread, kept so a command can word them: its refusals of a
+// second subscriber and of an assign that found no subscriber where it
+// looked, and its word for the subscriber's role. This release never sends
+// them.
+const (
+	OutcomeEarlierSubscribed    = "owned"
+	OutcomeEarlierNotSubscribed = "not_owner"
+	OutcomeEarlierNoSubscriber  = "no_owner"
+	RoleEarlierSubscriber       = "owner"
 )
 
 // Outcomes of a sweep, as status shows them.
@@ -47,8 +62,8 @@ const (
 
 // Roles as status shows them.
 const (
-	RoleOwner   = "owner"
-	RoleWatcher = "watcher"
+	RoleSubscriber = "subscriber"
+	RoleWatcher    = "watcher"
 )
 
 // HookBody is the body of a hook request; Request.Session is the session id.
@@ -95,30 +110,36 @@ func redacted(secret string) string {
 }
 
 // HookResult is the body of a hook response: what the hook prints, and the
-// token it acknowledges with once it has.
+// token it acknowledges with once it has. RegisterNote asks the hook to add
+// its standing note after Context; a daemon that predates the note never
+// sets it, and a hook that predates it ignores it.
 type HookResult struct {
-	Context string `json:"context,omitzero"`
-	Token   string `json:"token,omitzero"`
+	Context      string `json:"context,omitzero"`
+	Token        string `json:"token,omitzero"`
+	RegisterNote bool   `json:"register_note,omitzero"`
 }
 
 // ThreadBody is the body of a bind, watch, unbind, mute, unmute or assign
-// request. Space is the number space of the thread's number, empty for
-// every GitHub thread. Target is the session an assign moves the thread to.
+// request. Space is the space of the thread's number or identifier, empty
+// for every GitHub thread; Ident names the thread in place of Number in a
+// named space. Target is the session an assign moves a binding to; From,
+// which only an assign_from carries, the session whose binding it moves.
 type ThreadBody struct {
 	Host   string `json:"host,omitzero"`
 	Repo   string `json:"repo"`
 	Space  string `json:"space,omitzero"`
 	Number int    `json:"number"`
+	Ident  string `json:"ident,omitzero"`
 	Target string `json:"target,omitzero"`
+	From   string `json:"from,omitzero"`
 }
 
-func (b ThreadBody) String() string {
-	s := b.Host + "/" + b.Repo + "#" + strconv.Itoa(b.Number)
-	if b.Space != "" {
-		s += " (" + b.Space + ")"
-	}
-	return s
+// ref returns the thread b names, on host.
+func (b ThreadBody) ref(host string) forge.ThreadRef {
+	return forge.ThreadRef{Host: host, Repo: b.Repo, Space: b.Space, Number: b.Number, Ident: b.Ident}
 }
+
+func (b ThreadBody) String() string { return b.ref(b.Host).String() }
 
 // BindResult is the body of a successful bind, watch or assign response.
 type BindResult struct {
@@ -126,12 +147,6 @@ type BindResult struct {
 	// registered: the binding stands, and takes effect for that session
 	// once it runs a hook or its kept registration is confirmed.
 	NotRegistered bool `json:"not_registered,omitzero"`
-}
-
-// OwnedResult is the body of an owned refusal: the session that owns the
-// thread.
-type OwnedResult struct {
-	Owner string `json:"owner"`
 }
 
 // StatusBody is the body of a status request; a request with none asks for
@@ -281,13 +296,17 @@ type SessionStatus struct {
 // same host, path and space, that a recorded backport derives from; zero
 // for any other binding. Committed marks a subject of the Change kind bound
 // as one the account committed to; a command that predates it shows such a
-// binding as one the account did not open.
+// binding as one the account did not open. Origin is the stored word for
+// how the binding was made, empty when that was not recorded; Explicit, true
+// for a binding a command made, stays beside it for a command that predates
+// it.
 type BindingStatus struct {
 	Host       string `json:"host,omitzero"`
 	Thread     string `json:"thread"`
 	Role       string `json:"role"`
 	Own        bool   `json:"own"`
 	Explicit   bool   `json:"explicit"`
+	Origin     string `json:"origin,omitzero"`
 	Muted      bool   `json:"muted"`
 	BackportOf int    `json:"backport_of,omitzero"`
 	Committed  bool   `json:"committed,omitzero"`

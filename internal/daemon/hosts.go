@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -133,8 +132,8 @@ func keyNode(host, node string) nodeKey { return nodeKey{strings.ToLower(host), 
 func boundNode(b *registry.Binding) nodeKey { return keyNode(b.Thread.Host, b.NodeID) }
 
 // changeKind reports whether k is a kind decl names and marks Change, and
-// one the registry records commits and a basis on: the only kind owner
-// inference binds as a change.
+// one the registry records commits and a basis on: the only kind automatic
+// binding binds as a change.
 func changeKind(decl *forge.Declaration, k forge.ThreadKind) bool {
 	return slices.ContainsFunc(decl.Kinds, func(x forge.Kind) bool { return x.Kind == k && x.Change }) &&
 		registry.Binding{Kind: k, Committed: true}.IsCommitted()
@@ -158,14 +157,15 @@ func openState(decl *forge.Declaration, v string) bool {
 }
 
 // threadName renders t with every part the provider named reduced, as a
-// digest shows it, and its space's sigil; "#" on a host not in the table
-// or in a space its declaration does not declare.
+// digest shows it, then its declaration's Tail of it; a host not in the
+// table has the unconfigured declaration.
 func (d *Daemon) threadName(t forge.ThreadRef) string {
-	sigil := "#"
+	var decl *forge.Declaration
 	if h := d.host(t.Host); h != nil {
-		if sp, ok := h.decl.SpaceOf(t.Space); ok {
-			sigil = sp.Sigil
-		}
+		decl = &h.decl
+	} else {
+		unconfigured := forge.Unconfigured()
+		decl = &unconfigured
 	}
-	return digest.Reduce(t.Host, maxNameLen) + "/" + digest.Reduce(t.Repo, maxNameLen) + sigil + strconv.Itoa(t.Number)
+	return digest.Reduce(t.Host, maxNameLen) + "/" + digest.Reduce(t.Repo, maxNameLen) + decl.Tail(t)
 }

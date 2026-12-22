@@ -25,6 +25,8 @@ and one pull request, from binding the thread to waking the session.
 
 Moved to [Install details](reference/install.md#install-details).
 
+- [The standing note](reference/install.md#the-standing-note)
+
 ## The daemon
 
 Moved to [The daemon](reference/daemon.md#the-daemon).
@@ -49,7 +51,8 @@ Moved to [Configuration](reference/configuration.md#configuration).
 
 Moved to [Binding threads](reference/binding.md#binding-threads).
 
-- [Owner inference](reference/binding.md#owner-inference)
+- [Registering what a session follows](reference/binding.md#registering-what-a-session-follows)
+- [Automatic binding](reference/binding.md#automatic-binding)
 
 ## GitLab
 

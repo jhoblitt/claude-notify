@@ -207,7 +207,7 @@ var _ = Describe("hook digests", func() {
 		})
 
 		It("states the levels even with nothing waiting, and none for a thread never read", func() {
-			Expect(h.reg.Bind(ownerBinding(s1, 3))).To(Succeed())
+			Expect(h.reg.Bind(subscriberBinding(s1, 3))).To(Succeed())
 
 			reply := h.hook(s1, deliver.EventSessionStart)
 
@@ -391,7 +391,7 @@ var _ = Describe("facts of a thread the session is no longer bound to", func() {
 	It("takes the wake mark off a fact given back for a thread muted while it was in flight", func() {
 		h.offer(s1, wake(state(2, "CLOSED")))
 		h.flush()
-		muted := ownerBinding(s1, 2)
+		muted := subscriberBinding(s1, 2)
 		muted.Muted = true
 		Expect(h.reg.Bind(muted)).To(Succeed())
 		Expect(h.d.Hold(context.Background(), s1, ref(2))).To(Succeed())

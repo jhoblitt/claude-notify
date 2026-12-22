@@ -49,7 +49,7 @@ func node(n int) string { return fmt.Sprintf("PR_%d", n) }
 func binding(session string, n int, role registry.Role) registry.Binding {
 	return registry.Binding{
 		Thread: ref(n), NodeID: node(n), RepoID: "R_repo", Kind: forge.Change,
-		Own: true, Session: session, Role: role, Explicit: true,
+		Own: true, Session: session, Role: role, Origin: registry.OriginCommand,
 	}
 }
 

@@ -31,7 +31,7 @@ var _ = Describe("self-echo", func() {
 	BeforeEach(func() {
 		finder = &policyfakes.FakeCommitFinder{}
 		p = newPolicy(finder)
-		b = ownerBinding(trustedRepo, true)
+		b = subscriberBinding(trustedRepo, true)
 	})
 
 	decide := func(f differ.Fact, dir string) policy.Disposition {
@@ -64,7 +64,7 @@ var _ = Describe("self-echo", func() {
 	})
 
 	It("suppresses the account's own label change on a foreign thread in an untrusted repository", func() {
-		b = ownerBinding(strangeRepo, false)
+		b = subscriberBinding(strangeRepo, false)
 		Expect(decide(fact(differ.LabelsAdded, strangeRepo, self), sessionDir)).To(Equal(policy.Suppress))
 	})
 
@@ -139,7 +139,7 @@ var _ = Describe("self-echo", func() {
 		})
 
 		It("holds on a foreign thread when the session's repository lacks the new head", func() {
-			b = ownerBinding(trustedRepo, false)
+			b = subscriberBinding(trustedRepo, false)
 			Expect(decide(push(headOID), sessionDir)).To(Equal(policy.Hold))
 		})
 	})

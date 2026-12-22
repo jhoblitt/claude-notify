@@ -30,8 +30,6 @@ const lockFile = "lock"
 // Errors a caller can match with errors.Is.
 var (
 	ErrInvalid      = errors.New("invalid argument")
-	ErrOwned        = errors.New("thread already has an owner")
-	ErrNotOwner     = errors.New("session is not the thread's owner")
 	ErrNotBound     = errors.New("session is not bound to the thread")
 	ErrSessionInUse = errors.New("session already has records")
 	ErrOptedOut     = errors.New("thread has an opt-out")
@@ -129,7 +127,9 @@ type Recovery struct {
 // holds it. A bindings.yaml that is missing is restored from its backup. A
 // state file that is present and does not load fails Open with an error
 // wrapping ErrUnloadable, and one written by a newer version with
-// ErrNewerFormat; nothing is written then. Delivered records left without a
+// ErrNewerFormat; nothing is written then. A file of an earlier version is
+// read by that version's rules and keys, and written at the current version
+// at its next write. Delivered records left without a
 // binding are dropped. An events.yaml that does not load fails nothing: it
 // is not used, it is removed or left as Recovery.Events says, and Open goes
 // on.

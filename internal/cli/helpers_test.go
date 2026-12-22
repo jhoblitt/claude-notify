@@ -18,6 +18,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/jhoblitt/claude-notify/internal/cli"
 	"github.com/jhoblitt/claude-notify/internal/control"
 	"github.com/jhoblitt/claude-notify/internal/control/controlfakes"
 	"github.com/jhoblitt/claude-notify/internal/daemon"
@@ -54,7 +55,8 @@ const gitHubOnly = "hosts:\n  github.com: {provider: github}\n"
 var _ = BeforeEach(func() {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "CLAUDE_NOTIFY_") || strings.HasPrefix(k, "CLAUDE_CODE_") || k == "CLAUDE_CONFIG_DIR" {
+		if strings.HasPrefix(k, "CLAUDE_NOTIFY_") || strings.HasPrefix(k, "CLAUDE_CODE_") || k == "CLAUDE_CONFIG_DIR" ||
+			k == cli.EnvPluginHook {
 			GinkgoT().Setenv(k, "")
 			Expect(os.Unsetenv(k)).To(Succeed())
 		}
@@ -112,12 +114,11 @@ func requests(h *controlfakes.FakeHandler) []control.Request {
 }
 
 // rig is a real daemon, deliverer and policy over Hosts and Store, for
-// Sessions, each registered and idle in the live listing the deliverer
-// reads. Lookup, Reflog and Clock may be nil: no owner is then inferred, no
-// subject bound as committed to, and the system clock read. Events, when
-// set, is the log the daemon and the deliverer share; Names gives the
-// sessions' names in both live listings, the daemon's own being empty with
-// none.
+// Sessions, each registered and idle in the live listing the deliverer reads.
+// Lookup, Reflog and Clock may be nil: no subscriber is then inferred, no
+// subject bound as committed to, and the system clock read. Events, when set,
+// is the log the daemon and the deliverer share; Names gives the sessions'
+// names in both live listings, the daemon's own being empty with none.
 type rig struct {
 	Hosts    []daemon.Host
 	Policy   *policy.Policy

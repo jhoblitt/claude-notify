@@ -1,5 +1,5 @@
 // Package policy decides, for each fact the differ produced, whether it
-// wakes the owning session, waits for the session's next turn, or is
+// wakes the subscribed session, waits for the session's next turn, or is
 // dropped as the session's own echo, and it keeps the wake budgets. Its
 // only I/O is through CommitFinder; it reads no clock.
 package policy
@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
 // Config is the lists the top-level keys give github.com, and the wake
@@ -31,11 +32,13 @@ type Config struct {
 // Budgets limits how often wakes reach sessions. A zero field takes its
 // value from DefaultBudgets; a negative one fails Validate.
 type Budgets struct {
+	// ThreadPerHour counts each session's wakes on a thread apart, so one
+	// subscriber's wakes spend none of another's.
 	ThreadPerHour  int
 	SessionPerHour int
 	SessionPerDay  int
-	// ExemptWindow: the first closed, merged or reopened fact per thread in
-	// any window this long is exempt from the two hourly budgets.
+	// ExemptWindow: a session's first closed, merged or reopened fact on a
+	// thread in any window this long is exempt from the two hourly budgets.
 	ExemptWindow time.Duration
 }
 
@@ -139,8 +142,8 @@ type Policy struct {
 	// as hosts holds it and the path and login in lower case.
 	pushes   map[pushKey]time.Time
 	sessions map[string][]wake
-	threads  map[forge.ThreadRef][]time.Time
-	exempt   map[forge.ThreadRef]time.Time
+	threads  map[registry.WakeKey][]time.Time
+	exempt   map[registry.WakeKey]time.Time
 }
 
 type pushKey struct{ host, path, login string }
@@ -164,8 +167,8 @@ func New(hosts []Host, budgets Budgets, finder CommitFinder) *Policy {
 		unconfigured: forge.Unconfigured(),
 		pushes:       map[pushKey]time.Time{},
 		sessions:     map[string][]wake{},
-		threads:      map[forge.ThreadRef][]time.Time{},
-		exempt:       map[forge.ThreadRef]time.Time{},
+		threads:      map[registry.WakeKey][]time.Time{},
+		exempt:       map[registry.WakeKey]time.Time{},
 	}
 }
 

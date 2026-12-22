@@ -51,7 +51,7 @@ func ref(n int) forge.ThreadRef {
 	return forge.ThreadRef{Host: "github.com", Repo: "octo/repo", Number: n}
 }
 
-func ownerBinding(session string, n int) registry.Binding {
+func subscriberBinding(session string, n int) registry.Binding {
 	return registry.Binding{
 		Thread:  ref(n),
 		NodeID:  "PR_node",
@@ -59,7 +59,7 @@ func ownerBinding(session string, n int) registry.Binding {
 		Kind:    forge.Change,
 		Own:     true,
 		Session: session,
-		Role:    registry.Owner,
+		Role:    registry.Subscriber,
 	}
 }
 
@@ -100,7 +100,7 @@ func woken(f differ.Fact) differ.Fact {
 
 // harness is a deliverer over a real registry in a temporary directory,
 // with every other dependency faked. Session s1 (pid 101) and s2 (pid 102)
-// are registered and listed idle; s1 owns threads 1 and 2.
+// are registered and listed idle; s1 is subscribed to threads 1 and 2.
 type harness struct {
 	dir      string
 	reg      *registry.Store
@@ -157,8 +157,8 @@ func newHarness() *harness {
 		return h.now
 	}, monitor.Options{})
 	h.reg = h.openStore()
-	Expect(h.reg.Bind(ownerBinding(s1, 1))).To(Succeed())
-	Expect(h.reg.Bind(ownerBinding(s1, 2))).To(Succeed())
+	Expect(h.reg.Bind(subscriberBinding(s1, 1))).To(Succeed())
+	Expect(h.reg.Bind(subscriberBinding(s1, 2))).To(Succeed())
 	h.store = &deliverfakes.FakeStore{}
 	h.delegateStore()
 

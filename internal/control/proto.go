@@ -22,14 +22,18 @@ const (
 	OpMute   = "mute"
 	OpUnmute = "unmute"
 	OpAssign = "assign"
-	OpStatus = "status"
+	// OpAssignFrom is an assign that names the session whose binding moves.
+	// An older daemon refuses it as an op it does not know, rather than
+	// moving whichever binding OpAssign would move there.
+	OpAssignFrom = "assign_from"
+	OpStatus     = "status"
 	// OpNominate names threads a tool's output named, for the daemon to
 	// judge whether the account just created each and this session's tool
 	// output named it first.
 	OpNominate = "nominate"
 )
 
-var ops = []string{OpHook, OpBind, OpWatch, OpUnbind, OpMute, OpUnmute, OpAssign, OpStatus, OpNominate}
+var ops = []string{OpHook, OpBind, OpWatch, OpUnbind, OpMute, OpUnmute, OpAssign, OpAssignFrom, OpStatus, OpNominate}
 
 // Outcomes the server answers with itself, without consulting the Handler.
 const (

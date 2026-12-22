@@ -81,7 +81,7 @@ var _ = Describe("StatusPreviewing", func() {
 		h.start()
 		h.offer(s1, wake(state(1, "CLOSED")), hold(comments(2, bob, 2)))
 		for n := 3; n < 12; n++ {
-			Expect(h.reg.Bind(ownerBinding(s1, n))).To(Succeed())
+			Expect(h.reg.Bind(subscriberBinding(s1, n))).To(Succeed())
 			h.offer(s1, hold(comments(n, bob, n)))
 		}
 

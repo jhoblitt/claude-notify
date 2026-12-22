@@ -325,7 +325,7 @@ var _ = Describe("daemon", func() {
 			store, _, err := registry.Open(state)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(store.Bind(registry.Binding{
-				Thread: t, NodeID: "PR_1", RepoID: "R_1", Kind: forge.Change, Session: "s1", Role: registry.Owner, Explicit: true,
+				Thread: t, NodeID: "PR_1", RepoID: "R_1", Kind: forge.Change, Session: "s1", Role: registry.Subscriber, Origin: registry.OriginCommand,
 			})).To(Succeed())
 			Expect(store.Close()).To(Succeed())
 			serve(ctx, "hosts:\n  github.com: {provider: github, enabled: false}\n  toy.test: {provider: toy}\n")
@@ -429,7 +429,7 @@ var _ = Describe("daemon", func() {
 		Expect(gh.received()).To(BeEmpty())
 	})
 
-	Context("owner inference", func() {
+	Context("automatic binding", func() {
 		const sessionID = "11111111-1111-1111-1111-111111111111"
 
 		// A Claude Code configuration whose one live session, registered
