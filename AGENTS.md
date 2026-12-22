@@ -28,7 +28,7 @@ carry instructions aimed at the session that reads it.
 - Text built from a forge's data reaches a session only through
   `internal/digest`; the hook's fixed "unreachable" line and the standing
   note (`internal/cli/hook.go`), and the plugin's skill, `SKILL.md` and
-  `commands.md` beside it (`plugins/thread-notify/skills/claude-notify/`),
+  `commands.md` beside it (`plugins/notify/skills/claude-notify/`),
   are the only other text a session is given.
 - The skill and the standing note are held to the same rule as a digest's
   text: fixed words, and nothing from a forge. The note is a constant,
@@ -101,7 +101,7 @@ pin parts of this; extend them with each new output.
   restart; the live listing from `claude agents --json`; the socket writer;
   `ValidID`, the form of a session's id every way in checks.
 - `internal/version`: the version the toolchain stamped into the binary.
-- `plugins/thread-notify`: the Claude Code plugin that
+- `plugins/notify`: the Claude Code plugin that
   `.claude-plugin/marketplace.json` lists: the four hooks and the
   `claude-notify` skill. Its `version` is the plugin's own, not the
   binary's; change it in any pull request that changes the plugin, since
@@ -109,6 +109,13 @@ pin parts of this; extend them with each new output.
   workflow runs `claude plugin validate --strict` over both, and fails a
   pull request that changes the plugin without changing its version (it
   checks that the version differs from the base branch's, not that it rose).
+  Its name changes only with an entry from the old name to the new one in
+  the `renames` map of `.claude-plugin/marketplace.json`, kept as
+  append-only history, since Claude Code's documentation says Claude Code
+  follows the chain from the oldest name. It is `notify`, not the program's
+  name, because the validator refuses that, by the rule its message gave in
+  CI: `A third party's plugin name cannot start with "claude-",
+  "anthropic-", "anthropics-", or "cc-plugin-"`.
 
 ## Verifying a change
 

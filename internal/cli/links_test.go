@@ -296,7 +296,7 @@ func documents(root string) []string {
 	GinkgoHelper()
 	docs := []string{
 		"README.md", "AGENTS.md",
-		"plugins/thread-notify/skills/claude-notify/SKILL.md", "plugins/thread-notify/skills/claude-notify/commands.md",
+		"plugins/notify/skills/claude-notify/SKILL.md", "plugins/notify/skills/claude-notify/commands.md",
 	}
 	err := filepath.WalkDir(filepath.Join(root, "docs"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(p) != ".md" {

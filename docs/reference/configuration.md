@@ -51,8 +51,8 @@ delivery value must be more than zero. Automatic binding reads `infer`
 (default 1000); the last two must be more than zero; what `infer: false`
 switches off is in [Automatic binding](binding.md#automatic-binding).
 `register-note` (default `true`): `false` leaves out
-[the standing note](install.md#the-standing-note) that the thread-notify
-plugin's session-start hook gives. Every command of an earlier release
+[the standing note](install.md#the-standing-note) that the plugin's
+session-start hook gives. Every command of an earlier release
 refuses the key as unknown, but for the hooks, which never fail and ignore
 it. `--log-level` and `--log-format` set the log's level and format.
 

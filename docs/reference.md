@@ -26,6 +26,7 @@ and one pull request, from binding the thread to waking the session.
 
 Moved to [Install details](reference/install.md#install-details).
 
+- [The plugin's old name](reference/install.md#the-plugins-old-name)
 - [The standing note](reference/install.md#the-standing-note)
 
 ## The daemon
