@@ -76,6 +76,7 @@ Moved to [GitHub security advisories](reference/advisories.md#github-security-ad
 - [Naming an advisory](reference/advisories.md#naming-an-advisory)
 - [What is read](reference/advisories.md#what-is-read)
 - [What a session is told](reference/advisories.md#what-a-session-is-told)
+- [Who can wake a session on an advisory](reference/advisories.md#who-can-wake-a-session-on-an-advisory)
 - [The token](reference/advisories.md#the-token)
 
 ## status

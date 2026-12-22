@@ -245,6 +245,11 @@ func committedSentence() string {
 		code(part(digest.Entry{Binding: b})) + "."
 }
 
+// advisoryWaking is the reference's rule on what can wake a session
+// subscribed to a security advisory.
+const advisoryWaking = "Every state change of a security advisory, publication and withdrawal included, can wake " +
+	"a session subscribed to it, and so can a comment by one of the advisory's collaborators, its creator included."
+
 // noteRequest is the reference's sentence on what the standing note is,
 // which commands.md renders before quoting the note.
 const noteRequest = "claude-notify's standing note, given at a session's start, is the one request the program " +
@@ -450,6 +455,7 @@ var _ = Describe("the plugin's skill", func() {
 			"`assign`, and a binding command naming any other session, are refused inside a session: they are for a "+
 				"person to run."),
 		Entry("that a watcher is never woken", "waking.md", "A watcher is never woken."),
+		Entry("what can wake a session on a security advisory", "advisories.md", advisoryWaking),
 		Entry("what a digest carries from a forge", "waking.md",
 			"A digest's sentences are fixed, and it never relays text anyone wrote on GitHub or GitLab.",
 			"From either it carries only numbers, values from closed vocabularies such as a CI state or a review "+

@@ -36,8 +36,11 @@ session; both are described below. One line gives github.com's `wake` list,
 as `wake (github.com): OWNER, MEMBER, COLLABORATOR`; with `ANY` it says that
 any account that can comment on a bound thread can wake its subscribers,
 with `BOT` that bots can too, and an empty list reads
-`wake (github.com): none; only its wake-logins can wake a session`. Every
-name from GitHub or GitLab is printed reduced, as
+`wake (github.com): none; only its wake-logins can wake a session`. That
+line leaves out a security advisory, where a collaborator's comment can
+still wake a session by the advisory's own rule, in
+[Who can wake a session on an advisory](advisories.md#who-can-wake-a-session-on-an-advisory).
+Every name from GitHub or GitLab is printed reduced, as
 [Names in the commands' output](#names-in-the-commands-output) says.
 
 The `github budget` and `wake (github.com)` lines are github.com's: a
@@ -171,17 +174,19 @@ listing itself.
 | `monitor` | the command's own lines: the daemon went away or is back, a session it does not know yet, and `missed N events` |
 
 Why a fact wakes is one of: `the account's own thread`; `its author is in
-the wake list`; `beside a review by an author in the wake list`. Why it is
-held or dropped is one of: `muted thread`; `watched, not subscribed`; `its
-author is not in the wake list`; `no author is recorded for it`; `no author
-is recorded for it, and the thread is not the account's own`; `untrusted
-repository, and its author is not in the wake list`; `untrusted
-repository, and no author is recorded for it`; `by the account itself`; `a
-dismissed review`; `the account's own push or review caused it`; `no review
-by an author in the wake list beside it`; `not the account's own thread`;
-`untrusted repository`; `this kind of change never wakes`; `its host is not
-configured`; `the session's own push`; `the account's own change coming
-back`.
+the wake list`; `beside a review by an author in the wake list`; `its
+author's standing on the thread always wakes`, which
+[Who can wake a session on an advisory](advisories.md#who-can-wake-a-session-on-an-advisory)
+explains. Why it is held or dropped is one of: `muted thread`; `watched, not
+subscribed`; `its author is not in the wake list`; `no author is recorded
+for it`; `no author is recorded for it, and the thread is not the account's
+own`; `untrusted repository, and its author is not in the wake list`;
+`untrusted repository, and no author is recorded for it`; `by the account
+itself`; `a dismissed review`; `the account's own push or review caused it`;
+`no review by an author in the wake list beside it`; `not the account's own
+thread`; `untrusted repository`; `this kind of change never wakes`; `its
+host is not configured`; `the session's own push`; `the account's own change
+coming back`.
 
 Why wake facts wait is one of: the session is not registered; its
 bypass-permissions mode gets no socket digest; a frame written to it is not

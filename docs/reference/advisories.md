@@ -145,13 +145,54 @@ advisory gives, so a comment is told deleted when it is gone from GitHub's
 list of comments. Whether a comment deleted by hand leaves that list has
 not been tried: until it has, such a deletion may go untold.
 
-A comment on an advisory and a change of its state wake a session as they do
-on any thread, by
-[What wakes and what is held](waking.md#what-wakes-and-what-is-held), which
-says what a change of an advisory's state counts as. The association GitHub
-reports for an advisory's reporter, which
-[Who can wake a session](waking.md#who-can-wake-a-session) weighs, is often
-`NONE`.
+### Who can wake a session on an advisory
+
+Every state change of a security advisory, publication and withdrawal
+included, can wake a session subscribed to it, and so can a comment by one
+of the advisory's collaborators, its creator included.
+
+A comment on an advisory is judged by the rules of
+[Who can wake a session](waking.md#who-can-wake-a-session), with one more,
+which comes before rule 4 there: a collaborator on the advisory always can.
+A collaborator on an advisory is an author whose login, compared without
+regard to case, is that of the account that created the advisory or of a
+user the advisory lists as collaborating on it, as the advisory's last read
+gave them. It is a standing on the advisory alone, and gives the author none
+in the repository: the creator is often a reporter from outside it, whose
+association GitHub reports as `NONE`, so that without this rule their
+comment would wake nobody on the default `wake`. The rule holds whatever
+`wake` holds: it is not an entry `wake` takes, and no list turns it off.
+Rules 1 to 3 come first, so your own account's comment never wakes, and a
+bot's only when `wake` has `BOT`.
+
+An advisory can also list teams as its collaborators; the daemon does not
+read a team's members, so a member of such a team is a collaborator on the
+advisory only when the advisory also lists them as a user. Otherwise their
+comment falls to rule 4 of
+[Who can wake a session](waking.md#who-can-wake-a-session), where a member
+of the organisation that owns the repository has the association `MEMBER`,
+which the default `wake` has.
+
+The rule gives an advisory's reporter the reach that `ANY` gives anyone, as
+[Who can wake a session](waking.md#who-can-wake-a-session) describes it.
+
+[Who is named in a digest](waking.md#who-is-named-in-a-digest) says whom a
+digest names, and it names a collaborator on the advisory as it names an
+owner, member or collaborator, by login in a trusted repository. A
+collaborator it does not name, other than a bot, it describes as `a
+collaborator on the advisory`, or `collaborators on the advisory` when it
+counts several. A comment's author is judged by the advisory's collaborators
+as the sweep that tells the comment read them, and a comment whose author
+alone gained or lost that standing since is not told again.
+
+Every session subscribed to an advisory is decided as its own thread,
+whoever created the advisory, by every rule that asks, so each change of the
+advisory's state wakes it as a close, merge or reopen of its own thread does
+([What wakes and what is held](waking.md#what-wakes-and-what-is-held)). The
+header still says `you opened` only for an advisory the account created.
+`monitor` gives a wake by the advisory's rule as `its author's standing on
+the thread always wakes`, and one for a state change as `the account's own
+thread`.
 
 ### The token
 

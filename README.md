@@ -393,6 +393,11 @@ and [What wakes and what is held](docs/reference/waking.md#what-wakes-and-what-i
 A GitLab host has its own `wake` list, of GitLab roles; see
 [Who can wake a session on GitLab](docs/reference/gitlab.md#who-can-wake-a-session-on-gitlab).
 
+On a GitHub security advisory, any change of its state can wake a
+subscriber, and so can a comment by its creator or another collaborator on
+it who is neither your own account nor a bot, whatever `wake` holds; see
+[Who can wake a session on an advisory](docs/reference/advisories.md#who-can-wake-a-session-on-an-advisory).
+
 With `ANY`, anyone on GitHub who can comment on a thread can wake a
 session subscribed to it, and what they wrote then reaches that session
 when it reads the thread with its own tools; the exact rule is in
@@ -410,8 +415,9 @@ when it reads the thread with its own tools; the exact rule is in
   session, 12 per session per hour and 60 per session per day. See
   [Budgets](docs/reference/waking.md#budgets).
 - **Names are shown only for authors you trust**: logins in `wake-logins`
-  or `bot-logins`, and maintainers of a trusted repository. Others are "a
-  contributor", "another account" and so on. See
+  or `bot-logins`, and maintainers of a trusted repository and
+  collaborators on a security advisory in one. Others are "a contributor",
+  "another account" and so on. See
   [Who is named in a digest](docs/reference/waking.md#who-is-named-in-a-digest).
 
 ### Limits

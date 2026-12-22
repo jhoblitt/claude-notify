@@ -2,6 +2,7 @@ package policy_test
 
 import (
 	"context"
+	"fmt"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -17,6 +18,7 @@ import (
 // with none must never be given.
 var authorWords = []policy.Reason{
 	policy.ReasonAuthorNotListed, policy.ReasonUntrustedAuthor, policy.ReasonAuthorListed, policy.ReasonByAccount,
+	policy.ReasonStandingWakes,
 }
 
 var _ = Describe("Explain", func() {
@@ -148,7 +150,12 @@ var _ = Describe("Explain", func() {
 	DescribeTable("explains every decision of the wake and hold table with a reason of its own disposition, "+
 		"true of its author",
 		func(flagged bool) {
-			actors := []forge.Actor{self, member, listed, stranger, typedBot, nobody, {Login: "ci-helper", Standing: "COLLABORATOR"}}
+			actors := []forge.Actor{
+				self, member, listed, stranger, typedBot, nobody,
+				{Login: "ci-helper", Standing: "COLLABORATOR"},
+				reporter,
+				{Standing: "ADVISORY_COLLABORATOR"},
+			}
 			if !flagged {
 				for i := range actors {
 					actors[i].IsViewer = false
@@ -162,23 +169,27 @@ var _ = Describe("Explain", func() {
 			}
 			for _, repo := range []string{trustedRepo, strangeRepo, accountRepo} {
 				for _, own := range []bool{true, false} {
-					b := subscriberBinding(repo, own)
-					var facts []differ.Fact
-					for _, k := range kinds {
-						for _, a := range actors {
-							f := fact(k, repo, a)
-							if k == differ.HeadChanged {
-								f.Value, f.HeadOID = differ.ValueForcePushed, headOID
+					for _, kind := range []forge.ThreadKind{forge.Change, forge.Advisory} {
+						b := subscriberBinding(repo, own)
+						b.Kind = kind
+						var facts []differ.Fact
+						for _, k := range kinds {
+							for _, a := range actors {
+								f := fact(k, repo, a)
+								if k == differ.HeadChanged {
+									f.Value, f.HeadOID = differ.ValueForcePushed, headOID
+								}
+								facts = append(facts, f)
 							}
-							facts = append(facts, f)
 						}
-					}
-					decided := p.DecideAll(ctx, facts, b, sessionDir)
-					for i, r := range p.Explain(decided, b) {
-						Expect(r).NotTo(Equal(policy.ReasonNone), "%s own=%t fact %d", repo, own, i)
-						Expect(r.Disposition()).To(Equal(decided[i].Disposition), "%s own=%t fact %d: %s", repo, own, i, r)
-						if a := facts[i].Actor; a.Login == "" && !a.IsViewer {
-							Expect(authorWords).NotTo(ContainElement(r), "%s own=%t fact %d has no author: %s", repo, own, i, r)
+						decided := p.DecideAll(ctx, facts, b, sessionDir)
+						for i, r := range p.Explain(decided, b) {
+							at := fmt.Sprintf("%s own=%t kind %d fact %d", repo, own, kind, i)
+							Expect(r).NotTo(Equal(policy.ReasonNone), at)
+							Expect(r.Disposition()).To(Equal(decided[i].Disposition), "%s: %s", at, r)
+							if a := facts[i].Actor; a.Login == "" && !a.IsViewer {
+								Expect(authorWords).NotTo(ContainElement(r), "%s has no author: %s", at, r)
+							}
 						}
 					}
 				}

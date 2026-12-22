@@ -32,7 +32,7 @@ var _ = Describe("the declaration", func() {
 			{Kind: forge.Issue, Noun: "issue", LinkPath: "issues", States: []string{"OPEN", "CLOSED"}},
 			{
 				Kind: forge.Advisory, Space: "advisory", Noun: "security advisory", LinkPath: "security/advisories",
-				States: []string{"TRIAGE", "DRAFT", "PUBLISHED", "CLOSED", "WITHDRAWN"},
+				States: []string{"TRIAGE", "DRAFT", "PUBLISHED", "CLOSED", "WITHDRAWN"}, DecidedAsOwn: true,
 			},
 		}))
 		Expect(d.OtherKind).To(Equal(forge.Kind{Noun: "thread", LinkPath: "issues", Reviews: true}))
@@ -60,6 +60,11 @@ var _ = Describe("the declaration", func() {
 			{Value: "FIRST_TIMER", Description: firstTimer},
 			{Value: "MANNEQUIN"},
 			{Value: "NONE"},
+			{
+				Value:       "ADVISORY_COLLABORATOR",
+				Description: forge.Nouns{One: "a collaborator on the advisory", Many: "collaborators on the advisory"},
+				Named:       true, Wakes: true,
+			},
 		}))
 
 		// internal/policy/associations.go:28-30.

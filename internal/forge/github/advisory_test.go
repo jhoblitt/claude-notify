@@ -486,7 +486,7 @@ var _ = Describe("Client.Detect of an advisory", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(server.takeAdvisoryRequests()).To(BeEmpty())
 		Expect(server.received()).To(HaveLen(queries))
-		helper := forge.Actor{Login: "octo-helper", Standing: "NONE"}
+		helper := forge.Actor{Login: "octo-helper", Standing: github.AdvisoryCollaborator}
 		Expect(c).To(Equal(forge.Content{
 			Items: []forge.Item{
 				{ID: "1001", Kind: forge.Comment, Actor: helper, CreatedAt: adv.Comments[0].Created},

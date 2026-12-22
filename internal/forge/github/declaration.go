@@ -27,7 +27,8 @@ func Declaration() forge.Declaration {
 			{Kind: forge.Issue, Noun: "issue", LinkPath: "issues", States: slices.Clone(issueStates)},
 			{
 				Kind: forge.Advisory, Space: AdvisorySpace, Noun: "security advisory", LinkPath: "security/advisories",
-				States: []string{"TRIAGE", "DRAFT", "PUBLISHED", "CLOSED", "WITHDRAWN"},
+				States:       []string{"TRIAGE", "DRAFT", "PUBLISHED", "CLOSED", "WITHDRAWN"},
+				DecidedAsOwn: true,
 			},
 		},
 		OtherKind: forge.Kind{Noun: "thread", LinkPath: "issues", Reviews: true},
@@ -49,6 +50,11 @@ func Declaration() forge.Declaration {
 			{Value: "FIRST_TIMER", Description: firstTimer},
 			{Value: "MANNEQUIN"},
 			{Value: "NONE"},
+			{
+				Value:       AdvisoryCollaborator,
+				Description: forge.Nouns{One: "a collaborator on the advisory", Many: "collaborators on the advisory"},
+				Named:       true, Wakes: true,
+			},
 		},
 		DefaultWake: []string{"OWNER", "MEMBER", "COLLABORATOR"},
 		Access:      &forge.Access{WakesAs: "COLLABORATOR", Remember: 90 * 24 * time.Hour, Description: maintainer},

@@ -67,9 +67,12 @@ GitHub's author associations, `OWNER`, `MEMBER`, `COLLABORATOR`,
 `NONE`, and two more: `ANY`, every account that is not a bot and not your
 own, and `BOT`, bots. Entries match in any case; any other entry is an
 error, and a repeated entry counts once. An empty list, `wake: []`, leaves
-only the `wake-logins` able to wake a session. The daemon logs the list at
-start, as `"github.com":{"wake":[...]}`, and `status` prints it. Three
-examples, each under `hosts.github.com`:
+only the `wake-logins`, and on a security advisory its collaborators other
+than bots
+([Who can wake a session on an advisory](advisories.md#who-can-wake-a-session-on-an-advisory)),
+able to wake a session. The daemon logs the list at start, as
+`"github.com":{"wake":[...]}`, and `status` prints it. Three examples, each
+under `hosts.github.com`:
 
 - `wake: [OWNER, MEMBER, COLLABORATOR]`, the default: a
   repository's owner, the members of the organisation that owns it, and its

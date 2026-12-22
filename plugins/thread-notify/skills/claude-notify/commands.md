@@ -40,6 +40,10 @@ Neither `subscribe` nor `watch` is refused for what other sessions hold: any
 number of sessions can subscribe to one thread, and any number can watch it,
 each holding one of the two roles.
 
+Every state change of a security advisory, publication and withdrawal
+included, can wake a session subscribed to it, and so can a comment by one
+of the advisory's collaborators, its creator included.
+
 An `unsubscribe` of a subscriber's binding records an opt-out of the thread
 for the session whose binding it removes: that session is not given the
 thread again without a command, though another session still can be; a

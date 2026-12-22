@@ -46,34 +46,47 @@ type Decision struct {
 // Class classifies a as an author on a path of host, the same on every
 // path but for push access: the account; a wake-login, wake-eligible; a
 // bot, wake-eligible only with a login and when the host's wake list has
-// AnyBot; anyone else with a login wake-eligible when the list has
+// AnyBot; anyone else with a login wake-eligible when the declaration marks
+// a's standing Wakes, whatever the list holds, or when the list has
 // AnyAccount or a's declared standing, or, on a host that declares
 // forge.Access, has its WakesAs and a can push to path, except that one
 // whose bot-ness is unknown needs AnyBot in the list too, since a bot could
 // not wake without it. On a host the policy does not have, everyone is Other.
 func (p *Policy) Class(a forge.Actor, host, path string) AuthorClass {
+	class, _ := p.classify(a, host, path)
+	return class
+}
+
+// classify is Class, also reporting whether a is wake-eligible by a
+// standing the declaration marks Wakes.
+func (p *Policy) classify(a forge.Actor, host, path string) (class AuthorClass, byStanding bool) {
 	h := p.host(host)
 	if h == nil {
-		return Other
+		return Other, false
 	}
 	switch {
 	case p.isViewer(a, h):
-		return Self
+		return Self, false
 	case listed(h.WakeLogins, a.Login):
-		return WakeEligible
+		return WakeEligible, false
 	case a.IsBot || listed(h.BotLogins, a.Login):
 		if a.Login != "" && h.allows(AnyBot) {
-			return WakeEligible
+			return WakeEligible, false
 		}
-		return Bot
+		return Bot, false
+	case a.Login != "" && h.standingWakes(a.Standing):
+		if a.BotUnknown && !h.allows(AnyBot) {
+			return Other, false
+		}
+		return WakeEligible, true
 	case a.Login != "" && (h.allows(AnyAccount) || h.allowsStanding(a.Standing) ||
 		(h.Decl.Access != nil && h.allows(h.Decl.Access.WakesAs) && p.canPush(a, h, path))):
 		if a.BotUnknown && !h.allows(AnyBot) {
-			return Other
+			return Other, false
 		}
-		return WakeEligible
+		return WakeEligible, false
 	}
-	return Other
+	return Other, false
 }
 
 // Named reports whether a digest may show a's login on a thread on a path
@@ -103,6 +116,13 @@ func (p *Policy) Named(a forge.Actor, host, path string) bool {
 
 func (h *hostRules) allows(entry string) bool {
 	return slices.Contains(h.WakeList, entry)
+}
+
+// standingWakes reports whether standing is one the host declares and marks
+// Wakes.
+func (h *hostRules) standingWakes(standing string) bool {
+	s, ok := h.Decl.StandingOf(standing)
+	return ok && s.Wakes
 }
 
 // allowsStanding reports whether standing is one the host declares and its
@@ -224,7 +244,8 @@ func (p *Policy) hostNamed(name string) *hostRules {
 // a head change judged the session's own or a review by the account, and
 // on a foreign thread it wakes only beside a review by a wake-eligible
 // author. A recorded derived subject and a subject the account committed
-// to are decided as the account's own threads. The rules are those of the
+// to are decided as the account's own threads, and so is every binding of
+// a kind the declaration marks DecidedAsOwn. The rules are those of the
 // binding's host; on a host the policy lacks, every fact holds.
 func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.Binding, dir string) []Decision {
 	host, path := b.Thread.Host, b.Thread.Repo
@@ -248,14 +269,21 @@ func (p *Policy) DecideAll(ctx context.Context, facts []differ.Fact, b registry.
 			c.eligibleReview = true
 		}
 	}
-	own := b.TreatedAsOwn()
+	own := decidedAsOwn(decl, b)
 	out := make([]Decision, len(facts))
 	for i := range facts {
 		f := &facts[i]
-		d, _ := judge(decl, f, b, p.Class(f.Actor, host, path), ownHeads[i], own, trusted, c)
+		class, byStanding := p.classify(f.Actor, host, path)
+		d, _ := judge(decl, f, b, author{class, byStanding}, ownHeads[i], own, trusted, c)
 		out[i] = Decision{Fact: *f, Disposition: d}
 	}
 	return out
+}
+
+// decidedAsOwn reports whether every rule that asks decides b as the
+// account's own thread: b treats it so, or decl marks b's kind DecidedAsOwn.
+func decidedAsOwn(decl *forge.Declaration, b registry.Binding) bool {
+	return b.TreatedAsOwn() || decl.KindOf(b.Kind).DecidedAsOwn
 }
 
 func holdAll(facts []differ.Fact) []Decision {

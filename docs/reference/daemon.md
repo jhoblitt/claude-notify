@@ -557,6 +557,12 @@ daemon is restarted on the new release, the old daemon refuses every
 command naming an advisory with `daemon refused the request: the daemon
 could not read the request (bad_body)`.
 
+An earlier release describes the author of a waiting fact who collaborates
+on an advisory as it describes an author with no association, `another
+account`. A release that reads advisories without the rules of
+[Who can wake a session on an advisory](advisories.md#who-can-wake-a-session-on-an-advisory)
+holds a change of state of an advisory the account did not create.
+
 Until the daemon is restarted on this release, an earlier release's daemon
 still allows one subscriber a thread. This release's `claude-notify` run
 against it prints, where that daemon refuses

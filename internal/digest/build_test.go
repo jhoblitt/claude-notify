@@ -12,6 +12,7 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/differ"
 	"github.com/jhoblitt/claude-notify/internal/digest"
 	"github.com/jhoblitt/claude-notify/internal/forge"
+	"github.com/jhoblitt/claude-notify/internal/policy"
 	"github.com/jhoblitt/claude-notify/internal/registry"
 )
 
@@ -260,6 +261,47 @@ var _ = Describe("Build", func() {
 
 			Expect(d.Text).To(ContainSubstring("\nocto/demo#GHSA-2c3m-9v4x-q7rw (security advisory you opened)\n"))
 		})
+
+		Describe("a comment by a collaborator on it, decided and named by github.com's policy for the account octo",
+			func() {
+				collaborator := func(login string) forge.Actor {
+					return forge.Actor{Login: login, Standing: "ADVISORY_COLLABORATOR"}
+				}
+				// lines builds the advisory's facts, in octo/demo when trusted
+				// and in o/r otherwise, and returns its fact lines.
+				lines := func(trusted bool, facts ...differ.Fact) []string {
+					GinkgoHelper()
+					pol := githubPolicy(policy.Config{WakeAssociations: []string{"OWNER"}}, "octo", nil)
+					e := advisory(facts...)
+					if !trusted {
+						e.Binding.Thread.Repo = "o/r"
+					}
+					e.Trusted = pol.Trusted("github.com", e.Binding.Thread.Repo)
+					Expect(e.Trusted).To(Equal(trusted))
+					var out []string
+					for l := range strings.SplitSeq(digest.Build([]digest.Entry{e}, pol, token, options()).Text, "\n") {
+						if s, ok := strings.CutPrefix(l, "- "); ok {
+							out = append(out, s)
+						}
+					}
+					return out
+				}
+
+				It("describes one not trusted in fixed words", func() {
+					Expect(lines(false, commentBy(collaborator("reporter"), 1))).
+						To(Equal([]string{"1 new comment from a collaborator on the advisory."}))
+				})
+
+				It("names one in a trusted repository", func() {
+					Expect(lines(true, commentBy(collaborator("reporter"), 1))).
+						To(Equal([]string{"1 new comment from @reporter."}))
+				})
+
+				It("counts two described alike", func() {
+					Expect(lines(false, commentBy(collaborator("reporter"), 1), commentBy(collaborator("helper"), 1))).
+						To(Equal([]string{"2 new comments from 2 collaborators on the advisory."}))
+				})
+			})
 	})
 
 	Describe("a thread the session is no longer bound to", func() {
