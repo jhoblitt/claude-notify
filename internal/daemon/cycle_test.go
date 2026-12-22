@@ -977,16 +977,17 @@ var _ = Describe("a sweep of more than one host", func() {
 			return slices.DeleteFunc(h.called(), func(c string) bool { return !strings.HasPrefix(c, "content:") })
 		}
 
-		It("reads a github.com-only daemon's due threads in binding order", func(ctx SpecContext) {
-			h.extra = nil
-			h.rebuild()
-
-			Expect(readThreeTimes(ctx)).To(Equal([]string{"content:PR_1", "content:PR_2", "content:PR_3"}))
-		})
-
-		It("reads github.com's due threads least recently read first beside another host", func(ctx SpecContext) {
-			Expect(readThreeTimes(ctx)).To(Equal([]string{"content:PR_2", "content:PR_3", "content:PR_1"}))
-		})
+		DescribeTable("reads github.com's due threads least recently read first",
+			func(ctx SpecContext, alone bool) {
+				if alone {
+					h.extra = nil
+					h.rebuild()
+				}
+				Expect(readThreeTimes(ctx)).To(Equal([]string{"content:PR_2", "content:PR_3", "content:PR_1"}))
+			},
+			Entry("in a daemon of github.com alone", true),
+			Entry("beside another host", false),
+		)
 	})
 })
 

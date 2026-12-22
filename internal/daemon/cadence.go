@@ -21,11 +21,11 @@ type threadMemory struct {
 
 	// contentReadAt and ciReadAt are when a content or CI read of the thread
 	// last came back, used or not; reads are taken least recently read
-	// first by them on a host whose reads are ordered.
+	// first by them.
 	contentReadAt, ciReadAt time.Time
 	// membersAt is when the thread's member lookups were last all answered;
 	// of threads whose content was read equally recently, the least recently
-	// answered is read first on such a host.
+	// answered is read first.
 	membersAt time.Time
 
 	// The head and rollup the last detection showed, and when either was

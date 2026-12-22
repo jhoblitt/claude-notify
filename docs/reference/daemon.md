@@ -155,7 +155,11 @@ query for each batch of at most 50 pull requests, issues and repositories of
 bound advisories, which also gives the host's GraphQL budget, and then, on
 github.com, each bound security advisory's REST reads, as
 [What is read](advisories.md#what-is-read) says. The second makes the
-content and CI reads that are due.
+content and CI reads that are due: first the CI read, of every thread due
+one at once, and then the content reads, the threads whose content was read
+longest ago first and one not read since the daemon started first of all,
+so a sweep that ends among them leaves the threads it reached read in full,
+and the next sweep begins with those it did not reach.
 
 Against `budget-floor`: the detection read's GraphQL queries are made
 whatever budget is left, and the content and CI reads are not made in a

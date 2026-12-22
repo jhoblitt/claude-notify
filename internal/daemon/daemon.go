@@ -225,8 +225,7 @@ type Host struct {
 	// supplies the status fields that predate hosts.
 	Legacy bool
 	// Pace is the pace the host's requests go through; nil for a host that
-	// is not paced. A paced host's reads are taken least recently read
-	// first, and status shows its pace and hold.
+	// is not paced. Status shows a paced host's pace and hold.
 	Pace Pacer
 	// Prepare, when set, readies the host's reads, looking its token up, in
 	// a daemon of more than one host: it runs once in each sweep that has

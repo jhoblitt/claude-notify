@@ -33,11 +33,11 @@
 - Picking up where it left off after a restart: after a restart a session
   may get nothing on its socket until its next prompt or the end of its turn
   (see [The daemon](daemon.md#the-daemon) for when its kept registration
-  spares it that). Among what a restarted daemon still forgets: on a host
-  whose reads are ordered, which thread it read least recently, and how many
-  sweeps in a row each thread's reads failed or were put off, so those
-  counts start again; each session's delivery retry counts, so a session
-  whose frames went undelivered may be sent one more; the events a
+  spares it that). Among what a restarted daemon still forgets: which
+  thread it read least recently, and how many sweeps in a row each thread's
+  reads failed or were put off, so those counts start again; each
+  session's delivery retry counts, so a session whose frames went
+  undelivered may be sent one more; the events a
   [monitor](commands.md#monitor) replays; what it remembers of each security
   advisory between sweeps, as [What is read](advisories.md#what-is-read)
   says; and the reads and caps
