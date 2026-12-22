@@ -259,8 +259,8 @@ account committed to it, and `basis`, what an automatic binding rests on (on
 a backport, `committed` or `assigned`, and none when the account opened the
 original). A thread, here and wherever the files hold one, is its `host`,
 its `repo`, its `space` when it has one, and its `number`, or in its place
-an `ident` for a subject its host names by an identifier, which no host of
-this release does. An opt-out is a thread's keys and the `session` it is
+an `ident` for a subject its host names by an identifier, as GitHub names a
+security advisory. An opt-out is a thread's keys and the `session` it is
 for, which one an earlier version wrote leaves out; what records an opt-out,
 whom it holds for, and how a rename of the thread's repository ends it, are
 in [Automatic binding](binding.md#automatic-binding).
@@ -396,8 +396,10 @@ that leaves it as of its last write, or by a file that does not load, costs
 only reads: each thread it does not describe is read as one the daemon
 never read (see [Pace](gitlab.md#pace)). A file deleted while the daemon runs
 is written again from memory at the next write; to have the events read
-afresh, delete it while the daemon is stopped. An older release never reads
-it, so going back to one needs nothing for it.
+afresh, delete it while the daemon is stopped. Releases before v0.16.0
+never read it; v0.16.0 and later read it at version 1, as this release
+writes it, and remove it as above when it does not load, so going back to
+any of them needs nothing for it.
 
 When a write of `state.yaml` fails, the daemon logs `storing record failed`
 at error level as writes start to fail and once a sweep while they go on
@@ -474,16 +476,28 @@ next change to a binding, no longer holds them; `bindings.yaml.bak` then
 keeps the file as it was read, and a converted `bindings.json` is kept as
 `bindings.json.migrated`.
 
-An earlier release that starts on this state directory but reads no GitLab
-issue, such as v0.16.1, cannot read a bound issue: its sessions are told
-`The thread could not be read.`, and the issue is read again once this
-release runs again. While the earlier release runs, its own commands cannot
-name an issue, and so cannot remove an issue's binding. After an upgrade,
-until the daemon is restarted on the new release, the old daemon refuses a
-new command binding an issue, `subscribe` or `watch`, with `daemon refused
-the request: the daemon could not read the request (bad_body)`, while
-`unsubscribe`, `mute`, `unmute` and `assign` act on an issue binding it
-already holds.
+The releases that write YAML but read no GitLab issue, v0.13.0 to v0.17.1,
+refuse to start on this state directory, as below. Once the steps there take
+the files back for one, such as v0.16.1, it cannot read a bound issue: its
+sessions are told `The thread could not be read.`, and the issue is read
+again once this release runs again. While the earlier release runs, its own
+commands cannot name an issue, and so cannot remove an issue's binding.
+After an upgrade, until the daemon is restarted on the new release, the old
+daemon refuses a new command binding an issue, `subscribe` or `watch`, with
+`daemon refused the request: the daemon could not read the request
+(bad_body)`, while `unsubscribe`, `mute`, `unmute` and `assign` act on an
+issue binding it already holds.
+
+An earlier release that starts on this state directory but reads no
+security advisory, such as v0.19.0, loads an advisory's binding, but its
+sessions are told `The thread could not be read.`, and the advisory is read
+again once this release runs again. While the earlier release runs, its own
+commands cannot name an advisory, and so cannot remove an advisory's
+binding: stop the daemon and delete the binding from `bindings.yaml`, or
+return to this release and `unsubscribe`. After an upgrade, until the
+daemon is restarted on the new release, the old daemon refuses every
+command naming an advisory with `daemon refused the request: the daemon
+could not read the request (bad_body)`.
 
 Until the daemon is restarted on this release, an earlier release's daemon
 still allows one subscriber a thread. This release's `claude-notify` run
@@ -533,14 +547,15 @@ learned. Neither file is rewritten at open for its version alone:
 `bindings.yaml` is written at version 4 at the next binding change, and
 `state.yaml` at version 5 at its next write.
 
-Every earlier release that writes YAML refuses to start, before judging any
-line, on a `bindings.yaml` at version 4, with `format version 4, this build
-reads 3: file written by a newer version`, and on a `state.yaml` at version
-5, with `format version 5, this build reads 4: file written by a newer
-version` (`this build reads 3` for v0.13.0 to v0.14.0); under the systemd
-unit such a release keeps restarting and failing. It never falls back to
-`bindings.yaml.bak`. To go back to one, stop the daemon (under the systemd
-unit, `systemctl --user stop claude-notify`), then:
+The releases that write YAML before v0.19.0, v0.13.0 to v0.18.0, refuse to
+start, before judging any line, on a `bindings.yaml` at version 4, with
+`format version 4, this build reads 3: file written by a newer version`,
+and on a `state.yaml` at version 5, with `format version 5, this build reads
+4: file written by a newer version` (`this build reads 3` for v0.13.0 to
+v0.14.0); under the systemd unit such a release keeps restarting and
+failing. It never falls back to `bindings.yaml.bak`. To go back to one, stop
+the daemon (under the systemd unit, `systemctl --user stop claude-notify`),
+then:
 
 - In `bindings.yaml`, change `version: 4` to `version: 3`. On each thread,
   keep at most one binding with `role: subscriber` and change it to
@@ -552,8 +567,22 @@ unit, `systemctl --user stop claude-notify`), then:
   `basis:` to `backport_basis:`, and remove a `basis:` line from any other;
   and remove the `session:` line of each opt-out, which makes it an opt-out
   of every session (see [Automatic binding](binding.md#automatic-binding)).
-  No `ident:` line and no `origin: fork` can be there, since no host of this
-  release makes one.
+  No `origin: fork` can be there, since this release makes none.
+- In both files, remove every binding and opt-out, and every delivered
+  record and pending fact, whose thread has an `ident:` line, since versions
+  3 and 4 refuse the key; and in `state.yaml` remove each entry of the
+  top-level `threads` list whose `node_id` ends in `/` and an advisory's id,
+  which holds what the daemon last read of that advisory. That loses the
+  bindings of
+  [security advisories](advisories.md#github-security-advisories), and
+  nothing else, and leaves nothing of an advisory in either file; the
+  daemon's log names an advisory wherever it names a thread, and the step
+  does not remove it from a log already written. Left in place, such a
+  `threads` entry is not used by the older release, since no binding holds
+  its node, and is gone from `state.yaml` the next time that release writes
+  the file. `bindings.yaml.bak` can still hold an advisory's bindings until
+  the older release's first binding change replaces it; delete it to leave
+  none there.
 - In `state.yaml`, change `version: 5` to `version: 4` and remove the
   `threads` and `exempt` lists under `wakes`, which costs each thread's
   wake budget and exemption: they start afresh.

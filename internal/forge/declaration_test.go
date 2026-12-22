@@ -31,9 +31,9 @@ var _ = Describe("Validate", func() {
 
 	It("accepts a named space sharing its sigil with a numbered one, holding an advisory", func() {
 		d := githubDecl()
-		d.Spaces = append(d.Spaces, forge.Space{Name: "advisory", Sigil: "#", Named: true})
-		d.Kinds = append(d.Kinds, forge.Kind{Kind: forge.Advisory, Space: "advisory", Noun: "security advisory", LinkPath: "security/advisories"})
 
+		Expect(d.Spaces).To(ContainElement(forge.Space{Name: "advisory", Sigil: "#", Named: true}))
+		Expect(d.Kinds).To(ContainElement(HaveField("Kind", forge.Advisory)))
 		Expect(d.Validate()).To(Succeed())
 	})
 
@@ -48,7 +48,8 @@ var _ = Describe("Validate", func() {
 	DescribeTable("refuses two spaces of one sort sharing a sigil, at the later one only",
 		func(spaces []forge.Space, want ...string) {
 			d := githubDecl()
-			d.Spaces = spaces
+			// The pull request and the issue, whose space every entry keeps.
+			d.Spaces, d.Kinds = spaces, d.Kinds[:2]
 
 			Expect(strings.Split(d.Validate().Error(), "\n")).To(HaveExactElements(want))
 		},
@@ -272,12 +273,7 @@ var _ = Describe("Validate", func() {
 			func(d *forge.Declaration) { d.OtherKind.States = []string{"OPEN"} },
 			`declaration "github": OtherKind.States: the other kind has no states`),
 		Entry("forge.Advisory marked Change", githubDecl,
-			func(d *forge.Declaration) {
-				d.Spaces = append(d.Spaces, forge.Space{Name: "advisory", Sigil: "#", Named: true})
-				d.Kinds = append(d.Kinds, forge.Kind{
-					Kind: forge.Advisory, Space: "", Noun: "security advisory", LinkPath: "security/advisories", Change: true,
-				})
-			},
+			func(d *forge.Declaration) { d.Kinds[2].Space, d.Kinds[2].Change = "", true },
 			`declaration "github": Kinds[2].Change: only forge.Change may be marked Change`),
 		Entry("the other kind with a kind", toyDecl,
 			func(d *forge.Declaration) { d.OtherKind.Kind = forge.Issue },

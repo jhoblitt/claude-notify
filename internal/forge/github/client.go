@@ -1,5 +1,6 @@
-// Package github reads pull requests and issues from GitHub. Its client
-// issues only GraphQL queries and REST GETs; it never writes.
+// Package github reads pull requests, issues and repository security
+// advisories from GitHub. Its client issues only GraphQL queries and REST
+// GETs; it never writes.
 package github
 
 import (

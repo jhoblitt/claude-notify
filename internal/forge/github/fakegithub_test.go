@@ -22,17 +22,20 @@ type graphQLRequest struct {
 }
 
 // fakeGitHub is an httptest server that records every request it receives,
-// answers a GET for a path given to serveREST with that body, and answers
-// every other request with respond.
+// answers a GET for a path given to serveREST with that body, a GET for a
+// path given to failREST with that status, and every other request with
+// respond.
 type fakeGitHub struct {
 	*httptest.Server
 
-	mu       sync.Mutex
-	requests []graphQLRequest
-	auth     []string
-	rest     map[string]any
-	restURLs []string
-	respond  func(graphQLRequest) map[string]any
+	mu          sync.Mutex
+	requests    []graphQLRequest
+	auth        []string
+	rest        map[string]any
+	restStatus  map[string]int
+	restURLs    []string
+	restHeaders []http.Header
+	respond     func(graphQLRequest) map[string]any
 }
 
 func newFakeGitHub(respond func(graphQLRequest) map[string]any) *fakeGitHub {
@@ -46,14 +49,22 @@ func newFakeGitHub(respond func(graphQLRequest) map[string]any) *fakeGitHub {
 		f.mu.Lock()
 		f.auth = append(f.auth, r.Header.Get("Authorization"))
 		body, isREST := f.rest[r.URL.Path]
-		if isREST && r.Method == http.MethodGet {
+		status, fails := f.restStatus[r.URL.Path]
+		isREST = (isREST || fails) && r.Method == http.MethodGet
+		if isREST {
 			f.restURLs = append(f.restURLs, r.URL.RequestURI())
+			f.restHeaders = append(f.restHeaders, r.Header.Clone())
 		} else {
 			f.requests = append(f.requests, req)
 		}
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		if isREST && r.Method == http.MethodGet {
+		if isREST && fails {
+			w.WriteHeader(status)
+			Expect(json.NewEncoder(w).Encode(map[string]any{"message": http.StatusText(status)})).To(Succeed())
+			return
+		}
+		if isREST {
 			Expect(json.NewEncoder(w).Encode(body)).To(Succeed())
 			return
 		}
@@ -71,6 +82,24 @@ func (f *fakeGitHub) serveREST(path string, body any) {
 		f.rest = map[string]any{}
 	}
 	f.rest[path] = body
+}
+
+// failREST answers a GET for path with status, ahead of any body serveREST
+// gave it.
+func (f *fakeGitHub) failREST(path string, status int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.restStatus == nil {
+		f.restStatus = map[string]int{}
+	}
+	f.restStatus[path] = status
+}
+
+// restHeaderList returns the header of every REST GET served.
+func (f *fakeGitHub) restHeaderList() []http.Header {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]http.Header(nil), f.restHeaders...)
 }
 
 // restRequests returns the request URI of every REST GET served.

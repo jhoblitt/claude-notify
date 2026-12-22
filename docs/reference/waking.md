@@ -53,6 +53,13 @@ A session subscribed to a thread is woken for:
 - on others' threads in trusted repositories: a review decision change that
   comes with a review by an author who can wake it.
 
+A change of a
+[security advisory](advisories.md#github-security-advisories)'s state,
+whichever of its five states it moves to, counts as a close, merge or reopen
+does, here and for `exempt-window` in [Budgets](#budgets). No one is named
+as having made it, so it wakes a session subscribed to an advisory the
+account created, and is held on any other.
+
 A backport that inference bound, and a pull request inference bound as one
 you committed to (see [Automatic binding](binding.md#automatic-binding)),
 count as the session's own threads, though you did not open them; a digest

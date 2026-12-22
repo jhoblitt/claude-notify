@@ -340,8 +340,9 @@ func (d *Daemon) boundFor(id string, resp control.Response) control.Response {
 // for no host named on a daemon with no legacy host, and bad_body for a
 // thread the host's declaration does not find well formed: in a space it
 // does not declare, or named by a number in a named space or by an
-// identifier in a numbered one.
-func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
+// identifier in a numbered one; and for one in a named space whose
+// identifier the host's provider would not give.
+func (d *Daemon) route(ctx context.Context, body ThreadBody) (h *hostState, outcome string) {
 	if body.Host == "" {
 		h = d.legacy()
 	} else {
@@ -350,7 +351,11 @@ func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
 	if h == nil {
 		return nil, OutcomeWrongHost
 	}
-	if !h.decl.WellFormed(body.ref(h.Name)) {
+	ref := body.ref(h.Name)
+	if !h.decl.WellFormed(ref) {
+		return nil, OutcomeBadBody
+	}
+	if sp, _ := h.decl.SpaceOf(ref.Space); sp.Named && !h.validRef(ctx, ref) {
 		return nil, OutcomeBadBody
 	}
 	return h, ""
@@ -364,7 +369,7 @@ func (d *Daemon) route(body ThreadBody) (h *hostState, outcome string) {
 // in another space or with another identifier than asked is unresolved. A host that is
 // unavailable is read all the same.
 func (d *Daemon) resolve(ctx context.Context, body ThreadBody) (det forge.Detection, outcome string) {
-	h, outcome := d.route(body)
+	h, outcome := d.route(ctx, body)
 	if outcome != "" {
 		return forge.Detection{}, outcome
 	}

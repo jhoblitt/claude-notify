@@ -30,7 +30,8 @@ import (
 // badRef is the bad-reference error with github.com configured and no
 // GitLab host.
 const badRef = "not a thread reference: use https://github.com/OWNER/REPO/pull/N, " +
-	"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"
+	"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N, or for a security advisory " +
+	"https://github.com/OWNER/REPO/security/advisories/GHSA-ID or OWNER/REPO#GHSA-ID"
 
 // badRefGitLab is the bad-reference error with github.com and a GitLab host
 // configured.
@@ -353,6 +354,9 @@ var _ = Describe("GitLab in the real registry", func() {
 				"daemon refused the request: the thread is on another host (wrong_host)"),
 			Entry("a github.com issue's URL, which names its host", gitHubOffGitLabOn,
 				"https://github.com/grp/app/issues/9", daemon.OutcomeWrongHost,
+				"daemon refused the request: the thread is on another host (wrong_host)"),
+			Entry("a security advisory's OWNER/REPO#GHSA-ID, which no GitLab issue is", gitHubOffGitLabOn,
+				"octo/demo#GHSA-2c3m-9v4x-q7rw", daemon.OutcomeWrongHost,
 				"daemon refused the request: the thread is on another host (wrong_host)"),
 			Entry("the reference reads on a host that is on", gitHubAndGitLab, "grp/app#9", daemon.OutcomeWrongHost,
 				"daemon refused the request: the thread is on another host (wrong_host)"),

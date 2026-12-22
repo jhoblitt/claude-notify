@@ -4,10 +4,10 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jhoblitt/claude-notify/badge)](https://scorecard.dev/viewer/?uri=github.com/jhoblitt/claude-notify)
 
 claude-notify tells your Claude Code sessions when something happens on the
-GitHub pull requests and issues, and GitLab merge requests and issues, they
-work on, so they never have to poll. When CI fails, a reviewer asks for
-changes or a pull request is merged, the session gets a *digest*, a short
-report in fixed words:
+GitHub pull requests, issues and security advisories, and GitLab merge
+requests and issues, they work on, so they never have to poll. When CI
+fails, a reviewer asks for changes or a pull request is merged, the session
+gets a *digest*, a short report in fixed words:
 
 ```text
 [claude-notify prr-3f9a-0042] Automated GitHub activity report, data as of 2026-12-09 18:41 UTC.
@@ -30,11 +30,10 @@ Full state: claude-notify status
 
 Two terms come up throughout:
 
-- A *thread* is a GitHub pull request or issue, or a GitLab merge request or
-  issue.
-  Binding it to a session makes that session a *subscriber*, which a change
-  can wake, or a *watcher*, which is never woken; any number of sessions
-  can hold each role on one thread.
+- A *thread* is a GitHub pull request, issue or security advisory, or a
+  GitLab merge request or issue. Binding it to a session makes that session
+  a *subscriber*, which a change can wake, or a *watcher*, which is never
+  woken; any number of sessions can hold each role on one thread.
 - A thread *your account opened* is one your account on its host created,
   as in "pull request you opened" above. Which threads CI results wake a
   session on is in
@@ -78,7 +77,8 @@ tar -xzf "claude-notify_${v}_linux_$arch.tar.gz" claude-notify && install -D -m 
 ```
 
 claude-notify reads GitHub with the token in `CLAUDE_NOTIFY_GITHUB_TOKEN`,
-or else the one `gh auth token` prints. A read-only token is enough.
+or else the one `gh auth token` prints; what the token must allow is in
+[Install details](docs/reference/install.md#install-details).
 
 ### The configuration
 
@@ -285,9 +285,11 @@ claude-notify unmute OWNER/REPO#N        # let it wake again
 claude-notify assign OWNER/REPO#N SESSION   # move a session's binding to SESSION (--from FROM when several are bound); run it outside any session
 ```
 
-A thread can also be named by its URL. The full rules, among them several
-threads in one command, the session a command acts for and why it runs
-outside the sandbox, are in
+A thread can also be named by its URL. A GitHub security advisory is named
+by its URL or `OWNER/REPO#GHSA-ID`, as
+[GitHub security advisories](docs/reference/advisories.md#github-security-advisories)
+says. The full rules, among them several threads in one command, the
+session a command acts for and why it runs outside the sandbox, are in
 [Binding threads](docs/reference/binding.md#binding-threads); what an
 `unsubscribe` opts out of, and for which session, is in
 [Automatic binding](docs/reference/binding.md#automatic-binding).

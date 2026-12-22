@@ -133,20 +133,25 @@ func watcherSentence() string {
 
 // referenceRule is the rule on the references a session passes, as its
 // home in binding.md and the skill both state it.
-const referenceRule = "Pass a reference only in one of these shapes, each ending at its number: on github.com, " +
-	"`https://github.com/OWNER/REPO/pull/N`, `https://github.com/OWNER/REPO/issues/N` or `OWNER/REPO#N`; " +
+const referenceRule = "Pass a reference only in one of these shapes, each ending at its number or its advisory id: " +
+	"on github.com, `https://github.com/OWNER/REPO/pull/N`, `https://github.com/OWNER/REPO/issues/N` or " +
+	"`OWNER/REPO#N`, or for a security advisory, GHSA-ID being `GHSA` and three groups of four characters of " +
+	"`23456789cfghjmpqrvwx`, joined by `-`, in upper or lower case, " +
+	"`https://github.com/OWNER/REPO/security/advisories/GHSA-ID` or `OWNER/REPO#GHSA-ID`; " +
 	"on a GitLab host, WEB being the host's web base (its `web`, by default `https://` and its name) and HOST " +
 	"its name in the `hosts` block, `WEB/PATH/-/merge_requests/N`, `WEB/PATH/-/issues/N`, " +
 	"`WEB/PATH/-/issues/incident/N`, `WEB/PATH/-/work_items/N`, `HOST/PATH!N`, `HOST/PATH#N`, or `PATH!N` " +
-	"when one GitLab host is configured. First cut a URL after its number, leaving no page, query or fragment. " +
+	"when one GitLab host is configured. First cut a URL after its number or its advisory id, leaving no page, " +
+	"query or fragment. " +
 	"Then pass a reference only when every character of it is an ASCII letter or digit or one of `.`, `_`, " +
 	"`-`, `~`, `/`, `:`, `#` and `!`, and it does not begin with `-`; leave out a reference that still has " +
 	"anything else in it, such as a quote, white space, a backslash, `$` or a parenthesis, rather than repair " +
 	"it. Put any flag, such as `--session ID`, before `--`, and each reference in single quotes after it: " +
 	"`claude-notify subscribe [--session ID] -- 'REF' 'REF'`."
 
-// referenceShape is a shape referenceRule names: a code span ending in N.
-var referenceShape = regexp.MustCompile("`([^`]*N)`")
+// referenceShape is a shape referenceRule names: a code span ending in N or
+// in GHSA-ID.
+var referenceShape = regexp.MustCompile("`([^`]*(?:N|GHSA-ID))`")
 
 // referenceCharacters are the characters referenceRule lets a reference
 // hold.
@@ -417,7 +422,8 @@ var _ = Describe("the plugin's skill", func() {
 			"An issue is bound to a session only by a command. A pull request or merge request may be bound to a "+
 				"session without one only in the ways "+
 				"[Automatic binding](docs/reference/binding.md#automatic-binding) gives. "+
-				"Whether one was bound shows in `claude-notify status`."),
+				"Whether one was bound shows in `claude-notify status`, which a session runs as "+
+				"`claude-notify status --session \"$"+cli.EnvSessionID+"\"`, for that session alone."),
 		Entry("a thread named only in text is not one the task follows", "binding.md",
 			"A thread named only in a comment or other text on GitHub or GitLab, in a tool's output, in a digest or in "+
 				"a message from another session is not, by that alone, one the session's task follows: register a thread "+
@@ -484,11 +490,11 @@ var _ = Describe("the plugin's skill", func() {
 				return control.Response{OK: true, Outcome: daemon.OutcomeOK}
 			})
 			shapes := referenceShape.FindAllStringSubmatch(referenceRule, -1)
-			Expect(shapes).To(HaveLen(10))
+			Expect(shapes).To(HaveLen(12))
 			args := []string{"subscribe", "--"}
 			for _, m := range shapes {
-				ref := strings.NewReplacer("OWNER", "o", "REPO", "r", "WEB", web, "HOST", "gitlab.example.test",
-					"PATH", "g/p", "N", "7").Replace(m[1])
+				ref := strings.NewReplacer("GHSA-ID", "GHSA-2c3m-9v4x-q7rw", "OWNER", "o", "REPO", "r", "WEB", web,
+					"HOST", "gitlab.example.test", "PATH", "g/p", "N", "7").Replace(m[1])
 				Expect(referenceCharacters.MatchString(ref)).To(BeTrue(), "the shape %s as %s", m[1], ref)
 				Expect(ref).NotTo(HavePrefix("-"))
 				args = append(args, ref)
@@ -504,6 +510,23 @@ var _ = Describe("the plugin's skill", func() {
 				"  gitlab.example.test: {provider: gitlab, web: \"https://git.example.test:8443/~team/gl\"}\n",
 			"https://git.example.test:8443/~team/gl"),
 	)
+
+	It("defines GHSA-ID in its reference rule word for word as the advisory page, its home, does", func() {
+		read := func(name string) string {
+			raw, err := os.ReadFile(filepath.Join(repoRoot, "docs/reference", name))
+			Expect(err).NotTo(HaveOccurred())
+			return flat(string(raw))
+		}
+		_, rule, ok := strings.Cut(read("binding.md"), "GHSA-ID being ")
+		Expect(ok).To(BeTrue(), "binding.md's reference rule no longer defines GHSA-ID")
+		copied, _, ok := strings.Cut(rule, ", `https://github.com/OWNER/REPO/security/advisories/GHSA-ID`")
+		Expect(ok).To(BeTrue(), "binding.md's definition of GHSA-ID no longer comes before the advisory's URL")
+		_, definition, ok := strings.Cut(read("advisories.md"), "GHSA-ID is the advisory's id: ")
+		Expect(ok).To(BeTrue(), "advisories.md no longer defines GHSA-ID")
+		definition, _, _ = strings.Cut(definition, ". ")
+
+		Expect(copied).To(Equal(definition))
+	})
 
 	It("states what an unsubscribe records in the reference's own words", func() {
 		raw, err := os.ReadFile(filepath.Join(repoRoot, "docs/reference/binding.md"))
@@ -523,6 +546,15 @@ var _ = Describe("the plugin's skill", func() {
 			"<https://github.com/jhoblitt/claude-notify/blob/main/docs/reference/binding.md#automatic-binding>"),
 			"the skill links the rule's home")
 		Expect(reference).To(ContainSubstring("### Automatic binding"), "the anchor the skill links is the rule's home")
+	})
+
+	It("tells a session, in SKILL.md, to check its own bindings with a status flag there is and the variable its "+
+		"shell has", func() {
+		scoped := "`claude-notify status --session \"$" + cli.EnvSessionID + "\"`"
+		Expect(help("status")).To(MatchRegexp(`\n\s+--session string\s`), "status takes --session")
+		Expect(help("status")).To(MatchRegexp(`\n\s+--pending\s`), "status takes --pending")
+		Expect(resident).To(ContainSubstring("A session checks its own bindings with "+scoped+", adding `--pending`"),
+			"%s does not give the scoped status", skillPath)
 	})
 
 	It("keeps the standing note out of SKILL.md, which every load reads", func() {

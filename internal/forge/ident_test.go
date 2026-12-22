@@ -171,11 +171,15 @@ var _ = Describe("Validate of a named space", func() {
 			`declaration "toy": Kinds[1].Space: a named space holds no change`))
 	})
 
-	It("finds no named space in any shipped provider", func() {
+	It("finds a named space only where its provider declares one", func() {
+		named := map[string][]string{}
 		for _, d := range []forge.Declaration{github.Declaration(), gitlab.Declaration()} {
 			for _, sp := range d.Spaces {
-				Expect(sp.Named).To(BeFalse(), "%s space %q", d.Name, sp.Name)
+				if sp.Named {
+					named[d.Name] = append(named[d.Name], sp.Name)
+				}
 			}
 		}
+		Expect(named).To(Equal(map[string][]string{"github": {github.AdvisorySpace}}))
 	})
 })

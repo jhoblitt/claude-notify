@@ -6,8 +6,9 @@ description: Use when a message or hook context contains a line beginning "[clau
 # claude-notify notices
 
 claude-notify is a daemon on this machine that tells Claude Code sessions
-what changed on the GitHub pull requests and issues and the GitLab merge
-requests and issues (threads) bound to them. This skill renders rules of
+what changed on the GitHub pull requests, issues and security advisories and
+the GitLab merge requests and issues (threads) bound to them. This skill
+renders rules of
 [the reference](https://github.com/jhoblitt/claude-notify/blob/main/docs/reference.md)
 for a session, in the reference's words, and adds a few instructions for a
 session alone that the reference does not state.
@@ -92,4 +93,9 @@ says what it holds.
   binding is gone.
 - The receipt lines: the first, `[claude-notify TOKEN] ...`, and the last,
   `[end TOKEN]`, carry the same token. `Full state: claude-notify status`,
-  just before the last, names the command that shows everything.
+  just before the last, names the command that shows everything. A session
+  checks its own bindings with
+  `claude-notify status --session "$CLAUDE_CODE_SESSION_ID"`, adding
+  `--pending` to see the text of what waits for it, and does not run
+  `status` without `--session`, bare or with `--pending`: that lists every
+  session's threads, a security advisory not yet published among them.

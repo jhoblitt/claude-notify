@@ -54,13 +54,42 @@ var (
 )
 
 // Detect reads the Detection of every node id, in input order, with one
-// query per batch of at most 50. A thread GitHub reports an error for
-// carries it in Err, and so does every thread of a batch whose request
-// failed as a whole, its error matching forge.ErrBatchFailed. Detect fails only when the context is done before a
-// batch is sent or while one is in flight, or when every batch failed; when
-// it fails it returns no detections. The Budget is the one the last
-// successful batch reported.
+// query per batch of at most 50. An advisory's node id is never sent: its
+// detection carries forge.ErrDeferred, and the other ids are batched as
+// though it were not there. A thread GitHub reports an error for carries it
+// in Err, and so does every thread of a batch whose request failed as a
+// whole, its error matching forge.ErrBatchFailed. Detect fails only when
+// the context is done before a batch is sent or while one is in flight, or
+// when every batch failed; when it fails it returns no detections. The
+// Budget is the one the last successful batch reported.
 func (c *Client) Detect(ctx context.Context, nodeIDs []string) ([]forge.Detection, forge.Budget, error) {
+	threads := make([]string, 0, len(nodeIDs))
+	for _, id := range nodeIDs {
+		if _, _, ok := SplitAdvisoryID(id); !ok {
+			threads = append(threads, id)
+		}
+	}
+	got, budget, err := c.detectThreads(ctx, threads)
+	if err != nil {
+		return nil, forge.Budget{}, err
+	}
+	if len(threads) == len(nodeIDs) {
+		return got, budget, nil
+	}
+	out := make([]forge.Detection, 0, len(nodeIDs))
+	for _, id := range nodeIDs {
+		if _, _, ok := SplitAdvisoryID(id); ok {
+			out = append(out, forge.Detection{NodeID: id, Err: fmt.Errorf("reading node %s: %w", id, forge.ErrDeferred)})
+			continue
+		}
+		out = append(out, got[0])
+		got = got[1:]
+	}
+	return out, budget, nil
+}
+
+// detectThreads is Detect of pull requests' and issues' node ids.
+func (c *Client) detectThreads(ctx context.Context, nodeIDs []string) ([]forge.Detection, forge.Budget, error) {
 	out := make([]forge.Detection, 0, len(nodeIDs))
 	var (
 		budget   forge.Budget
@@ -162,8 +191,12 @@ func (c *Client) detectBatch(ctx context.Context, ids []string) ([]forge.Detecti
 }
 
 // Resolve reads the Detection of the thread ref names, which fills in its
-// node id, repository id and kind.
+// node id, repository id and kind; an advisory's as resolveAdvisory reads
+// it.
 func (c *Client) Resolve(ctx context.Context, ref forge.ThreadRef) (forge.Detection, error) {
+	if ref.Space == AdvisorySpace {
+		return c.resolveAdvisory(ctx, ref)
+	}
 	owner, name, ok := splitRepo(ref.Repo)
 	if !ok {
 		return forge.Detection{}, fmt.Errorf("resolving %s: repository is not owner/name", ref)

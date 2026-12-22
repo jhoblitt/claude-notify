@@ -26,14 +26,14 @@ person's own files, never from GitHub, GitLab, a hook or the daemon.
 `claude-notify status` shows the last sweep, the GitHub budget the daemon
 last saw when it reads github.com, a line for each host (below), the
 interactive sessions the daemon's own live listing holds and the bound
-sessions missing from it, and each session that has bindings, waiting or
+sessions missing from it, and every session that has bindings, waiting or
 in-flight facts, an open digest or a delivery held back, with those bindings
-and that delivery state; the other registered sessions are counted, and the
-ids of up to 20 of them, most recently registered first, are listed. With
-`--pending` it also shows the text of what waits for each session, and with
-`--session` it shows one session; both are described below. One line gives
-github.com's `wake` list, as
-`wake (github.com): OWNER, MEMBER, COLLABORATOR`; with `ANY` it says that
+and that delivery state, whether it runs inside a session or not; the other
+registered sessions are counted, and the ids of up to 20 of them, most
+recently registered first, are listed. With `--pending` it also shows the
+text of what waits for each session, and with `--session` it shows one
+session; both are described below. One line gives github.com's `wake` list,
+as `wake (github.com): OWNER, MEMBER, COLLABORATOR`; with `ANY` it says that
 any account that can comment on a bound thread can wake its subscribers,
 with `BOT` that bots can too, and an empty list reads
 `wake (github.com): none; only its wake-logins can wake a session`. Every
@@ -110,10 +110,12 @@ large to show); only then are sessions left out. A daemon older than
 
 `--session` limits the answer to one session, given as its full id or as
 the start of an id no other id shares; an id that matches no session, or
-more than one, is an error that says which. A daemon older than
-`--session` cannot limit its answer, and status fails, asking for a
-restart. Both are flags only: no environment variable or configuration key
-sets them.
+more than one, is an error that says which. An empty `--session`, as an
+unset variable gives, is refused before the daemon is asked, with
+`--session must not be empty: name a session, or leave --session out for
+every session`. A daemon older than `--session` cannot limit its answer,
+and status fails, asking for a restart. Both are flags only: no environment
+variable or configuration key sets them.
 
 ## monitor
 
@@ -140,14 +142,15 @@ daemon composes each of its lines, as the end of this section says.
 
 Each line is the local time of day of the event, its kind, what it is about
 (a thread, a session or a host) when it is about one, and what happened. A
-sweep's `fact` lines and the decisions on them come first, then its
-`sweep` line, then what the deliverer did with the sessions' waiting facts.
-The `sweep` line gives the sweep's outcome before its state is written, so
-a sweep whose write then fails is `partial` in `status`, which has the final
-word. A thread on github.com is named `OWNER/REPO#N`, one on another host after
-that host, as `gitlab.example.com/group/project!N`. A session is named by
-the name the daemon's last live listing gave it, the listing the deliverer
-reads to confirm a session before it writes to its socket, reduced as
+sweep's `fact` lines and the decisions on them come first, then its `sweep`
+line, then what the deliverer did with the sessions' waiting facts. The
+`sweep` line gives the sweep's outcome before its state is written, so a
+sweep whose write then fails is `partial` in `status`, which has the final
+word. A thread on github.com is named `OWNER/REPO#N`, or
+`OWNER/REPO#GHSA-ID` for a security advisory, one on another host after that
+host, as `gitlab.example.com/group/project!N`. A session is named by the
+name the daemon's last live listing gave it, the listing the deliverer reads
+to confirm a session before it writes to its socket, reduced as
 [status](#session-names) reduces it; until a listing has named it, by the
 first eight characters of its id. A monitor never reads the listing itself.
 
@@ -305,15 +308,26 @@ account's daemon (set CLAUDE_NOTIFY_CONFIG to this account's configuration
 file), or the daemon runs without this account's CLAUDE_CONFIG_DIR`. It
 names no session the daemon does list.
 
-A host other than github.com names where its token came from, `the
-variable NAME`, `the file PATH` or `GitLab's default source`, never the
-token; when it reports no scopes, its scopes line is `warn token scopes
-(HOST): not available: GitLab reported no scopes`. A host the daemon reads
-at a pace gets a `pace (HOST)` check, `warn pace (HOST): held back by the
-host until TIME` while GitLab holds it back, and a host the daemon reports
-unavailable `warn host HOST: the daemon has not read its account since
-TIME; its threads are not read`. There is no `budget` check when the daemon,
-or with no daemon to ask the configuration, does not read github.com.
+The daemon never writes to a forge, so doctor warns of a github.com token
+that can write: when GitHub reports for it any scope but `user:email` and
+those beginning `read:`, its scopes line is `warn token scopes: can write
+(SCOPES); claude-notify only reads, a read-only token is enough`, SCOPES
+being those scopes, each reduced as
+[Names in the commands' output](#names-in-the-commands-output) says, and
+when it reports scopes and none of them can write,
+`ok token scopes: read-only`. When GitHub reports no scopes for github.com's
+token, its scopes line is `warn token scopes: not available: GitHub reported
+no scopes (a fine-grained token?)`. A host other than github.com names where
+its token came from, `the variable NAME`, `the file PATH` or
+`GitLab's default source`, never the token; when it reports no scopes, its
+scopes line is
+`warn token scopes (HOST): not available: GitLab reported no scopes`. A host
+the daemon reads at a pace gets a `pace (HOST)` check,
+`warn pace (HOST): held back by the host until TIME` while GitLab holds it
+back, and a host the daemon reports unavailable `warn host HOST: the daemon
+has not read its account since TIME; its threads are not read`. There is no
+`budget` check when the daemon, or with no daemon to ask the configuration,
+does not read github.com.
 
 A token that cannot be found fails with `fail token: not found (REASON)`, an
 account that cannot be read with `fail token: found, but the account could

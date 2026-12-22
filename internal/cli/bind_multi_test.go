@@ -64,7 +64,8 @@ var _ = Describe("binding commands with several references", func() {
 	const (
 		refused = "daemon refused the request: the session is not bound to the thread (not_bound)"
 		bad     = "not a thread reference: use https://github.com/OWNER/REPO/pull/N, " +
-			"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"
+			"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N, or for a security advisory " +
+			"https://github.com/OWNER/REPO/security/advisories/GHSA-ID or OWNER/REPO#GHSA-ID"
 	)
 
 	BeforeEach(func() { GinkgoT().Setenv(cli.EnvSessionID, "sess-1") })

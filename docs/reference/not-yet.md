@@ -65,3 +65,6 @@
   support, talking to a daemon that does not read github.com, prints `github
   budget: not read yet` and `wake-associations: none; only the wake-logins
   can wake a session`, which is false, until both are upgraded.
+- On GitHub security advisories:
+  - `doctor`'s advice on the token: its `token scopes` line does not yet
+    weigh advisories (see [The token](advisories.md#the-token)).

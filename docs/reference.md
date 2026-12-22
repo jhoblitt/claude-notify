@@ -13,6 +13,7 @@ and one pull request, from binding the thread to waking the session.
   - [Moving from the top-level keys](reference/configuration.md#moving-from-the-top-level-keys)
 - [Binding threads](#binding-threads)
 - [GitLab](#gitlab)
+- [GitHub security advisories](#github-security-advisories)
 - [status](#status)
 - [monitor](#monitor)
 - [doctor](#doctor)
@@ -66,6 +67,14 @@ Moved to [GitLab](reference/gitlab.md#gitlab).
 - [Who can wake a session on GitLab](reference/gitlab.md#who-can-wake-a-session-on-gitlab)
 - [Who is named on GitLab](reference/gitlab.md#who-is-named-on-gitlab)
 - [Pace](reference/gitlab.md#pace)
+
+## GitHub security advisories
+
+Moved to [GitHub security advisories](reference/advisories.md#github-security-advisories).
+
+- [Naming an advisory](reference/advisories.md#naming-an-advisory)
+- [What a session is told](reference/advisories.md#what-a-session-is-told)
+- [The token](reference/advisories.md#the-token)
 
 ## status
 

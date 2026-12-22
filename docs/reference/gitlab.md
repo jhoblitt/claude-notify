@@ -31,11 +31,11 @@ refused with an error that names the forms of the hosts the configuration
 has entries for, switched off or not. With github.com and a GitLab host:
 
 ```text
-not a thread reference: use https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N; for a GitLab host, https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N, HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured
+not a thread reference: use https://github.com/OWNER/REPO/pull/N, https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N, or for a security advisory https://github.com/OWNER/REPO/security/advisories/GHSA-ID or OWNER/REPO#GHSA-ID; for a GitLab host, https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N, HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured
 ```
 
-With github.com alone it ends after `OWNER/REPO#N`, and with GitLab hosts
-alone it is `not a thread reference: for a GitLab host, use
+With github.com alone it ends after `OWNER/REPO#GHSA-ID`, and with GitLab
+hosts alone it is `not a thread reference: for a GitLab host, use
 https://HOST/PATH/-/merge_requests/N or https://HOST/PATH/-/issues/N,
 HOST/PATH!N or HOST/PATH#N, or PATH!N when one GitLab host is configured`.
 

@@ -18,16 +18,27 @@ func Declaration() forge.Declaration {
 	return forge.Declaration{
 		Name:   "github",
 		Title:  "GitHub",
-		Spaces: []forge.Space{{Name: "", Sigil: "#"}},
+		Spaces: []forge.Space{{Name: "", Sigil: "#"}, {Name: AdvisorySpace, Sigil: "#", Named: true}},
 		Kinds: []forge.Kind{
-			{Kind: forge.Change, Noun: "pull request", LinkPath: "pull", Head: true, Reviews: true, Change: true},
-			{Kind: forge.Issue, Noun: "issue", LinkPath: "issues"},
+			{
+				Kind: forge.Change, Noun: "pull request", LinkPath: "pull", Head: true, Reviews: true, Change: true,
+				States: slices.Clone(pullRequestStates),
+			},
+			{Kind: forge.Issue, Noun: "issue", LinkPath: "issues", States: slices.Clone(issueStates)},
+			{
+				Kind: forge.Advisory, Space: AdvisorySpace, Noun: "security advisory", LinkPath: "security/advisories",
+				States: []string{"TRIAGE", "DRAFT", "PUBLISHED", "CLOSED", "WITHDRAWN"},
+			},
 		},
 		OtherKind: forge.Kind{Noun: "thread", LinkPath: "issues", Reviews: true},
 		States: []forge.State{
 			{Value: "OPEN", Level: "OPEN", Change: "Reopened", Event: forge.Reopened, Open: true},
 			{Value: "CLOSED", Level: "CLOSED", Change: "Closed", Event: forge.Closed},
 			{Value: "MERGED", Level: "MERGED", Change: "Merged", Event: forge.Merged},
+			{Value: "TRIAGE", Level: "TRIAGE", Change: "Returned to triage", Open: true},
+			{Value: "DRAFT", Level: "DRAFT", Change: "Moved to draft", Open: true},
+			{Value: "PUBLISHED", Level: "PUBLISHED", Change: "Published"},
+			{Value: "WITHDRAWN", Level: "WITHDRAWN", Change: "Withdrawn"},
 		},
 		Standings: []forge.Standing{
 			{Value: "OWNER", Word: "owner", Description: maintainer, Named: true},

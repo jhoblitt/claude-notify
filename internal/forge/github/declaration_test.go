@@ -20,12 +20,20 @@ var _ = Describe("the declaration", func() {
 
 	It("is today's vocabulary", func() {
 		Expect([]string{d.Name, d.Title}).To(Equal([]string{"github", "GitHub"}))
-		Expect(d.Spaces).To(Equal([]forge.Space{{Name: "", Sigil: "#"}}))
+		// The advisory space shares the numbered space's sigil.
+		Expect(d.Spaces).To(Equal([]forge.Space{{Name: "", Sigil: "#"}, {Name: "advisory", Sigil: "#", Named: true}}))
 
 		// internal/digest/build.go:231-237; internal/digest/facts.go:330.
 		Expect(d.Kinds).To(Equal([]forge.Kind{
-			{Kind: forge.Change, Noun: "pull request", LinkPath: "pull", Head: true, Reviews: true, Change: true},
-			{Kind: forge.Issue, Noun: "issue", LinkPath: "issues"},
+			{
+				Kind: forge.Change, Noun: "pull request", LinkPath: "pull", Head: true, Reviews: true, Change: true,
+				States: []string{"OPEN", "CLOSED", "MERGED"},
+			},
+			{Kind: forge.Issue, Noun: "issue", LinkPath: "issues", States: []string{"OPEN", "CLOSED"}},
+			{
+				Kind: forge.Advisory, Space: "advisory", Noun: "security advisory", LinkPath: "security/advisories",
+				States: []string{"TRIAGE", "DRAFT", "PUBLISHED", "CLOSED", "WITHDRAWN"},
+			},
 		}))
 		Expect(d.OtherKind).To(Equal(forge.Kind{Noun: "thread", LinkPath: "issues", Reviews: true}))
 
@@ -34,6 +42,10 @@ var _ = Describe("the declaration", func() {
 			{Value: "OPEN", Level: "OPEN", Change: "Reopened", Event: forge.Reopened, Open: true},
 			{Value: "CLOSED", Level: "CLOSED", Change: "Closed", Event: forge.Closed},
 			{Value: "MERGED", Level: "MERGED", Change: "Merged", Event: forge.Merged},
+			{Value: "TRIAGE", Level: "TRIAGE", Change: "Returned to triage", Open: true},
+			{Value: "DRAFT", Level: "DRAFT", Change: "Moved to draft", Open: true},
+			{Value: "PUBLISHED", Level: "PUBLISHED", Change: "Published"},
+			{Value: "WITHDRAWN", Level: "WITHDRAWN", Change: "Withdrawn"},
 		}))
 
 		// internal/forge/types.go:58-60; internal/digest/facts.go:46-52, 82, 115-123.
@@ -139,6 +151,10 @@ var _ = Describe("the declaration", func() {
 		Expect(render(d.Derived.Assigned, 18903)).To(Equal("backport of pull request #18903, assigned to you"))
 		// internal/cli/status.go:229.
 		Expect(d.Derived.Status + " " + sigil + "18903").To(Equal("backport of #18903"))
+	})
+
+	It("validates", func() {
+		Expect(d.Validate()).To(Succeed())
 	})
 
 	It("is a fresh copy on every call", func() {

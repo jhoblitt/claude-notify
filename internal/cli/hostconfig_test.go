@@ -380,7 +380,8 @@ hosts:
 				Expect(err).To(MatchError(want))
 			},
 			Entry("with github.com alone", "", "not a thread reference: use https://github.com/OWNER/REPO/pull/N, "+
-				"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N"),
+				"https://github.com/OWNER/REPO/issues/N or OWNER/REPO#N, or for a security advisory "+
+				"https://github.com/OWNER/REPO/security/advisories/GHSA-ID or OWNER/REPO#GHSA-ID"),
 			Entry("with an enabled and a switched-off host of another forge", overlapping,
 				"not a thread reference on a host the configuration has an entry for"),
 		)
