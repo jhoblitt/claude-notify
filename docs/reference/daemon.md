@@ -151,15 +151,59 @@ the `PostToolUse` hook (see [Automatic binding](binding.md#automatic-binding)).
 
 A sweep reads each host's bound threads in two steps. The first, the
 detection read, reads every bound thread: on a GitHub host, one GraphQL
-query for each batch of at most 50 pull requests, issues and repositories
-of bound advisories, which also gives the host's GraphQL budget, and then,
-on github.com, each bound security advisory's REST reads, as
+query for each batch of at most 50 pull requests, issues and repositories of
+bound advisories, which also gives the host's GraphQL budget, and then, on
+github.com, each bound security advisory's REST reads, as
 [What is read](advisories.md#what-is-read) says. The second makes the
-content and CI reads that are due. The detection read, the advisory
-requests included, is made whatever budget is left; the content and CI
-reads are not made in a sweep whose detection read finds fewer GraphQL
-points left than `budget-floor`, an advisory's content, served from what
-its detection read decoded, included.
+content and CI reads that are due.
+
+Against `budget-floor`: the detection read's GraphQL queries are made
+whatever budget is left, and the content and CI reads are not made in a
+sweep whose detection read reports less budget left than the floor, an
+advisory's content, served from what its detection read decoded, included.
+The budget a github.com detection read reports is its GraphQL budget, or the
+REST budget when [What is read](advisories.md#what-is-read) says so. The
+detection read's advisory requests are not made while github.com's REST
+budget is below the floor and its reset is ahead. A sweep then makes no
+request that could give a new REST budget, so the advisory requests it puts
+off for the floor are made again only once that reset has passed, or once a
+command's read of an advisory has given a REST budget that is not below the
+floor. Until that reset passes, the REST budget a sweep last saw keeps
+counting in the budget github.com reports, and so against the floor, even
+after the last advisory is unbound.
+
+A thread whose own detection fails, one GitHub does not show for instance,
+is told `The thread could not be read.` at once. One whose reads fail in
+another way, its detection batch failing while its host's other batches are
+read, its host unavailable, not configured or failing to prepare, or a
+content read that is due or the CI read a new binding needs failing, is told
+so after 5 sweeps in a row without a usable read: a usable read ends the
+run, and a sweep that puts its reads off, or one below the floor, leaves it
+as it was. A thread whose reads are skipped or put off 10 sweeps in a row is
+told `The thread could not be read.` too: a sweep that reads it, or fails to
+read it, ends that run, but for a sweep whose host's detection read is made
+and fails as a whole, which leaves both counts as they were. A restart
+starts both counts again, as [Not yet](not-yet.md#not-yet) says.
+
+A sweep's outcome, which `status` and a [monitor](commands.md#monitor) show,
+is the worst of these that applies to it, from the worst; a host's, in its
+line in [status](commands.md#status), is the worst that applies to that
+host:
+
+- `detect_failed`: a host's detection read was made and failed as a whole,
+  or the host failed to prepare its reads;
+- `budget_floor`: a host's detection read reported less budget left than
+  `budget-floor`, so its content and CI reads were not made;
+- `partial`: a host was unavailable, or a bound thread's host is not
+  configured; a host's detection read was skipped or put off as a whole; a
+  thread's reads were skipped or put off, each put-off of an advisory that
+  [What is read](advisories.md#what-is-read) gives included, for the floor,
+  a hold or a sweep's 100 requests; a thread's detection batch failed while
+  its host's other batches were read, or a content read that is due, or the
+  CI read a new binding needs, did not succeed; a thread's facts could not
+  be queued for a session, or its record could not be kept; or the write of
+  `state.yaml` failed, as [The state files](#the-state-files) says;
+- `ok`: none of these.
 
 ### The log
 

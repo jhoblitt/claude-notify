@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -18,6 +21,7 @@ import (
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
 	"github.com/jhoblitt/claude-notify/internal/forge/boundary"
+	"github.com/jhoblitt/claude-notify/internal/forge/forgefakes"
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
@@ -383,8 +387,8 @@ type advisoryReader struct {
 	seen   *strings.Builder
 }
 
-func newAdvisoryReader(server *fakeGitHub) *advisoryReader {
-	r := &advisoryReader{client: newClient(server), logs: gbytes.NewBuffer(), seen: &strings.Builder{}}
+func newAdvisoryReader(server *fakeGitHub, opts ...github.Option) *advisoryReader {
+	r := &advisoryReader{client: newClient(server, opts...), logs: gbytes.NewBuffer(), seen: &strings.Builder{}}
 	log := slog.New(slog.NewTextHandler(r.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	r.reader = boundary.Wrap("github.com", github.Declaration(), r.client, log)
 	DeferCleanup(func() {
@@ -400,11 +404,18 @@ func newAdvisoryReader(server *fakeGitHub) *advisoryReader {
 // detection an id.
 func (r *advisoryReader) detect(ctx context.Context, ids ...string) []forge.Detection {
 	GinkgoHelper()
+	got, _ := r.detectBudget(ctx, ids...)
+	return got
+}
+
+// detectBudget is detect, also returning the budget.
+func (r *advisoryReader) detectBudget(ctx context.Context, ids ...string) ([]forge.Detection, forge.Budget) {
+	GinkgoHelper()
 	got, budget, err := r.reader.Detect(ctx, ids)
 	fmt.Fprintf(r.seen, "%+v %+v %v\n", got, budget, err)
 	Expect(err).NotTo(HaveOccurred())
 	Expect(got).To(HaveLen(len(ids)))
-	return got
+	return got, budget
 }
 
 // content is Content of d.
@@ -847,6 +858,28 @@ var _ = Describe("Client.Detect of an advisory", func() {
 	})
 })
 
+// registerAdvisories registers n advisories on octo/demo, the i-th
+// madeUpGHSA(i), and returns their node ids and REST paths.
+func registerAdvisories(server *fakeGitHub, n int) (ids, paths []string) {
+	for i := range n {
+		server.advisory("octo", "demo", madeUpGHSA(i))
+		ids = append(ids, demoRepoID+"/"+madeUpGHSA(i))
+		paths = append(paths, advisoryPath("octo", "demo", madeUpGHSA(i)))
+	}
+	return ids, paths
+}
+
+// advisoryReads returns the paths of reqs' advisory GETs, comments aside.
+func advisoryReads(reqs []advisoryRequest) []string {
+	var out []string
+	for _, q := range reqs {
+		if q.Page == 0 {
+			out = append(out, q.Path)
+		}
+	}
+	return out
+}
+
 var _ = Describe("the ceiling on a sweep's advisory requests", func() {
 	var (
 		server *fakeGitHub
@@ -858,28 +891,7 @@ var _ = Describe("the ceiling on a sweep's advisory requests", func() {
 		r = newAdvisoryReader(server)
 	})
 
-	// register registers n advisories on octo/demo, the i-th madeUpGHSA(i),
-	// and returns their node ids and REST paths.
-	register := func(n int) (ids, paths []string) {
-		for i := range n {
-			server.advisory("octo", "demo", madeUpGHSA(i))
-			ids = append(ids, demoRepoID+"/"+madeUpGHSA(i))
-			paths = append(paths, advisoryPath("octo", "demo", madeUpGHSA(i)))
-		}
-		return ids, paths
-	}
-
-	// advisoryReads returns the paths of reqs' advisory GETs, comments
-	// aside.
-	advisoryReads := func(reqs []advisoryRequest) []string {
-		var out []string
-		for _, q := range reqs {
-			if q.Page == 0 {
-				out = append(out, q.Path)
-			}
-		}
-		return out
-	}
+	register := func(n int) (ids, paths []string) { return registerAdvisories(server, n) }
 
 	It("reads at most 100 a sweep, least recently read first, and reports the rest from their last read", func(ctx SpecContext) {
 		ids, paths := register(60)
@@ -1033,6 +1045,536 @@ var _ = Describe("the ceiling on a sweep's advisory requests", func() {
 		r.detect(ctx, ids...)
 
 		Expect(advisoryReads(server.takeAdvisoryRequests())).To(Equal(slices.Concat(paths[2:], paths[:2])))
+	})
+})
+
+// noRateHeaders is a header that takes the fake's rate-limit headers off
+// an answer.
+func noRateHeaders() http.Header {
+	return http.Header{"X-Ratelimit-Remaining": nil, "X-Ratelimit-Reset": nil}
+}
+
+// retryAfterText is a retry-after of v, whatever the time.
+func retryAfterText(v string) func(time.Time) string {
+	return func(time.Time) string { return v }
+}
+
+// retryAfterDate is a retry-after of the HTTP date seconds after now.
+func retryAfterDate(seconds int) func(time.Time) string {
+	return func(now time.Time) string {
+		return now.Add(time.Duration(seconds) * time.Second).UTC().Format(http.TimeFormat)
+	}
+}
+
+var _ = Describe("advisory reads within the REST budget, the floor and GitHub's limits", func() {
+	var (
+		server *fakeGitHub
+		clock  *specClock
+		t0     time.Time
+	)
+
+	BeforeEach(func() {
+		server = newFakeGitHub(nil)
+		t0 = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+		clock = &specClock{now: t0}
+	})
+
+	// at sets the clock seconds after t0.
+	at := func(seconds int) { clock.set(t0.Add(time.Duration(seconds) * time.Second)) }
+
+	Describe("the floor", func() {
+		It("defers every advisory with no request while the REST budget is below it, and reads them once its reset passes",
+			func(ctx SpecContext) {
+				r := newAdvisoryReader(server, github.WithClock(clock.Now), github.WithBudgetFloor(1000))
+				ids, paths := registerAdvisories(server, 2)
+				server.setRate(900, t0.Add(600*time.Second))
+				first, budget := r.detectBudget(ctx, ids...)
+				Expect(first[0].Err).NotTo(HaveOccurred())
+				Expect(first[1].Err).NotTo(HaveOccurred())
+				Expect(budget.Remaining).To(Equal(900))
+				server.takeAdvisoryRequests()
+
+				at(60)
+				got, budget := r.detectBudget(ctx, ids...)
+
+				Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+				Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+				Expect(got[1].Err).To(MatchError(forge.ErrDeferred))
+				Expect(budget).To(Equal(forge.Budget{Remaining: 900, ResetAt: t0.Add(600 * time.Second)}))
+
+				at(601)
+				server.setRate(4999, t0.Add(4201*time.Second))
+				got, budget = r.detectBudget(ctx, ids...)
+
+				Expect(server.takeAdvisoryRequests()).To(Equal([]advisoryRequest{
+					{Path: paths[0], Status: 304, Conditional: true},
+					{Path: paths[0] + "/comments", Page: 1, Status: 304, Conditional: true},
+					{Path: paths[1], Status: 304, Conditional: true},
+					{Path: paths[1] + "/comments", Page: 1, Status: 304, Conditional: true},
+				}))
+				Expect(got).To(Equal(first))
+				Expect(budget).To(Equal(forge.Budget{Remaining: 4321, ResetAt: time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC)}))
+			})
+
+		It("keeps a reset more than an hour ahead as an hour ahead, and reads the advisories again once that hour passes",
+			func(ctx SpecContext) {
+				r := newAdvisoryReader(server, github.WithClock(clock.Now), github.WithBudgetFloor(1000))
+				ids, _ := registerAdvisories(server, 2)
+				server.setRate(900, t0.Add(24*time.Hour))
+				_, budget := r.detectBudget(ctx, ids...)
+				Expect(budget).To(Equal(forge.Budget{Remaining: 900, ResetAt: t0.Add(time.Hour)}))
+				server.takeAdvisoryRequests()
+
+				at(3599)
+				got, budget := r.detectBudget(ctx, ids...)
+
+				Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+				Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+				Expect(budget).To(Equal(forge.Budget{Remaining: 900, ResetAt: t0.Add(time.Hour)}))
+
+				at(3600)
+				server.setRate(4999, t0.Add(2*time.Hour))
+				got, budget = r.detectBudget(ctx, ids...)
+
+				Expect(server.takeAdvisoryRequests()).To(HaveLen(4))
+				Expect(got[0].Err).NotTo(HaveOccurred())
+				Expect(got[1].Err).NotTo(HaveOccurred())
+				Expect(budget.Remaining).To(Equal(4321))
+			})
+
+		DescribeTable("never reports the REST budget's reset more than an hour ahead, whatever x-ratelimit-reset says",
+			func(ctx SpecContext, reset func(now time.Time) string, kept bool) {
+				r := newAdvisoryReader(server, github.WithClock(clock.Now))
+				ids, paths := registerAdvisories(server, 1)
+				server.setRate(900, t0.Add(600*time.Second))
+				for _, p := range []string{paths[0], paths[0] + "/comments"} {
+					server.tamper(p, http.Header{"X-Ratelimit-Reset": {reset(t0)}}, nil)
+				}
+
+				_, budget := r.detectBudget(ctx, ids...)
+
+				want := forge.Budget{Remaining: 4321, ResetAt: time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC)}
+				if kept {
+					want = forge.Budget{Remaining: 900, ResetAt: t0.Add(time.Hour)}
+				}
+				Expect(budget).To(Equal(want))
+				_, err := json.Marshal(budget)
+				Expect(err).NotTo(HaveOccurred(), "the budget as status encodes it")
+			},
+			Entry("one in milliseconds", func(now time.Time) string { return strconv.FormatInt(now.UnixMilli(), 10) }, true),
+			Entry("one past the year 9999", func(time.Time) string { return "253402300800" }, true),
+			Entry("the largest a Unix time in seconds holds", func(time.Time) string { return "9223372036854775807" }, true),
+			Entry("one past what a Unix time holds, as none", func(time.Time) string { return "99999999999999999999" }, false),
+		)
+
+		It("is the host's BudgetFloor in a client the provider makes", func(ctx SpecContext) {
+			ids, _ := registerAdvisories(server, 1)
+			server.setRate(900, time.Now().Add(time.Hour))
+			token := &forgefakes.FakeTokenSource{}
+			token.TokenReturns("tok", nil)
+			client, err := github.New().Client(forge.HostConfig{
+				Name: "github.com", API: server.URL, HTTP: server.Client(), Token: token, BudgetFloor: 1000,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			_, _, err = client.Detect(ctx, ids)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(server.takeAdvisoryRequests()).To(HaveLen(2))
+
+			got, _, err := client.Detect(ctx, ids)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+		})
+
+		It("is not applied when the client is given none", func(ctx SpecContext) {
+			r := newAdvisoryReader(server, github.WithClock(clock.Now))
+			ids, _ := registerAdvisories(server, 1)
+			server.setRate(1, t0.Add(600*time.Second))
+			r.detect(ctx, ids...)
+			server.takeAdvisoryRequests()
+
+			got := r.detect(ctx, ids...)
+
+			Expect(got[0].Err).NotTo(HaveOccurred())
+			Expect(server.takeAdvisoryRequests()).To(HaveLen(2))
+		})
+	})
+
+	DescribeTable("the REST budget is left as it was by an answer whose rate-limit headers are missing, malformed or negative",
+		func(ctx SpecContext, header http.Header) {
+			r := newAdvisoryReader(server, github.WithClock(clock.Now))
+			adv := server.advisory("octo", "demo", ghsa)
+			adv.Comments = fakeComments(2)
+			server.setRate(900, t0.Add(600*time.Second))
+			_, budget := r.detectBudget(ctx, advisoryNode)
+			Expect(budget).To(Equal(forge.Budget{Remaining: 900, ResetAt: t0.Add(600 * time.Second)}))
+			server.takeAdvisoryRequests()
+			server.setRate(500, t0.Add(900*time.Second))
+			for _, p := range []string{advisoryREST, advisoryComments} {
+				server.tamper(p, header, nil)
+			}
+			adv.Comments = fakeComments(3)
+
+			at(60)
+			got, budget := r.detectBudget(ctx, advisoryNode)
+
+			Expect(got[0].Err).NotTo(HaveOccurred())
+			Expect(server.takeAdvisoryRequests()).To(Equal([]advisoryRequest{advisoryGET(200, true), commentsGET(1, 200, true)}))
+			Expect(budget).To(Equal(forge.Budget{Remaining: 900, ResetAt: t0.Add(600 * time.Second)}))
+		},
+		Entry("no x-ratelimit-remaining", http.Header{"X-Ratelimit-Remaining": nil}),
+		Entry("no x-ratelimit-reset", http.Header{"X-Ratelimit-Reset": nil}),
+		Entry("neither", noRateHeaders()),
+		Entry("x-ratelimit-remaining not a number", http.Header{"X-Ratelimit-Remaining": {"MARKER-REMAINING"}}),
+		Entry("x-ratelimit-remaining a fraction", http.Header{"X-Ratelimit-Remaining": {"500.5"}}),
+		Entry("x-ratelimit-remaining negative", http.Header{"X-Ratelimit-Remaining": {"-1"}}),
+		Entry("x-ratelimit-reset not a number", http.Header{"X-Ratelimit-Reset": {"MARKER-RESET"}}),
+		Entry("x-ratelimit-reset negative", http.Header{"X-Ratelimit-Reset": {"-1"}}),
+		Entry("x-ratelimit-reset zero", http.Header{"X-Ratelimit-Reset": {"0"}}),
+	)
+
+	Describe("a rate limit", func() {
+		var r *advisoryReader
+
+		BeforeEach(func() {
+			r = newAdvisoryReader(server, github.WithClock(clock.Now))
+		})
+
+		It("defers the advisory it answered and every one after it, and holds advisory reads for retry-after seconds",
+			func(ctx SpecContext) {
+				ids, paths := registerAdvisories(server, 3)
+				server.fail(paths[1], http.StatusTooManyRequests, http.Header{"Retry-After": {"120"}})
+
+				got := r.detect(ctx, ids...)
+
+				Expect(got[0].Err).NotTo(HaveOccurred())
+				Expect(got[1].Err).To(MatchError(forge.ErrDeferred))
+				Expect(got[2].Err).To(MatchError(forge.ErrDeferred))
+				Expect(forge.Classify(got[1].Err)).To(Equal(forge.Failure{Reason: forge.ReasonDeferred}))
+				Expect(server.takeAdvisoryRequests()).To(Equal([]advisoryRequest{
+					{Path: paths[0], Status: 200},
+					{Path: paths[0] + "/comments", Page: 1, Status: 200},
+					{Path: paths[1], Status: 429},
+				}))
+				server.fail(paths[1], 0, nil)
+
+				at(60)
+				got = r.detect(ctx, ids...)
+
+				Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+				for i, d := range got {
+					Expect(d.Err).To(MatchError(forge.ErrDeferred), "advisory %d", i)
+				}
+
+				at(121)
+				got = r.detect(ctx, ids...)
+
+				Expect(advisoryReads(server.takeAdvisoryRequests())).To(Equal([]string{paths[1], paths[2], paths[0]}))
+				for i, d := range got {
+					Expect(d.Err).NotTo(HaveOccurred(), "advisory %d", i)
+				}
+			})
+
+		It("holds advisory reads until x-ratelimit-reset after a 403 with x-ratelimit-remaining: 0", func(ctx SpecContext) {
+			ids, paths := registerAdvisories(server, 1)
+			reset := strconv.FormatInt(t0.Add(300*time.Second).Unix(), 10)
+			server.fail(paths[0], http.StatusForbidden, http.Header{"X-Ratelimit-Remaining": {"0"}, "X-Ratelimit-Reset": {reset}})
+
+			got := r.detect(ctx, ids...)
+
+			Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+			Expect(server.takeAdvisoryRequests()).To(HaveLen(1))
+			server.fail(paths[0], 0, nil)
+
+			at(299)
+			r.detect(ctx, ids...)
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+
+			at(301)
+			got = r.detect(ctx, ids...)
+			Expect(got[0].Err).NotTo(HaveOccurred())
+			Expect(server.takeAdvisoryRequests()).To(HaveLen(2))
+		})
+
+		It("holds 1, 2 and 4 minutes after 429s with neither header in a row, doubling to at most an hour", func(ctx SpecContext) {
+			ids, paths := registerAdvisories(server, 1)
+			server.fail(paths[0], http.StatusTooManyRequests, noRateHeaders())
+
+			now := 0
+			for i, minutes := range []int{1, 2, 4, 8, 16, 32, 60, 60} {
+				at(now)
+				got := r.detect(ctx, ids...)
+				Expect(server.takeAdvisoryRequests()).To(HaveExactElements(HaveField("Status", 429)), "answer %d", i+1)
+				Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+
+				at(now + minutes*60 - 1)
+				r.detect(ctx, ids...)
+				Expect(server.takeAdvisoryRequests()).To(BeEmpty(), "a second before the hold after answer %d ends", i+1)
+				now += minutes * 60
+			}
+		})
+
+		It("holds a minute again after a read that is not rate-limited", func(ctx SpecContext) {
+			ids, paths := registerAdvisories(server, 1)
+			server.fail(paths[0], http.StatusTooManyRequests, noRateHeaders())
+			r.detect(ctx, ids...)
+			at(60)
+			r.detect(ctx, ids...)
+			Expect(server.takeAdvisoryRequests()).To(HaveLen(2))
+			server.fail(paths[0], 0, nil)
+			at(180)
+			Expect(r.detect(ctx, ids...)[0].Err).NotTo(HaveOccurred())
+			server.fail(paths[0], http.StatusTooManyRequests, noRateHeaders())
+			at(181)
+			r.detect(ctx, ids...)
+			server.takeAdvisoryRequests()
+
+			at(240)
+			r.detect(ctx, ids...)
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+
+			at(241)
+			r.detect(ctx, ids...)
+			Expect(server.takeAdvisoryRequests()).To(HaveLen(1))
+		})
+
+		DescribeTable("reads any retry-after as seconds or an HTTP date, holding as with none when it is neither, never more than an hour",
+			func(ctx SpecContext, status int, retryAfter func(now time.Time) string, hold int) {
+				ids, paths := registerAdvisories(server, 1)
+				server.fail(paths[0], status, http.Header{"Retry-After": {retryAfter(t0)}})
+
+				got := r.detect(ctx, ids...)
+
+				Expect(forge.Classify(got[0].Err)).To(Equal(forge.Failure{Reason: forge.ReasonDeferred}))
+				Expect(server.takeAdvisoryRequests()).To(HaveExactElements(HaveField("Status", status)))
+				server.fail(paths[0], 0, nil)
+
+				if hold > 0 {
+					at(hold - 1)
+					r.detect(ctx, ids...)
+					Expect(server.takeAdvisoryRequests()).To(BeEmpty(), "a second before the hold ends")
+				}
+				at(hold)
+				Expect(r.detect(ctx, ids...)[0].Err).NotTo(HaveOccurred())
+				Expect(server.takeAdvisoryRequests()).To(HaveLen(2), "once the hold has ended")
+			},
+			Entry("a 403's number of seconds", http.StatusForbidden, retryAfterText("120"), 120),
+			Entry("a 403's date ahead", http.StatusForbidden, retryAfterDate(300), 300),
+			Entry("a 429's date ahead", http.StatusTooManyRequests, retryAfterDate(300), 300),
+			Entry("a 403's date past", http.StatusForbidden, retryAfterDate(-300), 0),
+			Entry("a 403's date more than an hour ahead", http.StatusForbidden, retryAfterDate(7200), 3600),
+			Entry("a 403's zero", http.StatusForbidden, retryAfterText("0"), 0),
+			Entry("a 403's negative number, as none", http.StatusForbidden, retryAfterText("-30"), 60),
+			Entry("a 403's number past what an integer holds", http.StatusForbidden, retryAfterText("99999999999999999999"), 3600),
+			Entry("a 403's non-number, as none", http.StatusForbidden, retryAfterText("MARKER-RETRY"), 60),
+			Entry("a 403's empty value, as none", http.StatusForbidden, retryAfterText(""), 60),
+			Entry("a 429's non-number, as none", http.StatusTooManyRequests, retryAfterText("MARKER-RETRY"), 60),
+		)
+
+		It("is not a 403 with no sign of one, which fails the advisory by its status and holds nothing", func(ctx SpecContext) {
+			ids, paths := registerAdvisories(server, 2)
+			server.fail(paths[0], http.StatusForbidden, nil)
+
+			got := r.detect(ctx, ids...)
+
+			Expect(forge.Classify(got[0].Err)).To(Equal(forge.Failure{Reason: forge.ReasonStatus, Status: 403}))
+			Expect(got[1].Err).NotTo(HaveOccurred())
+			server.takeAdvisoryRequests()
+
+			r.detect(ctx, ids...)
+			Expect(advisoryReads(server.takeAdvisoryRequests())).To(ConsistOf(paths[0], paths[1]))
+		})
+
+		It("defers an advisory whose comments page answers 429, keeping its last read, whose ETag is sent after the hold",
+			func(ctx SpecContext) {
+				adv := server.advisory("octo", "demo", ghsa)
+				adv.Comments = fakeComments(2)
+				first := r.detect(ctx, advisoryNode)[0]
+				server.takeAdvisoryRequests()
+				adv.Comments = fakeComments(3)
+				server.fail(advisoryComments, http.StatusTooManyRequests, http.Header{"Retry-After": {"90"}})
+
+				got := r.detect(ctx, advisoryNode)
+
+				Expect(server.takeAdvisoryRequests()).To(Equal([]advisoryRequest{advisoryGET(200, true), commentsGET(1, 429, true)}))
+				Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+				c, err := r.content(ctx, first, 50)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(c.Totals).To(Equal(map[forge.ItemKind]int{forge.Comment: 2}))
+				server.fail(advisoryComments, 0, nil)
+
+				at(89)
+				r.detect(ctx, advisoryNode)
+				Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+
+				at(91)
+				got = r.detect(ctx, advisoryNode)
+
+				Expect(server.takeAdvisoryRequests()).To(Equal([]advisoryRequest{advisoryGET(200, true), commentsGET(1, 200, true)}))
+				Expect(got[0].Fingerprint).To(Equal(fingerprintOf(adv.Comments)))
+			})
+	})
+
+	Describe("Resolve of an advisory", func() {
+		BeforeEach(func() {
+			server.advisory("octo", "demo", ghsa)
+		})
+
+		It("is refused with no request during a hold, and reads once it has passed", func(ctx SpecContext) {
+			client := newClient(server, github.WithClock(clock.Now))
+			server.fail(advisoryREST, http.StatusTooManyRequests, http.Header{"Retry-After": {"120"}})
+			got, _, err := client.Detect(ctx, []string{advisoryNode})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+			server.fail(advisoryREST, 0, nil)
+			server.takeAdvisoryRequests()
+			queries := len(server.received())
+
+			at(30)
+			_, err = client.Resolve(ctx, advisoryRef())
+
+			Expect(err).To(MatchError(forge.ErrDeferred))
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+			Expect(server.received()).To(HaveLen(queries))
+
+			at(121)
+			d, err := client.Resolve(ctx, advisoryRef())
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(d.NodeID).To(Equal(advisoryNode))
+			Expect(server.takeAdvisoryRequests()).To(Equal([]advisoryRequest{advisoryGET(200, false)}))
+		})
+
+		It("reads below the floor, and its answer's REST budget is the next Detect's", func(ctx SpecContext) {
+			client := newClient(server, github.WithClock(clock.Now), github.WithBudgetFloor(1000))
+			server.setRate(900, t0.Add(600*time.Second))
+			for range 2 {
+				_, err := client.Resolve(ctx, advisoryRef())
+				Expect(err).NotTo(HaveOccurred())
+			}
+			server.setRate(800, t0.Add(600*time.Second))
+			_, err := client.Resolve(ctx, advisoryRef())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(server.takeAdvisoryRequests()).To(HaveLen(3))
+
+			got, budget, err := client.Detect(ctx, []string{advisoryNode})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(budget).To(Equal(forge.Budget{Remaining: 800, ResetAt: t0.Add(600 * time.Second)}))
+			Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+		})
+
+		It("sets a hold from a rate-limited answer, which holds the next Detect's advisory reads", func(ctx SpecContext) {
+			client := newClient(server, github.WithClock(clock.Now))
+			server.fail(advisoryREST, http.StatusTooManyRequests, http.Header{"Retry-After": {"60"}})
+
+			_, err := client.Resolve(ctx, advisoryRef())
+
+			Expect(err).To(MatchError(forge.ErrDeferred))
+			server.fail(advisoryREST, 0, nil)
+			server.takeAdvisoryRequests()
+
+			at(30)
+			got, _, err := client.Detect(ctx, []string{advisoryNode})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+
+			at(61)
+			got, _, err = client.Detect(ctx, []string{advisoryNode})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[0].Err).NotTo(HaveOccurred())
+			Expect(server.takeAdvisoryRequests()).To(HaveLen(2))
+		})
+
+		// resolveDuring makes the first request the fake gets for path wait
+		// for a Resolve of the advisory on octo/demo, which must be deferred.
+		resolveDuring := func(ctx context.Context, client *github.Client, path string) {
+			var once sync.Once
+			server.beforeAdvisory(func(req *http.Request) {
+				if req.URL.Path != path {
+					return
+				}
+				once.Do(func() {
+					_, err := client.Resolve(ctx, advisoryRef())
+					Expect(err).To(MatchError(forge.ErrDeferred))
+				})
+			})
+		}
+
+		It("holds a Detect part-way through its advisories when a Resolve beside it is rate-limited", func(ctx SpecContext) {
+			client := newClient(server, github.WithClock(clock.Now))
+			ids, paths := registerAdvisories(server, 3)
+			server.fail(advisoryREST, http.StatusTooManyRequests, http.Header{"Retry-After": {"120"}})
+			resolveDuring(ctx, client, paths[0])
+
+			got, _, err := client.Detect(ctx, ids)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[0].Err).NotTo(HaveOccurred())
+			Expect(got[1].Err).To(MatchError(forge.ErrDeferred))
+			Expect(got[2].Err).To(MatchError(forge.ErrDeferred))
+			Expect(server.takeAdvisoryRequests()).To(Equal([]advisoryRequest{
+				{Path: paths[0], Status: 200},
+				advisoryGET(429, false),
+				{Path: paths[0] + "/comments", Page: 1, Status: 200},
+			}))
+		})
+
+		It("keeps the longer hold when an answer asking for a shorter one comes after it", func(ctx SpecContext) {
+			client := newClient(server, github.WithClock(clock.Now))
+			ids, paths := registerAdvisories(server, 1)
+			server.fail(advisoryREST, http.StatusTooManyRequests, http.Header{"Retry-After": {"600"}})
+			server.fail(paths[0], http.StatusTooManyRequests, http.Header{"Retry-After": {"1"}})
+			resolveDuring(ctx, client, paths[0])
+			got, _, err := client.Detect(ctx, ids)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+			Expect(advisoryReads(server.takeAdvisoryRequests())).To(Equal([]string{paths[0], advisoryREST}))
+			server.fail(paths[0], 0, nil)
+
+			at(599)
+			got, _, err = client.Detect(ctx, ids)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty(), "advisory requests a second before the longer hold ends")
+
+			at(600)
+			got, _, err = client.Detect(ctx, ids)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[0].Err).NotTo(HaveOccurred())
+			Expect(server.takeAdvisoryRequests()).To(HaveLen(2))
+		})
+
+		It("runs beside Detect from another goroutine, both setting the REST budget and the hold", func(ctx SpecContext) {
+			client := newClient(server, github.WithClock(clock.Now), github.WithBudgetFloor(1))
+			server.fail(advisoryComments, http.StatusTooManyRequests, http.Header{"Retry-After": {"0"}})
+
+			var wg sync.WaitGroup
+			for _, call := range []func(){
+				func() {
+					got, _, err := client.Detect(ctx, []string{advisoryNode})
+					Expect(err).NotTo(HaveOccurred())
+					Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+				},
+				func() {
+					_, err := client.Resolve(ctx, advisoryRef())
+					Expect(err).NotTo(HaveOccurred())
+				},
+			} {
+				wg.Go(func() {
+					defer GinkgoRecover()
+					for range 25 {
+						call()
+					}
+				})
+			}
+			wg.Wait()
+		})
 	})
 })
 

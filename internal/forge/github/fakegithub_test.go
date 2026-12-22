@@ -418,6 +418,14 @@ func (f *fakeGitHub) tamper(path string, header http.Header, body []byte) {
 	f.tampered[path] = fakeTamper{header: header, body: body}
 }
 
+// setRate makes every answer about an advisory report remaining requests
+// left until reset.
+func (f *fakeGitHub) setRate(remaining int, reset time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rate = fakeRate{Remaining: remaining, Reset: reset}
+}
+
 // beforeAdvisory makes fn the fake's onAdvisory; nil ends it.
 func (f *fakeGitHub) beforeAdvisory(fn func(*http.Request)) {
 	f.mu.Lock()

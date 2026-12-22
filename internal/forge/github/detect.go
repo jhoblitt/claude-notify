@@ -65,7 +65,8 @@ var (
 // while one is in flight, or when every batch failed; when it fails it
 // returns no detections. A context that ends during the advisory reads
 // defers only the advisories not yet read, with its error. The Budget is
-// the one the last successful batch reported.
+// the one the last successful batch reported, or the REST budget the
+// advisory answers last reported when its reset is ahead and it is lower.
 func (c *Client) Detect(ctx context.Context, nodeIDs []string) ([]forge.Detection, forge.Budget, error) {
 	out := make([]forge.Detection, 0, len(nodeIDs))
 	sites := map[string]advisorySite{}
@@ -98,7 +99,7 @@ func (c *Client) Detect(ctx context.Context, nodeIDs []string) ([]forge.Detectio
 		return nil, forge.Budget{}, firstErr
 	}
 	c.readAdvisories(ctx, nodeIDs, out, sites)
-	return out, budget, nil
+	return out, c.lower(budget), nil
 }
 
 // detectBatches splits ids, in order, into batches of at most

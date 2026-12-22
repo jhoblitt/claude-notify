@@ -162,10 +162,16 @@ var advisoryStates = map[string]string{
 
 // resolveAdvisory reads the advisory ref names: its repository's node id,
 // current name and host from one GraphQL query with the viewer's login, and
-// then the advisory itself with one REST GET under that name.
+// then the advisory itself with one REST GET under that name, whose answer
+// sets the REST budget and, rate-limited, holds advisory reads and is
+// forge.ErrDeferred. While advisory reads are held it makes no request and
+// is forge.ErrDeferred; the floor does not apply.
 func (c *Client) resolveAdvisory(ctx context.Context, ref forge.ThreadRef) (forge.Detection, error) {
 	if !validAdvisoryRef(ref) {
 		return forge.Detection{}, fmt.Errorf("resolving %s: not an advisory's name", ref)
+	}
+	if c.held() {
+		return forge.Detection{}, fmt.Errorf("resolving %s: %w: %w", ref, forge.ErrDeferred, errHeld)
 	}
 	repo, host, viewer, err := c.advisoryRepository(ctx, ref.Repo)
 	if err != nil {
@@ -174,7 +180,11 @@ func (c *Client) resolveAdvisory(ctx context.Context, ref forge.ThreadRef) (forg
 	owner, name, _ := splitRepo(repo.NameWithOwner)
 	var a advisory
 	path := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/security-advisories/" + ref.Ident
-	if _, err = c.getRESTHeader(ctx, path, nil, &a); err != nil {
+	ans, err := c.getRESTConditional(ctx, path, nil, "", &a)
+	if c.noteAnswer(ans.Status, ans.Header) {
+		return forge.Detection{}, fmt.Errorf("resolving %s: %w: %w: %w", ref, forge.ErrDeferred, errHeld, err)
+	}
+	if err != nil {
 		return forge.Detection{}, fmt.Errorf("resolving %s: %w", ref, err)
 	}
 	d, err := a.detection(ref.Ident, viewer)
@@ -325,10 +335,15 @@ func (r *advisoryRead) cost() int {
 // those never read first and ties in the order of out, and reads one only
 // when its cost fits the requests left, reporting any other with the error
 // its last finished read failed with, else as its last whole read found it,
-// with no error, or with forge.ErrDeferred when it has none. When ctx ends,
-// the read in flight and every one not yet made are deferred (cutShort) and
-// keep their place, so the next call reads them first. It then keeps each
-// read that completed and forgets every advisory nodeIDs does not name.
+// with no error, or with forge.ErrDeferred when it has none. Every
+// advisory is deferred (deferral), with no request, while the REST budget
+// is below the client's floor as the call starts, and each one reached
+// while advisory reads are held. When ctx ends, or an answer is
+// rate-limited, the read in flight and every one not yet made are deferred
+// and keep their place, so the next call reads them first; a deferral
+// leaves an advisory's memory and last failure as they were. It then keeps
+// each read that completed and forgets every advisory nodeIDs does not
+// name.
 func (c *Client) readAdvisories(ctx context.Context, nodeIDs []string, out []forge.Detection, sites map[string]advisorySite) {
 	c.mu.Lock()
 	last := make(map[string]*advisoryRead, len(sites))
@@ -361,13 +376,19 @@ func (c *Client) readAdvisories(ctx context.Context, nodeIDs []string, out []for
 	left := maxAdvisoryRequests
 	fresh := map[string]*advisoryRead{}
 	var finished []string
-	var cut error
+	var stop error
+	if c.belowFloor() {
+		stop = errBelowFloor
+	}
 	for _, i := range order {
 		id := out[i].NodeID
 		_, ghsa, _ := SplitAdvisoryID(id)
 		site, prev := sites[id], last[id]
-		if cut != nil {
-			out[i] = cutShort(id, cut)
+		if stop == nil && c.held() {
+			stop = errHeld
+		}
+		if stop != nil {
+			out[i] = deferral(id, stop)
 			continue
 		}
 		if prev.cost() > left {
@@ -378,8 +399,12 @@ func (c *Client) readAdvisories(ctx context.Context, nodeIDs []string, out []for
 		left -= spent
 		switch {
 		case err != nil && ctx.Err() != nil:
-			cut = ctx.Err()
-			out[i] = cutShort(id, cut)
+			stop = ctx.Err()
+			out[i] = deferral(id, stop)
+			continue
+		case errors.Is(err, errHeld):
+			stop = errHeld
+			out[i] = deferral(id, err)
 			continue
 		case errors.Is(err, errNotStarted):
 			unread(i, id, ghsa, site)
@@ -422,11 +447,10 @@ func (c *Client) readAdvisories(ctx context.Context, nodeIDs []string, out []for
 	c.advisories, c.ended, c.failed = kept, keptEnded, keptFailed
 }
 
-// cutShort is the detection of the advisory id whose read had not finished
-// when the context ended with cause: deferred, so the daemon puts it off
-// rather than telling it unreadable, and carrying cause, by which a daemon
-// that cut the host's reads short knows it did.
-func cutShort(id string, cause error) forge.Detection {
+// deferral is the detection of the advisory id whose read this call did not
+// make or finish, for cause: deferred, so the daemon puts it off rather
+// than telling it unreadable, and carrying cause, for the debug line.
+func deferral(id string, cause error) forge.Detection {
 	return forge.Detection{NodeID: id, Err: fmt.Errorf("reading advisory %s: %w: %w", id, forge.ErrDeferred, cause)}
 }
 
@@ -443,8 +467,9 @@ func (r *advisoryRead) report(id, ghsa string, site advisorySite) forge.Detectio
 // each conditional on what prev, its last read, holds: its GET and, unless
 // it counts more comments than one call reads, each page its count spans,
 // keeping what a 304 left unchanged from prev. It returns the read and how
-// many requests it made, and errNotStarted, discarding the advisory's
-// answer, when that answer shows more pages than the requests left.
+// many requests it made; errHeld, with the answer's error, when an answer
+// was rate-limited; and errNotStarted, discarding the advisory's answer,
+// when that answer shows more pages than the requests left.
 func (c *Client) readAdvisory(ctx context.Context, ghsa string, site advisorySite, prev *advisoryRead, left int) (*advisoryRead, int, error) {
 	owner, name, _ := splitRepo(site.repo.NameWithOwner)
 	path := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/security-advisories/" + ghsa
@@ -454,6 +479,9 @@ func (c *Client) readAdvisory(ctx context.Context, ghsa string, site advisorySit
 		etag = prev.etag
 	}
 	ans, err := c.getRESTConditional(ctx, path, nil, etag, &read.advisory)
+	if c.noteAnswer(ans.Status, ans.Header) {
+		return nil, 1, fmt.Errorf("%w: %w", errHeld, err)
+	}
 	if err != nil {
 		return nil, 1, err
 	}
@@ -488,7 +516,7 @@ func (c *Client) readAdvisory(ctx context.Context, ghsa string, site advisorySit
 // readCommentPage reads page page of the comments of the advisory at path,
 // conditional on was, the page as it was last read, which a 304 keeps. A
 // comment without an id above zero or a creation time is
-// forge.ErrMalformed.
+// forge.ErrMalformed; a rate-limited answer is errHeld.
 func (c *Client) readCommentPage(ctx context.Context, path string, page int, was *advisoryPage) (advisoryPage, error) {
 	var etag string
 	if was != nil {
@@ -497,6 +525,9 @@ func (c *Client) readCommentPage(ctx context.Context, path string, page int, was
 	var got advisoryPage
 	query := url.Values{"per_page": {strconv.Itoa(commentsPerPage)}, "page": {strconv.Itoa(page)}}
 	ans, err := c.getRESTConditional(ctx, path+"/comments", query, etag, &got.comments)
+	if c.noteAnswer(ans.Status, ans.Header) {
+		return advisoryPage{}, fmt.Errorf("%w: %w", errHeld, err)
+	}
 	if err != nil {
 		return advisoryPage{}, err
 	}

@@ -200,7 +200,7 @@ func daemonHosts(ctx context.Context, e edges, reg *forge.Registry, table []forg
 		if err != nil {
 			return nil, nil, err
 		}
-		conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, httpTimeout, time.Now)
+		conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, httpTimeout, cfg.Daemon.BudgetFloor, time.Now)
 		client := boundary.Lazy(h.Name, p.Declaration(), conn.open, slog.Default())
 		dh := daemon.Host{
 			Name: h.Name, Provider: p, Reader: client, Legacy: isLegacy(h.Name), Prepare: conn.prepare, Memory: conn.memory,

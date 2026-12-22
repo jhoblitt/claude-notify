@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -32,7 +33,7 @@ const sweepSession = "00000000-0000-4000-8000-0000000000a1"
 // store in a temporary directory and a fake deliverer, driven a sweep at a
 // time. Its log, at debug, is checked at the end of the spec that made it:
 // no marker of the fixtures, and no warning that the budget is below the
-// floor.
+// floor unless floorWarns is set.
 type advisorySweep struct {
 	server    *fakeGitHub
 	client    *github.Client
@@ -40,14 +41,21 @@ type advisorySweep struct {
 	deliverer *daemonfakes.FakeDeliverer
 	logs      *gbytes.Buffer
 	// offered counts the deliverer's offers already returned by cycle.
-	offered int
+	offered    int
+	floorWarns bool
 }
 
 // newAdvisorySweep builds an advisorySweep over server with the daemon's
 // defaults changed by configure, when given.
 func newAdvisorySweep(server *fakeGitHub, configure ...func(*daemon.Config)) *advisorySweep {
 	GinkgoHelper()
-	s := &advisorySweep{server: server, client: newClient(server), deliverer: &daemonfakes.FakeDeliverer{}, logs: gbytes.NewBuffer()}
+	return newAdvisorySweepWith(server, nil, configure...)
+}
+
+// newAdvisorySweepWith is newAdvisorySweep over a client given opts.
+func newAdvisorySweepWith(server *fakeGitHub, opts []github.Option, configure ...func(*daemon.Config)) *advisorySweep {
+	GinkgoHelper()
+	s := &advisorySweep{server: server, client: newClient(server, opts...), deliverer: &daemonfakes.FakeDeliverer{}, logs: gbytes.NewBuffer()}
 	log := slog.New(slog.NewJSONHandler(s.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	store, rec, err := registry.Open(filepath.Join(GinkgoT().TempDir(), "state"))
 	Expect(err).NotTo(HaveOccurred())
@@ -74,7 +82,9 @@ func newAdvisorySweep(server *fakeGitHub, configure ...func(*daemon.Config)) *ad
 		for _, m := range embargoMarks {
 			Expect(all).NotTo(ContainSubstring(m), "the daemon's log")
 		}
-		Expect(all).NotTo(ContainSubstring("budget below the floor"), "the daemon's log")
+		if !s.floorWarns {
+			Expect(all).NotTo(ContainSubstring("budget below the floor"), "the daemon's log")
+		}
 	})
 	return s
 }
@@ -83,10 +93,27 @@ func newAdvisorySweep(server *fakeGitHub, configure ...func(*daemon.Config)) *ad
 // control handler.
 func (s *advisorySweep) subscribe(ctx context.Context, repo, ghsa string) {
 	GinkgoHelper()
-	raw, err := json.Marshal(daemon.ThreadBody{Host: "github.com", Repo: repo, Space: github.AdvisorySpace, Ident: ghsa})
+	Expect(s.bind(ctx, daemon.ThreadBody{Host: "github.com", Repo: repo, Space: github.AdvisorySpace, Ident: ghsa})).
+		To(Equal(daemon.OutcomeOK), "binding %s#%s", repo, ghsa)
+}
+
+// bind asks the control handler to bind sweepSession to the thread body
+// names, and returns the outcome.
+func (s *advisorySweep) bind(ctx context.Context, body daemon.ThreadBody) string {
+	GinkgoHelper()
+	raw, err := json.Marshal(body)
 	Expect(err).NotTo(HaveOccurred())
-	resp := s.daemon.Handle(ctx, control.Request{Op: control.OpBind, Session: sweepSession, Body: raw})
-	Expect(resp.Outcome).To(Equal(daemon.OutcomeOK), "binding %s#%s", repo, ghsa)
+	return s.daemon.Handle(ctx, control.Request{Op: control.OpBind, Session: sweepSession, Body: raw}).Outcome
+}
+
+// status is the daemon's status.
+func (s *advisorySweep) status(ctx context.Context) daemon.StatusResult {
+	GinkgoHelper()
+	resp := s.daemon.Handle(ctx, control.Request{Op: control.OpStatus})
+	Expect(resp.OK).To(BeTrue(), "outcome %q", resp.Outcome)
+	var st daemon.StatusResult
+	Expect(json.Unmarshal(resp.Body, &st)).To(Succeed())
+	return st
 }
 
 // cycle runs one sweep, which must succeed, and returns the decisions the
@@ -219,4 +246,147 @@ var _ = Describe("a daemon sweeping an advisory through the client", func() {
 			HaveField("Fact.Kind", differ.StateChanged), HaveField("Fact.Value", "PUBLISHED"),
 			HaveField("Disposition", policy.Wake))))
 	})
+})
+
+// sweepPullRequest is the node id of the pull request octo/repo#7 that
+// pullRequestResponder serves.
+const sweepPullRequest = "PR_kwDOAAA7"
+
+// pullRequestResponder answers the queries a daemon binding and sweeping
+// octo/repo#7 makes, its resolve, detection, content and checks, and leaves
+// a query about an advisory's repository for withAdvisories to answer.
+func pullRequestResponder() func(graphQLRequest) map[string]any {
+	head := strings.Repeat("a", 40)
+	detect := detectResponder(map[string]map[string]any{sweepPullRequest: {"headRefOid": head}})
+	checks := checksResponder(map[string]func(map[string]any){sweepPullRequest: func(n map[string]any) { headCommit(n)["oid"] = head }})
+	return func(req graphQLRequest) map[string]any {
+		switch {
+		case strings.Contains(req.Query, "issueOrPullRequest"):
+			node := pullRequestNode(sweepPullRequest)
+			node["createdAt"], node["headRefOid"] = "2026-11-30T10:00:00Z", head
+			return map[string]any{"data": map[string]any{"repository": map[string]any{"issueOrPullRequest": node}}}
+		case strings.Contains(req.Query, "repository(owner:"):
+			return map[string]any{"data": map[string]any{}}
+		case strings.Contains(req.Query, "rateLimit"):
+			return detect(req)
+		case strings.Contains(req.Query, "node(id: $id)"):
+			return fixture("content_pull_request.json")
+		}
+		return checks(req)
+	}
+}
+
+var _ = Describe("a daemon sweeping advisories within the REST budget and GitHub's limits", func() {
+	var (
+		server *fakeGitHub
+		clock  *specClock
+		t0     time.Time
+	)
+
+	BeforeEach(func() {
+		server = newFakeGitHub(nil)
+		t0 = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+		clock = &specClock{now: t0}
+	})
+
+	// belowTheFloor binds two advisories in a daemon whose floor, and its
+	// client's, is 1000, and makes the sweep that reads them with 900 REST
+	// requests left until ten minutes on.
+	belowTheFloor := func(ctx context.Context, configure ...func(*daemon.Config)) *advisorySweep {
+		GinkgoHelper()
+		registerAdvisories(server, 2)
+		configure = append(configure, func(c *daemon.Config) { c.BudgetFloor = 1000 })
+		s := newAdvisorySweepWith(server, []github.Option{github.WithClock(clock.Now), github.WithBudgetFloor(1000)}, configure...)
+		s.floorWarns = true
+		for i := range 2 {
+			s.subscribe(ctx, "octo/demo", madeUpGHSA(i))
+		}
+		server.takeAdvisoryRequests()
+		server.setRate(900, t0.Add(600*time.Second))
+		s.cycle(ctx)
+		Expect(server.takeAdvisoryRequests()).To(HaveLen(4))
+		return s
+	}
+
+	It("warns below the floor the REST budget sets, and puts the advisories off with no request, not counting a miss",
+		func(ctx SpecContext) {
+			s := belowTheFloor(ctx)
+			logged := len(s.logs.Contents())
+
+			for sweep := range daemon.Defaults().UnreadableAfter + 1 {
+				Expect(s.cycle(ctx)).To(BeEmpty(), "sweep %d below the floor", sweep+1)
+			}
+
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+			later := string(s.logs.Contents()[logged:])
+			Expect(later).To(SatisfyAll(
+				ContainSubstring(`"msg":"github budget below the floor; no content or ci reads this sweep"`),
+				ContainSubstring(`"remaining":900`)))
+			Expect(s.status(ctx).Sweep).To(SatisfyAll(
+				HaveField("Outcome", daemon.SweepBudgetFloor), HaveField("BudgetRemaining", 900)))
+		})
+
+	It("tells an advisory put off SkippedUnreadableAfter sweeps in a row that it could not be read", func(ctx SpecContext) {
+		s := belowTheFloor(ctx, func(c *daemon.Config) { c.SkippedUnreadableAfter = 3 })
+
+		Expect(s.cycle(ctx)).To(BeEmpty())
+		Expect(s.cycle(ctx)).To(BeEmpty())
+		got := facts(s.cycle(ctx))
+
+		Expect(got).To(HaveExactElements(HaveField("Kind", differ.ThreadUnreadable), HaveField("Kind", differ.ThreadUnreadable)))
+	})
+
+	It("answers a subscribe during a hold unresolved, with no request", func(ctx SpecContext) {
+		ids, paths := registerAdvisories(server, 1)
+		s := newAdvisorySweepWith(server, []github.Option{github.WithClock(clock.Now)})
+		server.fail(paths[0], http.StatusTooManyRequests, http.Header{"Retry-After": {"120"}})
+		got, _, err := s.client.Detect(ctx, ids)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got[0].Err).To(MatchError(forge.ErrDeferred))
+		server.fail(paths[0], 0, nil)
+		server.takeAdvisoryRequests()
+
+		Expect(s.bind(ctx, daemon.ThreadBody{Host: "github.com", Repo: "octo/demo", Space: github.AdvisorySpace, Ident: madeUpGHSA(0)})).
+			To(Equal(daemon.OutcomeUnresolved))
+		Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+	})
+
+	It("defers the advisories from a 429 on, holding them alone, and still reads the pull request's detection, content and checks",
+		func(ctx SpecContext) {
+			server = newFakeGitHub(pullRequestResponder())
+			server.serveREST(pullPath, fixture("pull_request.json"))
+			server.serveREST(commentsPath, fixtureList("pull_request_review_comments.json"))
+			_, paths := registerAdvisories(server, 120)
+			s := newAdvisorySweep(server)
+			Expect(s.bind(ctx, daemon.ThreadBody{Host: "github.com", Repo: "octo/repo", Number: 7})).To(Equal(daemon.OutcomeOK), string(s.logs.Contents()))
+			for i := range 120 {
+				s.subscribe(ctx, "octo/demo", madeUpGHSA(i))
+			}
+			server.takeAdvisoryRequests()
+			queries := len(server.received())
+			server.fail(paths[6], http.StatusTooManyRequests, http.Header{"Retry-After": {"120"}})
+
+			s.cycle(ctx)
+
+			reqs := server.takeAdvisoryRequests()
+			Expect(reqs).To(HaveLen(13))
+			Expect(advisoryReads(reqs)).To(Equal(paths[:7]))
+			sent := server.received()[queries:]
+			Expect(sent).To(ContainElement(HaveField("Query", ContainSubstring("rateLimit"))), "the detection read")
+			Expect(sent).To(ContainElement(HaveField("Query", ContainSubstring("node(id: $id)"))), "the content read")
+			Expect(sent).To(ContainElement(HaveField("Query", ContainSubstring("contexts(first: 100)"))), "the CI read")
+			Expect(server.restRequests()).To(ContainElement(HavePrefix(commentsPath+"?")), "the content read's inline comments")
+			st := s.status(ctx)
+			Expect(st.Sweep.Outcome).To(Equal(daemon.SweepPartial))
+			Expect(st.Hosts).To(HaveExactElements(SatisfyAll(
+				HaveField("Outcome", daemon.SweepPartial), HaveField("HeldUntil", BeZero()))))
+			logs := string(s.logs.Contents())
+			Expect(logs).To(ContainSubstring(`"msg":"reads skipped or deferred this sweep","host":"github.com","skipped":0,"deferred":114`))
+			Expect(logs).NotTo(ContainSubstring("held_back"))
+
+			s.cycle(ctx)
+
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty(), "advisory reads during the hold")
+			Expect(server.received()[len(sent)+queries:]).To(ContainElement(HaveField("Query", ContainSubstring("rateLimit"))))
+		})
 })

@@ -425,9 +425,7 @@ when it reads the thread with its own tools; the exact rule is in
   socket; it gets each one at its next turn. See
   [The daemon](docs/reference/daemon.md#the-daemon).
 - Only the 50 most recent items of each kind on a thread are compared.
-- Below `budget-floor` (2000 GraphQL points left), content and CI reads
-  stop. No digest says so; `status` shows the last sweep as `budget_floor`
-  and the daemon logs a warning. See
+- Some reads stop below `budget-floor`. See
   [What a sweep reads](docs/reference/daemon.md#what-a-sweep-reads).
 - No health notifications: a failing wake path or failing sweeps are not
   reported to you.

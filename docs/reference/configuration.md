@@ -25,7 +25,7 @@ hosts:                          # every host the daemon reads; see below
     wake-logins: [alice]        # may wake a session in any repository
     wake: [OWNER, MEMBER, COLLABORATOR]   # who else may wake a session; see below
     bot-logins: [renovate-bot]  # automation GitHub does not mark as a bot
-budget-floor: 2000              # GraphQL points left for the sessions' own use
+budget-floor: 2000              # see waking.md#budgets
 budgets:                        # wakes; zero or negative is rejected
   thread-per-hour: 4
   session-per-hour: 12

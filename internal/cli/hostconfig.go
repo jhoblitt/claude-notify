@@ -431,15 +431,15 @@ type hostConn struct {
 // forge.ValidToken and kept for interval by the time now reads; and for a
 // provider that reports no budget, a pace of s's requests per minute
 // (defaultPerMinute when s does not set it); and for a provider whose
-// clients keep a memory, the one its client keeps. Each request is bounded
-// by timeout.
-func newHostConn(e edges, p forge.Provider, h forge.Host, s hostSettings, interval, timeout time.Duration,
+// clients keep a memory, the one its client keeps; and floor, the daemon's
+// budget-floor. Each request is bounded by timeout.
+func newHostConn(e edges, p forge.Provider, h forge.Host, s hostSettings, interval, timeout time.Duration, floor int,
 	now func() time.Time,
 ) hostConn {
 	decl := p.Declaration()
 	c := hostConn{
 		provider: p,
-		config:   forge.HostConfig{Name: h.Name, Web: h.Web, API: s.API, Run: e.run},
+		config:   forge.HostConfig{Name: h.Name, Web: h.Web, API: s.API, Run: e.run, BudgetFloor: floor},
 		caFile:   s.CAFile,
 		timeout:  timeout,
 	}

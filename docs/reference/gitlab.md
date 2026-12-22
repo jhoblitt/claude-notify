@@ -298,6 +298,6 @@ longest ago go first. `status` counts the threads whose reads the last sweep
 skipped. When a host's reads have been skipped in 5 sweeps in a row, the
 daemon logs once a run `reads were skipped for the host's pace or its share
 of the sweep in 5 sweeps in a row; raise its requests-per-minute, bind fewer
-threads, or check that it answers promptly`. A thread whose reads are
-skipped or put off 10 sweeps in a row is reported as one that could not be
-read.
+threads, or check that it answers promptly`.
+[What a sweep reads](daemon.md#what-a-sweep-reads) says when a thread whose
+reads keep being skipped is told it could not be read.

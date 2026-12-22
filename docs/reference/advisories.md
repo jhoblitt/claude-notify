@@ -65,13 +65,53 @@ A sweep makes at most 100 advisory requests on github.com, and reads the
 advisories least recently read first, a read that failed counting as a read.
 One a sweep does not reach is reported as its last read left it: when that
 read succeeded, with what it read, so a change to it is told at a later
-sweep; when it failed, as unreadable for the same reason; and when it was
-never read since the daemon started, put off until a sweep reaches it. When
-github.com's reads in a sweep end during the advisory reads, the advisories
-already read are reported and the rest are put off, to be read first at the
-next sweep. An advisory with more than 9,900 comments has only its own GET
-made, and its sessions are told `The thread could not be read.`, as for any
-thread that cannot be read.
+sweep; when it failed, with the same failure, which was told when that read
+failed; and when it was never read since the daemon started, put off until a
+sweep reaches it. When github.com's reads in a sweep end during the advisory
+reads, the advisories already read are reported and the rest are put off, to
+be read first at the next sweep. Each of these put-offs, and each for the
+budget or a rate limit below, counts toward the sweeps in a row of put-off
+reads after which a thread is told it could not be read, as
+[What a sweep reads](daemon.md#what-a-sweep-reads) says. An advisory with
+more than 9,900 comments has only its own GET made, and its sessions are
+told `The thread could not be read.`, as for any thread that cannot be read.
+
+The advisory requests spend the token's REST budget, which the daemon takes
+from the rate-limit headers of every answer to an advisory request, `304`
+included, and to a command's read of an advisory, a reset more than an hour
+after the answer being taken as an hour after it. While that budget's reset
+is ahead and it is lower than the GraphQL budget, it is the budget
+github.com's detection read reports, and so the one `status` and `doctor`
+show. How `budget-floor` judges it, and when the advisory requests stop for
+the floor and are made again, is in
+[What a sweep reads](daemon.md#what-a-sweep-reads). A sweep that makes no
+advisory request for the floor puts every advisory off. A command naming an
+advisory reads it whatever the budget.
+
+An answer of `429`, or of `403` with `retry-after` or with
+`x-ratelimit-remaining: 0`, is a rate limit. That advisory and every one
+after it in the sweep are put off, and advisory reads are held: neither a
+sweep nor a command starts an advisory's read until the time `retry-after`
+gives, as a number of seconds or as a date; without one that can be read,
+when no requests remain, until `x-ratelimit-reset`; otherwise for a minute,
+doubled for each rate-limited answer in a row, a run that a `200` or `304`
+ends; never for more than an hour. A later answer never ends a hold sooner.
+An advisory's read already started when a hold begins still asks for the
+rest of its comments. A sweep puts every advisory off while they are held,
+and a command naming an advisory is refused with `daemon refused the
+request: the thread could not be read from GitHub (unresolved)`. The hold
+itself stops only the advisory requests: the same sweep's other reads are
+made as they would be without it, and `status` shows no hold for the host.
+An answer whose rate-limit headers show the REST budget spent, though, also
+sets that budget to 0, which `budget-floor` judges as
+[What a sweep reads](daemon.md#what-a-sweep-reads) says. The REST budget and
+the hold are kept in memory only.
+
+Any other answer than `200` or `304` to the advisory or a page of its
+comments, `404` and a `403` without those signs included, fails the
+advisory's read, which is reported by its reason (`not_found`, `status`) and
+told as [What a sweep reads](daemon.md#what-a-sweep-reads) says a thread
+whose own detection fails is.
 
 What the daemon decodes of an advisory is its id, state, times, count of
 comments, creator's and collaborators' logins and private fork, and each

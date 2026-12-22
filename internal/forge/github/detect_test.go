@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -17,10 +18,29 @@ import (
 	"github.com/jhoblitt/claude-notify/internal/forge/github"
 )
 
-func newClient(server *fakeGitHub) *github.Client {
+func newClient(server *fakeGitHub, opts ...github.Option) *github.Client {
 	token := &forgefakes.FakeTokenSource{}
 	token.TokenReturns("tok", nil)
-	return github.NewClient(server.Client(), server.URL, token)
+	return github.NewClient(server.Client(), server.URL, token, opts...)
+}
+
+// specClock is a clock a spec sets, safe to read from any goroutine.
+type specClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *specClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+// set makes the clock read at.
+func (c *specClock) set(at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = at
 }
 
 var _ = Describe("Client.Detect", func() {
@@ -291,6 +311,49 @@ var _ = Describe("Client.Detect", func() {
 		Expect(reqs[0].Variables).To(HaveKeyWithValue("r0", demoRepoID))
 		Expect(reqs[1].Variables).To(Equal(map[string]any{"r0": fakeRepoID("other"), "r1": demoRepoID}))
 		Expect(reqs[1].Query).NotTo(ContainSubstring("fragment"))
+	})
+
+	Describe("its budget", func() {
+		var (
+			server *fakeGitHub
+			clock  *specClock
+			t0     time.Time
+		)
+
+		BeforeEach(func() {
+			server = newFakeGitHub(detectResponder(nil))
+			t0 = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+			clock = &specClock{now: t0}
+		})
+
+		It("is the REST budget the advisory answers report while it is the lower and its reset is ahead, else GraphQL's",
+			func(ctx SpecContext) {
+				server.advisory("octo", "demo", ghsa).Comments = fakeComments(2)
+				server.setRate(900, t0.Add(600*time.Second))
+				client := newClient(server, github.WithClock(clock.Now))
+
+				_, budget, err := client.Detect(ctx, []string{"PR_a", advisoryNode})
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(budget).To(Equal(forge.Budget{Remaining: 900, ResetAt: t0.Add(600 * time.Second)}))
+
+				clock.set(t0.Add(601 * time.Second))
+				_, budget, err = client.Detect(ctx, []string{"PR_a", advisoryNode})
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(budget).To(Equal(forge.Budget{Remaining: 4321, ResetAt: time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC)}))
+			})
+
+		It("is GraphQL's, with no REST request, when no advisory is bound", func(ctx SpecContext) {
+			client := newClient(server, github.WithClock(clock.Now), github.WithBudgetFloor(1000))
+
+			_, budget, err := client.Detect(ctx, []string{"PR_a"})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(budget).To(Equal(forge.Budget{Remaining: 4321, ResetAt: time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC)}))
+			Expect(server.takeAdvisoryRequests()).To(BeEmpty())
+			Expect(server.restRequests()).To(BeEmpty())
+		})
 	})
 
 	It("says when a thread has more labels than were read", func(ctx SpecContext) {

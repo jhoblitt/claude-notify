@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jhoblitt/claude-notify/internal/forge"
 )
@@ -34,21 +35,41 @@ type Client struct {
 	graphQLURL string
 	token      forge.TokenSource
 
+	now   func() time.Time
+	floor int
+
 	// mu guards the advisories the last Detect asked about, by node id: the
 	// memory of each one's last whole read; when its last read ended, kept
 	// or failed, counted in reads, the advisory reads ended so far; and the
-	// error of each one whose last ended read failed.
+	// error of each one whose last ended read failed. It also guards the
+	// REST budget the advisory answers last reported, the time advisory
+	// reads are held until after a rate limit, and how many rate-limited
+	// answers came in a row.
 	mu         sync.Mutex
 	advisories map[string]*advisoryRead
 	ended      map[string]uint64
 	failed     map[string]error
 	reads      uint64
+	rest       forge.Budget
+	heldUntil  time.Time
+	limited    int
 }
 
+// Option configures a Client.
+type Option func(*Client)
+
+// WithClock makes the client tell the time by now instead of time.Now.
+func WithClock(now func() time.Time) Option { return func(c *Client) { c.now = now } }
+
+// WithBudgetFloor gives the client the REST budget below which it defers
+// its advisory reads; 0, the default, is none.
+func WithBudgetFloor(n int) Option { return func(c *Client) { c.floor = n } }
+
 // NewClient returns a client for the API rooted at baseURL, such as
-// https://api.github.com. Every request it sends, including those of
-// redirects, passes a guard that admits only GET and GraphQL queries.
-func NewClient(httpClient *http.Client, baseURL string, token forge.TokenSource) *Client {
+// https://api.github.com, configured by opts. Every request it sends,
+// including those of redirects, passes a guard that admits only GET and
+// GraphQL queries.
+func NewClient(httpClient *http.Client, baseURL string, token forge.TokenSource, opts ...Option) *Client {
 	var hc http.Client
 	if httpClient != nil {
 		hc = *httpClient
@@ -60,7 +81,11 @@ func NewClient(httpClient *http.Client, baseURL string, token forge.TokenSource)
 	baseURL = strings.TrimSuffix(baseURL, "/")
 	graphQLURL := baseURL + "/graphql"
 	hc.Transport = readOnlyTransport{graphQLURL: graphQLURL, next: next}
-	return &Client{http: &hc, baseURL: baseURL, graphQLURL: graphQLURL, token: token}
+	c := &Client{http: &hc, baseURL: baseURL, graphQLURL: graphQLURL, token: token, now: time.Now}
+	for _, o := range opts {
+		o(c)
+	}
+	return c
 }
 
 type graphQLRequest struct {

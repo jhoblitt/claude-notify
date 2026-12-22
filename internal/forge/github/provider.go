@@ -143,8 +143,8 @@ func (*Provider) TokenSource(h forge.HostConfig) forge.TokenSource {
 	return GHTokenSource(h.Run)
 }
 
-// Client returns a client for h. Only github.com has a default API root;
-// another host without one is forge.ErrUnsupportedHost.
+// Client returns a client for h, given h's floor. Only github.com has a
+// default API root; another host without one is forge.ErrUnsupportedHost.
 func (p *Provider) Client(h forge.HostConfig) (forge.Client, error) {
 	api := h.API
 	if api == "" {
@@ -153,5 +153,5 @@ func (p *Provider) Client(h forge.HostConfig) (forge.Client, error) {
 		}
 		api = defaultAPI
 	}
-	return NewClient(h.HTTP, api, p.TokenSource(h)), nil
+	return NewClient(h.HTTP, api, p.TokenSource(h), WithBudgetFloor(h.BudgetFloor)), nil
 }

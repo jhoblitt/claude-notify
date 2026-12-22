@@ -118,15 +118,14 @@ These are the `budgets` and `budget-floor` keys of the
 | `budgets.session-per-hour` | 12 | wakes for one session in an hour |
 | `budgets.session-per-day` | 60 | wakes for one session in a day |
 | `budgets.exempt-window` | 6h | first close, merge or reopen per thread and session skips the hourly budgets |
-| `budget-floor` | 2000 | GraphQL points left for the sessions' own use |
+| `budget-floor` | 2000 | points left in github.com's GraphQL budget, or requests left in its REST budget, for the sessions' own use |
 
 Every value under `budgets`, `exempt-window` included, must be more than
 zero. Which reads a sweep still makes when it finds less than
-`budget-floor` left is in
-[What a sweep reads](daemon.md#what-a-sweep-reads); `status` then shows
-the last sweep as `budget_floor` and the daemon logs a warning, but no
-digest says so. A GitLab host has no such budget: it is paced instead (see
-[Pace](gitlab.md#pace)).
+`budget-floor` left, and the outcome `status` gives that sweep, are in
+[What a sweep reads](daemon.md#what-a-sweep-reads); the daemon logs a
+warning, but no digest says so. A GitLab host has no such budget: it is
+paced instead (see [Pace](gitlab.md#pace)).
 
 ## Who is named in a digest
 

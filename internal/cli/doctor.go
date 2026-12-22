@@ -179,7 +179,7 @@ func checkToken(ctx context.Context, e edges, reg *forge.Registry, h forge.Host,
 	}
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, checkTimeout, time.Now)
+	conn := newHostConn(e, p, h, settingsOf(cfg.Hosts, h.Name), cfg.Daemon.Interval, checkTimeout, cfg.Daemon.BudgetFloor, time.Now)
 	host := slog.String("host", h.Name)
 	tok, err := boundary.Token(ctx, p, conn.config, slog.Default())
 	if err != nil {
@@ -240,9 +240,9 @@ func checkPace(h *daemon.HostStatus) check {
 }
 
 // checkDaemon asks the daemon for its status, which also carries the
-// GraphQL budget GitHub last reported to it, and whether its live listing
-// shows the session own, when own is set; and returns the status and
-// whether the daemon answered.
+// budget github.com's last detection read reported to it, and whether its
+// live listing shows the session own, when own is set; and returns the
+// status and whether the daemon answered.
 func checkDaemon(ctx context.Context, v *viper.Viper, floor int, own string,
 ) (socket, budget check, st daemon.StatusResult, reached bool) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)

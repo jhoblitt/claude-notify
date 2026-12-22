@@ -434,6 +434,16 @@ hosts:
 			Expect(connect(cfg, "github.com").Source()).To(Equal("GitHub's default source"))
 		})
 
+		It("gives every host's client the daemon's budget-floor", func(ctx SpecContext) {
+			cfg := mustLoad(ctx, "budget-floor: 1500\nhosts:\n  github.com: {provider: github}\n  toy.test: {provider: toy}\n")
+
+			for _, name := range []string{"github.com", "toy.test"} {
+				hc, err := connect(cfg, name).HostConfig()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(hc.BudgetFloor).To(Equal(1500), "host %s", name)
+			}
+		})
+
 		It("gives another host its own API root, and none of GitHub's", func(ctx SpecContext) {
 			edges.GitHubAPI = "https://api.example.test"
 			cfg := mustLoad(ctx, "hosts:\n  a.test: {provider: toy, api: 'https://a.test/api/v4'}\n  b.test: {provider: toy}\n")
