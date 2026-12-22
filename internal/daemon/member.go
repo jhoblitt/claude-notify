@@ -75,9 +75,11 @@ func (d *Daemon) lookUpMembers(ctx context.Context, h *hostState, s *hostSweep, 
 // answer returns the answers for logins on t's path, by login in lower case,
 // or how t is postponed when one of them needs a lookup that is not made.
 // A lookup under a context that has ended, whichever context ended it, was
-// not made: it is skipped. One that panicked (forge.ErrPanicked) answered
-// nothing either: it is deferred. A lookup that was made and failed
-// otherwise, forge.ErrNotFound included, is an answer: failed, and not cached.
+// not made: it is skipped. One that failed under a live context and that
+// postponement puts off is postponed as postponement says. One that panicked
+// (forge.ErrPanicked) answered nothing either: it is deferred. A lookup that
+// was made and failed otherwise, forge.ErrNotFound included, is an answer:
+// failed, and not cached.
 func (d *Daemon) answer(ctx context.Context, h *hostState, s *hostSweep, t *thread, logins []string, now time.Time) (
 	map[string]memberAnswer, postponement,
 ) {

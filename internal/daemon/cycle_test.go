@@ -777,6 +777,8 @@ var _ = Describe("a sweep of more than one host", func() {
 
 	It("warns once a run when a host's reads were skipped SkippedWarnAfter sweeps in a row, tells a thread skipped "+
 		"SkippedUnreadableAfter sweeps unreadable once, and shows the skipped threads in status", func(ctx SpecContext) {
+		h.extra[0].Pace = pace.New(60)
+		h.rebuild()
 		h.bindOn(tr, toyHost, s1, 1)
 		tr.Gate(func(_ context.Context, method, _ string) error {
 			if method != "Content" {
@@ -977,16 +979,17 @@ var _ = Describe("a sweep of more than one host", func() {
 			return slices.DeleteFunc(h.called(), func(c string) bool { return !strings.HasPrefix(c, "content:") })
 		}
 
-		It("reads a github.com-only daemon's due threads in binding order", func(ctx SpecContext) {
-			h.extra = nil
-			h.rebuild()
-
-			Expect(readThreeTimes(ctx)).To(Equal([]string{"content:PR_1", "content:PR_2", "content:PR_3"}))
-		})
-
-		It("reads github.com's due threads least recently read first beside another host", func(ctx SpecContext) {
-			Expect(readThreeTimes(ctx)).To(Equal([]string{"content:PR_2", "content:PR_3", "content:PR_1"}))
-		})
+		DescribeTable("reads github.com's due threads least recently read first",
+			func(ctx SpecContext, alone bool) {
+				if alone {
+					h.extra = nil
+					h.rebuild()
+				}
+				Expect(readThreeTimes(ctx)).To(Equal([]string{"content:PR_2", "content:PR_3", "content:PR_1"}))
+			},
+			Entry("in a daemon of github.com alone", true),
+			Entry("beside another host", false),
+		)
 	})
 })
 

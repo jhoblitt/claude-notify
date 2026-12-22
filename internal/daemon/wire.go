@@ -228,10 +228,10 @@ type StatusResult struct {
 // that of the host's own reads in the last sweep, and the budget is the one
 // its last detection read reported. Pace is a paced host's requests a
 // minute, and HeldUntil when the hold a 429 set on it ends, while it does.
-// Skipped counts the threads whose due reads the host's last sweep skipped
-// for its pace, a hold or its share of the sweep, each thread once. Kinds
-// counts, for each kind the host declares in a named space, the nodes of it
-// bound as of the last sweep; none when no such node is bound.
+// Skipped counts the threads whose due reads the host's last sweep skipped,
+// each thread once. Kinds counts, for each kind the host declares in a named
+// space, the nodes of it bound as of the last sweep; none when no such node
+// is bound.
 type HostStatus struct {
 	Host            string       `json:"host"`
 	Provider        string       `json:"provider"`
