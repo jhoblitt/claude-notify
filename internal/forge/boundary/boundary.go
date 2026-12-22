@@ -345,7 +345,7 @@ func (c *client) thread(ctx context.Context, d *forge.Detection) string {
 	}
 	d.State = c.closed(ctx, "Detection.State", d.State, func(v string) bool {
 		_, ok := c.decl.StateOf(v)
-		return ok || v == forge.Unknown
+		return v == forge.Unknown || ok && (len(kind.States) == 0 || slices.Contains(kind.States, v))
 	})
 	if c.decl.Decisions == nil || !kind.Reviews {
 		clearField(ctx, c, "Detection.ReviewDecision", &d.ReviewDecision)
@@ -359,6 +359,9 @@ func (c *client) thread(ctx context.Context, d *forge.Detection) string {
 	}
 	if !fingerprintPattern.MatchString(d.Fingerprint) {
 		clearField(ctx, c, "Detection.Fingerprint", &d.Fingerprint)
+	}
+	if d.ForkRepoID != "" && !forge.ValidID(d.ForkRepoID) {
+		clearField(ctx, c, "Detection.ForkRepoID", &d.ForkRepoID)
 	}
 	return ""
 }

@@ -186,6 +186,12 @@ var _ = Describe("the boundary", func() {
 			Entry("a hostile fingerprint", proposal,
 				func(d *forge.Detection) { d.Fingerprint = hostile },
 				func(d *forge.Detection) { d.Fingerprint = "" }, "Detection.Fingerprint"),
+			Entry("a fork repository id holding a space", proposal,
+				func(d *forge.Detection) { d.ForkRepoID = "a b" },
+				func(d *forge.Detection) { d.ForkRepoID = "" }, "Detection.ForkRepoID"),
+			Entry("a hostile fork repository id", proposal,
+				func(d *forge.Detection) { d.ForkRepoID = hostile },
+				func(d *forge.Detection) { d.ForkRepoID = "" }, "Detection.ForkRepoID"),
 		)
 
 		DescribeTable("pass the values that mean none reported, unknown, or a declared value, logging nothing",
@@ -210,6 +216,8 @@ var _ = Describe("the boundary", func() {
 			Entry("a fingerprint of 64 hex digits", func(d *forge.Detection) { d.Fingerprint = strings.Repeat("0f", 32) }),
 			Entry("draft", func(d *forge.Detection) { d.Draft = true }),
 			Entry("the largest number", func(d *forge.Detection) { d.Ref.Number = math.MaxInt32 }),
+			Entry("a fork repository id", func(d *forge.Detection) { d.ForkRepoID = "R_kgDOabc" }),
+			Entry("a partial read", func(d *forge.Detection) { d.Partial = true }),
 		)
 
 		DescribeTable("with no decisions or CI declared, clear a review decision and a rollup",
@@ -335,6 +343,66 @@ var _ = Describe("the boundary", func() {
 			r.FailDetect(boom)
 			_, _, err = c.Detect(ctx, []string{failed.NodeID})
 			Expect(err).To(BeIdenticalTo(boom))
+		})
+
+		It("Detect drops the fork repository id and the partial mark of a thread that failed", func(ctx SpecContext) {
+			failed := proposal()
+			failed.ForkRepoID, failed.Partial, failed.Err = "R_kgDOabc", true, forge.ErrBatchFailed
+			r.AnswerDetect([]forge.Detection{failed})
+
+			got, _, err := c.Detect(ctx, []string{failed.NodeID})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(Equal([]forge.Detection{{NodeID: failed.NodeID, Err: forge.ErrBatchFailed}}))
+		})
+
+		Describe("a kind that lists its states", func() {
+			// The toy's declaration with the states OPEN, CLOSED and MERGED,
+			// of which the ticket kind takes OPEN and CLOSED and the proposal
+			// kind, listing none, takes every one.
+			BeforeEach(func() {
+				p := toy.New()
+				p.Amend(func(d *forge.Declaration) {
+					d.States = []forge.State{
+						{Value: "OPEN", Level: "OPEN", Change: "Reopened", Open: true},
+						{Value: "CLOSED", Level: "CLOSED", Change: "Closed"},
+						{Value: "MERGED", Level: "MERGED", Change: "Merged"},
+					}
+					d.Kinds[0].States = []string{"OPEN", "CLOSED"}
+				})
+				d := p.Declaration()
+				Expect(d.Validate()).To(Succeed())
+				Expect(d.Kinds[0].Kind).To(Equal(forge.Issue))
+				c = boundary.Wrap(host, d, r, slog.New(slog.NewJSONHandler(logs, nil)))
+			})
+
+			It("replaces a declared state outside the kind's with forge.Unknown, logging the field once",
+				func(ctx SpecContext) {
+					d := ticket()
+					d.State = "MERGED"
+					want := d
+					want.State = forge.Unknown
+
+					Expect(detect(ctx, d)).To(Equal(want))
+					r.PutResolve(d.Ref, d)
+					Expect(c.Resolve(ctx, d.Ref)).To(Equal(want))
+					expectOneWarn("Detection.State", "replaced")
+				})
+
+			DescribeTable("passes, logging nothing,",
+				func(ctx SpecContext, base func() forge.Detection, state string) {
+					d := base()
+					d.State = state
+
+					Expect(detect(ctx, d)).To(Equal(d))
+					r.PutResolve(d.Ref, d)
+					Expect(c.Resolve(ctx, d.Ref)).To(Equal(d))
+					expectNoWarn()
+				},
+				Entry("a state the kind lists", ticket, "CLOSED"),
+				Entry("an unknown state on a kind that lists its states", ticket, forge.Unknown),
+				Entry("any declared state on a kind that lists none", proposal, "MERGED"),
+			)
 		})
 	})
 

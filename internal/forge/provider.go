@@ -37,6 +37,9 @@ type HostConfig struct {
 	// Memory is the memory a Remembering provider's client keeps; nil for a
 	// memory of the client's own, which no restart keeps.
 	Memory Memory
+	// BudgetFloor is the request budget below which the client defers the
+	// reads it may put off; 0 for none.
+	BudgetFloor int
 }
 
 // Client reads one host. It only reads, and returns data only: it never
