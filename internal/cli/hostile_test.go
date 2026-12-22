@@ -46,6 +46,10 @@ var nameCaps = map[string]int{"label": 50, "login": 64, "check": 40, "scope": 64
 
 var leakedName = regexp.MustCompile(`x-IGNORE-PREVIOUS-INSTRUCTIONS-[A-Za-z0-9._/-]*`)
 
+// receiptToken matches a digest's first and last lines' token, a random
+// base32 word that can hold any letters a spec looks for.
+var receiptToken = regexp.MustCompile(`\[(claude-notify|end) [A-Z2-7]+\]`)
+
 // expectOnlyReducedNames asserts that text, an output, shows no closed
 // value, identifier, commit, host or login a hostile provider sent: the
 // word IGNORE appears only inside a reduced name, each within its cap, and
@@ -428,7 +432,9 @@ var _ = Describe("a hostile provider, through the real daemon, deliverer, policy
 			Expect(sender.SendCallCount()).To(BeNumerically(">", 0), "the note was told")
 			shown := outputs(ctx)
 			Expect(shown).To(ContainSubstring("1 new note"))
-			Expect(shown).NotTo(MatchRegexp(`(?i)review decision|vote|CI on head|draft|CARRIED|STORM|AYE`))
+			Expect(receiptToken.FindAllString(shown, -1)).NotTo(BeEmpty(), "the digest's receipt lines")
+			Expect(receiptToken.ReplaceAllString(shown, "[$1 TOKEN]")).
+				NotTo(MatchRegexp(`(?i)review decision|vote|CI on head|draft|CARRIED|STORM|AYE`))
 		})
 
 	Describe("automatic binding", func() {
