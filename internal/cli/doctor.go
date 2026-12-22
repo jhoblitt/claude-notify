@@ -310,16 +310,24 @@ type hookEntry struct {
 	Command string `json:"command"`
 }
 
-// pluginName is the plugin's name in plugins/thread-notify's plugin.json.
+// pluginName is the plugin's name in plugins/claude-notify's plugin.json.
 // doctor accepts it under any marketplace, since a fork or a mirror
 // publishes it under another.
-const pluginName = "thread-notify"
+const pluginName = "claude-notify"
+
+// oldPluginName is the name the plugin had until 0.4.0. doctor still
+// recognizes it, to point to how to move to the new name.
+const oldPluginName = "thread-notify"
+
+// seeOldName ends a line about the plugin's old name: the reference's
+// section on moving to the new name.
+const seeOldName = ` (see "The plugin's old name" in the reference)`
 
 // pluginEnabled reports whether plugins, a settings file's enabledPlugins,
-// enables the thread-notify plugin from any marketplace.
-func pluginEnabled(plugins map[string]any) bool {
+// enables the plugin named name from any marketplace.
+func pluginEnabled(plugins map[string]any, name string) bool {
 	for key, on := range plugins {
-		if name, _, ok := strings.Cut(key, "@"); ok && name == pluginName && on == true {
+		if n, _, ok := strings.Cut(key, "@"); ok && n == name && on == true {
 			return true
 		}
 	}
@@ -350,9 +358,9 @@ const readsOneFile = "doctor reads only this file, so hooks from a plugin enable
 	"or from another settings file are not seen"
 
 // checkHooks reports whether the settings file runs the three hook
-// commands, and the optional fourth, enables the thread-notify plugin that
-// runs them, or both. It only reads the file, and claims nothing about any
-// other.
+// commands, and the optional fourth, enables the claude-notify plugin that
+// runs them, under its name or its old one, or both. It only reads the
+// file, and claims nothing about any other.
 func checkHooks(v *viper.Viper) check {
 	name, err := settingsFile(v)
 	if err != nil {
@@ -389,19 +397,29 @@ func checkHooks(v *viper.Viper) check {
 	if fourth {
 		all = "all four"
 	}
-	plugin := pluginEnabled(doc.EnabledPlugins)
+	current, old := pluginEnabled(doc.EnabledPlugins, pluginName), pluginEnabled(doc.EnabledPlugins, oldPluginName)
+	plugin, enabled := current || old, "the "+pluginName+" plugin"
+	if !current {
+		enabled = "the " + oldPluginName + " plugin"
+	}
 	switch {
+	case current && old:
+		return check{"hooks", checkWarn, "the " + pluginName + " plugin and the " + oldPluginName +
+			" plugin, its old name, are both enabled in " + name + ", so every hook runs twice" + seeOldName}
 	case plugin && len(missing) == 0:
-		return check{"hooks", checkWarn, all + " are in " + name + " and the thread-notify plugin is enabled there, " +
+		return check{"hooks", checkWarn, all + " are in " + name + " and " + enabled + " is enabled there, " +
 			"so every hook runs twice; remove the hooks or the plugin"}
 	case plugin && (len(present) > 0 || fourth):
 		if fourth {
 			present = append(present, postToolUseEvent)
 		}
 		return check{"hooks", checkWarn, strings.Join(present, ", ") + " in " + name +
-			" and the thread-notify plugin is enabled there, so those run twice; remove them or the plugin"}
+			" and " + enabled + " is enabled there, so those run twice; remove them or the plugin"}
+	case old:
+		return check{"hooks", checkWarn, "the " + oldPluginName + " plugin is enabled in " + name + "; it is now named " +
+			pluginName + seeOldName}
 	case plugin:
-		return check{"hooks", checkOK, "the thread-notify plugin is enabled in " + name}
+		return check{"hooks", checkOK, "the " + pluginName + " plugin is enabled in " + name}
 	case len(missing) == 0 && fourth && !runs(postToolUseEvent, postToolUse, true):
 		return check{"hooks", checkWarn, "all four present in " + name + narrowPostToolUse}
 	case len(missing) == 0 && fourth:
@@ -410,7 +428,7 @@ func checkHooks(v *viper.Viper) check {
 		return check{"hooks", checkWarn, "all three present in " + name + addPostToolUse}
 	case len(present) == 0:
 		return check{"hooks", checkWarn, "none of the three in " + name +
-			" and the thread-notify plugin is not enabled in it; " + readsOneFile}
+			" and the " + pluginName + " plugin is not enabled in it; " + readsOneFile}
 	}
 	return check{"hooks", checkFail, "missing from " + name + ": " + strings.Join(missing, ", ")}
 }

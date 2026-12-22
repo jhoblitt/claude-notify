@@ -43,14 +43,26 @@ const registerNote = "claude-notify standing note, in claude-notify's own fixed 
 	"(or claude-notify watch -- REF... to follow it without being woken). This note names no thread and asks " +
 	"nothing else. The claude-notify skill has the reference forms."
 
-// envPluginHook marks the session-start hook the thread-notify plugin runs:
+// envPluginHook marks the session-start hook the claude-notify plugin runs:
 // only that plugin's command sets it, to "1". The note asks a session to
 // pass a reference on a command line, and the rule for passing one safely
 // is in the plugin's skill, so the note is given only where the skill is
 // present. A variable rather than a flag, so an earlier release runs the
-// plugin's command as before; outside CLAUDE_NOTIFY_, so no configuration
-// key reads it.
-const envPluginHook = "THREAD_NOTIFY_PLUGIN_HOOK"
+// plugin's command as before; no configuration key is named plugin-hook, so
+// none reads it.
+const envPluginHook = "CLAUDE_NOTIFY_PLUGIN_HOOK"
+
+// envOldPluginHook is the marker the plugin set as thread-notify, from its
+// version 0.3.4 through 0.3.7, accepted so that a session still running that
+// plugin keeps its standing note. It can go once no supported plugin sets
+// it, that is once thread-notify 0.3.7 is no longer supported.
+const envOldPluginHook = "THREAD_NOTIFY_PLUGIN_HOOK"
+
+// pluginHook reports whether the plugin's session-start hook runs this
+// command, under either of its names.
+func pluginHook() bool {
+	return os.Getenv(envPluginHook) == "1" || os.Getenv(envOldPluginHook) == "1"
+}
 
 // The session's variables, as Claude Code sets them for a hook.
 const (
@@ -174,7 +186,7 @@ func runHook(ctx context.Context, v *viper.Viper, e edges, ev hookEvent, lost er
 	text := res.Context
 	if callErr != nil {
 		text = unreachableLine
-	} else if ev.use == deliver.EventSessionStart && res.RegisterNote && os.Getenv(envPluginHook) == "1" {
+	} else if ev.use == deliver.EventSessionStart && res.RegisterNote && pluginHook() {
 		text = withNote(text)
 	}
 	if text == "" {

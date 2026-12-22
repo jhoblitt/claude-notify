@@ -52,7 +52,7 @@ var ownerPhrases = []struct{ file, phrase string }{
 	{"docs/reference/waking.md", "that owns it (every member"},
 	{"docs/reference/waking.md", "as owner, member or collaborator"},
 	{"docs/reference/waking.md", "(owner, member, collaborator"},
-	{"plugins/thread-notify/skills/claude-notify/commands.md", "OWNER/REPO"},
+	{"plugins/claude-notify/skills/claude-notify/commands.md", "OWNER/REPO"},
 }
 
 // userDocuments are the files, relative to the repository, whose words a
@@ -64,10 +64,10 @@ func userDocuments() []string {
 	files := []string{
 		"README.md",
 		"AGENTS.md",
-		"plugins/thread-notify/skills/claude-notify/SKILL.md",
-		"plugins/thread-notify/skills/claude-notify/commands.md",
-		"plugins/thread-notify/hooks/hooks.json",
-		"plugins/thread-notify/.claude-plugin/plugin.json",
+		"plugins/claude-notify/skills/claude-notify/SKILL.md",
+		"plugins/claude-notify/skills/claude-notify/commands.md",
+		"plugins/claude-notify/hooks/hooks.json",
+		"plugins/claude-notify/.claude-plugin/plugin.json",
 	}
 	err := filepath.WalkDir(filepath.Join(repoRoot, "docs"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".md" {

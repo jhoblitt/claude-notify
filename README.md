@@ -96,19 +96,24 @@ hosts:
 
 ### The hooks
 
-The simplest way is the thread-notify plugin, from the plugin marketplace
+The simplest way is the claude-notify plugin, from the plugin marketplace
 in this repository. In Claude Code, run:
 
 ```text
 /plugin marketplace add jhoblitt/claude-notify
-/plugin install thread-notify@claude-notify
+/plugin install claude-notify@claude-notify
 ```
 
 The plugin runs the four hooks, and adds a
-[skill](plugins/thread-notify/skills/claude-notify/SKILL.md), whose scope
+[skill](plugins/claude-notify/skills/claude-notify/SKILL.md), whose scope
 [Install details](docs/reference/install.md#install-details) gives. Its
 hooks do nothing when `claude-notify` is not on the `PATH` Claude Code runs
 hooks with.
+
+The plugin was named thread-notify before its version 0.4.0. If you
+installed `thread-notify@claude-notify`, move to the new name as
+[The plugin's old name](docs/reference/install.md#the-plugins-old-name)
+says.
 
 Or add the hooks to a Claude Code settings file, such as
 `~/.claude/settings.json`:
@@ -192,7 +197,7 @@ claude-notify doctor
 ```
 
 Each check prints `ok`, `warn` or `fail`. The hooks check looks in the
-settings file for the hooks and for the thread-notify plugin;
+settings file for the hooks and for the claude-notify plugin;
 [doctor](docs/reference/commands.md#doctor) lists what it reports for each. See
 [The daemon](docs/reference/daemon.md#the-daemon) for the rest.
 

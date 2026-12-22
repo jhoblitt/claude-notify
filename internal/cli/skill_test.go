@@ -27,8 +27,8 @@ import (
 // The plugin's skill, from the repository's root: the file every load of
 // it reads, and the one beside it a session reads before a command.
 const (
-	skillPath    = "plugins/thread-notify/skills/claude-notify/SKILL.md"
-	commandsPath = "plugins/thread-notify/skills/claude-notify/commands.md"
+	skillPath    = "plugins/claude-notify/skills/claude-notify/SKILL.md"
+	commandsPath = "plugins/claude-notify/skills/claude-notify/commands.md"
 )
 
 // flat collapses every run of white space to one space, so a quotation the

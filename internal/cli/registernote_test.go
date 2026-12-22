@@ -152,48 +152,87 @@ var _ = Describe("the standing note", func() {
 		Entry("one whose marker is 11", new("11"), "facts", harnessJSON("SessionStart", "facts")),
 	)
 
-	It("is all the plugin's marker changes: not a request, another output, or the configuration", func(ctx SpecContext) {
-		h := startDaemon(func(r control.Request) control.Response {
-			switch hookBody(r).Event {
-			case deliver.EventSessionStart:
-				return reply(daemon.HookResult{Context: "facts", Token: "ack-1"})
-			case deliver.EventPrompt:
-				return reply(daemon.HookResult{Context: "more facts", RegisterNote: true})
+	DescribeTable("is given for the plugin's marker or the one it set as thread-notify, and for neither is not",
+		func(ctx SpecContext, current, old *string, given bool) {
+			for _, m := range []struct {
+				name  string
+				value *string
+			}{{cli.EnvPluginHook, current}, {cli.EnvOldPluginHook, old}} {
+				if m.value == nil {
+					Expect(os.Unsetenv(m.name)).To(Succeed())
+				} else {
+					GinkgoT().Setenv(m.name, *m.value)
+				}
 			}
-			return reply(daemon.HookResult{})
-		})
-		hooks := []struct{ event, stdin string }{
-			{"session-start", `{"session_id":"s","source":"clear"}`},
-			{"user-prompt-submit", `{"session_id":"s","prompt":"go on"}`},
-			{"stop", `{"session_id":"s"}`},
-		}
-		outputs := func() []string {
-			var out []string
-			for _, hk := range hooks {
-				stdout = &syncBuffer{}
-				runHook(ctx, hk.stdin, hk.event)
-				out = append(out, stdout.String())
+			startDaemon(func(control.Request) control.Response {
+				return reply(daemon.HookResult{Context: "facts", RegisterNote: true})
+			})
+
+			runHook(ctx, `{"session_id":"s","source":"startup"}`, "session-start")
+
+			want := "facts"
+			if given {
+				want += "\n\n" + standingNote
 			}
-			return out
-		}
+			Expect(stdout.String()).To(Equal(harnessJSON("SessionStart", want)))
+		},
+		Entry("the plugin's marker", new("1"), nil, true),
+		Entry("the old marker, from a session still running the plugin as thread-notify", nil, new("1"), true),
+		Entry("both", new("1"), new("1"), true),
+		Entry("the old marker, beside a plugin's marker that is not 1", new("0"), new("1"), true),
+		Entry("the plugin's marker, beside an old marker that is not 1", new("1"), new("0"), true),
+		Entry("neither", nil, nil, false),
+		Entry("neither set to 1", new("true"), new("11"), false),
+	)
 
-		marked := outputs()
-		markedRequests := requests(h)
-		markedConfig, err := cli.LoadConfig(ctx)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(os.Unsetenv(cli.EnvPluginHook)).To(Succeed())
-		unmarked := outputs()
-		unmarkedConfig, err := cli.LoadConfig(ctx)
-		Expect(err).NotTo(HaveOccurred())
+	DescribeTable("is all either marker changes: not a request, another output, or the configuration",
+		func(ctx SpecContext, marker string) {
+			Expect(os.Unsetenv(cli.EnvPluginHook)).To(Succeed())
+			GinkgoT().Setenv(marker, "1")
+			h := startDaemon(func(r control.Request) control.Response {
+				switch hookBody(r).Event {
+				case deliver.EventSessionStart:
+					return reply(daemon.HookResult{Context: "facts", Token: "ack-1"})
+				case deliver.EventPrompt:
+					return reply(daemon.HookResult{Context: "more facts", RegisterNote: true})
+				}
+				return reply(daemon.HookResult{})
+			})
+			hooks := []struct{ event, stdin string }{
+				{"session-start", `{"session_id":"s","source":"clear"}`},
+				{"user-prompt-submit", `{"session_id":"s","prompt":"go on"}`},
+				{"stop", `{"session_id":"s"}`},
+			}
+			outputs := func() []string {
+				var out []string
+				for _, hk := range hooks {
+					stdout = &syncBuffer{}
+					runHook(ctx, hk.stdin, hk.event)
+					out = append(out, stdout.String())
+				}
+				return out
+			}
 
-		Expect(marked).To(Equal([]string{
-			harnessJSON("SessionStart", "facts"), harnessJSON("UserPromptSubmit", "more facts"), "",
-		}))
-		Expect(unmarked).To(Equal(marked))
-		Expect(markedRequests).To(HaveLen(4), "three events and one acknowledgement")
-		Expect(requests(h)[len(markedRequests):]).To(Equal(markedRequests))
-		Expect(unmarkedConfig).To(Equal(markedConfig))
-	})
+			marked := outputs()
+			markedRequests := requests(h)
+			markedConfig, err := cli.LoadConfig(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.Unsetenv(marker)).To(Succeed())
+			unmarked := outputs()
+			unmarkedConfig, err := cli.LoadConfig(ctx)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(marked).To(Equal([]string{
+				harnessJSON("SessionStart", "facts"), harnessJSON("UserPromptSubmit", "more facts"), "",
+			}))
+			Expect(unmarked).To(Equal(marked))
+			Expect(markedRequests).To(HaveLen(4), "three events and one acknowledgement")
+			Expect(requests(h)[len(markedRequests):]).To(Equal(markedRequests))
+			Expect(unmarkedConfig).To(Equal(markedConfig))
+		},
+		Entry("the plugin's", cli.EnvPluginHook),
+		Entry("the old", cli.EnvOldPluginHook),
+	)
 
 	It("is not given with a prompt, even by the plugin's hook and a daemon that asks for it", func(ctx SpecContext) {
 		startDaemon(func(control.Request) control.Response {
@@ -439,10 +478,10 @@ var _ = Describe("the plugin's manifests", func() {
 			Expect(json.Unmarshal(raw, &manifest)).To(Succeed())
 			Expect(manifest.Description).To(ContainSubstring(sentence))
 		},
-		Entry("the hooks' manifest", "plugins/thread-notify/hooks/hooks.json",
+		Entry("the hooks' manifest", "plugins/claude-notify/hooks/hooks.json",
 			"At a session's start it also gives the session claude-notify's standing note, in fixed words, "+
 				"asking it to register the threads its task follows."),
-		Entry("the plugin's manifest", "plugins/thread-notify/.claude-plugin/plugin.json",
+		Entry("the plugin's manifest", "plugins/claude-notify/.claude-plugin/plugin.json",
 			"; its SessionStart hook also gives each session claude-notify's standing note, in fixed words, "+
 				"asking it to register the threads its task follows; and adds a skill that tells a session what such a "+
 				"report is, which claude-notify commands exist and how to register the threads it follows."),
@@ -451,7 +490,7 @@ var _ = Describe("the plugin's manifests", func() {
 
 var _ = Describe("the plugin's marker", func() {
 	It("is set by the plugin's session-start hook command and by no other hook of it", func() {
-		raw, err := os.ReadFile(filepath.Join(repoRoot, "plugins/thread-notify/hooks/hooks.json"))
+		raw, err := os.ReadFile(filepath.Join(repoRoot, "plugins/claude-notify/hooks/hooks.json"))
 		Expect(err).NotTo(HaveOccurred())
 		var decl struct {
 			Hooks map[string][]struct {
@@ -470,13 +509,15 @@ var _ = Describe("the plugin's marker", func() {
 			}
 		}
 
-		Expect(cli.EnvPluginHook).To(Equal("THREAD_NOTIFY_PLUGIN_HOOK"))
+		Expect(cli.EnvPluginHook).To(Equal("CLAUDE_NOTIFY_PLUGIN_HOOK"))
+		Expect(cli.EnvOldPluginHook).To(Equal("THREAD_NOTIFY_PLUGIN_HOOK"))
 		Expect(commands).To(HaveLen(4))
 		Expect(commands).To(HaveKeyWithValue("SessionStart", []string{
 			"command -v claude-notify >/dev/null || exit 0; " +
-				"THREAD_NOTIFY_PLUGIN_HOOK=1 claude-notify hook session-start || exit 0",
+				"CLAUDE_NOTIFY_PLUGIN_HOOK=1 claude-notify hook session-start || exit 0",
 		}))
 		for event, cmds := range commands {
+			Expect(cmds).To(HaveEach(Not(ContainSubstring(cli.EnvOldPluginHook))), event)
 			if event != "SessionStart" {
 				Expect(cmds).To(HaveEach(Not(ContainSubstring(cli.EnvPluginHook))), event)
 			}
@@ -496,7 +537,7 @@ var _ = Describe("the plugin's marker", func() {
 			}
 
 			Expect(blocks).To(HaveLen(1), "the one block that wires the hooks")
-			Expect(blocks[0]).NotTo(ContainSubstring(cli.EnvPluginHook))
+			Expect(blocks[0]).NotTo(Or(ContainSubstring(cli.EnvPluginHook), ContainSubstring(cli.EnvOldPluginHook)))
 		},
 		Entry("the reference's install details", "docs/reference/install.md"),
 		Entry("the README", "README.md"),

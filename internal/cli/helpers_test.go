@@ -56,7 +56,7 @@ var _ = BeforeEach(func() {
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
 		if strings.HasPrefix(k, "CLAUDE_NOTIFY_") || strings.HasPrefix(k, "CLAUDE_CODE_") || k == "CLAUDE_CONFIG_DIR" ||
-			k == cli.EnvPluginHook {
+			k == cli.EnvPluginHook || k == cli.EnvOldPluginHook {
 			GinkgoT().Setenv(k, "")
 			Expect(os.Unsetenv(k)).To(Succeed())
 		}

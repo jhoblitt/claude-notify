@@ -401,16 +401,22 @@ line ends with `; --log-level debug shows the cause`: doctor run with
 `--log-level debug` logs each error to standard error.
 
 The hooks check reads that one settings file: its hooks, and whether its
-`enabledPlugins` has `"thread-notify@MARKETPLACE": true`, which is how a
-user-scope install of the thread-notify plugin is recorded. Any marketplace
-name counts, so a fork or a mirror of this one is recognised too. It says:
+`enabledPlugins` has `"claude-notify@MARKETPLACE": true`, which is how a
+user-scope install of the claude-notify plugin is recorded, or the same
+under the plugin's old name, `thread-notify`. Any marketplace name counts,
+so a fork or a mirror of this one is recognised too. In the table, the
+plugin is either name, and its line names the one enabled; PATH is the
+settings file, and the section the two lines on the old name point to is
+[The plugin's old name](install.md#the-plugins-old-name). It says:
 
 | The settings file has | Result |
 |---|---|
+| the plugin under both names, with or without the hooks | `warn hooks: the claude-notify plugin and the thread-notify plugin, its old name, are both enabled in PATH, so every hook runs twice (see "The plugin's old name" in the reference)` |
 | all four hooks, and not the plugin | `ok`: all four present |
 | the three context hooks and not `PostToolUse`, and not the plugin | `warn`: without it, a pull request is bound to the session that created it only when that session's own `gh pr create` printed it, and a merge request never is; add `claude-notify hook post-tool-use >/dev/null 2>&1 || exit 0` under `PostToolUse`, with no matcher and `"async": true` |
 | all four hooks, `PostToolUse` under a matcher other than none, empty, `*` or `.*`, and not the plugin | `warn`: it runs only for the tools its matcher names, so a thread another tool creates is missed; remove the matcher |
-| the plugin, and none of the hooks | `ok` |
+| the plugin under its old name alone, and none of the hooks | `warn hooks: the thread-notify plugin is enabled in PATH; it is now named claude-notify (see "The plugin's old name" in the reference)` |
+| the plugin under its new name, and none of the hooks | `ok` |
 | the plugin and some or all of the hooks | `warn`: those hooks run twice; remove them or the plugin |
 | none of the three context hooks, with or without `PostToolUse`, and not the plugin | `warn`: doctor reads only this file, so a plugin enabled elsewhere, or hooks in another settings file, are not seen |
 | some of the three context hooks but not all, and not the plugin | `fail` |

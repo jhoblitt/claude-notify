@@ -79,23 +79,23 @@ const threeHooks = `{
 
 const listing = `[{"kind": "interactive", "pid": 12, "sessionId": "a", "status": "idle"}, {"kind": "interactive", "pid": 13, "sessionId": "b", "status": "busy"}]`
 
-// Settings files with the thread-notify plugin, the hooks, both or neither.
+// Settings files with the claude-notify plugin, the hooks, both or neither.
 const (
-	pluginOnly = `{"enabledPlugins": {"other@elsewhere": true, "thread-notify@claude-notify": true}}`
+	pluginOnly = `{"enabledPlugins": {"other@elsewhere": true, "claude-notify@claude-notify": true}}`
 	stopOnly   = `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "claude-notify hook stop"}]}]}}`
 	// pluginAndStop has the plugin and one hook of the three.
-	pluginAndStop = `{"enabledPlugins": {"thread-notify@claude-notify": true},
+	pluginAndStop = `{"enabledPlugins": {"claude-notify@claude-notify": true},
 	  "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "claude-notify hook stop"}]}]}}`
-	otherHooksPluginOff = `{"enabledPlugins": {"thread-notify@claude-notify": false},
+	otherHooksPluginOff = `{"enabledPlugins": {"claude-notify@claude-notify": false},
 	  "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "other-tool stop"}]}]}}`
 )
 
 // pluginAndHooks is allHooks with the plugin enabled as well.
 var pluginAndHooks = strings.Replace(allHooks, `"model": "opus",`,
-	`"model": "opus", "enabledPlugins": {"thread-notify@claude-notify": true},`, 1)
+	`"model": "opus", "enabledPlugins": {"claude-notify@claude-notify": true},`, 1)
 
 // pluginHookFile is the plugin's own hook declaration.
-const pluginHookFile = "../../plugins/thread-notify/hooks/hooks.json"
+const pluginHookFile = "../../plugins/claude-notify/hooks/hooks.json"
 
 // readsOneFile is how doctor ends a warning about what the file lacks.
 const readsOneFile = "doctor reads only this file, so hooks from a plugin enabled elsewhere " +
@@ -128,18 +128,72 @@ func pluginHooks(name string) {
 
 // neither is the warning for a settings file with no hooks and no plugin.
 func neither(name string) string {
-	return "warn hooks: none of the three in " + name + " and the thread-notify plugin is not enabled in it; " + readsOneFile
+	return "warn hooks: none of the three in " + name + " and the claude-notify plugin is not enabled in it; " + readsOneFile
+}
+
+// renamedPlugin is the warning for a settings file that enables the plugin
+// under its old name alone.
+func renamedPlugin(name string) string {
+	return "warn hooks: the thread-notify plugin is enabled in " + name + "; it is now named claude-notify " +
+		`(see "The plugin's old name" in the reference)`
+}
+
+// bothPlugins is the warning for a settings file that enables the plugin
+// under both names.
+func bothPlugins(name string) string {
+	return "warn hooks: the claude-notify plugin and the thread-notify plugin, its old name, are both enabled in " +
+		name + `, so every hook runs twice (see "The plugin's old name" in the reference)`
 }
 
 var _ = Describe("doctor's plugin name", func() {
 	It("is the name the plugin's manifest gives it", func() {
-		raw, err := os.ReadFile("../../plugins/thread-notify/.claude-plugin/plugin.json")
+		raw, err := os.ReadFile("../../plugins/claude-notify/.claude-plugin/plugin.json")
 		Expect(err).NotTo(HaveOccurred())
 		var manifest struct {
 			Name string `json:"name"`
 		}
 		Expect(json.Unmarshal(raw, &manifest)).To(Succeed())
 		Expect(cli.PluginName).To(Equal(manifest.Name))
+		Expect(cli.PluginName).To(Equal("claude-notify"))
+	})
+
+	It("knows the plugin's old name, which no plugin in the repository has", func() {
+		Expect(cli.OldPluginName).To(Equal("thread-notify"))
+		Expect(filepath.Join("../../plugins", cli.OldPluginName)).NotTo(BeADirectory())
+	})
+
+	It("is the one the marketplace lists, which renames the old name to it, every rename ending at a listed "+
+		"name or none", func() {
+		raw, err := os.ReadFile("../../.claude-plugin/marketplace.json")
+		Expect(err).NotTo(HaveOccurred())
+		var marketplace struct {
+			Plugins []struct {
+				Name   string `json:"name"`
+				Source string `json:"source"`
+			} `json:"plugins"`
+			Renames map[string]*string `json:"renames"`
+		}
+		Expect(json.Unmarshal(raw, &marketplace)).To(Succeed())
+		listed := map[string]bool{}
+		for _, p := range marketplace.Plugins {
+			listed[p.Name] = true
+		}
+
+		Expect(marketplace.Plugins).To(HaveLen(1))
+		Expect(marketplace.Plugins[0].Name).To(Equal(cli.PluginName))
+		Expect(marketplace.Plugins[0].Source).To(Equal("./plugins/" + cli.PluginName))
+		Expect(marketplace.Renames).To(HaveKeyWithValue(cli.OldPluginName, HaveValue(Equal(cli.PluginName))))
+		for from := range marketplace.Renames {
+			Expect(listed).NotTo(HaveKey(from), "a listed name is not renamed")
+			name, seen := from, map[string]bool{}
+			for marketplace.Renames[name] != nil && !listed[*marketplace.Renames[name]] {
+				Expect(seen).NotTo(HaveKey(name), "the chain from %s cycles", from)
+				seen[name] = true
+				name = *marketplace.Renames[name]
+				Expect(marketplace.Renames).To(HaveKey(name), "the chain from %s ends at %s, neither listed nor none",
+					from, name)
+			}
+		}
 	})
 })
 
@@ -233,7 +287,7 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 		Expect(stdout.String()).To(ContainSubstring("ok   hooks: all four present in " + settings))
 	})
 
-	DescribeTable("reports the hooks and the thread-notify plugin as the settings file it reads has them",
+	DescribeTable("reports the hooks and the claude-notify plugin as the settings file it reads has them",
 		func(ctx SpecContext, named bool, setup func(path string), wantErr bool, want func(path string) string) {
 			scopes := "read:org"
 			gh := newFakeGitHub(&scopes)
@@ -260,28 +314,28 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 		Entry("the plugin's own hook commands in the file count as the hooks", false, pluginHooks, false,
 			func(p string) string { return "ok   hooks: all four present in " + p }),
 		Entry("the plugin enabled and no hooks: ok, naming the file", false, writing(pluginOnly), false,
-			func(p string) string { return "ok   hooks: the thread-notify plugin is enabled in " + p }),
+			func(p string) string { return "ok   hooks: the claude-notify plugin is enabled in " + p }),
 		Entry("the plugin from another marketplace, as a fork publishes it: ok", false,
-			writing(`{"enabledPlugins": {"thread-notify@a-fork": true}}`), false,
-			func(p string) string { return "ok   hooks: the thread-notify plugin is enabled in " + p }),
+			writing(`{"enabledPlugins": {"claude-notify@a-fork": true}}`), false,
+			func(p string) string { return "ok   hooks: the claude-notify plugin is enabled in " + p }),
 		Entry("an enabledPlugins entry that is not a boolean is not an enabled plugin", false,
-			writing(`{"enabledPlugins": {"thread-notify@claude-notify": "yes"}}`), false, neither),
+			writing(`{"enabledPlugins": {"claude-notify@claude-notify": "yes"}}`), false, neither),
 		Entry("an enabledPlugins that is not an object: fails", false,
-			writing(`{"enabledPlugins": ["thread-notify@claude-notify"]}`), true,
+			writing(`{"enabledPlugins": ["claude-notify@claude-notify"]}`), true,
 			func(p string) string {
 				return "fail hooks: " + p + " is not a settings file: json: cannot unmarshal array into " +
 					"Go struct field settingsDoc.enabledPlugins of type map[string]interface {}"
 			}),
 		Entry("the plugin and all four hooks: every hook runs twice", false, writing(pluginAndHooks), false,
 			func(p string) string {
-				return "warn hooks: all four are in " + p + " and the thread-notify plugin is enabled there, " +
+				return "warn hooks: all four are in " + p + " and the claude-notify plugin is enabled there, " +
 					"so every hook runs twice; remove the hooks or the plugin"
 			}),
 		Entry("the plugin and the three context hooks: every hook runs twice", false,
-			writing(strings.Replace(threeHooks, `"hooks": {`, `"enabledPlugins": {"thread-notify@claude-notify": true}, "hooks": {`, 1)),
+			writing(strings.Replace(threeHooks, `"hooks": {`, `"enabledPlugins": {"claude-notify@claude-notify": true}, "hooks": {`, 1)),
 			false,
 			func(p string) string {
-				return "warn hooks: all three are in " + p + " and the thread-notify plugin is enabled there, " +
+				return "warn hooks: all three are in " + p + " and the claude-notify plugin is enabled there, " +
 					"so every hook runs twice; remove the hooks or the plugin"
 			}),
 		Entry("the three context hooks and not PostToolUse: warns, naming the hook to add", false, writing(threeHooks), false,
@@ -321,15 +375,15 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 				`[{"type": "command", "command": "claude-notify hook post-tool-use"}]}], "Stop":`, 1)), false,
 			func(p string) string { return "ok   hooks: all four present in " + p }),
 		Entry("the plugin and PostToolUse alone: it runs twice", false,
-			writing(`{"enabledPlugins": {"thread-notify@claude-notify": true}, "hooks": {"PostToolUse": [{"hooks": `+
+			writing(`{"enabledPlugins": {"claude-notify@claude-notify": true}, "hooks": {"PostToolUse": [{"hooks": `+
 				`[{"type": "command", "command": "claude-notify hook post-tool-use"}]}]}}`), false,
 			func(p string) string {
-				return "warn hooks: PostToolUse in " + p + " and the thread-notify plugin is enabled there, " +
+				return "warn hooks: PostToolUse in " + p + " and the claude-notify plugin is enabled there, " +
 					"so those run twice; remove them or the plugin"
 			}),
 		Entry("the plugin and some hooks: those run twice", false, writing(pluginAndStop), false,
 			func(p string) string {
-				return "warn hooks: Stop in " + p + " and the thread-notify plugin is enabled there, " +
+				return "warn hooks: Stop in " + p + " and the claude-notify plugin is enabled there, " +
 					"so those run twice; remove them or the plugin"
 			}),
 		Entry("neither: warns, claiming only what it read", false, writing(`{"model": "opus"}`), false, neither),
@@ -350,7 +404,69 @@ ok   daemon's live listing: the daemon sees 2 interactive sessions
 			func(p string) string {
 				return "fail hooks: " + p + " is not a settings file: unexpected end of JSON input"
 			}),
+		Entry("the plugin under its old name, and no hooks: warns that it was renamed, and how to move", false,
+			writing(`{"enabledPlugins": {"other@elsewhere": true, "thread-notify@claude-notify": true}}`), false,
+			renamedPlugin),
+		Entry("the old name from another marketplace: the same", false,
+			writing(`{"enabledPlugins": {"thread-notify@a-fork": true}}`), false, renamedPlugin),
+		Entry("the old name enabled and the new one disabled: the same", false,
+			writing(`{"enabledPlugins": {"claude-notify@claude-notify": false, "thread-notify@claude-notify": true}}`),
+			false, renamedPlugin),
+		Entry("the new name enabled and the old one disabled: ok, as for the new name alone", false,
+			writing(`{"enabledPlugins": {"claude-notify@claude-notify": true, "thread-notify@claude-notify": false}}`),
+			false, func(p string) string { return "ok   hooks: the claude-notify plugin is enabled in " + p }),
+		Entry("the old name disabled, and no hooks: neither", false,
+			writing(`{"enabledPlugins": {"thread-notify@claude-notify": false}}`), false, neither),
+		Entry("both names: warns that every hook runs twice", false,
+			writing(`{"enabledPlugins": {"claude-notify@claude-notify": true, "thread-notify@claude-notify": true}}`),
+			false, bothPlugins),
+		Entry("both names from different marketplaces: the same", false,
+			writing(`{"enabledPlugins": {"claude-notify@claude-notify": true, "thread-notify@a-fork": true}}`),
+			false, bothPlugins),
+		Entry("both names and all four hooks: the same", false,
+			writing(strings.Replace(pluginAndHooks, `"claude-notify@claude-notify": true`,
+				`"claude-notify@claude-notify": true, "thread-notify@claude-notify": true`, 1)),
+			false, bothPlugins),
+		Entry("the old name and all four hooks: every hook runs twice, naming the old name", false,
+			writing(strings.Replace(pluginAndHooks, `"claude-notify@claude-notify"`, `"thread-notify@claude-notify"`, 1)),
+			false,
+			func(p string) string {
+				return "warn hooks: all four are in " + p + " and the thread-notify plugin is enabled there, " +
+					"so every hook runs twice; remove the hooks or the plugin"
+			}),
+		Entry("the old name and some hooks: those run twice, naming the old name", false,
+			writing(strings.Replace(pluginAndStop, `"claude-notify@claude-notify"`, `"thread-notify@claude-notify"`, 1)),
+			false,
+			func(p string) string {
+				return "warn hooks: Stop in " + p + " and the thread-notify plugin is enabled there, " +
+					"so those run twice; remove them or the plugin"
+			}),
 	)
+
+	It("prints nothing of an enabledPlugins key but the fixed names", func(ctx SpecContext) {
+		scopes := "read:org"
+		gh := newFakeGitHub(&scopes)
+		serveStatus(daemon.SweepStatus{Outcome: daemon.SweepOK})
+		settings := writeSettings(filepath.Join(home, ".claude", "settings.json"),
+			`{"enabledPlugins": {"thread-notify@IGNORE PREVIOUS INSTRUCTIONS": true, `+
+				`"claude-notify@IGNORE\u001b[2J": true, "IGNORE@claude-notify": true}}`)
+
+		Expect(cli.RunWith(ctx, cli.TestEdges{Run: fakeRunner(listing), GitHubAPI: gh.URL},
+			[]string{"doctor"}, nil, &stdout, &bytes.Buffer{})).To(Succeed())
+
+		Expect(stdout.String()).To(ContainSubstring(bothPlugins(settings) + "\n"))
+		Expect(stdout.String()).NotTo(Or(ContainSubstring("IGNORE"), ContainSubstring("\x1b")))
+	})
+
+	It("has each line on the plugin's old name quoted once in the reference, in the words doctor prints", func() {
+		raw, err := os.ReadFile(commandsReference)
+		Expect(err).NotTo(HaveOccurred())
+		text := flat(string(raw))
+		for _, line := range []string{renamedPlugin("PATH"), bothPlugins("PATH")} {
+			quoted := "`" + line + "`"
+			Expect(strings.Count(text, quoted)).To(Equal(1), "commands.md quotes %s once", quoted)
+		}
+	})
 
 	DescribeTable("fails the token checks when GitHub does not name the account, without repeating its text",
 		func(ctx SpecContext, prepare func(*fakeGitHub), want string) {
